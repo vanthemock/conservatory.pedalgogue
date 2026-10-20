@@ -1,0 +1,3700 @@
+import React from 'react';
+import {
+  Play,
+  Square,
+  Plus,
+  Trash2,
+  Printer,
+  Music,
+  Volume2,
+  Sparkles,
+  ArrowRight,
+  Wand2,
+  FileSpreadsheet,
+  Undo2,
+  Redo2,
+  Palette,
+  Eye,
+  Keyboard,
+  FolderOpen,
+  Save,
+  Download,
+  Upload,
+  FilePlus2
+} from 'lucide-react';
+import {
+  NnsChartDocument,
+  NnsChartRow,
+  NnsMeasure,
+  NnsChordItem,
+  NnsStampedGrip,
+  TabStep,
+  GripCandidate,
+  NeckType,
+  ChordSlot
+} from '../../types/pedalSteel';
+import {
+  PedalSteelGuitar,
+  Note,
+  Chord,
+  CHROMATIC_SHARP,
+  parseChordSymbolToken,
+  nnsChordItemToChordSlot,
+  findChordPositions,
+  formatTabNoteCell
+} from '../../utils/musicTheory';
+import {
+  getChromaticDegreeMeta,
+  computeMeasureBeatLayout,
+  parseMelodyDegreeTokens,
+  computeVoiceLeadingRuler,
+  formatConcertChordSlot,
+  RHYTHM_FIGURE_STAMPS,
+  HistoryStackState,
+  pushHistoryState,
+  undoHistoryState,
+  redoHistoryState,
+  FunctionalChordSuggestion,
+  CadenceMacroPreset
+} from '../../utils/chartStudioEngine';
+import { convertTabStepsToEngravedBeats } from '../../utils/notationEngravingEngine';
+import { soundEngine } from '../../services/soundEngine';
+import { VerticalGripSlice } from '../VerticalGripSlice';
+import { EngravedRhythmSvg, EngravedMelodyStaffSnippetSvg } from '../EngravedRhythmSvg';
+import { StandardStaffEngraver } from '../StandardStaffEngraver';
+import { ModularSection, ModuleLayoutToolbar, useModuleLayout } from '../ModularSection';
+import { ChartStudioInspector, StudioKeypadTab } from './ChartStudioInspector';
+
+const STORAGE_KEY_NNS_LIBRARY = 'pedalgogue_nns_chart_library_v2';
+const DEFAULT_CHART_WRITER_MODULES = ['chart_canvas', 'studio_inspector'];
+
+interface NnsChartWriterViewProps {
+  psg: PedalSteelGuitar;
+  currentNeck: NeckType;
+  highlightedFret: number;
+  activeGripOverride: GripCandidate | null;
+  tabSteps: TabStep[];
+  onStampGripToChart?: (grip: GripCandidate) => void;
+  onSendToTabWriter?: (steps: TabStep[], title?: string, bpm?: number) => void;
+  onSendToProgressionLab?: (slots: ChordSlot[], keyRoot: string, bpm: number) => void;
+  onSelectGripOnNeck?: (grip: GripCandidate) => void;
+}
+
+const STORAGE_KEY_NNS = 'pedalgogue_nns_chart_v2';
+
+export const NNS_DEGREES = ['1', 'b2', '2', '#2', 'b3', '3', '4', '#4', 'b5', '5', '#5', 'b6', '6', 'b7', '7'];
+export const NNS_QUALITIES = [
+  { val: '', label: 'Maj (1)' },
+  { val: '-', label: 'Min (1-)' },
+  { val: '7', label: 'Dom7 (17)' },
+  { val: 'Δ', label: 'Maj7 (1Δ)' },
+  { val: '-7', label: 'Min7 (1-7)' },
+  { val: '6', label: '6th (16)' },
+  { val: '-6', label: 'Min6 (1-6)' },
+  { val: 'add9', label: 'Add9 (1add9)' },
+  { val: 'Δ9', label: 'Maj9 (1Δ9)' },
+  { val: '9', label: 'Dom9 (19)' },
+  { val: 'sus', label: 'Sus4 (1sus)' },
+  { val: '7sus', label: '7sus (17sus)' },
+  { val: '+', label: 'Aug (1+)' },
+  { val: '°', label: 'Dim (1°)' },
+  { val: '°7', label: 'Dim7 (1°7)' },
+  { val: 'ø', label: 'Half-Dim (1ø)' },
+  { val: '7b9', label: '7b9 (17b9)' },
+  { val: '13', label: '13th (113)' }
+];
+
+export const SECTION_BADGES = [
+  { val: 'I', label: 'Intro [I]' },
+  { val: 'V', label: 'Verse [V]' },
+  { val: 'V1', label: 'Verse 1 [V1]' },
+  { val: 'V2', label: 'Verse 2 [V2]' },
+  { val: 'C', label: 'Chorus [C]' },
+  { val: 'C2', label: 'Chorus 2 [C2]' },
+  { val: 'P', label: 'Pre-Chorus [P]' },
+  { val: 'B', label: 'Bridge [B]' },
+  { val: 'SOLO', label: 'Steel Solo' },
+  { val: 'TURN', label: 'Turnaround' },
+  { val: 'TA', label: 'Tag [TA]' },
+  { val: 'OUT', label: 'Outro [OUT]' }
+];
+
+export const DEFAULT_CHART: NnsChartDocument = {
+  id: 'chart_default',
+  title: 'Heartaches & Steel Strings',
+  subtitle: 'Classic Nashville Studio Ballad',
+  keyRoot: 'G',
+  timeSig: '4/4',
+  bpm: 76,
+  feelText: 'Slow Country Ballad',
+  referenceSong: 'Like: "Crazy" / "Together Again"',
+  pickupBoxText: '"1 2 3 4 . 1 2 .." Steel P\'ups',
+  rows: [
+    {
+      id: 'row_intro',
+      sectionBadge: 'I',
+      sectionUnderline: true,
+      rightMarginCue: 'Steel Lead In',
+      rowNote: 'Swell volume pedal smoothly on the 1 diamond into verse',
+      measures: [
+        {
+          id: 'm_i1',
+          rehearsalMark: 'A',
+          dynamicMark: 'mp',
+          hairpin: 'cresc',
+          melodyNumbers: '5↓ 1 3 5',
+          chords: [{ id: 'c1', degree: '1', quality: '', diamond: true }],
+          boxed: false
+        },
+        {
+          id: 'm_i2',
+          melodyNumbers: '6 4 1 6↓',
+          chords: [{ id: 'c2', degree: '4', quality: '', diamond: true }],
+          boxed: false
+        },
+        {
+          id: 'm_i3',
+          dynamicMark: 'mf',
+          melodyNumbers: '5 3 2 7↓',
+          chords: [
+            { id: 'c3_1', degree: '1', quality: '', hashMarks: 2 },
+            { id: 'c3_2', degree: '5', quality: '7', hashMarks: 2, push: true, tieNext: true }
+          ],
+          boxed: false
+        },
+        {
+          id: 'm_i4',
+          tempoText: 'a tempo',
+          barlineStyle: 'double',
+          melodyNumbers: '1',
+          chords: [{ id: 'c4', degree: '1', quality: '', cutOff: 'dot' }],
+          boxed: false
+        }
+      ]
+    },
+    {
+      id: 'row_verse1',
+      sectionBadge: 'V1',
+      sectionUnderline: true,
+      rightMarginCue: 'Fiddle fill',
+      measures: [
+        {
+          id: 'm_v1_1',
+          rehearsalMark: 'B',
+          dynamicMark: 'p',
+          chords: [{ id: 'c_v1_1', degree: '1', quality: '' }],
+          lyricsBelow: 'When the neon lights go down...'
+        },
+        {
+          id: 'm_v1_2',
+          chords: [{ id: 'c_v1_2', degree: '4', quality: '' }]
+        },
+        {
+          id: 'm_v1_3',
+          chords: [{ id: 'c_v1_3', degree: '1', quality: '' }]
+        },
+        {
+          id: 'm_v1_4',
+          hairpin: 'cresc',
+          chords: [{ id: 'c_v1_4', degree: '5', quality: '7', walkDir: 'up' }]
+        }
+      ]
+    },
+    {
+      id: 'row_verse1_b',
+      sectionBadge: '',
+      measures: [
+        {
+          id: 'm_v1_5',
+          chords: [{ id: 'c_v1_5', degree: '1', quality: '' }]
+        },
+        {
+          id: 'm_v1_6',
+          chords: [{ id: 'c_v1_6', degree: '4', quality: '' }]
+        },
+        {
+          id: 'm_v1_7',
+          chords: [
+            { id: 'c_v1_7_1', degree: '1', quality: '', bassDegree: '3', hashMarks: 2 },
+            { id: 'c_v1_7_2', degree: '5', quality: '7', hashMarks: 2 }
+          ]
+        },
+        {
+          id: 'm_v1_8',
+          chords: [{ id: 'c_v1_8', degree: '1', quality: '', cutOff: 'caret' }]
+        }
+      ]
+    },
+    {
+      id: 'row_chorus',
+      sectionBadge: 'C',
+      sectionUnderline: true,
+      rightMarginCue: 'Steel Fill',
+      measures: [
+        {
+          id: 'm_c1',
+          repeatStart: true,
+          chords: [{ id: 'cc1', degree: '4', quality: 'Δ' }]
+        },
+        {
+          id: 'm_c2',
+          chords: [{ id: 'cc2', degree: '1', quality: '', bassDegree: '3' }]
+        },
+        {
+          id: 'm_c3',
+          chords: [
+            { id: 'cc3_1', degree: '6', quality: '-7', hashMarks: 2 },
+            { id: 'cc3_2', degree: '2', quality: '7', hashMarks: 2 }
+          ]
+        },
+        {
+          id: 'm_c4',
+          repeatEnd: true,
+          chords: [{ id: 'cc4', degree: '5', quality: '7', diamond: true }]
+        }
+      ]
+    }
+  ]
+};
+
+export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
+  psg,
+  currentNeck,
+  highlightedFret,
+  activeGripOverride,
+  tabSteps,
+  onStampGripToChart,
+  onSendToTabWriter,
+  onSendToProgressionLab,
+  onSelectGripOnNeck
+}) => {
+  const [doc, setDoc] = React.useState<NnsChartDocument>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_NNS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.rows) && parsed.rows.length > 0) {
+          return parsed;
+        }
+      }
+    } catch (e) {}
+    return DEFAULT_CHART;
+  });
+
+  const [selectedMeasureId, setSelectedMeasureId] = React.useState<string | null>('m_i1');
+  const [selectedChordId, setSelectedChordId] = React.useState<string | null>('c1');
+  const [showLetterHints, setShowLetterHints] = React.useState<boolean>(true);
+  const [isPaperPreview, setIsPaperPreview] = React.useState<boolean>(false);
+  const [isPlayingChart, setIsPlayingChart] = React.useState<boolean>(false);
+  const [activePlayMeasureId, setActivePlayMeasureId] = React.useState<string | null>(null);
+  const [quickChartText, setQuickChartText] = React.useState<string>('');
+  const [copiedMeasure, setCopiedMeasure] = React.useState<NnsMeasure | null>(null);
+  const [rapidKeyMode, setRapidKeyMode] = React.useState<boolean>(true);
+  const [activeKeypadTab, setActiveKeypadTab] = React.useState<StudioKeypadTab>('notes');
+  const [historyStack, setHistoryStack] = React.useState<HistoryStackState<NnsChartDocument>>(() => ({
+    past: [],
+    present: doc,
+    future: []
+  }));
+  const canvasRef = React.useRef<HTMLDivElement | null>(null);
+  const [measuredCanvasHeight, setMeasuredCanvasHeight] = React.useState<number>(0);
+
+  const updateDoc = React.useCallback((newDoc: NnsChartDocument, recordHistory: boolean = true) => {
+    setDoc(newDoc);
+    if (recordHistory) {
+      setHistoryStack(prev => pushHistoryState(prev, newDoc));
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY_NNS, JSON.stringify(newDoc));
+    } catch (e) {}
+  }, []);
+
+  const handleUndo = React.useCallback(() => {
+    setHistoryStack(prev => {
+      if (prev.past.length === 0) return prev;
+      const next = undoHistoryState(prev);
+      setDoc(next.present);
+      try {
+        localStorage.setItem(STORAGE_KEY_NNS, JSON.stringify(next.present));
+      } catch (e) {}
+      return next;
+    });
+  }, []);
+
+  const handleRedo = React.useCallback(() => {
+    setHistoryStack(prev => {
+      if (prev.future.length === 0) return prev;
+      const next = redoHistoryState(prev);
+      setDoc(next.present);
+      try {
+        localStorage.setItem(STORAGE_KEY_NNS, JSON.stringify(next.present));
+      } catch (e) {}
+      return next;
+    });
+  }, []);
+
+  const columnLayout: 1 | 2 = doc.columnLayout === 2 ? 2 : 1;
+  const autoFitOnePage: boolean = doc.autoFitOnePage !== false;
+  const manualPrintScale: number = doc.manualPrintScale ?? 1.0;
+  const chromaticColorMode: boolean = doc.chromaticColorMode !== false;
+  const showMelodyDegreeStrip: boolean = doc.showMelodyDegreeStrip !== false;
+  const scoreViewFilter = doc.scoreViewFilter || 'full';
+
+  // Collapsible UI drawers to keep the Chart Writer clean and uncluttered
+  const [showSongSetupDrawer, setShowSongSetupDrawer] = React.useState<boolean>(false);
+  const [showQuickEntryDrawer, setShowQuickEntryDrawer] = React.useState<boolean>(false);
+  const [showTravelRulerDrawer, setShowTravelRulerDrawer] = React.useState<boolean>(false);
+  const [showLibraryDrawer, setShowLibraryDrawer] = React.useState<boolean>(false);
+  const [isInspectorModalOpen, setIsInspectorModalOpen] = React.useState<boolean>(false);
+  const [staffMelodyMode, setStaffMelodyMode] = React.useState<boolean>(true);
+  const [libraryStatusMsg, setLibraryStatusMsg] = React.useState<string>('');
+  const importChartInputRef = React.useRef<HTMLInputElement | null>(null);
+  const importLibraryInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const layout = useModuleLayout('chart_writer', DEFAULT_CHART_WRITER_MODULES);
+
+  // Local Storage Chart Library State
+  const [chartLibrary, setChartLibrary] = React.useState<NnsChartDocument[]>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_NNS_LIBRARY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+        if (parsed && Array.isArray(parsed.charts)) return parsed.charts;
+      }
+    } catch (e) {}
+    return [DEFAULT_CHART];
+  });
+
+  const persistLibrary = React.useCallback((nextLib: NnsChartDocument[]) => {
+    setChartLibrary(nextLib);
+    try {
+      localStorage.setItem(STORAGE_KEY_NNS_LIBRARY, JSON.stringify(nextLib));
+    } catch (e) {}
+  }, []);
+
+  const flashLibraryStatus = (msg: string) => {
+    setLibraryStatusMsg(msg);
+    setTimeout(() => setLibraryStatusMsg(''), 3200);
+  };
+
+  // Clear / New Blank Chart
+  const handleClearNewChart = () => {
+    const now = Date.now();
+    const blankRows: NnsChartRow[] = [
+      {
+        id: `r_new_1_${now}`,
+        sectionBadge: 'I',
+        sectionUnderline: true,
+        measures: [0, 1, 2, 3].map(idx => ({
+          id: `m_new_1_${now}_${idx}`,
+          chords: [{ id: `c_new_1_${now}_${idx}`, degree: '1', quality: '' }]
+        }))
+      },
+      {
+        id: `r_new_2_${now}`,
+        sectionBadge: 'V',
+        sectionUnderline: true,
+        measures: [0, 1, 2, 3].map(idx => ({
+          id: `m_new_2_${now}_${idx}`,
+          chords: [{ id: `c_new_2_${now}_${idx}`, degree: '1', quality: '' }]
+        }))
+      }
+    ];
+    const blankChart: NnsChartDocument = {
+      id: `chart_${now}`,
+      title: 'Untitled Nashville Chart',
+      subtitle: '',
+      keyRoot: doc.keyRoot || 'G',
+      timeSig: '4/4',
+      bpm: 100,
+      feelText: 'Medium Studio Groove',
+      referenceSong: '',
+      pickupBoxText: '',
+      columnLayout: 1,
+      autoFitOnePage: true,
+      manualPrintScale: 1.0,
+      chromaticColorMode: true,
+      showMelodyDegreeStrip: true,
+      scoreViewFilter: 'full',
+      rows: blankRows
+    };
+    updateDoc(blankChart);
+    setSelectedMeasureId(blankRows[0].measures[0].id);
+    setSelectedChordId(blankRows[0].measures[0].chords[0].id);
+    flashLibraryStatus('Created fresh blank Nashville chart.');
+  };
+
+  // Save or Update Current Chart in Local Library
+  const handleSaveChartToLibrary = (asNewCopy: boolean = false) => {
+    const nowIso = new Date().toISOString();
+    const chartToSave: NnsChartDocument = {
+      ...JSON.parse(JSON.stringify(doc)),
+      id: asNewCopy || !doc.id || doc.id === 'chart_default' ? `chart_${Date.now()}` : doc.id,
+      title: asNewCopy ? `${doc.title || 'Untitled Chart'} (Copy)` : (doc.title || 'Untitled Chart')
+    };
+    (chartToSave as any).savedAt = nowIso;
+
+    const existingIdx = chartLibrary.findIndex(c => c.id === chartToSave.id);
+    let nextLib: NnsChartDocument[];
+    if (!asNewCopy && existingIdx >= 0) {
+      nextLib = [...chartLibrary];
+      nextLib[existingIdx] = chartToSave;
+    } else {
+      nextLib = [chartToSave, ...chartLibrary];
+    }
+    persistLibrary(nextLib);
+    if (chartToSave.id !== doc.id) {
+      updateDoc(chartToSave, false);
+    }
+    flashLibraryStatus(`Saved "${chartToSave.title}" to Local Chart Library (${nextLib.length} charts).`);
+  };
+
+  const handleDeleteChartFromLibrary = (chartId: string) => {
+    const nextLib = chartLibrary.filter(c => c.id !== chartId);
+    persistLibrary(nextLib);
+    flashLibraryStatus('Removed chart from Local Chart Library.');
+  };
+
+  // Export Individual Chart as JSON
+  const handleExportSingleChartJson = (targetChart: NnsChartDocument = doc) => {
+    const payload = JSON.stringify(targetChart, null, 2);
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeName = (targetChart.title || 'nashville-chart').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    a.href = url;
+    a.download = `${safeName}.nns-chart.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    flashLibraryStatus(`Exported "${targetChart.title}" (.json).`);
+  };
+
+  // Export Entire Chart Library as JSON
+  const handleExportLibraryJson = () => {
+    const bundle = {
+      type: 'pedalgogue_nns_chart_library',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      charts: chartLibrary
+    };
+    const payload = JSON.stringify(bundle, null, 2);
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pedalgogue-chart-library-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    flashLibraryStatus(`Exported full Chart Library (${chartLibrary.length} charts).`);
+  };
+
+  // Import Individual Chart or Entire Chart Library from JSON file
+  const handleImportJsonFile = (e: React.ChangeEvent<HTMLInputElement>, mode: 'single' | 'library') => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const parsed = JSON.parse(String(ev.target?.result || ''));
+        if (parsed && Array.isArray(parsed.charts)) {
+          // Imported a Chart Library bundle
+          const validCharts = parsed.charts.filter((c: any) => c && Array.isArray(c.rows));
+          if (validCharts.length > 0) {
+            const mergedMap = new Map<string, NnsChartDocument>();
+            validCharts.forEach((c: NnsChartDocument) => mergedMap.set(c.id || `imp_${Math.random()}`, c));
+            chartLibrary.forEach(c => {
+              if (!mergedMap.has(c.id)) mergedMap.set(c.id, c);
+            });
+            const merged = Array.from(mergedMap.values());
+            persistLibrary(merged);
+            if (mode === 'single') {
+              updateDoc(validCharts[0]);
+            }
+            flashLibraryStatus(`Imported ${validCharts.length} chart(s) into Local Chart Library.`);
+          }
+        } else if (Array.isArray(parsed)) {
+          const validCharts = parsed.filter((c: any) => c && Array.isArray(c.rows));
+          if (validCharts.length > 0) {
+            persistLibrary([...validCharts, ...chartLibrary]);
+            flashLibraryStatus(`Imported ${validCharts.length} chart(s) into Local Chart Library.`);
+          }
+        } else if (parsed && Array.isArray(parsed.rows)) {
+          // Imported a single NnsChartDocument
+          const importedChart: NnsChartDocument = {
+            ...parsed,
+            id: parsed.id || `chart_imp_${Date.now()}`
+          };
+          updateDoc(importedChart);
+          const nextLib = [importedChart, ...chartLibrary.filter(c => c.id !== importedChart.id)];
+          persistLibrary(nextLib);
+          const firstM = importedChart.rows[0]?.measures[0];
+          if (firstM) {
+            setSelectedMeasureId(firstM.id);
+            setSelectedChordId(firstM.chords[0]?.id || null);
+          }
+          flashLibraryStatus(`Imported chart "${importedChart.title || 'Untitled'}" and saved to Library.`);
+        }
+      } catch (err) {
+        flashLibraryStatus('Invalid JSON file. Please select a valid Chart or Library JSON export.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  // Estimate visual print height & balanced 2-column split index so earlier rows read top-to-bottom on left
+  // and latter rows read top-to-bottom on right
+  const { splitRowIdx, computedAutoScale } = React.useMemo(() => {
+    const rowHeights = doc.rows.map(r => {
+      let h = 76; // Base phrase row height in print
+      const hasLyricsOrMelody = r.measures.some(m => m.lyricsBelow || m.melodyNumbers || m.rhythmBelow || m.freestyleNote);
+      const hasGrips = r.measures.some(m => Boolean(m.stampedGrip));
+      const hasMeasureTabs = r.measures.some(m => Boolean(m.stampedTabSteps && m.stampedTabSteps.length > 0));
+      const hasRowTab = Boolean(r.stampedTabSteps && r.stampedTabSteps.length > 0);
+      if (hasLyricsOrMelody) h += 28;
+      if (hasGrips) h += 215;
+      if (hasMeasureTabs) h += 150;
+      if (hasRowTab) h += 165;
+      if (r.rowNote) h += 20;
+      return h;
+    });
+
+    const totalRowHeight = rowHeights.reduce((a, b) => a + b, 0);
+    let bestSplit = Math.ceil(doc.rows.length / 2);
+    if (doc.rows.length > 1) {
+      let running = 0;
+      let minDiff = Infinity;
+      for (let i = 1; i < doc.rows.length; i++) {
+        running += rowHeights[i - 1];
+        const rightH = totalRowHeight - running;
+        // Slightly favor left column being >= right column
+        const diff = Math.abs(running - rightH);
+        if (diff < minDiff) {
+          minDiff = diff;
+          bestSplit = i;
+        }
+      }
+    }
+
+    const leftHeight = rowHeights.slice(0, bestSplit).reduce((a, b) => a + b, 0);
+    const rightHeight = rowHeights.slice(bestSplit).reduce((a, b) => a + b, 0);
+    const effectiveBodyHeight = columnLayout === 2 ? Math.max(leftHeight, rightHeight) : totalRowHeight;
+    const structuralPrintHeight = 96 + effectiveBodyHeight; // Header (96px) + body
+
+    // Printable single-sheet Letter height target (~920px at 96dpi with 0.3in margins)
+    const targetSinglePageHeight = 920;
+    const domRefHeight = measuredCanvasHeight > 120 ? measuredCanvasHeight * 0.84 : structuralPrintHeight;
+    const controllingHeight = Math.max(structuralPrintHeight, isPaperPreview ? measuredCanvasHeight : domRefHeight * 0.9);
+
+    let scale = 1.0;
+    if (controllingHeight > targetSinglePageHeight) {
+      scale = targetSinglePageHeight / controllingHeight;
+    }
+    // In 2-column mode with stamped vertical grips, ensure horizontal width also fits comfortably
+    const anyGripInTwoCol = columnLayout === 2 && doc.rows.some(r => r.measures.some(m => m.stampedGrip));
+    if (anyGripInTwoCol) {
+      scale = Math.min(scale, 0.78);
+    } else if (columnLayout === 2) {
+      scale = Math.min(scale, 0.92);
+    }
+
+    return {
+      splitRowIdx: Math.max(1, bestSplit),
+      computedAutoScale: Math.max(0.24, Math.min(1.0, Number(scale.toFixed(2))))
+    };
+  }, [doc.rows, columnLayout, measuredCanvasHeight, isPaperPreview]);
+
+  React.useEffect(() => {
+    const el = canvasRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        setMeasuredCanvasHeight(entry.contentRect.height);
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const effectivePrintScale = React.useMemo(() => {
+    const raw = autoFitOnePage ? computedAutoScale * manualPrintScale : manualPrintScale;
+    return Math.max(0.22, Math.min(1.15, Number(raw.toFixed(2))));
+  }, [autoFitOnePage, computedAutoScale, manualPrintScale]);
+
+
+  // Find selected measure, row, and chord (with automatic fallback to first measure on preset load)
+  let selRow: NnsChartRow | null = null;
+  let selMeasure: NnsMeasure | null = null;
+  let selChord: NnsChordItem | null = null;
+
+  for (const r of doc.rows) {
+    for (const m of r.measures) {
+      if (m.id === selectedMeasureId) {
+        selRow = r;
+        selMeasure = m;
+        selChord = m.chords.find(c => c.id === selectedChordId) || m.chords[0] || null;
+        break;
+      }
+    }
+    if (selMeasure) break;
+  }
+
+  if (!selMeasure && doc.rows[0]?.measures[0]) {
+    selRow = doc.rows[0];
+    selMeasure = doc.rows[0].measures[0];
+    selChord = selMeasure.chords[0] || null;
+  }
+
+  // Solve best pedal steel grip for a given NnsChordItem in the chart's Key
+  const solveBestGripForChordItem = (item: NnsChordItem, anchorFret: number = highlightedFret): GripCandidate | null => {
+    const slot = nnsChordItemToChordSlot(item, doc.keyRoot);
+    const ch = new Chord(slot.root, slot.type, slot.bass);
+    const positions = findChordPositions(ch, psg, false, '4', false, 2, new Set());
+    if (!positions.length) return null;
+    // Sort by proximity to anchorFret + voicing score
+    const sorted = [...positions].sort((a, b) => {
+      const distA = Math.abs(a.fret - anchorFret) * 2.5 - (a.score || 0) * 0.1;
+      const distB = Math.abs(b.fret - anchorFret) * 2.5 - (b.score || 0) * 0.1;
+      return distA - distB;
+    });
+    return sorted[0];
+  };
+
+  // Audition single chord (or stamped grip if measure has one)
+  const handleAuditionChord = (item: NnsChordItem, measure?: NnsMeasure) => {
+    soundEngine.init();
+    if (measure?.stampedGrip) {
+      const g = measure.stampedGrip;
+      const tempPsg = psg.getCopy();
+      const act: Record<string, boolean> = {};
+      (g.mechList || []).forEach(m => { act[m] = true; });
+      tempPsg.applyActuatedState(act);
+      soundEngine.strumGrip(tempPsg.getNotesAt(g.fret), g.strings);
+      return;
+    }
+
+    const bestGrip = solveBestGripForChordItem(item, highlightedFret);
+    if (bestGrip) {
+      soundEngine.strumGrip(bestGrip.notesData || psg.getNotesAt(bestGrip.fret), bestGrip.strings);
+      if (onSelectGripOnNeck) {
+        onSelectGripOnNeck(bestGrip);
+      }
+    } else {
+      const slot = nnsChordItemToChordSlot(item, doc.keyRoot);
+      const ch = new Chord(slot.root, slot.type, slot.bass);
+      const notesAtFret = psg.getNotesAt(highlightedFret);
+      const ev = ch.evaluateVoicingAtFret(notesAtFret);
+      const mask = ev ? ev.strings : notesAtFret.map(d => (d?.note ? ch.contains(d) || 'R' : 0));
+      soundEngine.strumGrip(notesAtFret, mask);
+    }
+  };
+
+  // Play through the entire chart
+  React.useEffect(() => {
+    if (!isPlayingChart) {
+      setActivePlayMeasureId(null);
+      return;
+    }
+    soundEngine.ensureRunning();
+    const allMeasures: NnsMeasure[] = [];
+    doc.rows.forEach(r => r.measures.forEach(m => allMeasures.push(m)));
+    if (!allMeasures.length) {
+      setIsPlayingChart(false);
+      return;
+    }
+
+    let mIdx = 0;
+    const secPerBeat = 60 / Math.max(40, Math.min(240, doc.bpm));
+    const beatsPerMeasure = doc.timeSig === '3/4' ? 3 : doc.timeSig === '2/4' ? 2 : 4;
+    const measureDurationMs = Math.round(beatsPerMeasure * secPerBeat * 1000);
+
+    const playStep = () => {
+      if (mIdx >= allMeasures.length) {
+        setIsPlayingChart(false);
+        setActivePlayMeasureId(null);
+        return;
+      }
+      const meas = allMeasures[mIdx];
+      setActivePlayMeasureId(meas.id);
+
+      if (meas.chords.length === 1) {
+        handleAuditionChord(meas.chords[0], meas);
+      } else if (meas.chords.length > 1) {
+        meas.chords.forEach((ch, cIdx) => {
+          const delayMs = (measureDurationMs / meas.chords.length) * cIdx;
+          setTimeout(() => {
+            handleAuditionChord(ch);
+          }, delayMs);
+        });
+      }
+
+      mIdx++;
+    };
+
+    playStep();
+    const interval = setInterval(playStep, measureDurationMs);
+    return () => clearInterval(interval);
+  }, [isPlayingChart, doc.bpm, doc.timeSig, doc.keyRoot, doc.rows]);
+
+  // Transpose Chart Key
+  const handleTransposeKey = (semitones: number) => {
+    const curPC = Note.pitchClassFromName(doc.keyRoot);
+    const nextRoot = CHROMATIC_SHARP[((curPC + semitones) % 12 + 12) % 12];
+    updateDoc({ ...doc, keyRoot: nextRoot });
+  };
+
+  // Modify chord on selected measure
+  const handleUpdateSelectedChord = (updater: (prev: NnsChordItem) => NnsChordItem) => {
+    if (!selMeasure || !selChord) return;
+    const updatedRows = doc.rows.map(r => ({
+      ...r,
+      measures: r.measures.map(m => {
+        if (m.id !== selMeasure!.id) return m;
+        return {
+          ...m,
+          chords: m.chords.map(c => (c.id === selChord!.id ? updater(c) : c))
+        };
+      })
+    }));
+    updateDoc({ ...doc, rows: updatedRows });
+  };
+
+  // Modify measure attributes
+  const handleUpdateSelectedMeasure = (updater: (prev: NnsMeasure) => NnsMeasure) => {
+    if (!selMeasure) return;
+    const updatedRows = doc.rows.map(r => ({
+      ...r,
+      measures: r.measures.map(m => (m.id === selMeasure!.id ? updater(m) : m))
+    }));
+    updateDoc({ ...doc, rows: updatedRows });
+  };
+
+  // Add chord to selected measure (split bar)
+  const handleAddChordToMeasure = () => {
+    if (!selMeasure) return;
+    if (selMeasure.chords.length >= 4) return;
+    const newChord: NnsChordItem = {
+      id: `c_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      degree: '5',
+      quality: '',
+      hashMarks: 0
+    };
+    const updatedChords = [...selMeasure.chords, newChord];
+    handleUpdateSelectedMeasure(m => ({ ...m, chords: updatedChords }));
+    setSelectedChordId(newChord.id);
+  };
+
+  // Delete chord from measure
+  const handleDeleteChordFromMeasure = (chordId: string) => {
+    if (!selMeasure || selMeasure.chords.length <= 1) return;
+    const nextChords = selMeasure.chords.filter(c => c.id !== chordId);
+    handleUpdateSelectedMeasure(m => ({ ...m, chords: nextChords }));
+    setSelectedChordId(nextChords[0]?.id || null);
+  };
+
+  // Copy & Paste Measure (Score Clipboard)
+  const handleCopyMeasure = () => {
+    if (!selMeasure) return;
+    setCopiedMeasure(JSON.parse(JSON.stringify(selMeasure)));
+  };
+
+  const handlePasteMeasure = () => {
+    if (!selMeasure || !copiedMeasure) return;
+    const cloned: NnsMeasure = JSON.parse(JSON.stringify(copiedMeasure));
+    cloned.id = selMeasure.id;
+    cloned.chords = cloned.chords.map((c, idx) => ({
+      ...c,
+      id: `c_paste_${Date.now()}_${idx}`
+    }));
+    handleUpdateSelectedMeasure(() => cloned);
+    setSelectedChordId(cloned.chords[0]?.id || null);
+  };
+
+  // Apply Functional Harmony Next-Chord Suggestion
+  const handleApplyChordSuggestion = (
+    sug: FunctionalChordSuggestion,
+    mode: 'replace' | 'split' | 'next_measure'
+  ) => {
+    if (!selMeasure) return;
+    if (mode === 'replace') {
+      handleUpdateSelectedChord(ch => ({
+        ...ch,
+        degree: sug.degree,
+        quality: sug.quality,
+        bassDegree: sug.bassDegree
+      }));
+    } else if (mode === 'split') {
+      if (selMeasure.chords.length >= 4) return;
+      const newChord: NnsChordItem = {
+        id: `c_fn_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        degree: sug.degree,
+        quality: sug.quality,
+        bassDegree: sug.bassDegree
+      };
+      const updatedChords = [...selMeasure.chords, newChord];
+      handleUpdateSelectedMeasure(m => ({ ...m, chords: updatedChords }));
+      setSelectedChordId(newChord.id);
+      handleAuditionChord(newChord);
+    } else if (mode === 'next_measure') {
+      const flatMeasures: NnsMeasure[] = [];
+      doc.rows.forEach(r => r.measures.forEach(m => flatMeasures.push(m)));
+      const curIdx = flatMeasures.findIndex(m => m.id === selMeasure!.id);
+      const targetMeas = curIdx >= 0 && curIdx + 1 < flatMeasures.length ? flatMeasures[curIdx + 1] : null;
+      if (targetMeas) {
+        const newCh: NnsChordItem = {
+          id: `c_fn_${Date.now()}`,
+          degree: sug.degree,
+          quality: sug.quality,
+          bassDegree: sug.bassDegree
+        };
+        const updatedRows = doc.rows.map(r => ({
+          ...r,
+          measures: r.measures.map(m =>
+            m.id === targetMeas.id ? { ...m, chords: [newCh] } : m
+          )
+        }));
+        updateDoc({ ...doc, rows: updatedRows });
+        setSelectedMeasureId(targetMeas.id);
+        setSelectedChordId(newCh.id);
+        handleAuditionChord(newCh);
+      }
+    }
+  };
+
+  // Apply 4-Bar Cadence Macro Template to Active Row
+  const handleApplyCadenceMacroToRow = (macro: CadenceMacroPreset) => {
+    if (!selRow) return;
+    const updatedRows = doc.rows.map(r => {
+      if (r.id !== selRow!.id) return r;
+      const nextMeasures: NnsMeasure[] = macro.measures.map((mDef, idx) => {
+        const existingM = r.measures[idx];
+        return {
+          ...(existingM || {}),
+          id: existingM?.id || `m_mac_${Date.now()}_${idx}`,
+          boxed: mDef.boxed ?? existingM?.boxed,
+          dynamicMark: mDef.dynamicMark ?? existingM?.dynamicMark,
+          hairpin: mDef.hairpin ?? existingM?.hairpin,
+          chords: mDef.chords.map((cDef, cIdx) => ({
+            id: `c_mac_${Date.now()}_${idx}_${cIdx}`,
+            degree: cDef.degree,
+            quality: cDef.quality,
+            bassDegree: cDef.bassDegree,
+            diamond: cDef.diamond,
+            push: cDef.push,
+            tieNext: cDef.tieNext,
+            hashMarks: cDef.hashMarks,
+            cutOff: cDef.cutOff
+          }))
+        };
+      });
+      return { ...r, measures: nextMeasures };
+    });
+    updateDoc({ ...doc, rows: updatedRows });
+  };
+
+  // Rapid Score Keyboard Entry Mode Listener
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isInputFocused =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        if (isInputFocused) return;
+        e.preventDefault();
+        if (e.shiftKey) {
+          handleRedo();
+        } else {
+          handleUndo();
+        }
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
+        if (isInputFocused) return;
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+
+      if (isInputFocused) return;
+
+      // F1..F6 switch Studio Keypad Inspector tabs directly
+      const fMap: Record<string, StudioKeypadTab> = {
+        F1: 'notes',
+        F2: 'harmony',
+        F3: 'articulations',
+        F4: 'dynamics',
+        F5: 'barlines',
+        F6: 'melody_steel'
+      };
+      if (fMap[e.key]) {
+        e.preventDefault();
+        setActiveKeypadTab(fMap[e.key]);
+        return;
+      }
+
+      // Space toggles chart audio playback
+      if (e.key === ' ' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setIsPlayingChart(prev => !prev);
+        return;
+      }
+
+      if (!rapidKeyMode || !selMeasure) return;
+
+      // Scale Degrees 1..7
+      if (/^[1-7]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        const deg = e.key;
+        handleUpdateSelectedChord(c => {
+          const next = { ...c, degree: deg };
+          handleAuditionChord(next, selMeasure || undefined);
+          return next;
+        });
+        return;
+      }
+
+      // M or - toggles minor chord quality
+      if ((e.key === '-' || e.key.toLowerCase() === 'm') && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        handleUpdateSelectedChord(c => ({ ...c, quality: c.quality === '-' ? '' : '-' }));
+        return;
+      }
+
+      // Q cycles common chord qualities
+      if (e.key.toLowerCase() === 'q' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        const qCycle = ['', '-', '7', 'Δ', '-7', 'sus'];
+        handleUpdateSelectedChord(c => {
+          const idx = qCycle.indexOf(c.quality || '');
+          const nextQ = qCycle[(idx + 1) % qCycle.length];
+          return { ...c, quality: nextQ };
+        });
+        return;
+      }
+
+      if (e.key.toLowerCase() === 'd' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        handleUpdateSelectedChord(c => ({ ...c, diamond: !c.diamond }));
+        return;
+      }
+
+      if ((e.key.toLowerCase() === 'p' || e.key === '^') && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        handleUpdateSelectedChord(c => ({ ...c, push: !c.push }));
+        return;
+      }
+
+      if (e.key.toLowerCase() === 't' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        handleUpdateSelectedChord(c => ({ ...c, tieNext: !c.tieNext }));
+        return;
+      }
+
+      // R cycles engraved rhythmic figure stamp on the active chord
+      if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        const stampIds = [undefined, ...RHYTHM_FIGURE_STAMPS.map(f => f.id)];
+        handleUpdateSelectedChord(c => {
+          const curIdx = stampIds.indexOf(c.rhythmStampId);
+          const nextStamp = stampIds[(curIdx + 1) % stampIds.length];
+          return { ...c, rhythmStampId: nextStamp };
+        });
+        return;
+      }
+
+      if (e.key.toLowerCase() === 's' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        handleAddChordToMeasure();
+        return;
+      }
+
+      if (e.key.toLowerCase() === 'b' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        handleUpdateSelectedMeasure(m => ({ ...m, boxed: !m.boxed }));
+        return;
+      }
+
+      if (e.key.toLowerCase() === 'c' && !e.altKey) {
+        e.preventDefault();
+        handleCopyMeasure();
+        return;
+      }
+
+      if (e.key.toLowerCase() === 'v' && !e.altKey) {
+        e.preventDefault();
+        handlePasteMeasure();
+        return;
+      }
+
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selChord && selMeasure.chords.length > 1) {
+        e.preventDefault();
+        handleDeleteChordFromMeasure(selChord.id);
+        return;
+      }
+
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const flatMeasures: NnsMeasure[] = [];
+        doc.rows.forEach(r => r.measures.forEach(m => flatMeasures.push(m)));
+        const mIdx = flatMeasures.findIndex(m => m.id === selMeasure!.id);
+        if (mIdx === -1) return;
+        const cIdx = selMeasure.chords.findIndex(c => c.id === selChord?.id);
+
+        if (e.key === 'ArrowRight') {
+          if (cIdx >= 0 && cIdx + 1 < selMeasure.chords.length) {
+            setSelectedChordId(selMeasure.chords[cIdx + 1].id);
+          } else if (mIdx + 1 < flatMeasures.length) {
+            const nextM = flatMeasures[mIdx + 1];
+            setSelectedMeasureId(nextM.id);
+            setSelectedChordId(nextM.chords[0]?.id || null);
+          }
+        } else {
+          if (cIdx > 0) {
+            setSelectedChordId(selMeasure.chords[cIdx - 1].id);
+          } else if (mIdx > 0) {
+            const prevM = flatMeasures[mIdx - 1];
+            setSelectedMeasureId(prevM.id);
+            setSelectedChordId(prevM.chords[prevM.chords.length - 1]?.id || null);
+          }
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!selRow) return;
+        const rIdx = doc.rows.findIndex(r => r.id === selRow!.id);
+        const mColIdx = selRow.measures.findIndex(m => m.id === selMeasure!.id);
+        const targetRowIdx = e.key === 'ArrowDown' ? rIdx + 1 : rIdx - 1;
+        if (targetRowIdx >= 0 && targetRowIdx < doc.rows.length) {
+          const targetRow = doc.rows[targetRowIdx];
+          const targetMeas =
+            targetRow.measures[Math.min(Math.max(0, mColIdx), targetRow.measures.length - 1)];
+          if (targetMeas) {
+            setSelectedMeasureId(targetMeas.id);
+            setSelectedChordId(targetMeas.chords[0]?.id || null);
+          }
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  // Build NnsStampedGrip from a GripCandidate
+  const buildStampedGrip = (grip: GripCandidate, label?: string): NnsStampedGrip => {
+    const stringsUsed: string[] = [];
+    (grip.strings || []).forEach((r, idx) => {
+      if (r) stringsUsed.push(`S${idx + 1}`);
+    });
+    return {
+      fret: grip.fret,
+      mechList: grip.mechList || [],
+      mechLabel: grip.mechLabel || 'Open',
+      strings: grip.strings || [],
+      stringFrets: grip.stringFrets,
+      notesSummary: `F${grip.fret} (${grip.mechLabel || 'Open'}) ${stringsUsed.slice(0, 4).join('·')}`,
+      customLabel: label || (grip.chord ? grip.chord.name : undefined)
+    };
+  };
+
+  // Stamp current fretboard grip onto selected measure frame
+  const handleStampCurrentGripToMeasure = () => {
+    if (!selMeasure) return;
+    const gripToStamp: GripCandidate = activeGripOverride || {
+      fret: highlightedFret,
+      mechList: Object.keys(psg.actuated).filter(m => psg.actuated[m]),
+      mechLabel: Object.keys(psg.actuated).filter(m => psg.actuated[m]).join(' + ') || 'Open',
+      strings: psg.getNotesAt(highlightedFret).map((d, idx) => (idx >= 2 && idx <= 5 && d?.note ? 'R' : 0)),
+      stringFrets: Array(psg.notes.length).fill(highlightedFret),
+      bassStringIdx: 5
+    };
+    const slot = selChord ? nnsChordItemToChordSlot(selChord, doc.keyRoot) : null;
+    const label = slot ? `${selChord?.degree}${selChord?.quality} (${formatConcertChordSlot(slot)})` : undefined;
+    handleUpdateSelectedMeasure(m => ({ ...m, stampedGrip: buildStampedGrip(gripToStamp, label) }));
+  };
+
+  // Auto-solve optimal grip for the selected measure's chord and stamp vertical slice
+  const handleAutoSolveGripForMeasure = () => {
+    if (!selMeasure || !selChord) return;
+    const solved = solveBestGripForChordItem(selChord, highlightedFret);
+    if (!solved) return;
+    const slot = nnsChordItemToChordSlot(selChord, doc.keyRoot);
+    const label = `${selChord.degree}${selChord.quality} (${formatConcertChordSlot(slot)})`;
+    handleUpdateSelectedMeasure(m => ({ ...m, stampedGrip: buildStampedGrip(solved, label) }));
+    if (onSelectGripOnNeck) onSelectGripOnNeck(solved);
+  };
+
+  // Auto-solve optimal voice-led grips for ALL measures in the chart
+  const handleAutoSolveAllMeasures = () => {
+    let currentAnchor = highlightedFret;
+    const updatedRows = doc.rows.map(r => ({
+      ...r,
+      measures: r.measures.map(m => {
+        const primaryChord = m.chords[0];
+        if (!primaryChord) return m;
+        const solved = solveBestGripForChordItem(primaryChord, currentAnchor);
+        if (!solved) return m;
+        currentAnchor = solved.fret;
+        const slot = nnsChordItemToChordSlot(primaryChord, doc.keyRoot);
+        const label = `${primaryChord.degree}${primaryChord.quality} (${formatConcertChordSlot(slot)})`;
+        return {
+          ...m,
+          stampedGrip: buildStampedGrip(solved, label)
+        };
+      })
+    }));
+    updateDoc({ ...doc, rows: updatedRows });
+  };
+
+  // Stamp current Tab Writer steps directly onto the selected Measure Frame
+  const handleStampTabToMeasureFrame = () => {
+    if (!selMeasure) return;
+    const validSteps = (tabSteps || []).filter(
+      st => st.type === 'bar' || st.type === 'rest' || Object.keys(st.notes || {}).length > 0
+    );
+    const stepsToStamp: TabStep[] =
+      validSteps.length > 0
+        ? JSON.parse(JSON.stringify(validSteps.slice(0, 6)))
+        : [
+            {
+              type: 'note',
+              duration: 'q',
+              chordLabel: selChord ? `${selChord.degree}${selChord.quality}` : '1',
+              notes: {
+                3: { fret: highlightedFret, mechs: Object.keys(psg.actuated).filter(m => psg.actuated[m] && psg.pedals[m]?.[3]), art: 'pluck', tie: false, midi: psg.getNoteAt(3, highlightedFret)?.note?.num || 64 },
+                4: { fret: highlightedFret, mechs: Object.keys(psg.actuated).filter(m => psg.actuated[m] && psg.pedals[m]?.[4]), art: 'pluck', tie: false, midi: psg.getNoteAt(4, highlightedFret)?.note?.num || 60 },
+                5: { fret: highlightedFret, mechs: Object.keys(psg.actuated).filter(m => psg.actuated[m] && psg.pedals[m]?.[5]), art: 'pluck', tie: false, midi: psg.getNoteAt(5, highlightedFret)?.note?.num || 55 }
+              }
+            }
+          ];
+
+    handleUpdateSelectedMeasure(m => ({
+      ...m,
+      stampedTabSteps: stepsToStamp,
+      stampedTabLabel: `${selChord ? `${selChord.degree}${selChord.quality}` : 'Measure'} Lick`
+    }));
+  };
+
+  // Stamp current Tab arrangement onto selected row
+  const handleStampTabToRow = (rowId: string) => {
+    if (!tabSteps || !tabSteps.length) return;
+    const updatedRows = doc.rows.map(r => {
+      if (r.id !== rowId) return r;
+      return {
+        ...r,
+        stampedTabSteps: JSON.parse(JSON.stringify(tabSteps)),
+        stampedTabLabel: 'Pedal Steel Tab Lick'
+      };
+    });
+    updateDoc({ ...doc, rows: updatedRows });
+  };
+
+  // Export entire NNS Chart to Progression Lab
+  const handleExportToProgressionLab = () => {
+    if (!onSendToProgressionLab) return;
+    const slots: ChordSlot[] = [];
+    doc.rows.forEach(r => {
+      r.measures.forEach(m => {
+        m.chords.forEach(ch => {
+          slots.push(nnsChordItemToChordSlot(ch, doc.keyRoot));
+        });
+      });
+    });
+    if (slots.length > 0) {
+      onSendToProgressionLab(slots, doc.keyRoot, doc.bpm);
+    }
+  };
+
+  // Export entire NNS Chart to Tab Writer
+  const handleExportChartToTabWriter = () => {
+    if (!onSendToTabWriter) return;
+    let anchor = highlightedFret;
+    const steps: TabStep[] = [];
+
+    doc.rows.forEach(r => {
+      r.measures.forEach((m, mIdx) => {
+        if (m.stampedTabSteps && m.stampedTabSteps.length > 0) {
+          m.stampedTabSteps.forEach(st => steps.push(JSON.parse(JSON.stringify(st))));
+        } else if (m.stampedGrip) {
+          const g = m.stampedGrip;
+          const tempPsg = psg.getCopy();
+          const act: Record<string, boolean> = {};
+          (g.mechList || []).forEach(mech => { act[mech] = true; });
+          tempPsg.applyActuatedState(act);
+
+          const notesMap: Record<number, any> = {};
+          (g.strings || []).forEach((role, sIdx) => {
+            if (!role) return;
+            const f = g.stringFrets && g.stringFrets[sIdx] !== null ? g.stringFrets[sIdx]! : g.fret;
+            const mechs = (g.mechList || []).filter(mech => psg.pedals[mech]?.[sIdx]);
+            const cellD = tempPsg.getNoteAt(sIdx, f);
+            notesMap[sIdx] = {
+              fret: f,
+              mechs,
+              art: 'pluck',
+              tie: false,
+              midi: cellD?.note?.num || 60
+            };
+          });
+          const ch0 = m.chords[0];
+          const slot = ch0 ? nnsChordItemToChordSlot(ch0, doc.keyRoot) : null;
+          steps.push({
+            type: 'note',
+            duration: ch0?.diamond ? 'w' : 'q',
+            chordLabel: ch0 ? `${ch0.degree}${ch0.quality}${slot ? ` (${formatConcertChordSlot(slot)})` : ''}` : '',
+            notes: notesMap
+          });
+          anchor = g.fret;
+        } else {
+          m.chords.forEach(ch => {
+            const solved = solveBestGripForChordItem(ch, anchor);
+            const slot = nnsChordItemToChordSlot(ch, doc.keyRoot);
+            const notesMap: Record<number, any> = {};
+            if (solved) {
+              anchor = solved.fret;
+              const tempPsg = psg.getCopy();
+              const act: Record<string, boolean> = {};
+              (solved.mechList || []).forEach(mech => { act[mech] = true; });
+              tempPsg.applyActuatedState(act);
+
+              (solved.strings || []).forEach((role, sIdx) => {
+                if (!role) return;
+                const f = solved.stringFrets && solved.stringFrets[sIdx] !== null ? solved.stringFrets[sIdx]! : solved.fret;
+                const mechs = (solved.mechList || []).filter(mech => psg.pedals[mech]?.[sIdx]);
+                const cellD = tempPsg.getNoteAt(sIdx, f);
+                notesMap[sIdx] = {
+                  fret: f,
+                  mechs,
+                  art: 'pluck',
+                  tie: false,
+                  midi: cellD?.note?.num || 60
+                };
+              });
+            }
+            steps.push({
+              type: 'note',
+              duration: ch.diamond ? 'w' : m.chords.length === 2 ? 'h' : 'q',
+              chordLabel: `${ch.degree}${ch.quality} (${formatConcertChordSlot(slot)})`,
+              notes: notesMap
+            });
+          });
+        }
+        // Add measure barline
+        if (mIdx < r.measures.length - 1 || r !== doc.rows[doc.rows.length - 1]) {
+          steps.push({ type: 'bar' });
+        }
+      });
+    });
+
+    if (steps.length > 0) {
+      onSendToTabWriter(steps, doc.title, doc.bpm);
+    }
+  };
+
+  // Add row
+  const handleAddRow = () => {
+    const newRowId = `row_${Date.now()}`;
+    const newMeasures: NnsMeasure[] = Array.from({ length: 4 }, (_, i) => ({
+      id: `m_${newRowId}_${i + 1}`,
+      chords: [{ id: `c_${newRowId}_${i + 1}`, degree: '1', quality: '' }]
+    }));
+    const newRow: NnsChartRow = {
+      id: newRowId,
+      sectionBadge: 'V2',
+      sectionUnderline: true,
+      measures: newMeasures
+    };
+    updateDoc({ ...doc, rows: [...doc.rows, newRow] });
+    setSelectedMeasureId(newMeasures[0].id);
+    setSelectedChordId(newMeasures[0].chords[0].id);
+  };
+
+  // Add extra 5th measure with Phrase Dot • to a row
+  const handleAddExtraMeasureToRow = (rowId: string) => {
+    const updatedRows = doc.rows.map(r => {
+      if (r.id !== rowId || r.measures.length >= 6) return r;
+      const newM: NnsMeasure = {
+        id: `m_${Date.now()}`,
+        phraseDotBefore: r.measures.length === 4,
+        chords: [{ id: `c_${Date.now()}`, degree: '1', quality: '' }]
+      };
+      return { ...r, measures: [...r.measures, newM] };
+    });
+    updateDoc({ ...doc, rows: updatedRows });
+  };
+
+  // Delete measure from row
+  const handleDeleteMeasureFromRow = (rowId: string, measureId: string) => {
+    const updatedRows = doc.rows.map(r => {
+      if (r.id !== rowId || r.measures.length <= 1) return r;
+      return { ...r, measures: r.measures.filter(m => m.id !== measureId) };
+    });
+    updateDoc({ ...doc, rows: updatedRows });
+  };
+
+  // Delete row
+  const handleDeleteRow = (rowId: string) => {
+    if (doc.rows.length <= 1) return;
+    const nextRows = doc.rows.filter(r => r.id !== rowId);
+    updateDoc({ ...doc, rows: nextRows });
+    if (selRow?.id === rowId) {
+      setSelectedMeasureId(nextRows[0]?.measures[0]?.id || null);
+    }
+  };
+
+  // Parse Quick NNS Text String into a New Row
+  const handleParseQuickNnsRow = () => {
+    if (!quickChartText.trim()) return;
+    // Split by | or whitespace groups
+    const rawMeasures = quickChartText.includes('|')
+      ? quickChartText.split('|').map(s => s.trim()).filter(Boolean)
+      : quickChartText.trim().split(/\s+/);
+
+    if (!rawMeasures.length) return;
+    const chunks: string[][] = [];
+    for (let i = 0; i < rawMeasures.length; i += 4) {
+      chunks.push(rawMeasures.slice(i, i + 4));
+    }
+
+    const newRows: NnsChartRow[] = chunks.map((chunk, cIdx) => ({
+      id: `row_q_${Date.now()}_${cIdx}`,
+      sectionBadge: cIdx === 0 ? 'V' : '',
+      sectionUnderline: cIdx === 0,
+      measures: chunk.map((mStr, mIdx) => {
+        const subTokens = mStr.split(/\s+/).filter(Boolean);
+        const chordItems: NnsChordItem[] = subTokens.map((tok, tIdx) => {
+          const isDiamond = tok.startsWith('<') && tok.endsWith('>');
+          const clean = tok.replace(/[<>]/g, '');
+          const isPush = clean.startsWith('^') || clean.startsWith('>');
+          const noPush = clean.replace(/^[\^>]+/, '');
+          const slashParts = noPush.split('/');
+          const mainPart = slashParts[0] || '1';
+          const bassPart = slashParts[1];
+          const degMatch = mainPart.match(/^([b#]?[1-7])(.*)$/);
+          const degree = degMatch ? degMatch[1] : '1';
+          const quality = degMatch ? degMatch[2] : '';
+          return {
+            id: `cq_${Date.now()}_${cIdx}_${mIdx}_${tIdx}`,
+            degree,
+            quality,
+            bassDegree: bassPart,
+            diamond: isDiamond,
+            push: isPush
+          };
+        });
+        return {
+          id: `mq_${Date.now()}_${cIdx}_${mIdx}`,
+          chords: chordItems.length ? chordItems : [{ id: `cq_def_${mIdx}`, degree: '1', quality: '' }]
+        };
+      })
+    }));
+
+    updateDoc({ ...doc, rows: [...doc.rows, ...newRows] });
+    setQuickChartText('');
+  };
+
+  // Studio Chart Presets & Reference Templates
+  const handleLoadPreset = (key: string) => {
+    if (key === 'default') {
+      updateDoc(DEFAULT_CHART);
+    } else if (key === 'swing_low_pdf') {
+      updateDoc({
+        id: 'chart_swing_low',
+        title: 'Swing Low, Sweet Chariot',
+        subtitle: 'Traditional Spiritual — Melody Numbers, Pushes & Split Bars',
+        keyRoot: 'G',
+        timeSig: '4/4',
+        bpm: 84,
+        feelText: 'Gospel Ballad',
+        referenceSong: 'Traditional Gospel Arrangement',
+        pickupBoxText: '"3  1↓" Vocal Pickup',
+        rows: [
+          {
+            id: 'r_sl1',
+            sectionBadge: 'C',
+            sectionUnderline: true,
+            rightMarginCue: 'Vocal & Steel',
+            measures: [
+              {
+                id: 'm_sl1',
+                chords: [{ id: 'csl1', degree: '1', quality: '' }],
+                melodyNumbers: '3    1↓     3    1  1  6↓ 5↓',
+                lyricsBelow: 'Swing low, sweet cha-ri-ot,'
+              },
+              {
+                id: 'm_sl2',
+                chords: [
+                  { id: 'csl2_1', degree: '4', quality: '' },
+                  { id: 'csl2_2', degree: '1', quality: '', push: true, tieNext: true }
+                ],
+                melodyNumbers: '1  1  1  1  2  3   5  5  3',
+                lyricsBelow: 'Com-ing for to car-ry me home,'
+              },
+              {
+                id: 'm_sl3',
+                chords: [{ id: 'csl3', degree: '1', quality: '' }],
+                melodyNumbers: '6  5   3    5  1  1  6↓ 5↓',
+                lyricsBelow: 'Swing low, sweet cha-ri-ot,'
+              },
+              {
+                id: 'm_sl4',
+                chords: [
+                  { id: 'csl4_1', degree: '1', quality: '', hashMarks: 2 },
+                  { id: 'csl4_2', degree: '5', quality: '7', hashMarks: 1 },
+                  { id: 'csl4_3', degree: '1', quality: '', hashMarks: 1, diamond: true }
+                ],
+                melodyNumbers: '1  1  1  1  3  3  2   1',
+                lyricsBelow: 'Com-ing for to car-ry me home.'
+              }
+            ]
+          }
+        ]
+      });
+    } else if (key === 'whats_my_name_pdf') {
+      updateDoc({
+        id: 'chart_whats_my_name',
+        title: 'Studio Shuffle Etude',
+        subtitle: 'Session Chart Study — Boxed Bars, Phrase Dot (•), Walk-Ups & Cut-Offs',
+        keyRoot: 'A',
+        timeSig: '4/4',
+        bpm: 108,
+        feelText: 'Med. Shuffle',
+        referenceSong: 'Nashville Session Shuffle Study',
+        pickupBoxText: '"1 2 3 4 . 1 2 .." Band P\'ups',
+        rows: [
+          {
+            id: 'r_wn1',
+            sectionBadge: 'I',
+            sectionUnderline: true,
+            rightMarginCue: 'Steel Lead',
+            measures: [
+              { id: 'm_wn1', chords: [{ id: 'cwn1', degree: '1', quality: '' }] },
+              { id: 'm_wn2', chords: [{ id: 'cwn2', degree: '4', quality: '' }] },
+              {
+                id: 'm_wn3',
+                boxed: true,
+                timeSigChange: '(2/4)',
+                rhythmBelow: '♩   ♩',
+                chords: [
+                  { id: 'cwn3_1', degree: '1', quality: '', cutOff: 'caret' },
+                  { id: 'cwn3_2', degree: '5', quality: '', cutOff: 'caret' }
+                ]
+              },
+              {
+                id: 'm_wn4',
+                timeSigChange: '(4/4)',
+                chords: [{ id: 'cwn4', degree: '1', quality: '', diamond: true }]
+              }
+            ]
+          },
+          {
+            id: 'r_wn2',
+            sectionBadge: 'V',
+            sectionUnderline: true,
+            rightMarginCue: 'Gtr. Fill',
+            measures: [
+              { id: 'm_wn5', repeatStart: true, chords: [{ id: 'cwn5', degree: '1', quality: '', walkDir: 'up' }] },
+              { id: 'm_wn6', chords: [{ id: 'cwn6', degree: '2', quality: '-7' }] },
+              { id: 'm_wn7', chords: [{ id: 'cwn7', degree: '5', quality: '7' }] },
+              { id: 'm_wn8', chords: [{ id: 'cwn8', degree: '1', quality: '', walkDir: 'down' }] },
+              {
+                id: 'm_wn9',
+                phraseDotBefore: true,
+                repeatEnd: true,
+                chords: [
+                  { id: 'cwn9_1', degree: '6', quality: '-', hashMarks: 3 },
+                  { id: 'cwn9_2', degree: '5', quality: '7', hashMarks: 1, push: true }
+                ]
+              }
+            ]
+          },
+          {
+            id: 'r_wn3',
+            sectionBadge: 'C',
+            sectionUnderline: true,
+            modulationText: 'Mod ↗ 1 step to (B)',
+            measures: [
+              {
+                id: 'm_wn10',
+                boxed: true,
+                rhythmBelow: '♩.   ♪ ♩   ♩',
+                chords: [
+                  { id: 'cwn10_1', degree: '4', quality: '', hashMarks: 2 },
+                  { id: 'cwn10_2', degree: '5', quality: '7', hashMarks: 2, push: true, tieNext: true }
+                ]
+              },
+              { id: 'm_wn11', endingNum: '1.', chords: [{ id: 'cwn11', degree: '1', quality: '' }] },
+              { id: 'm_wn12', endingNum: '2.', chords: [{ id: 'cwn12', degree: '1', quality: '', bassDegree: '3' }] },
+              { id: 'm_wn13', chords: [{ id: 'cwn13', degree: '1', quality: '', diamond: true, cutOff: 'fermata' }] }
+            ]
+          }
+        ]
+      });
+    } else if (key === 'blues_12bar') {
+      const bRows: NnsChartRow[] = [
+        {
+          id: 'r_b1',
+          sectionBadge: 'I',
+          sectionUnderline: true,
+          measures: [
+            { id: 'm_b1', chords: [{ id: 'cb1', degree: '1', quality: '7' }] },
+            { id: 'm_b2', chords: [{ id: 'cb2', degree: '4', quality: '7' }] },
+            { id: 'm_b3', chords: [{ id: 'cb3', degree: '1', quality: '7' }] },
+            { id: 'm_b4', chords: [{ id: 'cb4', degree: '1', quality: '7' }] }
+          ]
+        },
+        {
+          id: 'r_b2',
+          sectionBadge: '',
+          measures: [
+            { id: 'm_b5', chords: [{ id: 'cb5', degree: '4', quality: '7' }] },
+            { id: 'm_b6', chords: [{ id: 'cb6', degree: '4', quality: '7' }] },
+            { id: 'm_b7', chords: [{ id: 'cb7', degree: '1', quality: '7' }] },
+            { id: 'm_b8', chords: [{ id: 'cb8', degree: '1', quality: '7' }] }
+          ]
+        },
+        {
+          id: 'r_b3',
+          sectionBadge: '',
+          measures: [
+            { id: 'm_b9', chords: [{ id: 'cb9', degree: '5', quality: '7' }] },
+            { id: 'm_b10', chords: [{ id: 'cb10', degree: '4', quality: '7' }] },
+            { id: 'm_b11', chords: [{ id: 'cb11', degree: '1', quality: '7' }] },
+            {
+              id: 'm_b12',
+              chords: [
+                { id: 'cb12_1', degree: '1', quality: '7', hashMarks: 2 },
+                { id: 'cb12_2', degree: '5', quality: '7', hashMarks: 2, push: true }
+              ]
+            }
+          ]
+        }
+      ];
+      updateDoc({
+        id: 'chart_blues',
+        title: '12-Bar Blues with Quick 4',
+        subtitle: 'Standard Texas Swing & Honky Tonk Form',
+        keyRoot: 'A',
+        timeSig: '4/4',
+        bpm: 110,
+        feelText: 'Driving Shuffle',
+        referenceSong: 'Texas Honky Tonk Standards',
+        pickupBoxText: 'Short Fiddle & Steel Lead-In',
+        rows: bRows
+      });
+    } else if (key === 'western_swing') {
+      const sRows: NnsChartRow[] = [
+        {
+          id: 'r_s1',
+          sectionBadge: 'I',
+          sectionUnderline: true,
+          measures: [
+            { id: 'm_s1', chords: [{ id: 'cs1', degree: '1', quality: '6' }] },
+            { id: 'm_s2', chords: [{ id: 'cs2', degree: '1', quality: '7' }] },
+            { id: 'm_s3', chords: [{ id: 'cs3', degree: '4', quality: '6' }] },
+            { id: 'm_s4', chords: [{ id: 'cs4', degree: '4', quality: '-6' }] }
+          ]
+        },
+        {
+          id: 'r_s2',
+          sectionBadge: 'V1',
+          sectionUnderline: true,
+          measures: [
+            { id: 'm_s5', chords: [{ id: 'cs5', degree: '1', quality: '6' }] },
+            { id: 'm_s6', chords: [{ id: 'cs6', degree: '6', quality: '7' }] },
+            { id: 'm_s7', chords: [{ id: 'cs7', degree: '2', quality: '7' }] },
+            { id: 'm_s8', chords: [{ id: 'cs8', degree: '5', quality: '7' }] }
+          ]
+        }
+      ];
+      updateDoc({
+        id: 'chart_swing',
+        title: 'Western Swing 8-Bar Cycle',
+        subtitle: 'Classic Dancehall Swing Progression',
+        keyRoot: 'C',
+        timeSig: '4/4',
+        bpm: 130,
+        feelText: 'Bright Western Swing',
+        referenceSong: 'Traditional Dancehall Swing',
+        pickupBoxText: '"1  2  3  4" Steel Walk-In',
+        rows: sRows
+      });
+    }
+  };
+
+  return (
+    <div className="console-unit p-4 space-y-4 font-sans text-slate-100">
+      {/* Streamlined Studio Action & View Bar (Hidden when printing) */}
+      <div className="nns-action-bar no-print space-y-2.5 pb-3 border-b border-slate-800">
+        {/* Row 1: Title, Key & Transpose, Template Selector, Functional Harmony Modal, Play & Print */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-base font-console font-bold text-white tracking-tight">
+              Chart Writer — Nashville Number Studio
+            </h2>
+            {/* Inline Key & Instant Transpose Pill */}
+            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900 border border-amber-500/40 font-mono text-xs">
+              <span className="text-[10px] font-bold uppercase text-amber-400">Key:</span>
+              <select
+                value={doc.keyRoot}
+                onChange={e => updateDoc({ ...doc, keyRoot: e.target.value })}
+                aria-label="Chart Key Center"
+                className="bg-transparent text-amber-300 font-bold text-xs focus:outline-none cursor-pointer"
+              >
+                {CHROMATIC_SHARP.map(k => (
+                  <option key={k} value={k} className="bg-slate-900">
+                    {k}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => handleTransposeKey(-1)}
+                className="px-1.5 py-0.2 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer"
+                title="Transpose down 1 half-step"
+              >
+                -1
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTransposeKey(1)}
+                className="px-1.5 py-0.2 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer"
+                title="Transpose up 1 half-step"
+              >
+                +1
+              </button>
+            </div>
+            <span className="text-xs font-mono text-slate-400">
+              {doc.timeSig} · {doc.bpm} BPM
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap font-mono text-xs">
+            {/* New / Clear Blank Chart Button */}
+            <button
+              type="button"
+              onClick={handleClearNewChart}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-emerald-500/50 text-emerald-300 font-bold whitespace-nowrap cursor-pointer"
+              title="Clear the current workspace and create a fresh, blank Nashville Number Chart"
+            >
+              <FilePlus2 className="w-3.5 h-3.5" />
+              <span>New / Clear Chart</span>
+            </button>
+
+            {/* Quick Save to Local Chart Library Button */}
+            <button
+              type="button"
+              onClick={() => handleSaveChartToLibrary(false)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-sky-700 hover:bg-sky-600 border border-sky-400/50 text-white font-bold whitespace-nowrap cursor-pointer"
+              title="Save current chart to your browser's Local Chart Library"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Save Chart</span>
+            </button>
+
+            {/* Open Local Chart Library & JSON Import/Export Manager */}
+            <button
+              type="button"
+              onClick={() => setShowLibraryDrawer(prev => !prev)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border font-bold whitespace-nowrap cursor-pointer ${
+                showLibraryDrawer
+                  ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
+                  : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-300'
+              }`}
+              title="Open Local Chart Library & JSON Import / Export Manager"
+            >
+              <FolderOpen className="w-3.5 h-3.5" />
+              <span>Library ({chartLibrary.length})</span>
+            </button>
+
+            {/* Preset Selector */}
+            <select
+              defaultValue=""
+              onChange={e => {
+                if (e.target.value) handleLoadPreset(e.target.value);
+              }}
+              title="Load a Nashville Number System studio chart template"
+              className="p-1.5 rounded-md bg-slate-900 border border-slate-700 text-slate-200 font-mono"
+            >
+              <option value="">— Load Studio Template —</option>
+              <option value="default">Heartaches &amp; Steel Strings (Ballad)</option>
+              <option value="swing_low_pdf">Swing Low, Sweet Chariot (Gospel Standard)</option>
+              <option value="whats_my_name_pdf">Studio Shuffle Etude (Boxed Bars &amp; Walk-Ups)</option>
+              <option value="blues_12bar">12-Bar Blues w/ Quick 4 (Shuffle)</option>
+              <option value="western_swing">Western Swing 8-Bar Cycle</option>
+            </select>
+
+            {/* Functional Harmony & Studio Inspector Modal Trigger */}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveKeypadTab('harmony');
+                setIsInspectorModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-purple-600/90 hover:bg-purple-500 border border-purple-400/50 text-white font-bold whitespace-nowrap cursor-pointer shadow-xs"
+              title="Open the Functional Harmony & Cadence Assistant Modal for the selected chord (Shortcut: F2)"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              <span>Functional Harmony</span>
+            </button>
+
+            {/* Undo / Redo History Buttons */}
+            <div className="inline-flex items-center p-0.5 rounded-md bg-slate-900 border border-slate-700">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={historyStack.past.length === 0}
+                title="Undo chart edit (Ctrl+Z)"
+                className="px-2 py-1 rounded text-slate-300 hover:text-white disabled:opacity-30 cursor-pointer"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={historyStack.future.length === 0}
+                title="Redo chart edit (Ctrl+Y)"
+                className="px-2 py-1 rounded text-slate-300 hover:text-white disabled:opacity-30 cursor-pointer"
+              >
+                <Redo2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Play Chart Audio */}
+            <button
+              type="button"
+              onClick={() => setIsPlayingChart(!isPlayingChart)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-bold text-white shadow-xs whitespace-nowrap shrink-0 cursor-pointer ${
+                isPlayingChart ? 'bg-rose-600 hover:bg-rose-500' : 'bg-emerald-600 hover:bg-emerald-500'
+              }`}
+              title="Play through the chart in real time through the Pedal Steel Audio Synthesizer"
+            >
+              {isPlayingChart ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span>{isPlayingChart ? 'Stop' : 'Play Chart'}</span>
+            </button>
+
+            {/* Print Button */}
+            <button
+              type="button"
+              onClick={() => {
+                if (canvasRef.current) {
+                  canvasRef.current.style.setProperty('--nns-print-scale', String(effectivePrintScale));
+                }
+                window.print();
+              }}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold shadow whitespace-nowrap shrink-0 cursor-pointer"
+              title={`Print single-page Nashville Number Chart at ${Math.round(effectivePrintScale * 100)}% scale`}
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print</span>
+            </button>
+          </div>
+        </div>
+
+        {libraryStatusMsg && (
+          <div className="px-3 py-1.5 rounded bg-emerald-950/70 border border-emerald-500/40 text-xs font-mono font-bold text-emerald-300 flex items-center justify-between">
+            <span>✓ {libraryStatusMsg}</span>
+            <button
+              type="button"
+              onClick={() => setLibraryStatusMsg('')}
+              className="text-slate-400 hover:text-white cursor-pointer"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* Row 2: Compact View Controls, Export Links & Collapsible Tool Drawers */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/70 font-mono text-[11px]">
+          {/* Left: Collapsible Tool Drawers */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setShowSongSetupDrawer(prev => !prev)}
+              className={`px-2.5 py-1 rounded-md border font-bold cursor-pointer transition-colors ${
+                showSongSetupDrawer
+                  ? 'bg-sky-600/30 border-sky-400 text-sky-200'
+                  : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+              }`}
+              title="Edit Song Title, Reference Artist, Time Signature, Tempo Feel, and Pickup Box"
+            >
+              {showSongSetupDrawer ? '▾' : '▸'} Song Setup &amp; Feel
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowQuickEntryDrawer(prev => !prev)}
+              className={`px-2.5 py-1 rounded-md border font-bold cursor-pointer transition-colors ${
+                showQuickEntryDrawer
+                  ? 'bg-sky-600/30 border-sky-400 text-sky-200'
+                  : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+              }`}
+              title="Type a line of Nashville numbers (e.g. <1> | 4 | 1 5/7 | 6- ^57) to append a 4-bar row"
+            >
+              {showQuickEntryDrawer ? '▾' : '▸'} Quick Text Entry
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowTravelRulerDrawer(prev => !prev)}
+              className={`px-2.5 py-1 rounded-md border font-bold cursor-pointer transition-colors ${
+                showTravelRulerDrawer
+                  ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                  : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+              }`}
+              title="Show horizontal Pedal Steel Voice-Leading & Fretboard Travel Ruler across all measures"
+            >
+              {showTravelRulerDrawer ? '▾' : '▸'} Voice-Leading Ruler
+            </button>
+
+            <ModuleLayoutToolbar
+              onExpandAll={layout.expandAll}
+              onCollapseAll={layout.collapseAll}
+              onResetLayout={layout.resetLayout}
+            />
+          </div>
+
+          {/* Right: View Layer, Layout, Color/Letter Toggles & Cross-Mode Export */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {/* Studio Score Layer View Filter */}
+            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700">
+              <Eye className="w-3 h-3 text-sky-400" />
+              <select
+                value={scoreViewFilter}
+                onChange={e =>
+                  updateDoc({
+                    ...doc,
+                    scoreViewFilter: e.target.value as 'full' | 'lead_sheet' | 'rhythm' | 'steel_arranger'
+                  })
+                }
+                title="Score Layer Filter: Choose which engraving layers are displayed on the score"
+                className="bg-transparent text-slate-200 font-bold text-[11px] focus:outline-none cursor-pointer"
+              >
+                <option value="full" className="bg-slate-900">View: Full Score</option>
+                <option value="lead_sheet" className="bg-slate-900">View: Lead Sheet</option>
+                <option value="rhythm" className="bg-slate-900">View: NNS Only</option>
+                <option value="steel_arranger" className="bg-slate-900">View: Steel Arranger</option>
+              </select>
+            </div>
+
+            {/* 1-Column vs 2-Column Song Flow Toggle */}
+            <div
+              className="inline-flex items-center p-0.5 rounded-md bg-slate-900 border border-slate-700"
+              role="group"
+              aria-label="Chart Column Layout"
+            >
+              <button
+                type="button"
+                onClick={() => updateDoc({ ...doc, columnLayout: 1 })}
+                className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${
+                  columnLayout === 1 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                1 Col
+              </button>
+              <button
+                type="button"
+                onClick={() => updateDoc({ ...doc, columnLayout: 2 })}
+                className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${
+                  columnLayout === 2 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                2 Col
+              </button>
+            </div>
+
+            {/* Staff Melody Engraving Toggle */}
+            <button
+              type="button"
+              onClick={() => setStaffMelodyMode(prev => !prev)}
+              title="Toggle rendering stamped melody lines & chord melodies as Engraved Treble/Bass Staff Notation vs Compact Numbers"
+              className={`px-2 py-1 rounded-md font-bold border cursor-pointer ${
+                staffMelodyMode
+                  ? 'bg-sky-950/80 text-sky-300 border-sky-500/60'
+                  : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+              }`}
+            >
+              𝄞 Staff Melody: {staffMelodyMode ? 'ON' : 'OFF'}
+            </button>
+
+            {/* Chromatic Scale-Degree Color Mode Toggle */}
+            <button
+              type="button"
+              onClick={() => updateDoc({ ...doc, chromaticColorMode: !chromaticColorMode })}
+              title="Toggle Chromatic Functional Scale-Degree Color Blocks & Proportional Beat Ruler"
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md font-bold border cursor-pointer ${
+                chromaticColorMode
+                  ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/60'
+                  : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+              }`}
+            >
+              <Palette className="w-3 h-3" />
+              <span>Colors: {chromaticColorMode ? 'ON' : 'OFF'}</span>
+            </button>
+
+            {/* Letter Chord Hints Toggle */}
+            <button
+              type="button"
+              onClick={() => setShowLetterHints(!showLetterHints)}
+              title="Toggle showing translated concert chord symbols (e.g. G, C, D7) beneath Nashville numbers"
+              className={`px-2 py-1 rounded-md font-bold border cursor-pointer ${
+                showLetterHints
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                  : 'bg-slate-900 text-slate-400 border-slate-700'
+              }`}
+            >
+              Letters: {showLetterHints ? 'ON' : 'OFF'}
+            </button>
+
+            {/* Paper Sheet Preview Toggle */}
+            <button
+              type="button"
+              onClick={() => setIsPaperPreview(!isPaperPreview)}
+              title="Toggle between Dark Studio View and White-Paper Nashville Lead Sheet Preview"
+              className={`px-2 py-1 rounded-md font-bold border cursor-pointer ${
+                isPaperPreview
+                  ? 'bg-white text-slate-950 border-amber-400'
+                  : 'bg-slate-900 text-slate-300 border-slate-700 hover:text-white'
+              }`}
+            >
+              Paper: {isPaperPreview ? 'ON' : 'OFF'}
+            </button>
+
+            {/* Auto-Solve All Grips */}
+            <button
+              type="button"
+              onClick={handleAutoSolveAllMeasures}
+              title="Automatically solve and stamp voice-led vertical pedal steel grip slices across all measures"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-600/90 hover:bg-indigo-500 text-white font-bold cursor-pointer"
+            >
+              <Wand2 className="w-3 h-3" />
+              <span>Auto-Grip</span>
+            </button>
+
+            {/* Send to Progression Lab */}
+            {onSendToProgressionLab && (
+              <button
+                type="button"
+                onClick={handleExportToProgressionLab}
+                title="Send this chart's chord progression to Progression Lab"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-sky-500/40 text-sky-300 font-bold cursor-pointer"
+              >
+                <ArrowRight className="w-3 h-3" />
+                <span>To Prog Lab</span>
+              </button>
+            )}
+
+            {/* Send to Tab Writer */}
+            {onSendToTabWriter && (
+              <button
+                type="button"
+                onClick={handleExportChartToTabWriter}
+                title="Convert this Nashville chart into a Tab Writer score"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300 font-bold cursor-pointer"
+              >
+                <FileSpreadsheet className="w-3 h-3" />
+                <span>To Tab</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Collapsible Drawer 0: Local Chart Library & JSON Import/Export Manager */}
+      {showLibraryDrawer && (
+        <div className="no-print p-3.5 rounded-xl bg-slate-950 border border-amber-500/40 space-y-3 font-mono text-xs shadow-lg">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
+            <div>
+              <h3 className="text-sm font-console font-bold text-amber-300 flex items-center gap-2">
+                <FolderOpen className="w-4 h-4" />
+                <span>Local Chart Library &amp; JSON Import / Export Manager</span>
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                Save charts to browser localStorage, organize your repertoire, and export/import single charts or your entire library as JSON.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => handleSaveChartToLibrary(false)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Save / Update Current</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSaveChartToLibrary(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Save As Copy</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExportSingleChartJson(doc)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 font-bold cursor-pointer"
+                title="Download the currently active chart as a standalone .json file"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export Chart (.JSON)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => importChartInputRef.current?.click()}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sky-300 font-bold cursor-pointer"
+                title="Import a single chart .json file into the workspace"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Import Chart (.JSON)</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportLibraryJson}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-indigo-950/90 hover:bg-indigo-900 border border-indigo-400/50 text-indigo-200 font-bold cursor-pointer"
+                title="Export all charts in your Local Chart Library as a single JSON archive"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export Full Library ({chartLibrary.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => importLibraryInputRef.current?.click()}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-indigo-950/90 hover:bg-indigo-900 border border-indigo-400/50 text-indigo-200 font-bold cursor-pointer"
+                title="Import and merge a Chart Library .json archive"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Import Library (.JSON)</span>
+              </button>
+
+              <input
+                ref={importChartInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={e => handleImportJsonFile(e, 'single')}
+                className="hidden"
+              />
+              <input
+                ref={importLibraryInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={e => handleImportJsonFile(e, 'library')}
+                className="hidden"
+              />
+            </div>
+          </div>
+
+          {/* Saved Charts Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-64 overflow-y-auto studio-scroll pr-1">
+            {chartLibrary.length === 0 ? (
+              <div className="col-span-full text-slate-400 py-4 text-center">
+                Your Local Chart Library is empty. Click &ldquo;Save / Update Current&rdquo; to store charts in localStorage.
+              </div>
+            ) : (
+              chartLibrary.map(savedChart => {
+                const isCurrent = savedChart.id === doc.id;
+                const totalBars = (savedChart.rows || []).reduce(
+                  (acc, r) => acc + (r.measures?.length || 0),
+                  0
+                );
+                return (
+                  <div
+                    key={savedChart.id}
+                    className={`p-2.5 rounded-lg border flex flex-col justify-between gap-2 transition-colors ${
+                      isCurrent
+                        ? 'bg-sky-950/40 border-sky-400'
+                        : 'bg-slate-900/90 border-slate-800 hover:border-slate-600'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-console font-bold text-white truncate">
+                          {savedChart.title || 'Untitled Chart'}
+                        </span>
+                        <span className="px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold text-[10px] shrink-0">
+                          Key: {savedChart.keyRoot}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">
+                        {savedChart.timeSig} · {savedChart.bpm} BPM · {totalBars} Bars · {savedChart.feelText || 'Standard'}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateDoc(JSON.parse(JSON.stringify(savedChart)));
+                          const firstM = savedChart.rows?.[0]?.measures?.[0];
+                          if (firstM) {
+                            setSelectedMeasureId(firstM.id);
+                            setSelectedChordId(firstM.chords[0]?.id || null);
+                          }
+                          flashLibraryStatus(`Loaded "${savedChart.title}" from Library.`);
+                        }}
+                        className="flex-1 px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold text-[10.5px] cursor-pointer"
+                      >
+                        Load Chart
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleExportSingleChartJson(savedChart)}
+                        className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-bold text-[10.5px] cursor-pointer"
+                        title="Export this chart as JSON"
+                      >
+                        .JSON
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteChartFromLibrary(savedChart.id)}
+                        className="px-2 py-1 rounded bg-slate-900 hover:bg-rose-950 border border-slate-800 text-slate-400 hover:text-rose-300 font-bold text-[10.5px] cursor-pointer"
+                        title="Delete from Local Chart Library"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Collapsible Drawer 1: Song Metadata, Pickup Box & Print Scale (Hidden when printing) */}
+      {showSongSetupDrawer && (
+        <div className="nns-metadata-inputs no-print grid grid-cols-1 md:grid-cols-12 gap-3 p-3 console-well text-xs font-mono">
+          <div className="md:col-span-5 space-y-1">
+            <label className="block text-[10px] font-bold uppercase text-slate-400">Song Title &amp; Reference Artist</label>
+            <div className="grid grid-cols-2 gap-1.5">
+              <input
+                type="text"
+                value={doc.title}
+                onChange={e => updateDoc({ ...doc, title: e.target.value })}
+                placeholder="Song Title"
+                className="p-1.5 rounded bg-slate-900 border border-slate-700 text-white font-bold"
+              />
+              <input
+                type="text"
+                value={doc.referenceSong || doc.subtitle || ''}
+                onChange={e => updateDoc({ ...doc, referenceSong: e.target.value, subtitle: e.target.value })}
+                placeholder='Like: "Crazy"'
+                className="p-1.5 rounded bg-slate-900 border border-slate-700 text-slate-300"
+              />
+            </div>
+          </div>
+
+          <div className="md:col-span-5 space-y-1">
+            <label className="block text-[10px] font-bold uppercase text-slate-400">Meter, Feel &amp; Pickup Box</label>
+            <div className="grid grid-cols-4 gap-1.5">
+              <select
+                value={doc.timeSig}
+                onChange={e => updateDoc({ ...doc, timeSig: e.target.value })}
+                className="p-1.5 rounded bg-slate-900 border border-slate-700 text-white font-bold"
+              >
+                <option value="4/4">4/4</option>
+                <option value="3/4">3/4</option>
+                <option value="6/8">6/8</option>
+                <option value="2/4">2/4</option>
+                <option value="¢">¢ (Cut)</option>
+              </select>
+              <input
+                type="text"
+                value={doc.feelText}
+                onChange={e => updateDoc({ ...doc, feelText: e.target.value })}
+                placeholder="Feel (e.g. Shuffle)"
+                className="p-1.5 rounded bg-slate-900 border border-slate-700 text-slate-200"
+              />
+              <input
+                type="text"
+                value={doc.pickupBoxText || ''}
+                onChange={e => updateDoc({ ...doc, pickupBoxText: e.target.value })}
+                placeholder="Pickup Box..."
+                className="col-span-2 p-1.5 rounded bg-slate-900 border border-slate-700 text-amber-200"
+              />
+            </div>
+          </div>
+
+          <div className="md:col-span-2 space-y-1">
+            <label className="block text-[10px] font-bold uppercase text-emerald-400">1-Page Print Scale</label>
+            <div className="flex items-center gap-1.5 p-1 rounded bg-slate-900 border border-slate-700">
+              <button
+                type="button"
+                onClick={() => updateDoc({ ...doc, autoFitOnePage: !autoFitOnePage })}
+                className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                  autoFitOnePage ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'
+                }`}
+              >
+                {autoFitOnePage ? 'AUTO' : 'MAN'}
+              </button>
+              <input
+                type="range"
+                min="0.35"
+                max="1.15"
+                step="0.02"
+                value={manualPrintScale}
+                onChange={e => updateDoc({ ...doc, manualPrintScale: parseFloat(e.target.value) || 1.0 })}
+                className="w-full accent-amber-400 cursor-pointer"
+              />
+              <span className="text-[10px] font-bold text-amber-300">{Math.round(effectivePrintScale * 100)}%</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Collapsible Drawer 2: Quick Text-to-NNS Row Appender (Hidden when printing) */}
+      {showQuickEntryDrawer && (
+        <div className="no-print flex flex-wrap items-center gap-2 p-2.5 console-well text-xs font-mono">
+          <span className="font-bold text-sky-400">Quick NNS Line:</span>
+          <input
+            type="text"
+            value={quickChartText}
+            onChange={e => setQuickChartText(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') handleParseQuickNnsRow();
+            }}
+            placeholder="Type numbers e.g.: <1> | 4 | 1 5/7 | 6- ^57  (use <1> for diamond, ^ for push, | for bar)"
+            className="flex-1 min-w-[260px] p-1.5 rounded bg-slate-900 border border-slate-700 text-white"
+          />
+          <button
+            type="button"
+            onClick={handleParseQuickNnsRow}
+            className="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer"
+          >
+            + Append NNS Row
+          </button>
+        </div>
+      )}
+
+      {/* Collapsible Drawer 3: Horizontal Voice-Leading & Fretboard Travel Ruler (Hidden when printing) */}
+      {showTravelRulerDrawer && (
+        <div className="no-print p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1.5 font-mono text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10.5px] font-bold uppercase tracking-wider text-amber-400">
+              Chromatic Scale-Degree &amp; Pedal Steel Voice-Leading Ruler
+            </span>
+            <span className="text-[10px] text-slate-400">
+              Click any step to jump to bar &amp; audition · Δ0f = Zero-bar-travel pedal pivot
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto studio-scroll pb-1">
+            {computeVoiceLeadingRuler(doc).map((step, idx) => {
+              const isStepSel = step.chordId === selectedChordId;
+              return (
+                <button
+                  key={`${step.measureId}_${step.chordId}_${idx}`}
+                  type="button"
+                  onClick={() => {
+                    setSelectedMeasureId(step.measureId);
+                    setSelectedChordId(step.chordId);
+                  }}
+                  style={{
+                    backgroundColor: isStepSel ? step.colorHex : step.colorHex + '22',
+                    borderColor: isStepSel ? '#ffffff' : step.colorHex
+                  }}
+                  className={`px-2 py-1 rounded-md border text-left shrink-0 transition-transform cursor-pointer ${
+                    isStepSel ? 'scale-105 ring-1 ring-white text-white shadow' : 'hover:scale-102 text-slate-100'
+                  }`}
+                  title={`Measure ${step.measureNumber}: ${step.degreeDisplay} (${step.romanLabel} · ${step.functionalRole}) — ${step.pivotType}`}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[9px] opacity-75">M{step.measureNumber}</span>
+                    <span className="font-console font-black text-xs">{step.degreeDisplay}</span>
+                    <span className="text-[9.5px] opacity-90">({step.romanLabel})</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-1.5 text-[9px] mt-0.5">
+                    <span className="text-amber-300 font-bold">F{step.suggestedFret}</span>
+                    <span
+                      className={`px-1 rounded ${
+                        step.fretDelta === 0
+                          ? 'bg-emerald-500/30 text-emerald-200 font-bold'
+                          : 'bg-slate-900/70 text-slate-300'
+                      }`}
+                    >
+                      Δ{step.fretDelta}f
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MODULAR REORDERABLE CHART CANVAS & STUDIO INSPECTOR                   */}
+      {/* ===================================================================== */}
+      <div className="space-y-4">
+        {layout.order.map((modId, modIdx) => {
+          const commonProps = {
+            id: modId,
+            isCollapsed: Boolean(layout.collapsed[modId]),
+            isDragging: layout.draggedId === modId,
+            isDragOver: layout.dragOverId === modId,
+            canMoveUp: modIdx > 0,
+            canMoveDown: modIdx < layout.order.length - 1,
+            onToggleCollapse: () => layout.toggleCollapse(modId),
+            onMoveUp: () => layout.moveSection(modId, 'up'),
+            onMoveDown: () => layout.moveSection(modId, 'down'),
+            onDragStart: layout.handleDragStart,
+            onDragOver: layout.handleDragOver,
+            onDrop: layout.handleDrop
+          };
+
+          if (modId === 'studio_inspector') {
+            return (
+              <ModularSection
+                key={modId}
+                {...commonProps}
+                className="no-print"
+                title="Studio Keypad, Functional Harmony & Notation Stamper"
+                subtitle="Chords (F1) · Functional Harmony (F2) · Articulations (F3) · Dynamics (F4) · Barlines (F5) · Staff Melody & Grips (F6)"
+              >
+                {isInspectorModalOpen ? (
+                  <div
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs no-print"
+                    onClick={() => setIsInspectorModalOpen(false)}
+                  >
+                    <div
+                      className="w-full max-w-6xl max-h-[90vh] overflow-y-auto studio-scroll rounded-2xl border border-slate-700 bg-slate-950 shadow-2xl"
+                      onClick={e => e.stopPropagation()}
+                    >
+                      <ChartStudioInspector
+                        keyRoot={doc.keyRoot}
+                        selRow={selRow}
+                        selMeasure={selMeasure}
+                        selChord={selChord}
+                        copiedMeasure={copiedMeasure}
+                        rapidKeyMode={rapidKeyMode}
+                        activeKeypadTab={activeKeypadTab}
+                        onSelectKeypadTab={setActiveKeypadTab}
+                        onToggleRapidKeyMode={() => setRapidKeyMode(!rapidKeyMode)}
+                        onUpdateSelectedChord={handleUpdateSelectedChord}
+                        onUpdateSelectedMeasure={handleUpdateSelectedMeasure}
+                        onAddChordToMeasure={handleAddChordToMeasure}
+                        onDeleteChordFromMeasure={handleDeleteChordFromMeasure}
+                        onCopyMeasure={handleCopyMeasure}
+                        onPasteMeasure={handlePasteMeasure}
+                        onApplyChordSuggestion={handleApplyChordSuggestion}
+                        onApplyCadenceMacroToRow={handleApplyCadenceMacroToRow}
+                        onStampCurrentGripToMeasure={handleStampCurrentGripToMeasure}
+                        onAutoSolveGripForMeasure={handleAutoSolveGripForMeasure}
+                        onStampTabToMeasureFrame={handleStampTabToMeasureFrame}
+                        isModal={true}
+                        onToggleModal={() => setIsInspectorModalOpen(false)}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <ChartStudioInspector
+                    keyRoot={doc.keyRoot}
+                    selRow={selRow}
+                    selMeasure={selMeasure}
+                    selChord={selChord}
+                    copiedMeasure={copiedMeasure}
+                    rapidKeyMode={rapidKeyMode}
+                    activeKeypadTab={activeKeypadTab}
+                    onSelectKeypadTab={setActiveKeypadTab}
+                    onToggleRapidKeyMode={() => setRapidKeyMode(!rapidKeyMode)}
+                    onUpdateSelectedChord={handleUpdateSelectedChord}
+                    onUpdateSelectedMeasure={handleUpdateSelectedMeasure}
+                    onAddChordToMeasure={handleAddChordToMeasure}
+                    onDeleteChordFromMeasure={handleDeleteChordFromMeasure}
+                    onCopyMeasure={handleCopyMeasure}
+                    onPasteMeasure={handlePasteMeasure}
+                    onApplyChordSuggestion={handleApplyChordSuggestion}
+                    onApplyCadenceMacroToRow={handleApplyCadenceMacroToRow}
+                    onStampCurrentGripToMeasure={handleStampCurrentGripToMeasure}
+                    onAutoSolveGripForMeasure={handleAutoSolveGripForMeasure}
+                    onStampTabToMeasureFrame={handleStampTabToMeasureFrame}
+                    isModal={false}
+                    onToggleModal={() => setIsInspectorModalOpen(true)}
+                  />
+                )}
+              </ModularSection>
+            );
+          }
+
+          if (modId !== 'chart_canvas') return null;
+
+          return (
+            <ModularSection
+              key={modId}
+              {...commonProps}
+              title={`Nashville Number Chart Sheet — "${doc.title || 'Untitled'}" (Key of ${doc.keyRoot})`}
+              subtitle={`${doc.timeSig} · ${doc.bpm} BPM · ${isPaperPreview ? 'Paper Mode (Light Print Contrast)' : 'Dark Studio Mode'}`}
+              badge={isPaperPreview ? 'PAPER MODE' : 'STUDIO CANVAS'}
+            >
+      <div
+        ref={canvasRef}
+        style={
+          {
+            '--nns-print-scale': String(effectivePrintScale),
+            ...(isPaperPreview ? { zoom: effectivePrintScale } : {})
+          } as React.CSSProperties
+        }
+        className={`nns-chart-canvas p-5 sm:p-8 rounded-xl border shadow-inner space-y-6 transition-colors ${
+          isPaperPreview
+            ? 'nns-paper-preview bg-white text-slate-950 border-slate-300'
+            : 'bg-slate-950 text-slate-100 border-slate-700/80'
+        }`}
+      >
+        {/* Authentic 3-Column Nashville Studio Header */}
+        <div
+          className={`nns-sheet-header grid grid-cols-1 sm:grid-cols-12 items-start gap-4 border-b-2 pb-4 ${
+            isPaperPreview ? 'border-slate-900' : 'border-slate-700'
+          }`}
+        >
+          {/* Top-Left: Key Circle, Time Sig & Feel */}
+          <div className="sm:col-span-4 space-y-1 font-mono text-xs">
+            <div className="flex items-center gap-2">
+              <span className={`font-bold uppercase ${isPaperPreview ? 'text-slate-700' : 'text-slate-400'}`}>
+                KEY:
+              </span>
+              <span
+                className={`nns-key-circle inline-flex items-center justify-center w-9 h-9 rounded-full border-2 font-console font-black text-lg ${
+                  isPaperPreview
+                    ? 'border-slate-950 text-slate-950 bg-transparent'
+                    : 'border-amber-400 text-amber-300'
+                }`}
+              >
+                {doc.keyRoot}
+              </span>
+              <span className={`ml-2 font-bold uppercase ${isPaperPreview ? 'text-slate-700' : 'text-slate-400'}`}>
+                TIME:
+              </span>
+              <span
+                className={`font-console font-black text-base px-2 py-0.5 rounded border ${
+                  isPaperPreview
+                    ? 'text-slate-950 bg-slate-100 border-slate-900'
+                    : 'text-white bg-slate-900 border-slate-700'
+                }`}
+              >
+                {doc.timeSig}
+              </span>
+            </div>
+            <div
+              className={`font-serif italic text-xs pt-0.5 ${
+                isPaperPreview ? 'text-slate-800 font-semibold' : 'text-slate-300'
+              }`}
+            >
+              {doc.feelText || 'Standard Feel'} ({doc.bpm} BPM)
+            </div>
+          </div>
+
+          {/* Top-Center: Underlined Song Title & Reference */}
+          <div className="sm:col-span-4 text-center">
+            <h1
+              className={`text-2xl sm:text-3xl font-console font-black tracking-tight underline decoration-2 underline-offset-4 ${
+                isPaperPreview ? 'text-slate-950 font-serif' : 'text-amber-400'
+              }`}
+            >
+              {doc.title || 'Untitled Nashville Chart'}
+            </h1>
+            {(doc.referenceSong || doc.subtitle) && (
+              <p
+                className={`text-xs font-serif italic mt-1 ${
+                  isPaperPreview ? 'text-slate-700' : 'text-slate-300'
+                }`}
+              >
+                {doc.referenceSong || doc.subtitle}
+              </p>
+            )}
+          </div>
+
+          {/* Top-Right: Boxed Pickup / Count-In Note (Per NNS PDF) */}
+          <div className="sm:col-span-4 flex sm:justify-end">
+            {doc.pickupBoxText ? (
+              <div
+                className={`nns-pickup-box px-3.5 py-2 rounded-xs border-2 font-mono text-xs font-bold max-w-[250px] text-center shadow-xs ${
+                  isPaperPreview
+                    ? 'border-slate-950 bg-white text-slate-950'
+                    : 'border-slate-500 bg-slate-900/90 text-amber-200'
+                }`}
+              >
+                {doc.pickupBoxText}
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Chart Phrase Rows (Supports 1-Column or Chronological 2-Column Split) */}
+        {(() => {
+          const renderPhraseRow = (row: NnsChartRow, rIdx: number) => {
+            return (
+              <div
+                key={row.id}
+                className={`nns-row space-y-2 p-2.5 rounded-lg border transition-colors ${
+                  isPaperPreview
+                    ? 'bg-transparent border-transparent border-b border-dotted border-b-slate-300 rounded-none px-0'
+                    : 'bg-slate-900/50 border-slate-800/80'
+                }`}
+              >
+                {/* Row Top Toolbar (Hidden in print) */}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-400 no-print">
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={row.sectionBadge || ''}
+                      onChange={e => {
+                        const updated = doc.rows.map(r =>
+                          r.id === row.id ? { ...r, sectionBadge: e.target.value } : r
+                        );
+                        updateDoc({ ...doc, rows: updated });
+                      }}
+                      className="px-2 py-0.5 rounded bg-slate-900 border border-amber-500/40 text-amber-300 font-bold font-console text-xs"
+                      title="Left-Margin Section Badge (Intro, Verse, Chorus, Bridge, Solo, Tag)"
+                    >
+                      <option value="">(No Section Badge)</option>
+                      {SECTION_BADGES.map(b => (
+                        <option key={b.val} value={b.val}>
+                          {b.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <input
+                      type="text"
+                      value={row.rightMarginCue || ''}
+                      onChange={e => {
+                        const updated = doc.rows.map(r =>
+                          r.id === row.id ? { ...r, rightMarginCue: e.target.value } : r
+                        );
+                        updateDoc({ ...doc, rows: updated });
+                      }}
+                      placeholder="Right margin cue (e.g. Steel Solo)"
+                      className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-sky-300 text-[11px] w-44"
+                    />
+
+                    <input
+                      type="text"
+                      value={row.modulationText || ''}
+                      onChange={e => {
+                        const updated = doc.rows.map(r =>
+                          r.id === row.id ? { ...r, modulationText: e.target.value } : r
+                        );
+                        updateDoc({ ...doc, rows: updated });
+                      }}
+                      placeholder="Modulation (e.g. Mod ↗ +1)"
+                      className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-emerald-300 text-[11px] w-40"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleAddExtraMeasureToRow(row.id)}
+                      className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] text-slate-300 hover:text-white cursor-pointer"
+                      title="Add an extra measure to this phrase row (adds • phrase dot before 5th measure per NNS standard)"
+                    >
+                      + Bar (•)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleStampTabToRow(row.id)}
+                      className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-amber-500/30 text-[11px] font-bold text-amber-300 hover:text-white cursor-pointer"
+                      title="Stamp current lick from Tab Writer across this row"
+                    >
+                      + Stamp Tab to Row
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteRow(row.id)}
+                      disabled={doc.rows.length <= 1}
+                      className="px-2 py-0.5 rounded text-[11px] text-slate-500 hover:text-rose-400 disabled:opacity-30 cursor-pointer"
+                      title="Delete this chart row"
+                    >
+                      × Row
+                    </button>
+                  </div>
+                </div>
+
+                {/* Authentic Row Body: Left Section Badge + 4/5 Measure Frames + Right Margin Cue */}
+                <div className="flex items-stretch gap-2">
+                  {/* Left Margin Section Badge (I, V, C, B, etc.) */}
+                  <div className="nns-left-badge-col w-10 shrink-0 flex flex-col items-center justify-center">
+                    {row.sectionBadge ? (
+                      <span
+                        className={`nns-section-badge px-2 py-0.5 font-console font-black text-xl leading-none tracking-tight border-b-[3px] ${
+                          isPaperPreview
+                            ? 'text-slate-950 border-slate-950 font-serif'
+                            : 'text-amber-400 border-amber-400'
+                        }`}
+                      >
+                        {row.sectionBadge}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {/* Measure Frames Grid */}
+                  <div
+                    className="flex-1 min-w-0 grid gap-2 items-stretch"
+                    style={{
+                      gridTemplateColumns: `repeat(${Math.max(1, row.measures.length)}, minmax(0, 1fr))`
+                    }}
+                  >
+                    {row.measures.map((meas, mIdx) => {
+                      const isSel = meas.id === selectedMeasureId;
+                      const isPlayingThis = meas.id === activePlayMeasureId;
+                      const isSplit = meas.chords.length > 1;
+                      const isDenseSplit = meas.chords.length >= 3;
+
+                      return (
+                        <div key={meas.id} className="flex items-stretch gap-1 min-w-0">
+                          {/* Phrase Dot • before extra measure at end of 4-bar phrase */}
+                          {meas.phraseDotBefore && (
+                            <div
+                              className={`flex items-center justify-center px-0.5 text-2xl font-black select-none ${
+                                isPaperPreview ? 'text-slate-950' : 'text-amber-400'
+                              }`}
+                              title="Nashville Phrase Dot (•): Indicates extra measure added to standard 4-bar phrase"
+                            >
+                              •
+                            </div>
+                          )}
+
+                          <div
+                            onClick={() => {
+                              setSelectedMeasureId(meas.id);
+                              setSelectedChordId(meas.chords[0]?.id || null);
+                            }}
+                            className={`nns-measure-cell flex-1 min-w-0 relative px-2 py-2.5 rounded-lg flex flex-col justify-between min-h-[108px] cursor-pointer transition-all ${
+                              isPlayingThis
+                                ? 'bg-emerald-950/40 border border-emerald-400 shadow-lg ring-1 ring-emerald-400'
+                                : isPaperPreview
+                                ? isSel
+                                  ? 'bg-amber-50/70 border border-dashed border-amber-500'
+                                  : 'bg-transparent border border-transparent hover:border-slate-300'
+                                : isSel
+                                ? 'bg-slate-900 border border-amber-500 shadow-md ring-1 ring-amber-500/50'
+                                : 'bg-slate-950/90 border border-slate-800 hover:border-slate-700'
+                            } ${
+                              meas.boxed
+                                ? isPaperPreview
+                                  ? 'nns-boxed-measure !border-[2.5px] !border-solid !border-slate-950 !rounded-xs bg-white'
+                                  : 'nns-boxed-measure !border-2 !border-solid !border-sky-400 bg-sky-950/20'
+                                : ''
+                            }`}
+                          >
+                            {/* Engraved Rehearsal Mark [A], 1st/2nd Ending Volta Bracket, Tempo Text & Roadmap Mark */}
+                            {(meas.rehearsalMark || meas.endingNum || meas.tempoText || meas.roadmapMark) && (
+                              <div className="flex items-center justify-between gap-1 -mt-1.5 mb-1 flex-wrap">
+                                <div className="flex items-center gap-1.5">
+                                  {meas.rehearsalMark && (
+                                    <span
+                                      className={`inline-flex items-center justify-center px-1.5 py-0.5 border-2 font-serif font-black text-xs leading-none shadow-xs ${
+                                        isPaperPreview
+                                          ? 'border-slate-950 text-slate-950 bg-white'
+                                          : 'border-amber-400 text-amber-300 bg-slate-950'
+                                      }`}
+                                      title={`Rehearsal Mark [${meas.rehearsalMark}]`}
+                                    >
+                                      {meas.rehearsalMark}
+                                    </span>
+                                  )}
+                                  {meas.endingNum && (
+                                    <div
+                                      className={`border-t-2 border-l-2 px-1.5 py-0.2 text-[10px] font-mono font-black ${
+                                        isPaperPreview
+                                          ? 'border-slate-950 text-slate-950'
+                                          : 'border-amber-400 text-amber-300'
+                                      }`}
+                                    >
+                                      {meas.endingNum}
+                                    </div>
+                                  )}
+                                  {meas.tempoText && (
+                                    <span
+                                      className={`text-[10.5px] font-serif italic font-bold ${
+                                        isPaperPreview ? 'text-slate-950' : 'text-sky-300'
+                                      }`}
+                                    >
+                                      {meas.tempoText}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {meas.roadmapMark && (
+                                  <span
+                                    className={`text-[10px] font-serif italic font-bold px-1 rounded ${
+                                      isPaperPreview
+                                        ? 'text-slate-900 bg-slate-100'
+                                        : 'text-amber-300 bg-amber-950/50'
+                                    }`}
+                                  >
+                                    {meas.roadmapMark}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Proportional Beat-Duration Chromatic Color Ruler (Shown in Studio Mode when Degree Colors are ON) */}
+                            {chromaticColorMode && !isPaperPreview && !meas.repeatPrevBar && (
+                              <div className="no-print flex items-stretch gap-1 w-full h-4 mb-1 rounded bg-slate-900/90 border border-slate-800/80 p-0.5">
+                                {computeMeasureBeatLayout(
+                                  meas.chords,
+                                  meas.timeSigChange || doc.timeSig
+                                ).map(bSlot => {
+                                  const meta = getChromaticDegreeMeta(bSlot.degree, bSlot.quality);
+                                  return (
+                                    <div
+                                      key={bSlot.chordId}
+                                      style={{
+                                        flex: `${bSlot.beatCount} 1 0%`,
+                                        backgroundColor: meta.bgSoftHex,
+                                        borderColor: meta.borderHex,
+                                        color: meta.textHex
+                                      }}
+                                      className="h-full rounded-xs border px-1.5 flex items-center justify-between text-[8.5px] font-mono font-extrabold leading-none truncate"
+                                      title={`Beat ${bSlot.startBeat} (${bSlot.beatCount}b) · ${meta.romanLabel} (${meta.functionalRole})`}
+                                    >
+                                      <span>{meta.romanLabel}</span>
+                                      <span className="opacity-80">{bSlot.beatCount}b</span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {/* Repeat Signs, Barline Styles & Time Sig Override Row */}
+                            <div className="flex items-center justify-between text-[10px] font-mono">
+                              <div className="flex items-center gap-1">
+                                {(meas.repeatStart || meas.barlineStyle === 'repeat_both') && (
+                                  <span
+                                    className={`font-black text-sm tracking-tighter ${
+                                      isPaperPreview ? 'text-slate-950' : 'text-amber-300'
+                                    }`}
+                                  >
+                                    ||:
+                                  </span>
+                                )}
+                                <span className="no-print text-[9px] text-slate-500">
+                                  M{rIdx * 4 + mIdx + 1}
+                                </span>
+                                {meas.timeSigChange && (
+                                  <span
+                                    className={`font-extrabold text-xs ${
+                                      isPaperPreview ? 'text-slate-950' : 'text-sky-300'
+                                    }`}
+                                  >
+                                    {meas.timeSigChange.startsWith('(')
+                                      ? meas.timeSigChange
+                                      : `(${meas.timeSigChange})`}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1">
+                                {(meas.repeatEnd || meas.barlineStyle === 'repeat_both') && (
+                                  <span
+                                    className={`font-black text-sm tracking-tighter ${
+                                      isPaperPreview ? 'text-slate-950' : 'text-amber-300'
+                                    }`}
+                                  >
+                                    :||
+                                  </span>
+                                )}
+                                {meas.barlineStyle === 'double' && (
+                                  <span
+                                    className={`font-black text-sm tracking-tighter ${
+                                      isPaperPreview ? 'text-slate-950' : 'text-sky-300'
+                                    }`}
+                                    title="Engraved Double Barline (||)"
+                                  >
+                                    ||
+                                  </span>
+                                )}
+                                {meas.barlineStyle === 'final' && (
+                                  <span
+                                    className={`font-black text-sm tracking-tighter ${
+                                      isPaperPreview ? 'text-slate-950' : 'text-amber-400'
+                                    }`}
+                                    title="Engraved Final End Barline (|])"
+                                  >
+                                    |]
+                                  </span>
+                                )}
+                                {meas.barlineStyle === 'dashed' && (
+                                  <span
+                                    className={`font-black text-sm ${
+                                      isPaperPreview ? 'text-slate-950' : 'text-slate-400'
+                                    }`}
+                                    title="Engraved Dashed Barline (⋮)"
+                                  >
+                                    ⋮
+                                  </span>
+                                )}
+                                {isSel && !isPaperPreview && (
+                                  <button
+                                    type="button"
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      setActiveKeypadTab('harmony');
+                                      setIsInspectorModalOpen(true);
+                                    }}
+                                    className="no-print px-1.5 py-0.2 rounded bg-purple-600/80 hover:bg-purple-500 text-white text-[9px] font-bold cursor-pointer"
+                                    title="Open Functional Harmony & Cadence Assistant Modal for this measure"
+                                  >
+                                    ✨ Harmony
+                                  </button>
+                                )}
+                                {row.measures.length > 1 && isSel && (
+                                  <button
+                                    type="button"
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      handleDeleteMeasureFromRow(row.id, meas.id);
+                                    }}
+                                    className="no-print text-slate-500 hover:text-rose-400 text-[10px] px-0.5 cursor-pointer"
+                                    title="Remove this measure from row"
+                                  >
+                                    ×
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Main Nashville Chords Row (Underlined if Split Bar, or % if Repeat Prev Bar) */}
+                            <div className="my-auto flex flex-col items-center justify-center py-1">
+                              {meas.repeatPrevBar ? (
+                                <div
+                                  className={`font-serif font-black text-3xl select-none py-1 ${
+                                    isPaperPreview ? 'text-slate-950' : 'text-amber-300'
+                                  }`}
+                                  title="Repeat Previous Measure (%)"
+                                >
+                                  %
+                                </div>
+                              ) : (
+                                <div
+                                  className={`inline-flex items-end justify-center max-w-full ${
+                                    isDenseSplit ? 'gap-1 sm:gap-1.5 px-1' : 'gap-2.5 px-2'
+                                  } ${
+                                    isSplit
+                                      ? `nns-split-underline border-b-[2.5px] pb-1.5 ${
+                                          isPaperPreview ? 'border-slate-950' : 'border-amber-300'
+                                        }`
+                                      : ''
+                                  }`}
+                                >
+                                  {meas.chords.map(ch => {
+                                    const isChSel = ch.id === selectedChordId && isSel;
+                                    const slot = nnsChordItemToChordSlot(ch, doc.keyRoot);
+                                    const tickStr = ch.hashMarks ? "'".repeat(ch.hashMarks) : '';
+                                    const dotStr = ch.beatDots ? '•'.repeat(ch.beatDots) : '';
+                                    const degMeta = getChromaticDegreeMeta(ch.degree, ch.quality);
+
+                                    return (
+                                      <div
+                                        key={ch.id}
+                                        onClick={e => {
+                                          e.stopPropagation();
+                                          setSelectedMeasureId(meas.id);
+                                          setSelectedChordId(ch.id);
+                                          handleAuditionChord(ch, meas);
+                                        }}
+                                        style={
+                                          chromaticColorMode && !isPaperPreview
+                                            ? {
+                                                backgroundColor: isChSel ? degMeta.bgSoftHex : 'transparent',
+                                                borderColor: isChSel ? degMeta.borderHex : 'transparent'
+                                              }
+                                            : undefined
+                                        }
+                                        className={`nns-chord-token relative ${
+                                          isDenseSplit ? 'px-1' : 'px-1.5'
+                                        } py-0.5 rounded text-center cursor-pointer transition-colors ${
+                                          isChSel
+                                            ? isPaperPreview
+                                              ? 'bg-amber-200/70 ring-1 ring-amber-600'
+                                              : 'bg-amber-500/20 ring-1 ring-amber-400/60'
+                                            : isPaperPreview
+                                            ? 'hover:bg-slate-100'
+                                            : 'hover:bg-slate-900'
+                                        } ${
+                                          ch.subUnderline
+                                            ? `border-b-2 ${
+                                                isPaperPreview ? 'border-slate-950' : 'border-sky-400'
+                                              }`
+                                            : ''
+                                        }`}
+                                        title={`Click to select & audition ${ch.degree}${ch.quality}${
+                                          ch.bassDegree ? `/${ch.bassDegree}` : ''
+                                        } (${formatConcertChordSlot(slot)}) · ${degMeta.romanLabel} (${degMeta.functionalRole})`}
+                                      >
+                                        {/* Engraved Rhythmic Figure Stamp above chord (when ch.rhythmStampId is set) */}
+                                        {ch.rhythmStampId && (
+                                          <div
+                                            className={`flex justify-center mb-0.5 ${
+                                              isPaperPreview ? 'text-slate-950' : 'text-sky-300'
+                                            }`}
+                                            title="Stamped Rhythmic Figure"
+                                          >
+                                            <EngravedRhythmSvg
+                                              figureId={ch.rhythmStampId}
+                                              width={isSplit ? 48 : 62}
+                                              height={19}
+                                            />
+                                          </div>
+                                        )}
+
+                                        {/* Top Articulation Row: Push (^ / <), Cut-Off (▲ / • / 𝄐 / —), Beat Hash Ticks (' '' '''), Beat Dots (• •• •••) */}
+                                        <div className="min-h-[15px] text-[11px] font-mono font-black leading-none flex items-center justify-center gap-0.5 mb-0.5">
+                                          {ch.push && (
+                                            <span
+                                              className={isPaperPreview ? 'text-slate-950 text-xs' : 'text-amber-400 text-xs'}
+                                              title="Push / Anticipation (played 1/8th note early)"
+                                            >
+                                              ^
+                                            </span>
+                                          )}
+                                          {ch.cutOff === 'caret' && (
+                                            <span
+                                              className={isPaperPreview ? 'text-slate-950 text-[11px]' : 'text-rose-400 text-[11px]'}
+                                              title="Caret Cut-Off (▲): Accented stop / choke"
+                                            >
+                                              ▲
+                                            </span>
+                                          )}
+                                          {ch.cutOff === 'dot' && (
+                                            <span
+                                              className={isPaperPreview ? 'text-slate-950 text-sm leading-none' : 'text-rose-400 text-sm leading-none'}
+                                              title="Dot Cut-Off (•): Staccato choke"
+                                            >
+                                              •
+                                            </span>
+                                          )}
+                                          {ch.cutOff === 'fermata' && (
+                                            <span
+                                              className={isPaperPreview ? 'text-slate-950 text-sm leading-none' : 'text-amber-300 text-sm leading-none'}
+                                              title="Fermata (𝄐): Hold until cue"
+                                            >
+                                              𝄐
+                                            </span>
+                                          )}
+                                          {ch.cutOff === 'tenuto' && (
+                                            <span
+                                              className={isPaperPreview ? 'text-slate-950 text-xs leading-none' : 'text-sky-300 text-xs leading-none'}
+                                              title="Tenuto (—): Sustained stress mark"
+                                            >
+                                              —
+                                            </span>
+                                          )}
+                                          {tickStr && (
+                                            <span
+                                              className={`text-xs tracking-tighter ${
+                                                isPaperPreview ? 'text-slate-950' : 'text-sky-300'
+                                              }`}
+                                              title={`${ch.hashMarks} Beat${ch.hashMarks! > 1 ? 's' : ''}`}
+                                            >
+                                              {tickStr}
+                                            </span>
+                                          )}
+                                          {dotStr && (
+                                            <span
+                                              className={`text-[10px] tracking-widest ${
+                                                isPaperPreview ? 'text-slate-950' : 'text-amber-300'
+                                              }`}
+                                              title={`${ch.beatDots} Beat${ch.beatDots! > 1 ? 's' : ''}`}
+                                            >
+                                              {dotStr}
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        {/* Chord Number with Authentic Vector SVG Diamond Rhombus when ch.diamond is true */}
+                                        <div className="relative inline-flex items-center justify-center">
+                                          {ch.diamond ? (
+                                            <div className="relative inline-flex items-center justify-center my-0.5 px-0.5">
+                                              <div
+                                                className={`relative inline-flex items-center justify-center ${
+                                                  isSplit ? 'w-9 h-9' : 'w-10 h-10 sm:w-11 sm:h-11'
+                                                }`}
+                                              >
+                                                <svg
+                                                  viewBox="0 0 44 44"
+                                                  overflow="visible"
+                                                  className="nns-diamond-svg absolute inset-0 w-full h-full pointer-events-none overflow-visible"
+                                                >
+                                                  <polygon
+                                                    points="22,3.5 40.5,22 22,40.5 3.5,22"
+                                                    fill="none"
+                                                    stroke={
+                                                      isPaperPreview
+                                                        ? '#0f172a'
+                                                        : chromaticColorMode
+                                                        ? degMeta.colorHex
+                                                        : '#fbbf24'
+                                                    }
+                                                    strokeWidth="2.4"
+                                                    strokeLinejoin="round"
+                                                  />
+                                                </svg>
+                                                <span
+                                                  style={
+                                                    chromaticColorMode && !isPaperPreview
+                                                      ? { color: degMeta.textHex }
+                                                      : undefined
+                                                  }
+                                                  className={`relative z-10 font-console font-black ${
+                                                    isSplit ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl'
+                                                  } leading-none ${
+                                                    isPaperPreview ? 'text-slate-950 font-serif' : 'text-white'
+                                                  }`}
+                                                >
+                                                  {ch.degree}
+                                                </span>
+                                              </div>
+                                              {/* Superscript Quality & Slash Bass right beside/above Diamond edge */}
+                                              {(ch.quality || ch.bassDegree) && (
+                                                <div className="flex flex-col items-start justify-center -ml-0.5">
+                                                  {ch.quality && (
+                                                    <sup
+                                                      className={`text-xs font-extrabold leading-none ${
+                                                        isPaperPreview ? 'text-slate-950' : 'text-amber-300'
+                                                      }`}
+                                                    >
+                                                      {ch.quality}
+                                                    </sup>
+                                                  )}
+                                                  {ch.bassDegree && (
+                                                    <span
+                                                      className={`text-xs font-bold leading-none mt-1 ${
+                                                        isPaperPreview ? 'text-slate-900' : 'text-sky-300'
+                                                      }`}
+                                                    >
+                                                      /{ch.bassDegree}
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              )}
+                                            </div>
+                                          ) : (
+                                            <div className="flex items-baseline justify-center font-console font-black text-2xl sm:text-[27px] tracking-tight leading-none py-0.5">
+                                              <span
+                                                style={
+                                                  chromaticColorMode && !isPaperPreview
+                                                    ? { color: degMeta.textHex }
+                                                    : undefined
+                                                }
+                                                className={isPaperPreview ? 'text-slate-950 font-serif' : 'text-white'}
+                                              >
+                                                {ch.degree}
+                                              </span>
+                                              {ch.quality && (
+                                                <sup
+                                                  className={`text-xs sm:text-sm font-extrabold ml-0.5 ${
+                                                    isPaperPreview ? 'text-slate-950' : 'text-amber-300'
+                                                  }`}
+                                                >
+                                                  {ch.quality}
+                                                </sup>
+                                              )}
+                                              {ch.bassDegree && (
+                                                <span
+                                                  className={`text-sm font-bold ml-0.5 ${
+                                                    isPaperPreview ? 'text-slate-900' : 'text-sky-300'
+                                                  }`}
+                                                >
+                                                  /{ch.bassDegree}
+                                                </span>
+                                              )}
+                                            </div>
+                                          )}
+
+                                          {/* Walk-Up / Walk-Down Crisp Vector Arrows */}
+                                          {ch.walkDir === 'up' && (
+                                            <span
+                                              className={`inline-flex items-center ml-1 ${
+                                                isPaperPreview ? 'text-slate-950' : 'text-emerald-400'
+                                              }`}
+                                              title="Bass Walk-Up"
+                                            >
+                                              <svg viewBox="0 0 14 14" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                                <path d="M 3 11 L 11 3 M 5 3 L 11 3 L 11 9" />
+                                              </svg>
+                                            </span>
+                                          )}
+                                          {ch.walkDir === 'down' && (
+                                            <span
+                                              className={`inline-flex items-center ml-1 ${
+                                                isPaperPreview ? 'text-slate-950' : 'text-rose-400'
+                                              }`}
+                                              title="Bass Walk-Down"
+                                            >
+                                              <svg viewBox="0 0 14 14" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                                <path d="M 3 3 L 11 11 M 11 5 L 11 11 L 5 11" />
+                                              </svg>
+                                            </span>
+                                          )}
+
+                                          {/* Authentic SVG Curved Tie Arc to Next Beat/Measure */}
+                                          {ch.tieNext && (
+                                            <svg
+                                              viewBox="0 0 28 14"
+                                              className="w-6 h-3.5 ml-1 -mb-2 shrink-0 overflow-visible"
+                                              aria-label="Tied to next beat or measure"
+                                            >
+                                              <path
+                                                d="M 2 3 Q 14 14 26 3"
+                                                fill="none"
+                                                stroke={isPaperPreview ? '#0f172a' : '#fbbf24'}
+                                                strokeWidth="2.2"
+                                                strokeLinecap="round"
+                                              />
+                                            </svg>
+                                          )}
+                                        </div>
+
+                                        {/* Optional Letter Chord Hint below */}
+                                        {showLetterHints && (
+                                          <div
+                                            className={`text-[9px] font-mono leading-none mt-1 ${
+                                              isPaperPreview ? 'text-slate-600 font-semibold' : 'text-slate-400'
+                                            }`}
+                                          >
+                                            {formatConcertChordSlot(slot)}
+                                          </div>
+                                        )}
+
+                                        {/* Stamped Notation-Driven Chord Melody Snippet (Treble/Bass/Grand Staff or Rhythm) */}
+                                        {ch.chordMelodyNumbers && (
+                                          <div className="mt-1 flex justify-center">
+                                            {staffMelodyMode && ch.chordMelodyClef !== 'none' ? (
+                                              <EngravedMelodyStaffSnippetSvg
+                                                melodyString={ch.chordMelodyNumbers}
+                                                keyRoot={doc.keyRoot}
+                                                clef={ch.chordMelodyClef || 'treble'}
+                                                paperMode={isPaperPreview}
+                                                compact={true}
+                                              />
+                                            ) : (
+                                              <span
+                                                className={`text-[9.5px] font-mono font-bold px-1 rounded ${
+                                                  isPaperPreview
+                                                    ? 'text-slate-900 bg-slate-100'
+                                                    : 'text-amber-300 bg-slate-900'
+                                                }`}
+                                              >
+                                                {ch.chordMelodyNumbers}
+                                              </span>
+                                            )}
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Engraved Dynamics (pp..ff) & Vector Hairpin Wedge (< / >) */}
+                            {(meas.dynamicMark || (meas.hairpin && meas.hairpin !== 'none')) && (
+                              <div className="flex items-center gap-1.5 px-1 pt-0.5">
+                                {meas.dynamicMark && (
+                                  <span
+                                    className={`font-serif italic font-black text-xs leading-none tracking-tight ${
+                                      isPaperPreview ? 'text-slate-950' : 'text-amber-300'
+                                    }`}
+                                    title={`Dynamic Mark: ${meas.dynamicMark}`}
+                                  >
+                                    {meas.dynamicMark}
+                                  </span>
+                                )}
+                                {meas.hairpin === 'cresc' && (
+                                  <svg
+                                    viewBox="0 0 80 12"
+                                    className="flex-1 h-2.5 overflow-visible"
+                                    aria-label="Crescendo hairpin"
+                                  >
+                                    <path
+                                      d="M 78 1 L 2 6 L 78 11"
+                                      fill="none"
+                                      stroke={isPaperPreview ? '#0f172a' : '#38bdf8'}
+                                      strokeWidth="1.6"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                    />
+                                  </svg>
+                                )}
+                                {meas.hairpin === 'dim' && (
+                                  <svg
+                                    viewBox="0 0 80 12"
+                                    className="flex-1 h-2.5 overflow-visible"
+                                    aria-label="Decrescendo hairpin"
+                                  >
+                                    <path
+                                      d="M 2 1 L 78 6 L 2 11"
+                                      fill="none"
+                                      stroke={isPaperPreview ? '#0f172a' : '#fb7185'}
+                                      strokeWidth="1.6"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                    />
+                                  </svg>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Engraved Rhythm Cue / Scale-Degree Melody Strip / Lyrics Below Measure */}
+                            {scoreViewFilter !== 'rhythm' &&
+                              (meas.rhythmFigureId ||
+                                meas.rhythmBelow ||
+                                meas.melodyNumbers ||
+                                meas.lyricsBelow ||
+                                meas.freestyleNote) && (
+                                <div
+                                  className={`nns-rhythm-below mt-1 pt-1 border-t text-center space-y-1 ${
+                                    isPaperPreview ? 'border-slate-300' : 'border-slate-800/70'
+                                  }`}
+                                >
+                                  {meas.rhythmFigureId && (
+                                    <div
+                                      className={`flex justify-center ${
+                                        isPaperPreview ? 'text-slate-950' : 'text-sky-300'
+                                      }`}
+                                      title="Engraved Boxed Measure Rhythm Cue"
+                                    >
+                                      <EngravedRhythmSvg
+                                        figureId={meas.rhythmFigureId}
+                                        width={82}
+                                        height={24}
+                                      />
+                                    </div>
+                                  )}
+                                  {meas.rhythmBelow && !meas.rhythmFigureId && (
+                                    <div
+                                      className={`text-xs font-mono font-bold tracking-widest ${
+                                        isPaperPreview ? 'text-slate-950' : 'text-sky-300'
+                                      }`}
+                                    >
+                                      {meas.rhythmBelow}
+                                    </div>
+                                  )}
+
+                                  {meas.melodyNumbers && (
+                                    <div className="space-y-1">
+                                      {staffMelodyMode && meas.melodyClef !== 'none' && (
+                                        <div className="flex justify-center overflow-x-auto py-0.5">
+                                          <EngravedMelodyStaffSnippetSvg
+                                            melodyString={meas.melodyNumbers}
+                                            keyRoot={doc.keyRoot}
+                                            clef={meas.melodyClef || 'treble'}
+                                            paperMode={isPaperPreview}
+                                            compact={true}
+                                          />
+                                        </div>
+                                      )}
+                                      {(!staffMelodyMode || meas.melodyClef === 'none') && (
+                                        chromaticColorMode && showMelodyDegreeStrip && !isPaperPreview ? (
+                                          <div className="flex flex-wrap items-center justify-center gap-0.5 py-0.5">
+                                            {parseMelodyDegreeTokens(meas.melodyNumbers).map((mTok, tIdx) => (
+                                              <span
+                                                key={tIdx}
+                                                style={{
+                                                  backgroundColor: mTok.colorHex + '28',
+                                                  borderColor: mTok.colorHex,
+                                                  color: '#ffffff'
+                                                }}
+                                                className="px-1 py-0.2 rounded-[3px] border text-[9.5px] font-mono font-extrabold leading-tight"
+                                                title={`Melody Degree ${mTok.raw}`}
+                                              >
+                                                {mTok.raw}
+                                              </span>
+                                            ))}
+                                          </div>
+                                        ) : (
+                                          <div
+                                            className={`text-[10.5px] font-mono font-bold tracking-wider ${
+                                              isPaperPreview ? 'text-slate-900' : 'text-amber-200'
+                                            }`}
+                                          >
+                                            {meas.melodyNumbers}
+                                          </div>
+                                        )
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {meas.lyricsBelow && (
+                                    <div
+                                      className={`text-[10.5px] font-serif italic ${
+                                        isPaperPreview ? 'text-slate-800' : 'text-slate-300'
+                                      }`}
+                                    >
+                                      {meas.lyricsBelow}
+                                    </div>
+                                  )}
+                                  {meas.freestyleNote && (
+                                    <div
+                                      className={`text-[10px] font-mono ${
+                                        isPaperPreview ? 'text-slate-700' : 'text-emerald-300'
+                                      }`}
+                                    >
+                                      {meas.freestyleNote}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+
+                            {/* Stamped Fretboard Grip (Shown in Full Score & Steel Arranger views) */}
+                            {meas.stampedGrip &&
+                              (scoreViewFilter === 'full' || scoreViewFilter === 'steel_arranger') && (
+                                <div
+                                  className="mt-2 flex justify-center"
+                                  onClick={e => e.stopPropagation()}
+                                >
+                                  <VerticalGripSlice
+                                    fret={meas.stampedGrip.fret}
+                                    isSlant={meas.stampedGrip.isSlant}
+                                    mechs={meas.stampedGrip.mechList || []}
+                                    strings={meas.stampedGrip.strings || []}
+                                    stringFrets={meas.stampedGrip.stringFrets}
+                                    totalStrings={psg.notes.length}
+                                    psg={psg}
+                                    compact={false}
+                                    paperMode={isPaperPreview}
+                                    label={meas.stampedGrip.customLabel}
+                                    onStrum={() => {
+                                      soundEngine.init();
+                                      const tempPsg = psg.getCopy();
+                                      const act: Record<string, boolean> = {};
+                                      (meas.stampedGrip!.mechList || []).forEach(m => {
+                                        act[m] = true;
+                                      });
+                                      tempPsg.applyActuatedState(act);
+                                      soundEngine.strumGrip(
+                                        tempPsg.getNotesAt(meas.stampedGrip!.fret),
+                                        meas.stampedGrip!.strings
+                                      );
+                                    }}
+                                    onDelete={() => {
+                                      const updated = doc.rows.map(r => ({
+                                        ...r,
+                                        measures: r.measures.map(m =>
+                                          m.id === meas.id ? { ...m, stampedGrip: null } : m
+                                        )
+                                      }));
+                                      updateDoc({ ...doc, rows: updated });
+                                    }}
+                                  />
+                                </div>
+                              )}
+
+                            {/* Stamped Mini-Tablature Staff Directly Inside Measure Frame */}
+                            {meas.stampedTabSteps &&
+                              meas.stampedTabSteps.length > 0 &&
+                              (scoreViewFilter === 'full' || scoreViewFilter === 'steel_arranger') && (
+                                <div
+                                  onClick={e => e.stopPropagation()}
+                                  className={`mt-2 p-1.5 rounded border font-mono text-[9px] space-y-1 ${
+                                    isPaperPreview
+                                      ? 'bg-slate-50 border-slate-400 text-slate-950'
+                                      : 'bg-slate-950 border-amber-500/40 text-slate-100'
+                                  }`}
+                                >
+                                <div className="flex items-center justify-between border-b border-slate-700/40 pb-0.5">
+                                  <span
+                                    className={`font-bold truncate ${
+                                      isPaperPreview ? 'text-slate-900' : 'text-amber-300'
+                                    }`}
+                                  >
+                                    {meas.stampedTabLabel || 'Stamped Frame Tab'}
+                                  </span>
+                                  <div className="flex items-center gap-1 no-print">
+                                    {onSendToTabWriter && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          onSendToTabWriter(
+                                            meas.stampedTabSteps!,
+                                            meas.stampedTabLabel || doc.title,
+                                            doc.bpm
+                                          )
+                                        }
+                                        className="text-sky-400 hover:underline font-bold px-1 cursor-pointer"
+                                        title="Open this measure's stamped tablature in Tab Writer"
+                                      >
+                                        Edit in Tab
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const updated = doc.rows.map(r => ({
+                                          ...r,
+                                          measures: r.measures.map(m =>
+                                            m.id === meas.id ? { ...m, stampedTabSteps: null } : m
+                                          )
+                                        }));
+                                        updateDoc({ ...doc, rows: updated });
+                                      }}
+                                      className="text-slate-500 hover:text-rose-400 font-bold px-1 cursor-pointer"
+                                      title="Remove stamped frame tab"
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {/* Synchronized Standard Staff Notation for Stamped Measure Lick */}
+                                <div className="py-1">
+                                  <StandardStaffEngraver
+                                    beats={convertTabStepsToEngravedBeats(meas.stampedTabSteps!, psg.notes.length).beats}
+                                    psg={psg}
+                                    clefMode="treble"
+                                    timeSig={doc.timeSig}
+                                    keySignatureRoot={doc.keyRoot}
+                                    paperMode={isPaperPreview}
+                                    compact={true}
+                                    columnWidth={46}
+                                    leftHeaderWidth={48}
+                                  />
+                                </div>
+
+                                {/* Compact 10-string Mini Tab Grid */}
+                                <div className="overflow-x-auto studio-scroll">
+                                  <div className="inline-flex flex-col min-w-full divide-y divide-slate-800/30">
+                                    {Array.from({ length: psg.notes.length }, (_, sIdx) => {
+                                      const hasAnyOnString = meas.stampedTabSteps!.some(
+                                        st => st.notes && st.notes[sIdx]
+                                      );
+                                      return (
+                                        <div
+                                          key={sIdx}
+                                          className={`flex items-center ${
+                                            hasAnyOnString
+                                              ? isPaperPreview
+                                                ? 'text-slate-950 font-bold'
+                                                : 'text-white font-bold'
+                                              : 'text-slate-500'
+                                          }`}
+                                        >
+                                          <span className="w-5 shrink-0 text-[8px] opacity-75">
+                                            S{sIdx + 1}
+                                          </span>
+                                          <div className="flex-1 flex items-center justify-around">
+                                            {meas.stampedTabSteps!.map((st, stIdx) => {
+                                              if (st.type === 'bar') {
+                                                return (
+                                                  <span key={stIdx} className="px-0.5 opacity-60">
+                                                    |
+                                                  </span>
+                                                );
+                                              }
+                                              const n = st.notes?.[sIdx];
+                                              return (
+                                                <span key={stIdx} className="px-1">
+                                                  {n ? formatTabNoteCell(n) : '─'}
+                                                </span>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Right Margin Cue & Modulation Column */}
+                  {(row.rightMarginCue || row.modulationText) && (
+                    <div className="nns-right-cue-col w-24 shrink-0 flex flex-col justify-center items-end text-right font-mono text-xs pl-1">
+                      {row.rightMarginCue && (
+                        <span
+                          className={`font-serif italic font-semibold ${
+                            isPaperPreview ? 'text-slate-900' : 'text-sky-300'
+                          }`}
+                        >
+                          {row.rightMarginCue}
+                        </span>
+                      )}
+                      {row.modulationText && (
+                        <span
+                          className={`mt-1 px-1.5 py-0.5 rounded border font-bold text-[10px] ${
+                            isPaperPreview
+                              ? 'border-slate-900 text-slate-950 bg-slate-100'
+                              : 'border-emerald-500/50 text-emerald-300'
+                          }`}
+                        >
+                          {row.modulationText}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Stamped Row-Wide Tablature Lick (If present) */}
+                {row.stampedTabSteps && row.stampedTabSteps.length > 0 && (
+                  <div
+                    className={`p-2.5 rounded border text-xs font-mono space-y-1 ${
+                      isPaperPreview
+                        ? 'bg-slate-50 border-slate-400 text-slate-950'
+                        : 'bg-slate-950 border-slate-800 text-slate-100'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between font-bold text-[11px]">
+                      <span className={isPaperPreview ? 'text-slate-900' : 'text-amber-300'}>
+                        🎵 Row Tablature Staff ({row.stampedTabSteps.length} steps)
+                      </span>
+                      <div className="flex items-center gap-2 no-print">
+                        {onSendToTabWriter && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSendToTabWriter(
+                                row.stampedTabSteps!,
+                                row.stampedTabLabel || doc.title,
+                                doc.bpm
+                              )
+                            }
+                            className="text-sky-400 hover:underline text-[10px] cursor-pointer"
+                          >
+                            Edit in Tab Writer
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = doc.rows.map(r =>
+                              r.id === row.id ? { ...r, stampedTabSteps: null } : r
+                            );
+                            updateDoc({ ...doc, rows: updated });
+                          }}
+                          className="text-slate-500 hover:text-rose-400 text-[10px] cursor-pointer"
+                        >
+                          Remove Row Tab
+                        </button>
+                      </div>
+                    </div>
+                    {/* Synchronized Standard Staff Notation for Row Tablature Lick */}
+                    <div className="py-1">
+                      <StandardStaffEngraver
+                        beats={convertTabStepsToEngravedBeats(row.stampedTabSteps!, psg.notes.length).beats}
+                        psg={psg}
+                        clefMode="grand"
+                        timeSig={doc.timeSig}
+                        keySignatureRoot={doc.keyRoot}
+                        paperMode={isPaperPreview}
+                        compact={true}
+                        columnWidth={52}
+                      />
+                    </div>
+                    <div className="overflow-x-auto studio-scroll py-1 text-[10px]">
+                      <div className="inline-flex flex-col min-w-full">
+                        {Array.from({ length: psg.notes.length }, (_, sIdx) => (
+                          <div key={sIdx} className="flex items-center border-b border-slate-800/30 py-0.2">
+                            <span className="w-8 shrink-0 opacity-75 font-bold">S{sIdx + 1}</span>
+                            <div className="flex items-center gap-3">
+                              {row.stampedTabSteps!.map((st, sStepIdx) => {
+                                if (st.type === 'bar') return <span key={sStepIdx} className="opacity-60">|</span>;
+                                const cell = st.notes?.[sIdx];
+                                return (
+                                  <span
+                                    key={sStepIdx}
+                                    className={`w-8 text-center ${
+                                      cell
+                                        ? isPaperPreview
+                                          ? 'text-slate-950 font-extrabold'
+                                          : 'text-amber-300 font-extrabold'
+                                        : 'opacity-40'
+                                    }`}
+                                  >
+                                    {cell ? formatTabNoteCell(cell) : '───'}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Row Freestyle Note */}
+                {(row.rowNote || (!isPlayingChart && !isPaperPreview)) && (
+                  <div className={`flex items-center gap-2 pl-12 pt-0.5 ${!row.rowNote ? 'no-print' : ''}`}>
+                    <input
+                      type="text"
+                      value={row.rowNote || ''}
+                      onChange={e => {
+                        const updated = doc.rows.map(r =>
+                          r.id === row.id ? { ...r, rowNote: e.target.value } : r
+                        );
+                        updateDoc({ ...doc, rows: updated });
+                      }}
+                      placeholder="Add row performance note or steel cue..."
+                      className={`flex-1 bg-transparent border-b text-[11px] focus:outline-none font-serif italic py-0.5 ${
+                        isPaperPreview
+                          ? 'border-slate-300 text-slate-800 placeholder:text-slate-400'
+                          : 'border-slate-800/80 text-slate-300 placeholder:text-slate-600 focus:border-amber-400'
+                      }`}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          };
+
+          if (columnLayout === 2 && doc.rows.length > 1) {
+            const leftRows = doc.rows.slice(0, splitRowIdx);
+            const rightRows = doc.rows.slice(splitRowIdx);
+            return (
+              <div className="nns-two-col-grid grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                <div
+                  className={`nns-col-left space-y-4 ${
+                    isPaperPreview
+                      ? 'lg:border-r-2 lg:border-slate-900 lg:pr-5'
+                      : 'lg:border-r lg:border-slate-800 lg:pr-5'
+                  }`}
+                >
+                  {leftRows.map((row, idx) => renderPhraseRow(row, idx))}
+                </div>
+                <div className="nns-col-right space-y-4">
+                  {rightRows.map((row, idx) => renderPhraseRow(row, splitRowIdx + idx))}
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div className="space-y-4">
+              {doc.rows.map((row, rIdx) => renderPhraseRow(row, rIdx))}
+            </div>
+          );
+        })()}
+
+        {/* Add Row Button (Hidden when printing) */}
+        <div className="no-print text-center pt-2">
+          <button
+            type="button"
+            onClick={handleAddRow}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono font-bold text-sky-300 hover:text-white cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add 4-Bar Phrase Row</span>
+          </button>
+        </div>
+      </div>
+            </ModularSection>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

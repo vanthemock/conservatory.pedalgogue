@@ -1,0 +1,138 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Note, Chord, Scale, PedalSteelGuitar, parseChordSymbolToken, computeProgressionVoiceLeading, applyAutoBarlines } from './musicTheory.ts';
+import { DEFAULT_C6_COPEDENT, DEFAULT_E9_COPEDENT, C6_EXCLUSIVITY, E9_EXCLUSIVITY } from '../constants/copedents.ts';
+
+test('Note class correctly parses pitch names and octaves', () => {
+  const c3 = new Note('C3');
+  assert.equal(c3.num, 48);
+  assert.equal(c3.name, 'C3');
+  assert.equal(c3.getPitchClass(), 0);
+
+  const e4 = new Note('E4');
+  assert.equal(e4.num, 64);
+  assert.equal(e4.getPitchClass(), 4);
+
+  const gSharp3 = new Note('G#3');
+  assert.equal(gSharp3.num, 56);
+  assert.equal(gSharp3.getPitchClass(), 8);
+
+  const dFlat = new Note('Db4');
+  assert.equal(dFlat.num, 61);
+  assert.equal(dFlat.getName(true), 'Db');
+});
+
+test('Chord correctly identifies essential tones and evaluations', () => {
+  const cMaj = new Chord('C', 'M');
+  assert.equal(cMaj.name, 'C');
+  assert.deepEqual(cMaj.essentialTones, ['R', 'M3', 'P5']);
+  assert.equal(cMaj.contains(new Note('C3')), 'R');
+  assert.equal(cMaj.contains(new Note('E3')), 'M3');
+  assert.equal(cMaj.contains(new Note('G3')), 'P5');
+  assert.equal(cMaj.contains(new Note('A3')), 0);
+
+  const aMin7 = new Chord('A', 'm7');
+  assert.equal(aMin7.name, 'Am7');
+  assert.equal(aMin7.contains(new Note('A2')), 'R');
+  assert.equal(aMin7.contains(new Note('C3')), 'm3');
+  assert.equal(aMin7.contains(new Note('E3')), 'P5');
+  assert.equal(aMin7.contains(new Note('G3')), 'm7');
+});
+
+test('PedalSteelGuitar correctly applies copedent pulls and pedals', () => {
+  const psg = new PedalSteelGuitar(DEFAULT_E9_COPEDENT, E9_EXCLUSIVITY);
+  // Open String 5 is B3 (index 4)
+  const openS5 = psg.getNoteAt(4, 0);
+  assert.equal(openS5.note?.name, 'B3');
+
+  // Engage Pedal A: raises B strings (indices 4 and 9) by +2 semitones to C#
+  psg.pedalToggle('A');
+  const pedaledS5 = psg.getNoteAt(4, 0);
+  assert.equal(pedaledS5.note?.name, 'C#4');
+  assert.equal(pedaledS5.delta, 2);
+
+  // Release Pedal A
+  psg.pedalToggle('A');
+  const releasedS5 = psg.getNoteAt(4, 0);
+  assert.equal(releasedS5.note?.name, 'B3');
+  assert.equal(releasedS5.delta, 0);
+});
+
+test('parseChordSymbolToken correctly parses standard and Roman numeral chords', () => {
+  const cMaj7 = parseChordSymbolToken('Cmaj7', 'C');
+  assert.ok(cMaj7);
+  assert.equal(cMaj7.root, 'C');
+  assert.equal(cMaj7.type, 'M7');
+
+  const slashChord = parseChordSymbolToken('Dm7/G', 'C');
+  assert.ok(slashChord);
+  assert.equal(slashChord.root, 'D');
+  assert.equal(slashChord.type, 'm7');
+  assert.equal(slashChord.bass, 'note:G');
+
+  const romanTwo = parseChordSymbolToken('ii7', 'C');
+  assert.ok(romanTwo);
+  assert.equal(romanTwo.root, 'D');
+  assert.equal(romanTwo.type, 'm7');
+});
+
+test('computeProgressionVoiceLeading solves voice-led path across chords', () => {
+  const psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT, C6_EXCLUSIVITY);
+  const slots = [
+    { root: 'C', type: 'M', bass: 'any' },
+    { root: 'F', type: 'M', bass: 'any' },
+    { root: 'G', type: 'dom7', bass: 'any' },
+    { root: 'C', type: 'M', bass: 'any' }
+  ];
+  const path = computeProgressionVoiceLeading(slots, psg, 'any', 'all', 0);
+  assert.equal(path.length, 4);
+  assert.ok(path[0].fret >= 0);
+  assert.ok(path[1].fret >= 0);
+});
+
+test('parseChordSymbolToken correctly parses Nashville Number System (NNS) tokens', () => {
+  // Key of G
+  const oneG = parseChordSymbolToken('1', 'G');
+  assert.ok(oneG);
+  assert.equal(oneG.root, 'G');
+  assert.equal(oneG.type, 'M');
+
+  const fourG = parseChordSymbolToken('4', 'G');
+  assert.ok(fourG);
+  assert.equal(fourG.root, 'C');
+
+  const fiveSeven = parseChordSymbolToken('57', 'G');
+  assert.ok(fiveSeven);
+  assert.equal(fiveSeven.root, 'D');
+  assert.equal(fiveSeven.type, 'dom7');
+
+  const sixMinus = parseChordSymbolToken('6-', 'G');
+  assert.ok(sixMinus);
+  assert.equal(sixMinus.root, 'E');
+  assert.equal(sixMinus.type, 'm');
+
+  const twoMinus = parseChordSymbolToken('2-', 'G');
+  assert.ok(twoMinus);
+  assert.equal(twoMinus.root, 'A');
+  assert.equal(twoMinus.type, 'm');
+
+  const slashNns = parseChordSymbolToken('1/3', 'G');
+  assert.ok(slashNns);
+  assert.equal(slashNns.root, 'G');
+  assert.equal(slashNns.bass, 'note:B');
+});
+
+test('applyAutoBarlines organizes measures into 4-beat bars for 4/4 time', () => {
+  const steps = [
+    { type: 'note', duration: 'q', notes: { 0: { fret: 0, mechs: [], art: 'pluck', tie: false, midi: 60 } } },
+    { type: 'note', duration: 'q', notes: { 0: { fret: 0, mechs: [], art: 'pluck', tie: false, midi: 60 } } },
+    { type: 'note', duration: 'q', notes: { 0: { fret: 0, mechs: [], art: 'pluck', tie: false, midi: 60 } } },
+    { type: 'note', duration: 'q', notes: { 0: { fret: 0, mechs: [], art: 'pluck', tie: false, midi: 60 } } },
+    { type: 'note', duration: 'q', notes: { 0: { fret: 0, mechs: [], art: 'pluck', tie: false, midi: 60 } } }
+  ];
+  const res = applyAutoBarlines(steps, 4, '4/4', true, true);
+  // After 4 quarter notes, there should be a barline inserted
+  assert.equal(res.steps[4].type, 'bar');
+  assert.equal(res.steps.length, 6);
+});
+

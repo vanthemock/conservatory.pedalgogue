@@ -1,0 +1,945 @@
+import React from 'react';
+import { Play, Square, Plus } from 'lucide-react';
+import { ChordSlot, GripCandidate, MarkerStyle, ProgressionPathStep } from '../../types/pedalSteel';
+import {
+  Chord,
+  PedalSteelGuitar,
+  CHROMATIC_SHARP,
+  parseChordSymbolToken,
+  chordSlotToNnsItem,
+  nnsChordItemToChordSlot,
+  computeProgressionVoiceLeading
+} from '../../utils/musicTheory';
+import {
+  getChromaticDegreeMeta,
+  getFunctionalChordSuggestions,
+  formatConcertChordSlot
+} from '../../utils/chartStudioEngine';
+import { soundEngine } from '../../services/soundEngine';
+import { VerticalGripSlice } from '../VerticalGripSlice';
+import { ModularSection, ModuleLayoutToolbar, useModuleLayout } from '../ModularSection';
+
+const DEFAULT_SEQ_MODULES = [
+  'presets_and_parser',
+  'chord_slots',
+  'voice_leading_path',
+  'cadence_assistant'
+];
+
+interface SequencerViewProps {
+  psg: PedalSteelGuitar;
+  rootKey: string;
+  slots: ChordSlot[];
+  onSlotsChange: (slots: ChordSlot[]) => void;
+  anchorZone: string;
+  onAnchorZoneChange: (zone: string) => void;
+  grabFilter: string;
+  onGrabFilterChange: (grab: string) => void;
+  exportTies: boolean;
+  onExportTiesChange: (exportTies: boolean) => void;
+  bpm: number;
+  onBpmChange: (bpm: number) => void;
+  loop: boolean;
+  onLoopChange: (loop: boolean) => void;
+  highlightedFret: number;
+  activeStepIdx: number;
+  isPlaying: boolean;
+  markerStyle?: MarkerStyle;
+  onTogglePlay: () => void;
+  onExportToTab: (path: ProgressionPathStep[]) => void;
+  onExportToChart?: (path: ProgressionPathStep[]) => void;
+  onSelectGrip: (grip: GripCandidate) => void;
+  onStampGripToTab?: (grip: GripCandidate, label?: string) => void;
+  onStampGripToChart?: (grip: GripCandidate, label?: string) => void;
+}
+
+export const SequencerView: React.FC<SequencerViewProps> = ({
+  psg,
+  rootKey,
+  slots,
+  onSlotsChange,
+  anchorZone,
+  onAnchorZoneChange,
+  grabFilter,
+  onGrabFilterChange,
+  exportTies,
+  onExportTiesChange,
+  bpm,
+  onBpmChange,
+  loop,
+  onLoopChange,
+  highlightedFret,
+  activeStepIdx,
+  isPlaying,
+  markerStyle = 'suits',
+  onTogglePlay,
+  onExportToTab,
+  onExportToChart,
+  onSelectGrip,
+  onStampGripToTab,
+  onStampGripToChart
+}) => {
+  const [chartInput, setChartInput] = React.useState('');
+  const [stepOverrides, setStepOverrides] = React.useState<Record<number, number>>({});
+  const [focusedSlotIdx, setFocusedSlotIdx] = React.useState<number | null>(null);
+
+  // Only bind highlightedFret when anchorZone is explicitly 'locked' so playback updates
+  // to highlightedFret do not re-solve the path mid-playback
+  const lockedFretAnchor = anchorZone === 'locked' ? highlightedFret : 0;
+
+  const computedPath = React.useMemo(() => {
+    return computeProgressionVoiceLeading(
+      slots,
+      psg,
+      anchorZone,
+      grabFilter,
+      lockedFretAnchor,
+      stepOverrides
+    );
+  }, [slots, psg.notes.join(','), anchorZone, grabFilter, lockedFretAnchor, stepOverrides]);
+
+  // Synchronize audio playback and fretboard state whenever activeStepIdx advances during playback
+  const computedPathRef = React.useRef(computedPath);
+  computedPathRef.current = computedPath;
+  const onSelectGripRef = React.useRef(onSelectGrip);
+  onSelectGripRef.current = onSelectGrip;
+
+  React.useEffect(() => {
+    if (!isPlaying || activeStepIdx < 0) return;
+    const stepGrip = computedPathRef.current[activeStepIdx];
+    if (!stepGrip) return;
+    soundEngine.ensureRunning().then(() => {
+      onSelectGripRef.current(stepGrip);
+    });
+  }, [isPlaying, activeStepIdx]);
+
+  let totalFretMovement = 0;
+  let totalCommonTones = 0;
+  let stationaryPivots = 0;
+
+  computedPath.forEach((st, idx) => {
+    if (idx > 0 && st.transition) {
+      totalFretMovement += st.transition.absFretDelta;
+      totalCommonTones += st.transition.commonTones;
+      if (st.transition.absFretDelta === 0) stationaryPivots++;
+    }
+  });
+
+  const handlePresetSelect = (presetKey: string) => {
+    if (!presetKey) return;
+    const PRESETS: Record<string, { deg: number; type: string; bass: string }[]> = {
+      walkdown: [
+        { deg: 0, type: 'M7', bass: 'R' },
+        { deg: 0, type: 'M7', bass: 'deg:11' },
+        { deg: 9, type: 'm7', bass: 'R' },
+        { deg: 9, type: 'm7', bass: 'deg:7' },
+        { deg: 2, type: 'm7', bass: 'deg:5' },
+        { deg: 7, type: 'dom7', bass: 'deg:11' },
+        { deg: 0, type: '6', bass: 'R' }
+      ],
+      turnaround: [
+        { deg: 0, type: 'M7', bass: 'R' },
+        { deg: 9, type: 'm7', bass: 'R' },
+        { deg: 2, type: 'm7', bass: 'R' },
+        { deg: 7, type: 'dom7', bass: 'R' },
+        { deg: 0, type: '6', bass: 'R' }
+      ],
+      pedal_pivot: [
+        { deg: 0, type: 'M', bass: 'R' },
+        { deg: 5, type: 'M', bass: 'R' },
+        { deg: 7, type: 'dom7', bass: 'R' },
+        { deg: 0, type: 'M', bass: 'R' },
+        { deg: 9, type: 'm7', bass: 'R' },
+        { deg: 2, type: 'm7', bass: 'R' },
+        { deg: 7, type: 'dom7', bass: 'R' },
+        { deg: 0, type: '6', bass: 'R' }
+      ],
+      swing_ii_v: [
+        { deg: 0, type: 'maj9', bass: 'R' },
+        { deg: 0, type: 'dom13', bass: 'R' },
+        { deg: 5, type: '6/9', bass: 'R' },
+        { deg: 5, type: 'm6', bass: 'R' },
+        { deg: 0, type: 'M7', bass: '5' },
+        { deg: 7, type: 'dom13', bass: 'R' },
+        { deg: 0, type: '6/9', bass: 'R' }
+      ],
+      minor_ii_v: [
+        { deg: 2, type: 'm7b5', bass: 'R' },
+        { deg: 7, type: '7b9', bass: 'R' },
+        { deg: 0, type: 'm6', bass: 'R' },
+        { deg: 5, type: 'm7', bass: 'R' },
+        { deg: 7, type: '7alt', bass: 'R' },
+        { deg: 0, type: 'm(maj7)', bass: 'R' }
+      ],
+      blues_jazz: [
+        { deg: 0, type: 'dom7', bass: 'R' },
+        { deg: 5, type: 'dom9', bass: 'R' },
+        { deg: 0, type: 'dom7', bass: 'R' },
+        { deg: 7, type: 'm7', bass: 'R' },
+        { deg: 0, type: 'dom9', bass: 'R' },
+        { deg: 5, type: 'dom9', bass: 'R' },
+        { deg: 2, type: 'm7', bass: 'R' },
+        { deg: 7, type: 'dom13', bass: 'R' },
+        { deg: 0, type: '6', bass: 'R' }
+      ],
+      ragtime_cycle: [
+        { deg: 4, type: 'dom7', bass: 'R' },
+        { deg: 9, type: 'dom7', bass: 'R' },
+        { deg: 2, type: 'dom7', bass: 'R' },
+        { deg: 7, type: 'dom7', bass: 'R' },
+        { deg: 0, type: '6', bass: 'R' }
+      ]
+    };
+
+    const template = PRESETS[presetKey];
+    if (!template) return;
+    const keyPC = ((new Chord(rootKey || 'C', 'M').rootNote.num % 12) + 12) % 12;
+
+    const newSlots: ChordSlot[] = template.map(item => {
+      const rootName = CHROMATIC_SHARP[(keyPC + item.deg) % 12];
+      let bassSpec = item.bass || 'any';
+      if (bassSpec.startsWith('deg:')) {
+        const bOffset = parseInt(bassSpec.slice(4), 10) || 0;
+        bassSpec = `note:${CHROMATIC_SHARP[(keyPC + bOffset) % 12]}`;
+      }
+      return { root: rootName, type: item.type, bass: bassSpec };
+    });
+
+    setStepOverrides({});
+    onSlotsChange(newSlots);
+  };
+
+  const handleParseChart = () => {
+    const tokens = chartInput
+      .replace(/[\n\r\t]+/g, ' ')
+      .split(/[\s|,]+/)
+      .map(t => t.trim())
+      .filter(t => t.length > 0 && t !== '|' && t !== '•');
+    const parsed = tokens.map(t => parseChordSymbolToken(t, rootKey)).filter(Boolean);
+    if (parsed.length) {
+      setStepOverrides({});
+      onSlotsChange(parsed as ChordSlot[]);
+    }
+  };
+
+  const handleTranspose = (semitones: number) => {
+    const nextSlots = slots.map(slot => {
+      const rPC = ((new Chord(slot.root, 'M').rootNote.num % 12) + 12) % 12;
+      const nextRoot = CHROMATIC_SHARP[((rPC + semitones) % 12 + 12) % 12];
+      let nextBass = slot.bass;
+      if (nextBass.startsWith('note:')) {
+        const bPC = ((new Chord(nextBass.slice(5), 'M').rootNote.num % 12) + 12) % 12;
+        nextBass = `note:${CHROMATIC_SHARP[((bPC + semitones) % 12 + 12) % 12]}`;
+      }
+      return { ...slot, root: nextRoot, bass: nextBass };
+    });
+    setStepOverrides({});
+    onSlotsChange(nextSlots);
+  };
+
+  const layout = useModuleLayout('progression_lab', DEFAULT_SEQ_MODULES);
+  const safeFocusIdx = focusedSlotIdx !== null && focusedSlotIdx < slots.length ? focusedSlotIdx : Math.max(0, slots.length - 1);
+
+  const renderModule = (modId: string, modIdx: number) => {
+    const commonProps = {
+      id: modId,
+      isCollapsed: Boolean(layout.collapsed[modId]),
+      onToggleCollapse: () => layout.toggleCollapse(modId),
+      onMoveUp: () => layout.moveModule(modId, -1),
+      onMoveDown: () => layout.moveModule(modId, 1),
+      canMoveUp: modIdx > 0,
+      canMoveDown: modIdx < layout.order.length - 1,
+      onDragStart: layout.setDraggedId,
+      onDragOver: layout.setDragOverId,
+      onDrop: (targetId: string) => {
+        if (layout.draggedId) layout.reorderModules(layout.draggedId, targetId);
+        layout.setDraggedId(null);
+        layout.setDragOverId(null);
+      },
+      onDragEnd: () => {
+        layout.setDraggedId(null);
+        layout.setDragOverId(null);
+      },
+      isDragging: layout.draggedId === modId,
+      isDragOver: layout.dragOverId === modId && layout.draggedId !== modId
+    };
+
+    if (modId === 'presets_and_parser') {
+      return (
+        <ModularSection
+          key={modId}
+          {...commonProps}
+          title="Preset Loader, Neck Zone Constraints & Quick Chart Parser"
+          subtitle={`Load classic changes in Key of ${rootKey} or type NNS / chord symbols`}
+          accentColor="sky"
+        >
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 p-3 console-well text-xs">
+            <div className="md:col-span-4">
+              <label className="block text-xs font-semibold text-sky-400 mb-1.5">
+                1. Load Preset (In Key of {rootKey})
+              </label>
+              <select
+                defaultValue=""
+                onChange={e => handlePresetSelect(e.target.value)}
+                title="Load a classic country, Western swing, jazz, or pedal-pivot progression in your active key"
+                className="w-full p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono"
+              >
+                <option value="">— Select a Classic Progression Preset —</option>
+                <option value="walkdown">Line Cliché / Slash Walkdown (Imaj7 → Imaj7/7 → vi7 → vi7/5 → iim7/4 → V7/7 → I6)</option>
+                <option value="turnaround">Classic Country / Jazz Turnaround (Imaj7 → vi7 → iim7 → V7 → I6)</option>
+                <option value="pedal_pivot">Stationary Pedal Pivot Study (I → IV → V7 → I → vi7 → iim7 → V7 → I)</option>
+                <option value="swing_ii_v">Western Swing Extended Turnaround (Imaj9 → I13 → IV6/9 → ivm6 → Imaj7/5 → V13 → I6/9)</option>
+                <option value="minor_ii_v">Minor Key Cadence (iim7b5 → V7b9 → im6 → ivm7 → V7alt → im(maj7))</option>
+                <option value="blues_jazz">Steelin&apos; 8-Bar Blues Changes (I7 → IV9 → I7 → Vm7 → I9 → IV9 → iim7 → V13 → I6)</option>
+                <option value="ragtime_cycle">Cycle of Dominant 7ths (III7 → VI7 → II7 → V7 → I6)</option>
+              </select>
+            </div>
+
+            <div className="md:col-span-4">
+              <label className="block text-xs font-semibold text-amber-400 mb-1.5">
+                2. Anchor Fret Zone / Bar Constraint
+              </label>
+              <select
+                value={anchorZone}
+                onChange={e => onAnchorZoneChange(e.target.value)}
+                title="Constrain the voice-leading solver to a specific fret region on the neck"
+                className="w-full p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono"
+              >
+                <option value="any">Entire Neck (Optimal Minimal Bar Travel)</option>
+                <option value="0-4">Open / Low Pocket (Frets 0–4)</option>
+                <option value="3-7">Lower-Mid Pocket (Frets 3–7)</option>
+                <option value="5-9">Pedals-Down / Mid Pocket (Frets 5–9)</option>
+                <option value="7-11">Upper-Mid Pocket (Frets 7–11)</option>
+                <option value="locked">Lock Near Highlighted Fret (±2 Frets)</option>
+              </select>
+            </div>
+
+            <div className="md:col-span-4 flex flex-col justify-between gap-1.5">
+              <span className="block text-xs font-semibold text-emerald-400">
+                3. Voicing Grab &amp; Tab Export Options
+              </span>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <select
+                  value={grabFilter}
+                  onChange={e => onGrabFilterChange(e.target.value)}
+                  title="Filter each progression step to full grips, 4-note grabs, 3-note triads, or R-3-7 shells"
+                  className="p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono"
+                >
+                  <option value="all">Full Grips</option>
+                  <option value="4">4-Note Grips</option>
+                  <option value="3">3-Note Triads/Shells</option>
+                  <option value="shell">Shell (R-3-7)</option>
+                </select>
+                <label
+                  className="flex items-center gap-1.5 cursor-pointer select-none text-xs text-slate-300"
+                  title="Automatically mark common-tone strings as tied or pedal-bent when exporting to the Tab Writer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={exportTies}
+                    onChange={e => onExportTiesChange(e.target.checked)}
+                    className="rounded text-amber-500"
+                  />
+                  <span className="font-semibold text-amber-300">Auto-Tie / Morph in Tab</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 p-2.5 console-well text-xs font-mono">
+            <span
+              className="font-semibold text-slate-400"
+              title="Type a chord chart using Nashville Numbers (1, 4, 57, 6m), Roman numerals (I, IV, V7, vi), or standard chord symbols (G, C, D7, Em)"
+            >
+              Quick Chart Input:
+            </span>
+            <input
+              type="text"
+              value={chartInput}
+              onChange={e => setChartInput(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter') handleParseChart();
+              }}
+              placeholder="e.g. 1 6m 2m7 57  or  Gmaj7 Gmaj7/F# Em7 Em7/D Am7/C D7/F# G6"
+              className="flex-1 min-w-[240px] p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono"
+            />
+            <button
+              type="button"
+              onClick={handleParseChart}
+              title="Parse the entered chord or Nashville Number sequence into progression slots"
+              className="px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 font-bold text-white cursor-pointer"
+            >
+              Parse Chart
+            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => handleTranspose(-1)}
+                className="px-2 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-bold cursor-pointer"
+                title="Transpose entire progression down 1 semitone (-1 half-step)"
+              >
+                -1 st
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTranspose(1)}
+                className="px-2 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-bold cursor-pointer"
+                title="Transpose entire progression up 1 semitone (+1 half-step)"
+              >
+                +1 st
+              </button>
+            </div>
+          </div>
+        </ModularSection>
+      );
+    }
+
+    if (modId === 'chord_slots') {
+      return (
+        <ModularSection
+          key={modId}
+          {...commonProps}
+          title={`Chord Progression Slots (${slots.length})`}
+          subtitle={`Click any chord card to focus Step #${safeFocusIdx + 1} & audition on fretboard`}
+          accentColor="amber"
+          rightControls={
+            <button
+              type="button"
+              onClick={() => {
+                const last = slots[slots.length - 1] || { root: rootKey || 'C', type: 'M', bass: 'any' };
+                const next = [...slots, { ...last }];
+                onSlotsChange(next);
+                setFocusedSlotIdx(next.length - 1);
+              }}
+              title="Append a new chord slot to the end of the progression"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-mono font-bold text-sky-300 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Chord Slot</span>
+            </button>
+          }
+        >
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2">
+            {slots.map((slot, idx) => {
+              const c = new Chord(slot.root, slot.type, slot.bass);
+              const isPlayingSlot = activeStepIdx === idx;
+              const isFocusedSlot = safeFocusIdx === idx;
+              const nns = chordSlotToNnsItem(slot, rootKey || 'C');
+              const degMeta = getChromaticDegreeMeta(nns.degree, nns.quality);
+              return (
+                <div
+                  key={idx}
+                  data-slot-card={idx}
+                  onClick={() => {
+                    setFocusedSlotIdx(idx);
+                    const st = computedPath[idx];
+                    if (st) {
+                      soundEngine.init();
+                      onSelectGrip(st);
+                    }
+                  }}
+                  title={`Click card to focus Step #${idx + 1} (${c.name}) in Cadence Assistant & audition grip`}
+                  className={`p-2.5 rounded-lg border transition-all space-y-1.5 cursor-pointer ${
+                    isPlayingSlot
+                      ? 'bg-emerald-950/40 border-emerald-400 ring-1 ring-emerald-400'
+                      : isFocusedSlot
+                      ? 'bg-amber-950/25 border-amber-400 ring-1 ring-amber-400/70'
+                      : 'bg-slate-950 border-slate-800 hover:border-sky-500/60'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        style={{ backgroundColor: degMeta.colorHex }}
+                        className="px-1.5 py-0.2 rounded font-console font-black text-[10px] text-white shrink-0"
+                        title={`${nns.degree}${nns.quality} (${degMeta.romanLabel} — ${degMeta.functionalRole}) in Key of ${rootKey || 'C'}`}
+                      >
+                        {nns.degree}{nns.quality}
+                      </span>
+                      <span
+                        className="text-xs font-bold font-mono text-amber-400 hover:underline truncate"
+                      >
+                        {idx + 1}. {c.name}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
+                      {idx > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = [...slots];
+                            const tmp = next[idx - 1];
+                            next[idx - 1] = next[idx];
+                            next[idx] = tmp;
+                            onSlotsChange(next);
+                            setFocusedSlotIdx(idx - 1);
+                          }}
+                          title="Move chord slot left"
+                          className="text-[10px] text-slate-500 hover:text-white px-0.5 cursor-pointer"
+                        >
+                          ◀
+                        </button>
+                      )}
+                      {idx < slots.length - 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = [...slots];
+                            const tmp = next[idx + 1];
+                            next[idx + 1] = next[idx];
+                            next[idx] = tmp;
+                            onSlotsChange(next);
+                            setFocusedSlotIdx(idx + 1);
+                          }}
+                          title="Move chord slot right"
+                          className="text-[10px] text-slate-500 hover:text-white px-0.5 cursor-pointer"
+                        >
+                          ▶
+                        </button>
+                      )}
+                      {slots.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = [...slots];
+                            next.splice(idx, 1);
+                            onSlotsChange(next);
+                          }}
+                          title="Remove this chord slot"
+                          className="text-xs text-slate-500 hover:text-red-400 px-0.5 font-bold cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1" onClick={e => e.stopPropagation()}>
+                    <select
+                      value={slot.root}
+                      onChange={e => {
+                        const next = [...slots];
+                        next[idx] = { ...next[idx], root: e.target.value };
+                        onSlotsChange(next);
+                        setFocusedSlotIdx(idx);
+                      }}
+                      title={`Change Root Note for Step ${idx + 1}`}
+                      className="p-1 rounded bg-slate-900 border border-slate-700 text-xs text-white font-mono"
+                    >
+                      {CHROMATIC_SHARP.map(r => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={slot.type}
+                      onChange={e => {
+                        const next = [...slots];
+                        next[idx] = { ...next[idx], type: e.target.value };
+                        onSlotsChange(next);
+                        setFocusedSlotIdx(idx);
+                      }}
+                      title={`Change Chord Quality for Step ${idx + 1}`}
+                      className="p-1 rounded bg-slate-900 border border-slate-700 text-xs text-white font-mono"
+                    >
+                      {['M', 'm', '6', 'm6', 'dom7', 'M7', 'm7', 'm7b5', 'dim7', 'dom9', 'maj9', 'm9', 'dom13', 'maj13', '7alt'].map(q => (
+                        <option key={q} value={q}>
+                          {q}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div onClick={e => e.stopPropagation()}>
+                    <select
+                      value={slot.bass}
+                      onChange={e => {
+                        const next = [...slots];
+                        next[idx] = { ...next[idx], bass: e.target.value };
+                        onSlotsChange(next);
+                        setFocusedSlotIdx(idx);
+                      }}
+                      title={`Change Bass Inversion or Slash Bass Note for Step ${idx + 1}`}
+                      className="w-full p-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-amber-300 font-mono"
+                    >
+                      <option value="any">Any Bass</option>
+                      <option value="R">Root Pos</option>
+                      <option value="3">1st Inv (3rd)</option>
+                      <option value="5">2nd Inv (5th)</option>
+                      <option value="7">3rd Inv (7th)</option>
+                      {CHROMATIC_SHARP.map(n => (
+                        <option key={n} value={`note:${n}`}>
+                          /{n} Bass
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex items-center justify-between text-[9.5px] font-mono text-slate-400 pt-0.5 border-t border-slate-900">
+                    <span className="text-sky-300 font-bold">{degMeta.romanLabel}</span>
+                    <span
+                      className={`px-1 rounded transition-colors ${
+                        isFocusedSlot
+                          ? 'bg-amber-500/20 text-amber-300 font-bold'
+                          : 'text-slate-400'
+                      }`}
+                    >
+                      {isFocusedSlot ? `Focused · ${degMeta.functionalRole}` : degMeta.functionalRole}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </ModularSection>
+      );
+    }
+
+    if (modId === 'voice_leading_path') {
+      return (
+        <ModularSection
+          key={modId}
+          {...commonProps}
+          title="Optimal Voice-Leading Path — Full Vertical Fretboard Slices"
+          subtitle="Click any slice to audition · Swap voicings via dropdown"
+          accentColor="emerald"
+          badge={
+            <span
+              className="text-[11px] font-mono text-emerald-400 tabular-nums px-2 py-0.5 rounded bg-emerald-950/30 border border-emerald-500/30"
+              title="Voice-leading efficiency summary: average tone-bar movement per chord change and total common tones retained"
+            >
+              Avg Travel: {(totalFretMovement / Math.max(1, computedPath.length - 1)).toFixed(1)}f/change · {totalCommonTones} Common Tones
+            </span>
+          }
+        >
+          <div className="flex flex-wrap gap-3 items-start">
+            {computedPath.map((stepGrip, stepIdx) => {
+              const isPlayingCard = activeStepIdx === stepIdx;
+              const isFocusedCard = safeFocusIdx === stepIdx;
+              const tr = stepGrip.transition;
+              let transColor = 'text-sky-400';
+              if (tr) {
+                if (tr.absFretDelta === 0) transColor = 'text-emerald-400';
+                else if (tr.absFretDelta > 2) transColor = 'text-amber-400';
+              }
+
+              return (
+                <div
+                  key={stepIdx}
+                  onClick={() => setFocusedSlotIdx(stepIdx)}
+                  className={`flex flex-col gap-1.5 p-2 rounded-xl border transition-colors ${
+                    isPlayingCard
+                      ? 'bg-emerald-950/35 border-emerald-400 shadow-md shadow-emerald-950/50'
+                      : isFocusedCard
+                      ? 'bg-amber-950/20 border-amber-400/70'
+                      : 'bg-slate-950/90 border-slate-800 hover:border-slate-700'
+                  }`}
+                >
+                  <div
+                    className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums px-1"
+                    title={
+                      stepIdx === 0
+                        ? `Step 1 Starting Anchor Position at Fret ${stepGrip.fret}`
+                        : `Bar moves ${tr?.fretDelta || 0} frets with ${tr?.commonTones || 0} common tones (${tr?.sameStringTones || 0} on same string)`
+                    }
+                  >
+                    <span className={`font-bold ${transColor}`}>
+                      #{stepIdx + 1} ·{' '}
+                      {stepIdx === 0
+                        ? 'Anchor'
+                        : tr?.absFretDelta === 0
+                        ? 'Pivot (0f)'
+                        : `Slide ${tr && tr.fretDelta > 0 ? `+${tr.fretDelta}` : tr?.fretDelta}f`}
+                    </span>
+                    <span className="text-slate-400">
+                      {stepIdx === 0
+                        ? `F${stepGrip.fret}`
+                        : tr?.sameStringTones
+                        ? `${tr.sameStringTones} Tied`
+                        : `${tr?.commonTones || 0} Common`}
+                    </span>
+                  </div>
+
+                  {stepGrip.allCandidates && stepGrip.allCandidates.length > 1 && (
+                    <select
+                      value={stepGrip.candidateIdx}
+                      onClick={e => e.stopPropagation()}
+                      onChange={e => {
+                        const cIdx = parseInt(e.target.value, 10);
+                        setStepOverrides({ ...stepOverrides, [stepIdx]: cIdx });
+                        const chosenCand = stepGrip.allCandidates?.[cIdx];
+                        if (chosenCand) {
+                          soundEngine.init();
+                          onSelectGrip(chosenCand);
+                        }
+                      }}
+                      title="Override this step with an alternative fretboard position or pedal combination"
+                      className="w-full p-1 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-200 tabular-nums"
+                    >
+                      {stepGrip.allCandidates.map((cand, cIdx) => (
+                        <option key={cIdx} value={cIdx}>
+                          Fret {cand.fret} · {cand.mechLabel}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  <VerticalGripSlice
+                    fret={stepGrip.fret}
+                    isSlant={stepGrip.isSlant}
+                    maxFret={stepGrip.maxFret}
+                    mechs={stepGrip.mechList || []}
+                    strings={stepGrip.strings || []}
+                    stringFrets={stepGrip.stringFrets}
+                    totalStrings={psg.notes.length}
+                    psg={psg}
+                    notesData={stepGrip.notesData}
+                    bassStringIdx={stepGrip.bassStringIdx}
+                    markerStyle={markerStyle}
+                    compact={false}
+                    isSelected={isPlayingCard || isFocusedCard}
+                    label={stepGrip.chord.name}
+                    onSelect={() => {
+                      setFocusedSlotIdx(stepIdx);
+                      soundEngine.init();
+                      onSelectGrip(stepGrip);
+                    }}
+                    onStrum={() => {
+                      setFocusedSlotIdx(stepIdx);
+                      soundEngine.init();
+                      onSelectGrip(stepGrip);
+                    }}
+                    onStampToTab={
+                      onStampGripToTab
+                        ? () => onStampGripToTab(stepGrip, stepGrip.chord.name)
+                        : undefined
+                    }
+                    onStampToChart={
+                      onStampGripToChart
+                        ? () => onStampGripToChart(stepGrip, stepGrip.chord.name)
+                        : undefined
+                    }
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </ModularSection>
+      );
+    }
+
+    if (modId === 'cadence_assistant') {
+      if (slots.length === 0) return null;
+      const refSlot = slots[safeFocusIdx];
+      const refNns = chordSlotToNnsItem(refSlot, rootKey || 'C');
+      const refConcert = formatConcertChordSlot(refSlot);
+      const nextSugs = getFunctionalChordSuggestions(refNns.degree, refNns.quality);
+      return (
+        <ModularSection
+          key={modId}
+          {...commonProps}
+          title="Functional Harmony Cadence Assistant"
+          subtitle={`Analyzing Step #${safeFocusIdx + 1}: ${refConcert} (${refNns.degree}${refNns.quality} in Key of ${rootKey || 'C'})`}
+          accentColor="amber"
+          rightControls={
+            <div className="flex items-center gap-1 text-[10px] text-slate-400 font-mono">
+              <span>Focus Step:</span>
+              {slots.map((s, sIdx) => (
+                <button
+                  key={sIdx}
+                  type="button"
+                  onClick={() => setFocusedSlotIdx(sIdx)}
+                  className={`px-1.5 py-0.5 rounded border cursor-pointer font-bold ${
+                    sIdx === safeFocusIdx
+                      ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  #{sIdx + 1}
+                </button>
+              ))}
+            </div>
+          }
+        >
+          <div className="space-y-2.5 font-mono text-xs">
+            <p className="text-[10.5px] text-slate-400 leading-relaxed">
+              Suggested harmonic continuations from <strong className="text-white">{refConcert}</strong> ({refNns.degree}{refNns.quality}). Click any chord slot card above to switch focus step, or click <strong className="text-sky-300">+After #{safeFocusIdx + 1}</strong> / <strong className="text-amber-300">+Append</strong> below:
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {nextSugs.map(sug => {
+                const meta = getChromaticDegreeMeta(sug.degree, sug.quality);
+                const targetSlot = nnsChordItemToChordSlot(
+                  { id: sug.id, degree: sug.degree, quality: sug.quality, bassDegree: sug.bassDegree },
+                  rootKey || 'C'
+                );
+                const targetConcert = formatConcertChordSlot(targetSlot);
+                return (
+                  <div
+                    key={sug.id}
+                    style={{ borderColor: meta.borderHex, backgroundColor: meta.bgSoftHex }}
+                    className="flex flex-col justify-between gap-1.5 p-2 rounded-lg border text-[11px]"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          style={{ backgroundColor: meta.colorHex }}
+                          className="px-1.5 py-0.5 rounded font-console font-black text-[10.5px] text-white"
+                        >
+                          {sug.nnsDisplay}
+                        </span>
+                        <span className="font-bold text-amber-300 text-xs">{targetConcert}</span>
+                        <span className="text-[10px] text-slate-300 font-bold">({sug.romanLabel})</span>
+                      </div>
+                      <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-950/70 text-slate-300 border border-slate-800">
+                        {sug.category}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-200 leading-snug">
+                      {sug.reason}
+                    </div>
+                    <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-900/60">
+                      <span className="text-[9.5px] text-emerald-300/90 truncate" title={sug.steelPivotTip}>
+                        Steel: {sug.steelPivotTip}
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {safeFocusIdx < slots.length - 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = [...slots];
+                              next.splice(safeFocusIdx + 1, 0, targetSlot);
+                              onSlotsChange(next);
+                              setFocusedSlotIdx(safeFocusIdx + 1);
+                            }}
+                            title={`Insert ${targetConcert} immediately after Step ${safeFocusIdx + 1}`}
+                            className="px-1.5 py-0.5 rounded bg-sky-950/80 hover:bg-sky-900 border border-sky-500/40 text-[9.5px] font-bold text-sky-300 cursor-pointer"
+                          >
+                            +After #{safeFocusIdx + 1}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = [...slots, targetSlot];
+                            onSlotsChange(next);
+                            setFocusedSlotIdx(next.length - 1);
+                          }}
+                          title={`Append ${targetConcert} to the end of the progression`}
+                          className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-[9.5px] font-bold text-amber-300 cursor-pointer"
+                        >
+                          +Append
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </ModularSection>
+      );
+    }
+
+    return null;
+  };
+
+  return (
+    <div className="space-y-3">
+      {/* Header & Controls */}
+      <div className="console-unit p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base font-console font-bold text-white">
+                Progression Lab &amp; Voice-Leading
+              </h2>
+              <span aria-hidden="true" className="text-slate-600">·</span>
+              <span className="text-xs font-mono text-sky-400 tabular-nums">
+                {computedPath.length} steps · {totalFretMovement}f total bar travel · {stationaryPivots} stationary pivots
+              </span>
+            </div>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Voice-Leading &amp; Chord Sequence Lab: Click any chord slot card to focus that step, compute minimal-bar-travel paths, and reorder modules vertically.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap font-mono">
+            <div
+              className="flex items-center gap-1 bg-slate-950 px-2.5 py-1 rounded-md border border-slate-800"
+              title="Progression Playback Tempo in Beats Per Minute (40–220 BPM)"
+            >
+              <span className="text-xs font-semibold text-slate-400">BPM:</span>
+              <input
+                type="number"
+                min="40"
+                max="220"
+                value={bpm}
+                onChange={e => onBpmChange(Math.max(40, Math.min(220, parseInt(e.target.value, 10) || 85)))}
+                className="w-12 bg-transparent text-xs font-mono font-bold text-sky-400 text-center tabular-nums"
+              />
+            </div>
+            <label
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-950 border border-slate-800 text-xs text-slate-300 cursor-pointer select-none"
+              title="Loop the chord progression continuously during playback"
+            >
+              <input
+                type="checkbox"
+                checked={loop}
+                onChange={e => onLoopChange(e.target.checked)}
+                className="rounded text-sky-500"
+              />
+              <span className="font-bold">Loop</span>
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.init();
+                onTogglePlay();
+              }}
+              title="Play or Stop the voice-led chord progression through the Pedal Steel Audio Synthesizer"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold text-white shadow-xs whitespace-nowrap shrink-0 cursor-pointer ${
+                isPlaying ? 'bg-rose-600 hover:bg-rose-500' : 'bg-emerald-600 hover:bg-emerald-500'
+              }`}
+            >
+              {isPlaying ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span>{isPlaying ? 'Stop Progression' : 'Play Progression'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onExportToTab(computedPath)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-400 text-xs font-bold text-slate-950 shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
+              title="Export the computed voice-leading progression path into the Tab Writer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Send to Tab Writer</span>
+            </button>
+            {onExportToChart && (
+              <button
+                type="button"
+                onClick={() => onExportToChart(computedPath)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
+                title="Send this progression and its voice-led grips into the Chart Writer as a Nashville Number chart"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Send to Chart Writer</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <ModuleLayoutToolbar
+          label="Progression Lab Modules"
+          onExpandAll={layout.expandAll}
+          onCollapseAll={layout.collapseAll}
+          onResetLayout={layout.resetLayout}
+        />
+      </div>
+
+      {/* Reorderable & Collapsible Progression Lab Modules */}
+      <div className="space-y-3">
+        {layout.order.map((modId, idx) => renderModule(modId, idx))}
+      </div>
+    </div>
+  );
+};
+

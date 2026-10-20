@@ -1,0 +1,337 @@
+export type NeckType = 'c6' | 'e9' | 'u12';
+
+export type ThemePalette = 'pool' | 'vegas' | 'speedway' | 'tiki' | 'studio';
+
+export type MarkerStyle = 'suits' | 'dots';
+
+export type WorkstationMode =
+  | 'chord'
+  | 'scale'
+  | 'gripanalyzer'
+  | 'progression'
+  | 'tabwriter'
+  | 'nnschart'
+  | 'righthand'
+  | 'quiz';
+
+export type FretboardView = 'both' | 'note' | 'interval';
+
+export type MobileFretboardMode = 'pocket' | 'vertical' | 'scroll';
+
+export type GrabFilter = 'all' | '4' | '3' | 'shell';
+
+export type ScaleView = 'pockets' | 'harmonized';
+
+export interface SplitRule {
+  string?: number;
+  stringIndex?: number;
+  mechanism?: string;
+  mechanisms?: string[];
+  mech1?: string;
+  mech2?: string;
+  semitones?: number;
+  type?: string;
+  returnToNeutral?: boolean;
+}
+
+export interface CopedentData {
+  openStrings: string[];
+  mechanisms: Record<string, number[]>;
+  splits?: SplitRule[];
+}
+
+export interface CopedentPreset {
+  neck: NeckType;
+  label: string;
+  data: CopedentData;
+}
+
+export type ExclusivityRules = Record<string, string[]>;
+
+export interface NoteCellData {
+  note: NoteLike | null;
+  openFretNote: NoteLike | null;
+  delta: number;
+  isOutOfTune: boolean;
+}
+
+export interface NoteLike {
+  num: number;
+  name: string;
+  getPitchClass(): number;
+  getName(preferFlats?: boolean): string;
+  getNameWithOctave(preferFlats?: boolean): string;
+  getFrequency(centOffset?: number): number;
+  equalIgnoreOctave(other: NoteLike | null): boolean;
+}
+
+export interface GripCandidate {
+  fret: number;
+  maxFret?: number;
+  isSlant?: boolean;
+  slantSpan?: number;
+  mechList: string[];
+  mechLabel: string;
+  strings: (string | number)[];
+  stringFrets: (number | null)[];
+  bassStringIdx: number;
+  bassMidi?: number;
+  bassToneType?: string | null;
+  score?: number;
+  notesData?: (NoteCellData | null)[];
+  chord?: any;
+  customNoteMeta?: Record<number, { tie?: boolean; art?: string }>;
+}
+
+export interface ScalePocket {
+  centerFret: number;
+  validFrets: number[];
+  mechList: string[];
+  mechLabel: string;
+  matrix: Record<number, (string | number)[]>;
+  score: number;
+}
+
+export interface HarmonizedPathwayStep {
+  degreeNum: number;
+  degreeRoman: string;
+  degreeRole: string;
+  fret: number;
+  mechList: string[];
+  mechLabel: string;
+  sIndices: number[];
+  cellNotes: { sIdx: number; data: NoteCellData }[];
+  noteComment?: string;
+  altPivotText?: string;
+}
+
+export interface HarmonizedPathway {
+  id: string;
+  name: string;
+  subtitle: string;
+  steps: HarmonizedPathwayStep[];
+}
+
+export interface HarmonizedScaleTrack {
+  degreeIdx: number;
+  degreeRoman: string;
+  degreeNoteName: string;
+  degreeRole: string;
+  best: HarmonizedPathwayStep;
+  alternatives: any[];
+}
+
+export interface ChordSlot {
+  root: string;
+  type: string;
+  bass: string;
+}
+
+export interface VoiceLeadingTransition {
+  fretDelta: number;
+  absFretDelta: number;
+  commonTones: number;
+  sameStringTones: number;
+  bassDelta: number;
+  cost: number;
+}
+
+export interface ProgressionPathStep extends GripCandidate {
+  candidateIdx: number;
+  allCandidates: GripCandidate[];
+  transition: VoiceLeadingTransition | null;
+}
+
+export interface TabNote {
+  fret: number;
+  mechs: string[];
+  art: 'pluck' | 'slide' | 'bend' | 'release' | 'tie' | string;
+  tie: boolean;
+  midi: number;
+}
+
+export interface TabStep {
+  type: 'note' | 'rest' | 'bar';
+  duration?: 'w' | 'h' | 'q' | '8' | '16' | string;
+  dotted?: boolean;
+  triplet?: boolean;
+  chordLabel?: string;
+  articulation?: string;
+  notes?: Record<number, TabNote>;
+}
+
+export interface TabWriterState {
+  title: string;
+  timeSig: string;
+  keySignature?: string;
+  autoBar: boolean;
+  bpm: number;
+  rhythmEnabled?: boolean;
+  inputMode: 'stack' | 'auto';
+  clickArt: 'pluck' | 'slide' | 'bend' | 'release' | 'tie';
+  duration: 'w' | 'h' | 'q' | '8' | '16';
+  dotted: boolean;
+  triplet: boolean;
+  cursorIdx: number;
+  playingIdx: number;
+  steps: TabStep[];
+}
+
+export interface RightHandExercise {
+  exerciseNumber: number;
+  permutation: number[];
+  fingering: string[];
+  isRandom?: boolean;
+}
+
+export interface ScoreboardEntry {
+  neck: NeckType;
+  modeLabel: string;
+  score: number;
+  attempted: number;
+  accuracy: number;
+  qpm: number;
+  bestStreak: number;
+  date: string;
+}
+
+export interface QuizQuestion {
+  module: string;
+  category?: 'ear' | 'copedent' | 'harmony' | 'notation' | 'fretboard';
+  type: 'mc' | 'grip-diagram' | 'chromatic-pad' | 'fretboard-click' | 'ear' | 'staff-sightread';
+  prompt: string;
+  subPrompt?: string;
+  answer: string;
+  options?: string[];
+  explanation: string;
+  targetStringIdx?: number;
+  targetFret?: number;
+  targetNoteName?: string;
+  mechKey?: string | null;
+  grip?: GripCandidate;
+  previewNote?: NoteLike;
+  previewStartNote?: NoteLike;
+  strumNotesData?: (NoteCellData | null)[];
+  strumMask?: (string | number)[] | null;
+  tonicMidi?: number;
+  tonicLabel?: string;
+  earSequenceNotes?: { midi: number; startMidi?: number; delaySec: number; durationSec?: number }[];
+  earProgressionChords?: { label: string; notesData: (NoteCellData | null)[]; mask?: (string | number)[] | null; delaySec: number }[];
+  staffSteps?: TabStep[];
+  staffClef?: 'treble' | 'bass' | 'grand';
+}
+
+export interface NnsMelodyNoteEvent {
+  degree: string;       // e.g. '1', '3', '5', '6↓', '1↑', 'b7', '#4', 'R'
+  duration: NoteDuration;
+  dotted?: boolean;
+  tuplet?: 3 | null;
+  tied?: boolean;
+}
+
+export interface NnsStampedNotationSnippet {
+  clef: 'treble' | 'bass' | 'grand' | 'nns_staff';
+  notes: NnsMelodyNoteEvent[];
+  rawSummary?: string;
+}
+
+export interface NnsChordItem {
+  id: string;
+  degree: string;       // e.g. '1', '2', 'b3', '3', '4', '#4', '5', 'b6', '6', 'b7', '7'
+  quality: string;      // e.g. '', '-', 'Δ', 'Δ9', '7', '6', '9', 'add9', 'sus', '7sus', '+', '+7', '°', '°7', '-7b5', 'ø', '7b9', '-7'
+  bassDegree?: string;  // e.g. '3', '4', '5', '7' for inversions like 5/7 or 1/4
+  hashMarks?: number;   // 0, 1 (' ), 2 ('' ), 3 (''' ) beat ticks above chord in uneven split bars
+  beatDots?: number;    // 0, 1 (•), 2 (••), 3 (•••) beat dots above chord
+  subUnderline?: boolean; // Double underline for 1/8th-note sub-split inside a split bar
+  diamond?: boolean;    // <1> diamond around chord (let ring)
+  cutOff?: 'none' | 'caret' | 'dot' | 'fermata' | 'tenuto'; // ▲, •, 𝄐, or — above chord
+  push?: boolean;       // > or ^ push / anticipation symbol above chord
+  tieNext?: boolean;    // tie arc to next beat/measure
+  walkDir?: 'none' | 'up' | 'down'; // ↗ walk-up or ↘ walk-down arrow
+  rhythmStampId?: string;
+  chordMelodyNumbers?: string; // Notation-driven melody snippet stamped directly onto this chord
+  chordMelodyClef?: 'treble' | 'bass' | 'grand' | 'nns_staff';
+  stampedNotation?: NnsStampedNotationSnippet | null;
+}
+
+export interface NnsStampedGrip {
+  fret: number;
+  isSlant?: boolean;
+  mechList: string[];
+  mechLabel: string;
+  strings: (string | number)[];
+  stringFrets?: (number | null)[];
+  notesSummary: string; // e.g. "S3·S5·S6 (C·E·G)"
+  customLabel?: string;
+}
+
+export interface NnsMeasure {
+  id: string;
+  chords: NnsChordItem[];   // 1 chord = full bar; 2..4 chords = underlined split bar
+  boxed?: boolean;          // [ ... ] rectangular box around measure for syncopated rhythm or time-sig change
+  repeatPrevBar?: boolean;  // % single-measure repeat glyph
+  roadmapMark?: string;     // e.g. 'D.S. al Coda', 'To Coda ⊕', '⊕ Coda', 'D.C. al Fine', 'Fine'
+  timeSigChange?: string;   // e.g. '2/4', '3/4', '4/4'
+  rhythmBelow?: string;     // e.g. '♩ ♩', '♩. ♪ ♩', '𝅗𝅥 𝅗𝅥', '↑1 ↓3 ↑5'
+  melodyNumbers?: string;   // e.g. '3:q 1↓:8 3:8 1:h' or '3 1↓ 3 1 1 6↓ 5↓'
+  melodyClef?: 'treble' | 'bass' | 'grand' | 'nns_staff';
+  stampedNotation?: NnsStampedNotationSnippet | null;
+  lyricsBelow?: string;     // e.g. 'Swing low sweet cha-ri-ot'
+  repeatStart?: boolean;    // |:
+  repeatEnd?: boolean;      // :|
+  endingNum?: string;       // '1.' or '2.' numbered ending bracket
+  phraseDotBefore?: boolean;// • dot before extra measure at end of 4-bar phrase
+  freestyleNote?: string;   // Freeform note/cue inside or below the measure
+  dynamicMark?: 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff' | 'fp' | 'sfz' | ''; // Engraved dynamic expression marking
+  hairpin?: 'none' | 'cresc' | 'dim';                  // Crescendo (<) or decrescendo (>) hairpin wedge
+  tempoText?: string;       // Tempo or expression text above bar (e.g. 'rit.', 'a tempo', 'Swell')
+  rehearsalMark?: string;   // Boxed rehearsal letter (e.g. 'A', 'B', 'SOLO')
+  barlineStyle?: 'standard' | 'double' | 'final' | 'dashed' | 'repeat_both'; // Engraved barline style
+  barlineRight?: 'normal' | 'double' | 'final' | 'dashed';
+  rhythmPresetId?: string;  // ID of stamped engraved rhythmic figure preset
+  rhythmFigureId?: string;
+  stampedGrip?: NnsStampedGrip | null;
+  stampedTabSteps?: TabStep[] | null; // Optional stamped pedal steel tab lick directly on this frame
+  stampedTabLabel?: string;
+}
+
+export interface NnsChartRow {
+  id: string;
+  sectionBadge?: string;    // e.g. 'I', 'V', 'V2', 'C', 'C2', 'P', 'B', 'SOLO', 'TURN', 'TA', 'OUT'
+  sectionUnderline?: boolean;
+  measures: NnsMeasure[];
+  rightMarginCue?: string;  // e.g. 'Steel Lead', 'Gtr. Fill', 'Steel Fill', 'Fiddle Fill'
+  modulationText?: string;  // e.g. 'Mod ↗ 1 step', 'Key of (D)'
+  rowNote?: string;         // Freestyle note across the row
+  stampedTabSteps?: TabStep[] | null; // Optional stamped pedal steel tab lick beneath this row
+  stampedTabLabel?: string;
+}
+
+export type ScoreViewFilter = 'full' | 'lead_sheet' | 'rhythm' | 'steel_arranger';
+
+export interface NnsChartDocument {
+  id: string;
+  title: string;
+  subtitle: string;
+  keyRoot: string;          // e.g. 'G', 'C', 'A', 'D', 'E', 'F'
+  timeSig: string;          // '4/4', '3/4', '6/8', '2/4', '¢'
+  bpm: number;
+  feelText: string;         // e.g. 'Med. Shuffle'
+  referenceSong?: string;   // e.g. 'Style Reference'
+  pickupBoxText?: string;   // e.g. '"1 2 3 4 . 1 2 .." Band P\'ups'
+  columnLayout?: 1 | 2;     // 1 = standard single column, 2 = two-column split (earlier left, latter right)
+  autoFitOnePage?: boolean; // Automatically scale chart to fit on a single printed page
+  manualPrintScale?: number;// Fine-tune print scale multiplier (0.35 to 1.15)
+  chromaticColorMode?: boolean; // Chromatic scale-degree color coding (1=Red..7=Pink)
+  showMelodyStrip?: boolean;    // Visual scale-degree melody blocks lane
+  showMelodyDegreeStrip?: boolean;
+  scoreViewFilter?: ScoreViewFilter; // Dynamic score layer filter
+  category?: string;        // Library folder/category tag
+  updatedAt?: string;       // ISO timestamp for library sorting
+  rows: NnsChartRow[];
+}
+
+
+
+
+

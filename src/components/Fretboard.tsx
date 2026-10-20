@@ -1,0 +1,723 @@
+import React from 'react';
+import { Volume2, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  FretboardView,
+  GripCandidate,
+  MarkerStyle,
+  MobileFretboardMode,
+  NeckType,
+  NoteCellData,
+  WorkstationMode
+} from '../types/pedalSteel';
+import {
+  FRET_MARKERS,
+  SUIT_INLAY_MAP,
+  getRealisticFretWidths,
+  PedalSteelGuitar
+} from '../utils/musicTheory';
+
+interface FretboardProps {
+  currentNeck: NeckType;
+  psg: PedalSteelGuitar;
+  activeMode: WorkstationMode;
+  musicalObject: any;
+  highlightedFret: number;
+  highlightedPocketFrets: number[];
+  activeGripOverride: GripCandidate | null;
+  selectedStrings: Record<number, number>;
+  mutedStrings: Set<number>;
+  fbView: FretboardView;
+  fbMaxFret: number;
+  isMobileMode: boolean;
+  mobileFretboardMode: MobileFretboardMode;
+  markerStyle?: MarkerStyle;
+  onFretClick: (fret: number) => void;
+  onCellClick: (stringIdx: number, fret: number, cellData: NoteCellData) => void;
+  onToggleStringMute: (stringIdx: number) => void;
+  onFbViewChange: (view: FretboardView) => void;
+  onFbMaxFretChange: (max: number) => void;
+  onMobileFretboardModeChange: (mode: MobileFretboardMode) => void;
+  onStrumGrip: () => void;
+  onStampToTab: () => void;
+  liveAudioText: string;
+  isCollapsed?: boolean;
+  onToggleCollapsed?: () => void;
+}
+
+export const Fretboard: React.FC<FretboardProps> = ({
+  currentNeck,
+  psg,
+  activeMode,
+  musicalObject,
+  highlightedFret,
+  highlightedPocketFrets,
+  activeGripOverride,
+  selectedStrings,
+  mutedStrings,
+  fbView,
+  fbMaxFret,
+  isMobileMode,
+  mobileFretboardMode,
+  markerStyle = 'suits',
+  onFretClick,
+  onCellClick,
+  onToggleStringMute,
+  onFbViewChange,
+  onFbMaxFretChange,
+  onMobileFretboardModeChange,
+  onStrumGrip,
+  onStampToTab,
+  liveAudioText,
+  isCollapsed = false,
+  onToggleCollapsed
+}) => {
+  const isGripAnalyzer = activeMode === 'gripanalyzer';
+  const numStrings = psg.notes.length;
+
+  // Track string pitch-shift animations whenever pedals or knee levers are engaged or disengaged
+  const [animatingStrings, setAnimatingStrings] = React.useState<Record<number, 'raise' | 'lower' | 'release'>>({});
+  const prevDeltasRef = React.useRef<number[]>(Array.from({ length: numStrings }, (_, s) => psg.getNoteAt(s, 0).delta || 0));
+
+  React.useEffect(() => {
+    const currDeltas = Array.from({ length: numStrings }, (_, s) => psg.getNoteAt(s, 0).delta || 0);
+    const prevDeltas = prevDeltasRef.current;
+    const changed: Record<number, 'raise' | 'lower' | 'release'> = {};
+    let hasChange = false;
+
+    for (let s = 0; s < numStrings; s++) {
+      const prev = prevDeltas[s] || 0;
+      const curr = currDeltas[s] || 0;
+      if (curr !== prev) {
+        hasChange = true;
+        if (curr === 0) changed[s] = 'release';
+        else if (curr > prev) changed[s] = 'raise';
+        else changed[s] = 'lower';
+      }
+    }
+
+    prevDeltasRef.current = currDeltas;
+    if (hasChange) {
+      setAnimatingStrings(changed);
+      const timer = setTimeout(() => {
+        setAnimatingStrings({});
+      }, 520);
+      return () => clearTimeout(timer);
+    }
+  }, [psg, numStrings]);
+
+  const resolveCellRoleAndBass = (s: number, f: number, cellD: NoteCellData) => {
+    let role: string | number = 0;
+    let isBassAnchor = false;
+
+    if (isGripAnalyzer) {
+      if (selectedStrings[s] === f) {
+        role = musicalObject ? (musicalObject.contains(cellD) || 'R') : 'R';
+      }
+    } else if (activeGripOverride) {
+      const targetFretForStr = activeGripOverride.stringFrets
+        ? activeGripOverride.stringFrets[s]
+        : activeGripOverride.fret;
+      if (targetFretForStr === f) {
+        role = activeGripOverride.strings[s] || 0;
+        isBassAnchor = activeGripOverride.bassStringIdx === s;
+      }
+    } else if (musicalObject) {
+      if (activeMode === 'scale' && highlightedPocketFrets.length > 0) {
+        if (highlightedPocketFrets.includes(f)) {
+          role = musicalObject.contains(cellD);
+        }
+      } else {
+        role = musicalObject.contains(cellD);
+      }
+    }
+    return { role, isBassAnchor };
+  };
+
+  // Determine Fret Window (Pocket vs Full)
+  const isPocketWindow = isMobileMode && mobileFretboardMode === 'pocket';
+  let startFret = 0;
+  let endFret = fbMaxFret;
+  if (isPocketWindow) {
+    const center = Math.max(0, Math.min(24, highlightedFret || 0));
+    startFret = Math.max(0, Math.min(19, center - 2));
+    endFret = Math.min(24, startFret + 5);
+  }
+
+  const fretList: number[] = [];
+  for (let f = startFret; f <= endFret; f++) fretList.push(f);
+  const fretWidths = getRealisticFretWidths(24);
+  const totalWidthPx = isPocketWindow
+    ? undefined
+    : 94 + fretList.reduce((acc, f) => acc + (fretWidths[f] || 48), 0);
+
+  const neckTitle =
+    currentNeck === 'c6'
+      ? 'C6 (10-String) Neck Fretboard'
+      : currentNeck === 'e9'
+      ? 'E9 (10-String) Neck Fretboard'
+      : 'U12 (12-String Universal) Neck Fretboard';
+
+  // Compute active sounding notes at highlightedFret for instant harmonic relay
+  const activeFretNotesData = psg.getNotesAt(highlightedFret);
+  const pulledStringsCount = activeFretNotesData.filter(d => d.delta !== 0).length;
+
+  return (
+    <section className="neck-cabinet-frame" aria-label="Pedal Steel Fretboard">
+      {/* Fretboard Top Bar */}
+      <div className={`flex flex-wrap items-center justify-between gap-3 ${isCollapsed ? '' : 'pb-2.5 mb-2.5 border-b border-slate-800'}`}>
+        {/* Left: Neck Title, Bar Fret Stepper & Live Audition Readout */}
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <h2 className="text-sm sm:text-base font-console font-bold text-white tracking-tight whitespace-nowrap">
+            {neckTitle}
+          </h2>
+
+          {/* Interactive Bar Position Stepper & Quick Landmarks */}
+          <div className="inline-flex items-center rounded-md bg-slate-900 border border-slate-700/80 p-0.5 font-mono text-xs tabular-nums">
+            <button
+              type="button"
+              onClick={() => onFretClick(Math.max(0, highlightedFret - 1))}
+              className="px-1.5 py-0.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              title="Slide bar down 1 fret ([)"
+              aria-label="Previous Fret"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <span className="px-2 py-0.5 font-bold text-sky-300 whitespace-nowrap">
+              Bar @ Fret {highlightedFret}
+            </span>
+            <button
+              type="button"
+              onClick={() => onFretClick(Math.min(24, highlightedFret + 1))}
+              className="px-1.5 py-0.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              title="Slide bar up 1 fret (])"
+              aria-label="Next Fret"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Quick Inlay Fret Jumpers (Desktop) */}
+          <div className="hidden lg:inline-flex items-center gap-1 font-mono text-[11px] tabular-nums">
+            {[
+              { f: 0, label: '0', tip: 'Jump bar to Open Nut (Fret 0)' },
+              { f: 3, label: markerStyle === 'dots' ? '3●' : '3♦', tip: 'Jump bar to Fret 3 (Diamond Inlay ♦ — Minor 3rd landmark)' },
+              { f: 5, label: markerStyle === 'dots' ? '5●' : '5♠', tip: 'Jump bar to Fret 5 (Spade Inlay ♠ — Perfect 4th / Subdominant landmark)' },
+              { f: 7, label: markerStyle === 'dots' ? '7●' : '7♣', tip: 'Jump bar to Fret 7 (Club Inlay ♣ — Perfect 5th / Dominant landmark)' },
+              { f: 9, label: markerStyle === 'dots' ? '9●' : '9♥', tip: 'Jump bar to Fret 9 (Heart Inlay ♥ — Major 6th / Relative Minor landmark)' },
+              { f: 12, label: markerStyle === 'dots' ? '12●●' : '12♠♠', tip: 'Jump bar to Fret 12 (Double Octave Spades Inlay ♠♠)' },
+              { f: 15, label: markerStyle === 'dots' ? '15●' : '15♦', tip: 'Jump bar to Fret 15 (Upper Diamond Inlay ♦)' }
+            ].map(j => (
+              <button
+                key={j.f}
+                type="button"
+                onClick={() => onFretClick(j.f)}
+                className={`px-1.5 py-0.5 rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  highlightedFret === j.f
+                    ? 'bg-sky-600 text-white font-bold'
+                    : 'bg-slate-900/70 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800'
+                }`}
+                title={j.tip}
+              >
+                {j.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Clean Unboxed Status Text */}
+          <div className="hidden md:flex items-center gap-2 text-xs font-mono text-slate-400 tabular-nums">
+            <span aria-hidden="true" className="text-slate-700">|</span>
+            <span className="text-sky-300">
+              {liveAudioText || 'Click any string cell to audition or Fret # to strum'}
+            </span>
+            {pulledStringsCount > 0 && (
+              <>
+                <span aria-hidden="true" className="text-slate-700">·</span>
+                <span className="text-amber-300 font-semibold">
+                  {pulledStringsCount} {pulledStringsCount === 1 ? 'string' : 'strings'} pulled
+                </span>
+              </>
+            )}
+            {isGripAnalyzer && (
+              <>
+                <span aria-hidden="true" className="text-slate-700">·</span>
+                <span className="text-emerald-300 font-semibold">
+                  Grip Lab: Click notes to toggle voices
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Right: Strum, Stamp & Display Switches */}
+        <div className="flex items-center gap-2 flex-wrap font-mono">
+          <button
+            type="button"
+            onClick={onStrumGrip}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            title="Arpeggiate active grip or highlighted fret column (Spacebar)"
+          >
+            <Volume2 className="w-3.5 h-3.5" />
+            <span>STRUM GRIP</span>
+          </button>
+          <button
+            type="button"
+            onClick={onStampToTab}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-bold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            title="Stamp the currently highlighted grip or fret into the Tab Writer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>STAMP TO TAB</span>
+          </button>
+          <div
+            className="inline-flex rounded-md bg-slate-900 p-0.5 border border-slate-700/80 text-[11px]"
+            title="Choose whether fretboard cells display Note Names, Interval Roles, or Both"
+          >
+            <button
+              type="button"
+              onClick={() => onFbViewChange('both')}
+              title="Show both Pitch Name and Harmonic Interval Role on each fretboard cell (e.g., E·M3)"
+              className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                fbView === 'both' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              BOTH
+            </button>
+            <button
+              type="button"
+              onClick={() => onFbViewChange('note')}
+              title="Show only Pitch Names on fretboard cells (e.g., C, E, G)"
+              className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                fbView === 'note' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              NOTES
+            </button>
+            <button
+              type="button"
+              onClick={() => onFbViewChange('interval')}
+              title="Show only Harmonic Interval Roles on fretboard cells (e.g., R, M3, P5, m7)"
+              className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                fbView === 'interval' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              ROLES
+            </button>
+          </div>
+          <div
+            className="inline-flex rounded-md bg-slate-900 p-0.5 border border-slate-700/80 text-[11px]"
+            title="Toggle between 12-Fret compact view and full 24-Fret neck"
+          >
+            <button
+              type="button"
+              onClick={() => onFbMaxFretChange(12)}
+              title="12-Fret First Octave View (wider cells, ideal for standard positions)"
+              className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                fbMaxFret === 12 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              12F
+            </button>
+            <button
+              type="button"
+              onClick={() => onFbMaxFretChange(24)}
+              title="Full 24-Fret Two-Octave Neck View"
+              className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                fbMaxFret === 24 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              24F
+            </button>
+          </div>
+          {onToggleCollapsed && (
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                isCollapsed
+                  ? 'bg-sky-950/80 hover:bg-sky-900 border-sky-500/50 text-sky-300'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+              }`}
+              title={isCollapsed ? 'Expand full interactive Pedal Steel Neck Fretboard' : 'Collapse Neck Fretboard to maximize workspace below'}
+            >
+              <span>{isCollapsed ? '▼ Show Fretboard' : '▲ Hide Fretboard'}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {!isCollapsed && (
+        <>
+
+      {/* Mobile Neck Control Bar */}
+      {isMobileMode && (
+        <div className="mb-2.5 p-2 rounded-lg bg-slate-950/90 border border-slate-800 flex flex-col gap-2 font-mono text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1">
+              <span className="text-[10px] font-bold uppercase text-amber-400 mr-1">
+                Neck View:
+              </span>
+              <button
+                type="button"
+                onClick={() => onMobileFretboardModeChange('pocket')}
+                className={`px-2 py-1 rounded font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                  mobileFretboardMode === 'pocket'
+                    ? 'bg-amber-500 text-slate-950 shadow-xs'
+                    : 'bg-slate-800 text-slate-300'
+                }`}
+              >
+                6F POCKET
+              </button>
+              <button
+                type="button"
+                onClick={() => onMobileFretboardModeChange('vertical')}
+                className={`px-2 py-1 rounded font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                  mobileFretboardMode === 'vertical'
+                    ? 'bg-amber-500 text-slate-950 shadow-xs'
+                    : 'bg-slate-800 text-slate-300'
+                }`}
+              >
+                VERTICAL
+              </button>
+              <button
+                type="button"
+                onClick={() => onMobileFretboardModeChange('scroll')}
+                className={`px-2 py-1 rounded font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                  mobileFretboardMode === 'scroll'
+                    ? 'bg-amber-500 text-slate-950 shadow-xs'
+                    : 'bg-slate-800 text-slate-300'
+                }`}
+              >
+                SCROLL
+              </button>
+            </div>
+            <div className="flex items-center gap-1 tabular-nums">
+              <button
+                type="button"
+                onClick={() => onFretClick(Math.max(0, highlightedFret - 1))}
+                className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-sky-300 cursor-pointer"
+              >
+                ◀ -1F
+              </button>
+              <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 font-bold text-amber-300">
+                FRET {highlightedFret}
+              </span>
+              <button
+                type="button"
+                onClick={() => onFretClick(Math.min(24, highlightedFret + 1))}
+                className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-sky-300 cursor-pointer"
+              >
+                +1F ▶
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 overflow-x-auto studio-scroll pb-0.5">
+            <span className="text-[10px] uppercase text-slate-400 font-bold shrink-0 mr-1">
+              Jump Zone:
+            </span>
+            {[
+              { fret: 0, label: 'Nut (0–5)' },
+              { fret: 3, label: 'Low (2–7)' },
+              { fret: 5, label: 'Mid (4–9)' },
+              { fret: 8, label: 'Upper (7–12)' },
+              { fret: 12, label: 'Octave (10–15)' },
+              { fret: 15, label: 'High (14–19)' }
+            ].map(z => (
+              <button
+                key={z.fret}
+                type="button"
+                onClick={() => onFretClick(z.fret)}
+                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold shrink-0 cursor-pointer"
+              >
+                {z.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Main Fretboard Mount */}
+      <div className="studio-scroll overflow-x-auto rounded-lg border border-slate-800 bg-slate-950">
+        {isMobileMode && mobileFretboardMode === 'vertical' ? (
+          /* Portrait Vertical Neck */
+          <table className="w-full border-collapse text-xs select-none" style={{ tableLayout: 'fixed' }}>
+            <thead className="bg-slate-900 border-b border-slate-700">
+              <tr>
+                <th className="p-1.5 w-12 text-center font-mono font-bold text-amber-400 border-r border-slate-800">
+                  Fret
+                </th>
+                {Array.from({ length: numStrings }, (_, idx) => numStrings - 1 - idx).map(s => {
+                  const isMuted = mutedStrings.has(s);
+                  const openD = psg.getNoteAt(s, 0);
+                  const deltaStr = openD.delta > 0 ? `+${openD.delta}` : (openD.delta < 0 ? `${openD.delta}` : '');
+                  return (
+                    <th
+                      key={s}
+                      onClick={() => onToggleStringMute(s)}
+                      className={`py-1.5 px-0.5 text-center font-mono cursor-pointer border-r border-slate-800/80 tabular-nums ${
+                        isMuted ? 'opacity-35 line-through text-red-400' : 'text-slate-200'
+                      }`}
+                    >
+                      <div className="text-[10px] font-extrabold text-sky-400">S{s + 1}</div>
+                      <div className={`text-[9px] ${openD.delta !== 0 ? 'text-amber-300 font-bold' : 'text-slate-400'}`}>
+                        {openD.note?.getName() || ''}{deltaStr}
+                      </div>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {Array.from({ length: Math.min(15, fbMaxFret) + 1 }, (_, f) => {
+                const isHi = f === highlightedFret;
+                const suitInfo = SUIT_INLAY_MAP[f];
+                const rowBorder =
+                  f === 0
+                    ? 'border-b-4 border-slate-300'
+                    : f % 12 === 0
+                    ? 'border-b-2 border-sky-400 bg-sky-950/20'
+                    : FRET_MARKERS.includes(f)
+                    ? 'border-b border-amber-500/40 bg-amber-500/5'
+                    : 'border-b border-slate-800';
+
+                return (
+                  <tr key={f} className={`${rowBorder} ${isHi ? 'fret-col-highlight' : ''}`}>
+                    <th
+                      onClick={() => onFretClick(f)}
+                      className={`py-2 px-1 text-center font-mono font-bold cursor-pointer border-r border-slate-800 tabular-nums ${
+                        isHi ? 'fret-header-highlight' : 'bg-slate-900 text-slate-300'
+                      }`}
+                    >
+                      <span>F{f}</span>
+                      {suitInfo && (
+                        <span className={`ml-0.5 text-[9px] ${isHi ? 'text-white' : suitInfo.color}`}>
+                          {markerStyle === 'dots' ? suitInfo.dotSymbol : suitInfo.symbol}
+                        </span>
+                      )}
+                    </th>
+                    {Array.from({ length: numStrings }, (_, idx) => numStrings - 1 - idx).map(s => {
+                      const isMuted = mutedStrings.has(s);
+                      const cellD = psg.getNoteAt(s, f);
+                      const nName = cellD.note ? cellD.note.getName() : '';
+                      const { role, isBassAnchor } = resolveCellRoleAndBass(s, f, cellD);
+                      const labelText = fbView === 'note' ? nName : (fbView === 'interval' ? (role || nName) : `${nName}`);
+
+                      return (
+                        <td
+                          key={s}
+                          onClick={() => onCellClick(s, f, cellD)}
+                          className={`v-string-col ${s >= 5 ? 'wound-string' : ''} py-2 px-0.5 text-center font-mono cursor-pointer border-r border-slate-800/50 ${
+                            isMuted ? 'opacity-30' : ''
+                          }`}
+                          style={{ '--wire-w': `${(1.1 + s * 0.14).toFixed(2)}px` } as any}
+                        >
+                          <span
+                            className={`note-pill inline-block px-1 py-0.5 rounded font-bold text-[10px] leading-tight ${
+                              role ? `${role} ${isBassAnchor ? 'bass-anchor-ring' : ''}` : 'text-slate-500'
+                            }`}
+                          >
+                            {role ? labelText : nName}
+                          </span>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : (
+          /* Horizontal Fretboard Table */
+          <table
+            className="w-full border-collapse text-xs select-none"
+            style={{ tableLayout: 'fixed', minWidth: totalWidthPx ? `${totalWidthPx}px` : undefined }}
+          >
+            <colgroup>
+              <col style={{ width: isPocketWindow ? '72px' : '94px' }} />
+              {fretList.map(f => (
+                <col key={f} style={{ width: isPocketWindow ? undefined : `${fretWidths[f] || 48}px` }} />
+              ))}
+            </colgroup>
+            <thead className="bg-slate-900/95 border-b border-slate-800">
+              <tr>
+                <th
+                  className="p-1.5 text-left font-mono text-[11px] font-bold text-slate-400 sticky left-0 bg-slate-900 z-20 border-r border-slate-800"
+                  title="Click any string row header (S1–S12) to mute or unmute"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-sky-400">STR</span>
+                    <span className="text-[10px] text-slate-500">TUNE</span>
+                  </div>
+                </th>
+                {fretList.map(f => {
+                  const suitInfo = SUIT_INLAY_MAP[f];
+                  const wireClass =
+                    f === 0
+                      ? ''
+                      : f === 1
+                      ? 'nut-border'
+                      : f % 12 === 0
+                      ? 'octave-border'
+                      : FRET_MARKERS.includes(f)
+                      ? 'marker-border'
+                      : 'fret-wire';
+                  const isPocketHi = activeMode === 'scale' && highlightedPocketFrets.includes(f);
+                  const isHi = f === highlightedFret;
+
+                  return (
+                    <th
+                      key={f}
+                      onClick={() => onFretClick(f)}
+                      className={`py-1 px-0.5 text-center font-mono font-bold cursor-pointer transition-colors tabular-nums ${wireClass} ${
+                        isHi
+                          ? 'fret-header-highlight'
+                          : isPocketHi
+                          ? 'bg-sky-900/50 text-sky-200'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                      title={`Click to highlight Fret ${f} and audition active strings`}
+                    >
+                      <div>{f}</div>
+                      {suitInfo ? (
+                        <div className={`text-[9px] leading-none mt-0.5 ${isHi ? 'text-white' : suitInfo.color}`}>
+                          {markerStyle === 'dots' ? suitInfo.dotSymbol : suitInfo.symbol}
+                        </div>
+                      ) : (
+                        <div className="text-[9px] leading-none mt-0.5 opacity-0">·</div>
+                      )}
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {Array.from({ length: numStrings }, (_, s) => {
+                const isMuted = mutedStrings.has(s);
+                const openD = psg.getNoteAt(s, 0);
+                const deltaStr = openD.delta > 0 ? `+${openD.delta}` : (openD.delta < 0 ? `${openD.delta}` : '');
+                const isPulled = openD.delta !== 0;
+                const animKind = animatingStrings[s];
+                const animClass =
+                  animKind === 'raise'
+                    ? 'string-pull-anim-raise'
+                    : animKind === 'lower'
+                    ? 'string-pull-anim-lower'
+                    : animKind === 'release'
+                    ? 'string-pull-anim-release'
+                    : '';
+
+                return (
+                  <tr
+                    key={s}
+                    className={`border-b border-slate-800/70 transition-colors ${isMuted ? 'opacity-35' : ''} ${
+                      isPulled ? 'bg-amber-500/[0.04]' : ''
+                    } ${animClass}`}
+                  >
+                    <th
+                      onClick={() => onToggleStringMute(s)}
+                      className={`py-1 px-1.5 sticky left-0 z-20 border-r border-slate-800 flex items-center justify-between cursor-pointer transition-colors tabular-nums ${
+                        isPulled ? 'bg-slate-900/95' : 'bg-slate-900 hover:bg-slate-800'
+                      }`}
+                      title={
+                        isMuted
+                          ? `String ${s + 1} muted — click to unmute`
+                          : `String ${s + 1} (${openD.note?.getNameWithOctave() || ''}${deltaStr ? `, pulled ${deltaStr} semitones` : ''}) — click to mute`
+                      }
+                    >
+                      <span className={`font-mono font-bold transition-transform ${isMuted ? 'line-through text-red-400' : isPulled ? 'text-amber-300' : 'text-slate-300'} ${animKind ? 'scale-110' : ''}`}>
+                        S{s + 1}
+                      </span>
+                      <span
+                        className={`px-1 rounded text-[10px] font-mono transition-all duration-200 ${
+                          isPulled
+                            ? openD.delta > 0
+                              ? 'bg-amber-500/25 text-amber-300 font-bold ring-1 ring-amber-400/50'
+                              : 'bg-sky-500/25 text-sky-300 font-bold ring-1 ring-sky-400/50'
+                            : animKind === 'release'
+                            ? 'bg-emerald-500/25 text-emerald-300 font-bold'
+                            : 'bg-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {openD.note?.getName() || ''}{deltaStr}{isPulled ? (openD.delta > 0 ? '↑' : '↓') : ''}
+                      </span>
+                    </th>
+                    {fretList.map(f => {
+                      const wireClass =
+                        f === 0
+                          ? ''
+                          : f === 1
+                          ? 'nut-border'
+                          : f % 12 === 0
+                          ? 'octave-border'
+                          : FRET_MARKERS.includes(f)
+                          ? 'marker-border'
+                          : 'fret-wire';
+                      const isSlantCell =
+                        activeGripOverride?.isSlant &&
+                        activeGripOverride.stringFrets &&
+                        activeGripOverride.stringFrets[s] === f &&
+                        activeGripOverride.strings[s];
+                      const isPocketCol = activeMode === 'scale' && highlightedPocketFrets.includes(f);
+                      const isColHi = !activeGripOverride?.isSlant && f === highlightedFret;
+
+                      const cellD = psg.getNoteAt(s, f);
+                      const nName = cellD.note ? cellD.note.getName() : '';
+                      const fullPitch = cellD.note ? cellD.note.getNameWithOctave() : '';
+                      const { role, isBassAnchor } = resolveCellRoleAndBass(s, f, cellD);
+                      const pullArrow = cellD.delta > 0 ? '↑' : cellD.delta < 0 ? '↓' : '';
+                      const labelText =
+                        fbView === 'note'
+                          ? `${nName}${pullArrow}`
+                          : fbView === 'interval'
+                          ? `${role || nName}${pullArrow}`
+                          : `${nName}·${role || ''}${pullArrow}`;
+                      const cellTooltip = `String ${s + 1}, Fret ${f}: ${fullPitch}${
+                        role ? ` — Interval Role: ${role}` : ''
+                      }${
+                        cellD.delta !== 0
+                          ? ` [Pulled ${cellD.delta > 0 ? '+' : ''}${cellD.delta}st from ${cellD.openFretNote?.getNameWithOctave() || ''}]`
+                          : ''
+                      }${isBassAnchor ? ' [Lowest Bass Voice]' : ''} · Click to audition note`;
+
+                      return (
+                        <td
+                          key={f}
+                          onClick={() => onCellClick(s, f, cellD)}
+                          title={cellTooltip}
+                          className={`fret-cell ${s >= 5 ? 'wound-string' : ''} py-1 px-0.5 text-center font-mono cursor-pointer ${wireClass} ${
+                            isSlantCell
+                              ? 'slant-cell-highlight'
+                              : isColHi
+                              ? 'fret-col-highlight'
+                              : isPocketCol
+                              ? 'bg-sky-950/30'
+                              : ''
+                          }`}
+                          style={{ '--wire-h': `${(1.1 + s * 0.14).toFixed(2)}px` } as any}
+                        >
+                          <span
+                            className={`note-pill inline-block px-1.5 py-0.5 rounded font-bold text-[10px] leading-tight whitespace-nowrap ${
+                              role
+                                ? `${role} ${isBassAnchor ? 'bass-anchor-ring' : ''}`
+                                : isPulled
+                                ? 'text-amber-300/90 hover:text-white'
+                                : 'text-slate-500 hover:text-white'
+                            }`}
+                          >
+                            {role ? labelText : `${nName}${pullArrow}`}
+                          </span>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+        </>
+      )}
+    </section>
+  );
+};

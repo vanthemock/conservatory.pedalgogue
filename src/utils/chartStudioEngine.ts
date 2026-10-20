@@ -1,0 +1,1486 @@
+export interface ChromaticDegreeMeta {
+  degree: string;
+  baseDegreeNum: number; // 1..7
+  accidental: '' | 'b' | '#';
+  colorHex: string;
+  bgSoftHex: string;
+  borderHex: string;
+  textHex: string;
+  romanLabel: string;
+  functionalRole: 'Tonic' | 'Subdominant' | 'Dominant' | 'Predominant' | 'Mediant' | 'Secondary Dom' | 'Borrowed';
+  steelPivotHint: string;
+}
+
+export interface FunctionalChordSuggestion {
+  id: string;
+  degree: string;
+  quality: string;
+  bassDegree?: string;
+  nnsDisplay: string;
+  roman: string;
+  romanLabel: string;
+  category: 'primary' | 'secondary' | 'borrowed';
+  weight: number; // 1..100 likelihood
+  probabilityPct: number;
+  reason: string;
+  steelExecution: string;
+  steelPivotTip: string;
+}
+
+export interface CadenceMacroPreset {
+  id: string;
+  name: string;
+  subtitle: string;
+  category: 'Nashville Studio' | 'Modern Pop/Rock' | 'Western Swing' | 'Modal Tearjerker';
+  measures: {
+    chords: {
+      degree: string;
+      quality: string;
+      bassDegree?: string;
+      diamond?: boolean;
+      push?: boolean;
+      tieNext?: boolean;
+      hashMarks?: number;
+      cutOff?: 'none' | 'caret' | 'dot' | 'fermata' | 'tenuto';
+    }[];
+    boxed?: boolean;
+    rhythmPresetId?: string;
+    dynamicMark?: 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff';
+    hairpin?: 'none' | 'cresc' | 'dim';
+  }[];
+}
+
+export interface BeatBlockSlot {
+  chordId: string;
+  degree: string;
+  quality: string;
+  bassDegree?: string;
+  startBeat: number; // 1-indexed
+  beatCount: number; // e.g. 4, 2, 1
+  widthPercent: number;
+}
+
+export interface MelodyNoteStep {
+  token: string;
+  degree: string;
+  octaveOffset: -1 | 0 | 1;
+  semitonesFromKey: number;
+  colorHex: string;
+}
+
+export interface EngravedRhythmEvent {
+  kind: 'note' | 'rest';
+  duration: 'w' | 'h' | 'q' | '8' | '16';
+  dotted?: boolean;
+  triplet?: boolean;
+  beamGroup?: number;
+  accent?: 'none' | 'caret' | 'staccato' | 'tenuto' | 'fermata';
+  tieNext?: boolean;
+}
+
+export interface EngravedRhythmFigurePreset {
+  id: string;
+  name: string;
+  category: 'Straight' | 'Syncopated' | 'Shuffle & Triplet' | 'Stops & Hits' | 'Waltz & Compound';
+  timeSig: string;
+  boxedDefault: boolean;
+  textSummary: string;
+  events: EngravedRhythmEvent[];
+}
+
+export interface TabRhythmBeamInfo {
+  stepIdx: number;
+  beamCount: 0 | 1 | 2;
+  connectLeft: 0 | 1 | 2;
+  connectRight: 0 | 1 | 2;
+  tripletPos?: 'start' | 'mid' | 'end' | 'single';
+}
+
+export const CHROMATIC_DEGREE_COLORS: Record<number, {
+  colorHex: string;
+  bgSoftHex: string;
+  borderHex: string;
+  textHex: string;
+}> = {
+  1: {
+    colorHex: '#ef4444', // Degree 1: Tonic Red
+    bgSoftHex: 'rgba(239, 68, 68, 0.18)',
+    borderHex: '#f87171',
+    textHex: '#fca5a5'
+  },
+  2: {
+    colorHex: '#f97316', // Degree 2: Supertonic Orange
+    bgSoftHex: 'rgba(249, 115, 22, 0.18)',
+    borderHex: '#fb923c',
+    textHex: '#fdba74'
+  },
+  3: {
+    colorHex: '#eab308', // Degree 3: Mediant Gold
+    bgSoftHex: 'rgba(234, 179, 8, 0.18)',
+    borderHex: '#facc15',
+    textHex: '#fef08a'
+  },
+  4: {
+    colorHex: '#10b981', // Degree 4: Subdominant Emerald Green
+    bgSoftHex: 'rgba(16, 185, 129, 0.18)',
+    borderHex: '#34d399',
+    textHex: '#6ee7b7'
+  },
+  5: {
+    colorHex: '#3b82f6', // Degree 5: Dominant Royal Blue
+    bgSoftHex: 'rgba(59, 130, 246, 0.20)',
+    borderHex: '#60a5fa',
+    textHex: '#93c5fd'
+  },
+  6: {
+    colorHex: '#a855f7', // Degree 6: Submediant Purple
+    bgSoftHex: 'rgba(168, 85, 247, 0.18)',
+    borderHex: '#c084fc',
+    textHex: '#d8b4fe'
+  },
+  7: {
+    colorHex: '#ec4899', // Degree 7: Leading Tone Rose/Magenta
+    bgSoftHex: 'rgba(236, 72, 153, 0.18)',
+    borderHex: '#f472b6',
+    textHex: '#f9a8d4'
+  }
+};
+
+export function getChromaticDegreeMeta(degree: string, quality: string = ''): ChromaticDegreeMeta {
+  const clean = (degree || '1').trim();
+  const match = clean.match(/^([b#]?)([1-7])$/);
+  const accidental = (match ? match[1] : '') as '' | 'b' | '#';
+  const baseDegreeNum = match ? parseInt(match[2], 10) : 1;
+
+  const baseColor = CHROMATIC_DEGREE_COLORS[baseDegreeNum] || CHROMATIC_DEGREE_COLORS[1];
+  const isMinor = quality.startsWith('-') || quality.startsWith('m');
+  const isDim = quality.includes('°') || quality.includes('ø') || quality.includes('dim') || quality === 'm7b5';
+  const isDom = quality === '7' || quality === '9' || quality === '13' || quality === '7b9' || quality === '7sus' || quality === 'dom7' || quality === 'dom9' || quality === 'dom13';
+
+  const romansUpper = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+  const baseRoman = romansUpper[baseDegreeNum - 1] || 'I';
+  const casedRoman = isMinor || isDim ? baseRoman.toLowerCase() : baseRoman;
+  const qualSuffix =
+    quality === '-' || quality === 'm' || quality === 'M'
+      ? ''
+      : quality === 'dom7'
+      ? '7'
+      : quality === 'M7'
+      ? 'Δ7'
+      : quality === 'm7'
+      ? '7'
+      : quality;
+  const romanLabel = `${accidental}${casedRoman}${qualSuffix}`;
+
+  let functionalRole: ChromaticDegreeMeta['functionalRole'] = 'Tonic';
+  let steelPivotHint = 'Open Home Fret or Pedals A+B';
+
+  if (accidental !== '' || (baseDegreeNum === 4 && isMinor)) {
+    functionalRole = 'Borrowed';
+    if (clean === 'b7') {
+      steelPivotHint = 'E9: -2 frets Open or +3 frets A+B (Backdoor bVII)';
+    } else if (clean === 'b6') {
+      steelPivotHint = 'E9: +3 frets A+B or -4 frets Open (Aeolian bVI)';
+    } else if (clean === 'b3') {
+      steelPivotHint = 'E9: +3 frets Open or Home Fret LKR+B (Chromatic bIII)';
+    } else if (baseDegreeNum === 4 && isMinor) {
+      steelPivotHint = 'E9: Release A pedal from A+B & engage E-lower (LKR) for minor iv';
+    } else {
+      steelPivotHint = 'Chromatic modal mixture / passing harmony';
+    }
+  } else if (
+    isDom &&
+    (baseDegreeNum === 2 || baseDegreeNum === 3 || baseDegreeNum === 6 || baseDegreeNum === 7 || baseDegreeNum === 1)
+  ) {
+    functionalRole = 'Secondary Dom';
+    if (baseDegreeNum === 2) {
+      steelPivotHint = 'V7/V (27): E9 +2 frets Open or Home Fret B+F-lever';
+    } else if (baseDegreeNum === 6) {
+      steelPivotHint = 'V7/ii (67): E9 Home Fret B + LKR (E-lower)';
+    } else if (baseDegreeNum === 3) {
+      steelPivotHint = 'V7/vi (37): E9 +4 frets Open or Home Fret A + F-lever';
+    } else if (baseDegreeNum === 1) {
+      steelPivotHint = 'V7/IV (17): E9 Home Fret LKR (E-lower) or S9 dom7 grab';
+    } else {
+      steelPivotHint = 'Applied secondary dominant tension';
+    }
+  } else if (baseDegreeNum === 1) {
+    functionalRole = 'Tonic';
+    steelPivotHint = 'E9: Open Home Fret or +7 Frets (A+F)';
+  } else if (baseDegreeNum === 6) {
+    functionalRole = 'Tonic';
+    steelPivotHint = 'E9: Engage A Pedal at Home Fret (Relative vi-)';
+  } else if (baseDegreeNum === 4) {
+    functionalRole = 'Subdominant';
+    steelPivotHint = 'E9: Engage A+B Pedals at Home Fret (0-fret bar travel)';
+  } else if (baseDegreeNum === 2) {
+    functionalRole = 'Predominant';
+    steelPivotHint = 'E9: +2 Frets (A+B) or Home Fret A-pedal + E-lower';
+  } else if (baseDegreeNum === 5) {
+    functionalRole = 'Dominant';
+    steelPivotHint = 'E9: +2 Frets (A+B) or Home Fret B + RKR (D-lower)';
+  } else if (baseDegreeNum === 3) {
+    functionalRole = 'Mediant';
+    steelPivotHint = 'E9: +2 Frets A-pedal or Home Fret B+C Pedals';
+  } else if (baseDegreeNum === 7) {
+    functionalRole = 'Dominant';
+    steelPivotHint = 'E9: Home Fret B + LKR rootless V7';
+  }
+
+  return {
+    degree: clean,
+    baseDegreeNum,
+    accidental,
+    ...baseColor,
+    romanLabel,
+    functionalRole,
+    steelPivotHint
+  };
+}
+
+const NOTE_SEMITONE_MAP: Record<string, number> = {
+  C: 0, 'C#': 1, Db: 1,
+  D: 2, 'D#': 3, Eb: 3,
+  E: 4,
+  F: 5, 'F#': 6, Gb: 6,
+  G: 7, 'G#': 8, Ab: 8,
+  A: 9, 'A#': 10, Bb: 10,
+  B: 11
+};
+
+const SEMITONE_TO_DEGREE: Record<number, string> = {
+  0: '1',
+  1: 'b2',
+  2: '2',
+  3: 'b3',
+  4: '3',
+  5: '4',
+  6: '#4',
+  7: '5',
+  8: 'b6',
+  9: '6',
+  10: 'b7',
+  11: '7'
+};
+
+/**
+ * Given any concert chord root (e.g. 'D'), chord type ('m7', 'dom7', 'M'), and song key ('G'),
+ * computes the relative Nashville scale degree ('5', '2-7', '4', etc.) and full ChromaticDegreeMeta.
+ */
+export function getChordDegreeMetaInKey(
+  chordRoot: string,
+  chordType: string,
+  keyRoot: string = 'C'
+): ChromaticDegreeMeta {
+  const keyPC = NOTE_SEMITONE_MAP[keyRoot] ?? 0;
+  const rootPC = NOTE_SEMITONE_MAP[chordRoot] ?? 0;
+  const relSemis = ((rootPC - keyPC) % 12 + 12) % 12;
+  const deg = SEMITONE_TO_DEGREE[relSemis] || '1';
+  const normalizedQual =
+    chordType === 'M'
+      ? ''
+      : chordType === 'm'
+      ? '-'
+      : chordType === 'dom7'
+      ? '7'
+      : chordType === 'M7'
+      ? 'Δ'
+      : chordType === 'm7'
+      ? '-7'
+      : chordType === 'm6'
+      ? '-6'
+      : chordType === 'm7b5'
+      ? 'ø'
+      : chordType === 'dim7'
+      ? '°7'
+      : chordType;
+  return getChromaticDegreeMeta(deg, normalizedQual);
+}
+
+export function getFunctionalChordSuggestions(
+  currentDegree: string,
+  currentQuality: string = ''
+): FunctionalChordSuggestion[] {
+  const clean = (currentDegree || '1').trim();
+  const isMinor = currentQuality.startsWith('-') || currentQuality.startsWith('m');
+
+  const primaryList: Omit<FunctionalChordSuggestion, 'id' | 'category'>[] = [];
+
+  if (clean === '1' && !isMinor) {
+    primaryList.push(
+      {
+        degree: '4',
+        quality: '',
+        roman: 'IV',
+        weight: 34,
+        reason: 'Classic Subdominant Lift (0-fret bar travel with A+B pedals)',
+        steelExecution: 'Press A+B at same fret'
+      },
+      {
+        degree: '5',
+        quality: '7',
+        roman: 'V7',
+        weight: 28,
+        reason: 'Primary Dominant Tension',
+        steelExecution: 'Slide +2 frets w/ A+B or engage B+LKV'
+      },
+      {
+        degree: '6',
+        quality: '-',
+        roman: 'vi',
+        weight: 21,
+        reason: 'Relative Minor Prolongation (2 common tones)',
+        steelExecution: 'Press A+F or A Pedal at same fret'
+      },
+      {
+        degree: '1',
+        quality: '',
+        bassDegree: '3',
+        roman: 'I6',
+        weight: 17,
+        reason: 'Stepwise Bass Walk-Up to 4',
+        steelExecution: 'Pick S7/S10 bass or +4 frets w/ E-lower'
+      }
+    );
+  } else if (clean === '4') {
+    primaryList.push(
+      {
+        degree: '5',
+        quality: '7',
+        roman: 'V7',
+        weight: 38,
+        reason: 'Predominant → Dominant Drive (IV → V7)',
+        steelExecution: 'Slide +2 frets keeping A+B down'
+      },
+      {
+        degree: '1',
+        quality: '',
+        roman: 'I',
+        weight: 32,
+        reason: 'Plagal Resolution (Amen / Country Home Cadence)',
+        steelExecution: 'Release A+B pedals smoothly back to Open'
+      },
+      {
+        degree: '1',
+        quality: '',
+        bassDegree: '5',
+        roman: 'I6/4',
+        weight: 16,
+        reason: 'Cadential 6/4 Suspension before V7',
+        steelExecution: 'Release A+B over 5th in bass'
+      },
+      {
+        degree: '2',
+        quality: '-7',
+        roman: 'ii7',
+        weight: 14,
+        reason: 'Subdominant Prolongation (IV → ii7 shares 3 notes)',
+        steelExecution: 'Release B pedal, keep A pedal down'
+      }
+    );
+  } else if (clean === '5') {
+    primaryList.push(
+      {
+        degree: '1',
+        quality: '',
+        roman: 'I',
+        weight: 56,
+        reason: 'Authentic Cadence Resolution (V7 → I)',
+        steelExecution: 'Return to Home Fret Open or release B+RKR'
+      },
+      {
+        degree: '6',
+        quality: '-',
+        roman: 'vi',
+        weight: 20,
+        reason: 'Deceptive Cadence (V7 → vi emotional turn)',
+        steelExecution: 'Resolve to Home Fret with A pedal down'
+      },
+      {
+        degree: '4',
+        quality: '',
+        roman: 'IV',
+        weight: 15,
+        reason: 'Blues / Country Retrogression (V7 → IV → I)',
+        steelExecution: 'Slide -2 frets keeping A+B engaged'
+      },
+      {
+        degree: '1',
+        quality: 'Δ',
+        roman: 'Imaj7',
+        weight: 9,
+        reason: 'Lush Countrypolitan Tonic Maj7 Resolution',
+        steelExecution: 'Home Fret + LKL (F-lever) or S4/S5/S7/S9'
+      }
+    );
+  } else if (clean === '6') {
+    primaryList.push(
+      {
+        degree: '4',
+        quality: '',
+        roman: 'IV',
+        weight: 36,
+        reason: 'Modern Anthem Axis (vi → IV)',
+        steelExecution: 'Add B pedal to existing A pedal at Home Fret'
+      },
+      {
+        degree: '2',
+        quality: '-7',
+        roman: 'ii7',
+        weight: 30,
+        reason: 'Circle-of-Fifths Predominant Approach (vi → ii7 → V7)',
+        steelExecution: 'Keep A pedal & engage E-lower (LKR)'
+      },
+      {
+        degree: '5',
+        quality: '7',
+        roman: 'V7',
+        weight: 22,
+        reason: 'Direct Stepwise Lift to Dominant (vi → V7)',
+        steelExecution: 'Switch from A pedal to B+RKR or slide +2f A+B'
+      },
+      {
+        degree: '3',
+        quality: '-',
+        roman: 'iii',
+        weight: 12,
+        reason: 'Descending Diatonic Mediant Chain (vi → iii → IV)',
+        steelExecution: 'Engage B+C pedals at Home Fret'
+      }
+    );
+  } else if (clean === '2') {
+    primaryList.push(
+      {
+        degree: '5',
+        quality: '7',
+        roman: 'V7',
+        weight: 62,
+        reason: 'Classic ii – V Turnaround Engine',
+        steelExecution: 'Release A pedal, engage B + RKR or slide to V'
+      },
+      {
+        degree: '1',
+        quality: '',
+        bassDegree: '3',
+        roman: 'I6',
+        weight: 21,
+        reason: 'Passing Inverted Tonic between ii and IV',
+        steelExecution: 'Home Fret Open with S7/S10 bass'
+      },
+      {
+        degree: '4',
+        quality: '',
+        roman: 'IV',
+        weight: 17,
+        reason: 'Rising Predominant Lift (ii → IV)',
+        steelExecution: 'Engage A+B at Home Fret'
+      }
+    );
+  } else {
+    primaryList.push(
+      {
+        degree: '1',
+        quality: '',
+        roman: 'I',
+        weight: 38,
+        reason: 'Return to Tonic Home Center',
+        steelExecution: 'Home Fret Open'
+      },
+      {
+        degree: '4',
+        quality: '',
+        roman: 'IV',
+        weight: 32,
+        reason: 'Step to Subdominant IV',
+        steelExecution: 'Home Fret A+B Pedals'
+      },
+      {
+        degree: '5',
+        quality: '7',
+        roman: 'V7',
+        weight: 30,
+        reason: 'Drive to Dominant V7',
+        steelExecution: '+2 Frets A+B or Home Fret B+RKR'
+      }
+    );
+  }
+
+  const secondaryList: Omit<FunctionalChordSuggestion, 'id' | 'category'>[] = [
+    {
+      degree: '2',
+      quality: '7',
+      roman: 'V7/V',
+      weight: 88,
+      reason: 'Secondary Dominant of 5 (Classic Nashville & Swing Turnaround)',
+      steelExecution: 'Open +2 frets or F-lever → resolves to 57'
+    },
+    {
+      degree: '1',
+      quality: '7',
+      roman: 'V7/IV',
+      weight: 84,
+      reason: 'Secondary Dominant of 4 (Pulls strongly into Chorus IV chord)',
+      steelExecution: 'Add E-lower (LKR) or S9 at home fret → resolves to 4 (A+B)'
+    },
+    {
+      degree: '3',
+      quality: '7',
+      roman: 'V7/vi',
+      weight: 76,
+      reason: 'Secondary Dominant of 6- (Deceptive/Emotional Lift)',
+      steelExecution: '+4 frets Open/LKR → resolves to 6- (A pedal)'
+    },
+    {
+      degree: '6',
+      quality: '7',
+      roman: 'V7/ii',
+      weight: 79,
+      reason: 'Secondary Dominant of 2- (Ragtime & Honky-Tonk Turnaround)',
+      steelExecution: 'B pedal + LKR (E-lower) at home fret → resolves to 27 or 2-'
+    },
+    {
+      degree: '7',
+      quality: '7',
+      roman: 'V7/iii',
+      weight: 62,
+      reason: 'Bright Mediant Turnaround (Bakersfield & Western Swing)',
+      steelExecution: '-1 fret Open/LKR → resolves to 3- or 4'
+    }
+  ];
+
+  const borrowedList: Omit<FunctionalChordSuggestion, 'id' | 'category'>[] = [
+    {
+      degree: '4',
+      quality: '-',
+      roman: 'iv',
+      weight: 92,
+      reason: 'Minor Plagal Borrowed iv (Classic Pedal Steel Tearjerker Cadence)',
+      steelExecution: 'From 4 (A+B), release A and engage LKR (E-lower) → resolves to 1'
+    },
+    {
+      degree: 'b7',
+      quality: '',
+      roman: 'bVII',
+      weight: 85,
+      reason: 'Mixolydian / Backdoor bVII Cadence',
+      steelExecution: '-2 frets Open or +3 frets A+B → slides up 2 frets to 1'
+    },
+    {
+      degree: 'b6',
+      quality: 'Δ',
+      roman: 'bVImaj7',
+      weight: 78,
+      reason: 'Aeolian Borrowed bVI (Epic Cinematic / Country Bridge Lift)',
+      steelExecution: '+3 frets A+B or -4 frets Open'
+    },
+    {
+      degree: 'b3',
+      quality: '',
+      roman: 'bIII',
+      weight: 70,
+      reason: 'Chromatic Mediant bIII (Southern Rock / Blues Inflection)',
+      steelExecution: '+3 frets Open'
+    },
+    {
+      degree: '#4',
+      quality: '°7',
+      roman: '#iv°7',
+      weight: 74,
+      reason: 'Passing Diminished 7th Walk-Up from 4 to 1/5',
+      steelExecution: 'Slide +1 fret from 4 with LKR → resolves to 1/5'
+    }
+  ];
+
+  const enrich = (
+    item: Omit<
+      FunctionalChordSuggestion,
+      'id' | 'category' | 'nnsDisplay' | 'romanLabel' | 'probabilityPct' | 'steelPivotTip'
+    >,
+    id: string,
+    category: 'primary' | 'secondary' | 'borrowed'
+  ): FunctionalChordSuggestion => ({
+    ...item,
+    id,
+    category,
+    nnsDisplay: `${item.degree}${item.quality}${item.bassDegree ? `/${item.bassDegree}` : ''}`,
+    romanLabel: item.roman,
+    probabilityPct: item.weight,
+    steelPivotTip: item.steelExecution
+  });
+
+  return [
+    ...primaryList.map((item, i) => enrich(item as any, `pri_${i}`, 'primary')),
+    ...secondaryList.map((item, i) => enrich(item as any, `sec_${i}`, 'secondary')),
+    ...borrowedList.map((item, i) => enrich(item as any, `bor_${i}`, 'borrowed'))
+  ];
+}
+
+export const CADENCE_MACROS: CadenceMacroPreset[] = [
+  {
+    id: 'macro_nashville_turn',
+    name: '1 – 4 – 1/3 – 57 (Nashville Studio Turnaround)',
+    subtitle: 'Classic 4-bar country intro/verse phrase with split-bar push',
+    category: 'Nashville Studio',
+    measures: [
+      { chords: [{ degree: '1', quality: '' }], dynamicMark: 'mp' },
+      { chords: [{ degree: '4', quality: '' }] },
+      {
+        chords: [
+          { degree: '1', quality: '', bassDegree: '3', hashMarks: 2 },
+          { degree: '5', quality: '7', hashMarks: 2, push: true, tieNext: true }
+        ]
+      },
+      { chords: [{ degree: '1', quality: '', diamond: true }], dynamicMark: 'mf' }
+    ]
+  },
+  {
+    id: 'macro_minor_plagal',
+    name: '1 – 17 – 4 – 4- (Pedal Steel Tearjerker)',
+    subtitle: 'V7/IV lead-in to IV followed by the signature minor iv tearjerker',
+    category: 'Modal Tearjerker',
+    measures: [
+      { chords: [{ degree: '1', quality: '' }], dynamicMark: 'mp' },
+      { chords: [{ degree: '1', quality: '7' }], hairpin: 'cresc' },
+      { chords: [{ degree: '4', quality: '' }], dynamicMark: 'mf' },
+      { chords: [{ degree: '4', quality: '-', diamond: true }], hairpin: 'dim' }
+    ]
+  },
+  {
+    id: 'macro_western_swing',
+    name: '1 – 67 – 27 – 57 (Western Swing Cycle of 5ths)',
+    subtitle: 'Secondary dominant ragtime chain with walking split bars',
+    category: 'Western Swing',
+    measures: [
+      { chords: [{ degree: '1', quality: '6' }] },
+      { chords: [{ degree: '6', quality: '7' }] },
+      { chords: [{ degree: '2', quality: '7' }] },
+      { chords: [{ degree: '5', quality: '7', cutOff: 'caret' }], boxed: true }
+    ]
+  },
+  {
+    id: 'macro_modern_axis',
+    name: '6- – 4 – 1 – 5 (Modern Crossover Anthem Axis)',
+    subtitle: 'Contemporary country/pop chorus cycle starting on relative minor',
+    category: 'Modern Pop/Rock',
+    measures: [
+      { chords: [{ degree: '6', quality: '-' }], dynamicMark: 'mf' },
+      { chords: [{ degree: '4', quality: 'add9' }] },
+      { chords: [{ degree: '1', quality: '' }] },
+      { chords: [{ degree: '5', quality: 'sus', hashMarks: 2 }, { degree: '5', quality: '', hashMarks: 2 }] }
+    ]
+  }
+];
+
+export const ENGRAVED_RHYTHM_PRESETS: EngravedRhythmFigurePreset[] = [
+  {
+    id: 'r_four_floor',
+    name: 'Quarter Pulse (4/4)',
+    category: 'Straight',
+    timeSig: '4/4',
+    boxedDefault: false,
+    textSummary: '♩ ♩ ♩ ♩',
+    events: [
+      { kind: 'note', duration: 'q' },
+      { kind: 'note', duration: 'q' },
+      { kind: 'note', duration: 'q' },
+      { kind: 'note', duration: 'q' }
+    ]
+  },
+  {
+    id: 'r_half_pulse',
+    name: 'Two-Beat Half Notes',
+    category: 'Straight',
+    timeSig: '4/4',
+    boxedDefault: false,
+    textSummary: '𝅗𝅥   𝅗𝅥',
+    events: [
+      { kind: 'note', duration: 'h' },
+      { kind: 'note', duration: 'h' }
+    ]
+  },
+  {
+    id: 'r_dotted_q_8',
+    name: 'Dotted Quarter + Eighth',
+    category: 'Syncopated',
+    timeSig: '4/4',
+    boxedDefault: true,
+    textSummary: '♩.  ♪ ♩  ♩',
+    events: [
+      { kind: 'note', duration: 'q', dotted: true },
+      { kind: 'note', duration: '8' },
+      { kind: 'note', duration: 'q' },
+      { kind: 'note', duration: 'q' }
+    ]
+  },
+  {
+    id: 'r_syncopated_push',
+    name: 'Syncopated Anticipation (♪ ♩ ♪)',
+    category: 'Syncopated',
+    timeSig: '4/4',
+    boxedDefault: true,
+    textSummary: '♩  ♪‿♪  ♩',
+    events: [
+      { kind: 'note', duration: 'q' },
+      { kind: 'note', duration: '8', tieNext: true },
+      { kind: 'note', duration: '8' },
+      { kind: 'note', duration: 'q' }
+    ]
+  },
+  {
+    id: 'r_charleston',
+    name: 'Nashville Push & Hold',
+    category: 'Syncopated',
+    timeSig: '4/4',
+    boxedDefault: true,
+    textSummary: '♩.  ♪‿𝅗𝅥',
+    events: [
+      { kind: 'note', duration: 'q', dotted: true },
+      { kind: 'note', duration: '8', tieNext: true },
+      { kind: 'note', duration: 'h' }
+    ]
+  },
+  {
+    id: 'r_eighths_drive',
+    name: 'Driving Eighth Beams (♫ ♫)',
+    category: 'Straight',
+    timeSig: '4/4',
+    boxedDefault: false,
+    textSummary: '♫ ♫ ♫ ♫',
+    events: [
+      { kind: 'note', duration: '8', beamGroup: 1 },
+      { kind: 'note', duration: '8', beamGroup: 1 },
+      { kind: 'note', duration: '8', beamGroup: 1 },
+      { kind: 'note', duration: '8', beamGroup: 1 },
+      { kind: 'note', duration: '8', beamGroup: 2 },
+      { kind: 'note', duration: '8', beamGroup: 2 },
+      { kind: 'note', duration: '8', beamGroup: 2 },
+      { kind: 'note', duration: '8', beamGroup: 2 }
+    ]
+  },
+  {
+    id: 'r_train_beat',
+    name: 'Country Train Beat (♬♪ ♬♪)',
+    category: 'Straight',
+    timeSig: '4/4',
+    boxedDefault: true,
+    textSummary: '♬♪ ♬♪ ♩ ♩',
+    events: [
+      { kind: 'note', duration: '16', beamGroup: 1 },
+      { kind: 'note', duration: '16', beamGroup: 1 },
+      { kind: 'note', duration: '8', beamGroup: 1 },
+      { kind: 'note', duration: '16', beamGroup: 2 },
+      { kind: 'note', duration: '16', beamGroup: 2 },
+      { kind: 'note', duration: '8', beamGroup: 2 },
+      { kind: 'note', duration: 'q', accent: 'caret' },
+      { kind: 'note', duration: 'q' }
+    ]
+  },
+  {
+    id: 'r_dotted8_16',
+    name: 'Dotted 8th + 16th Bounce',
+    category: 'Shuffle & Triplet',
+    timeSig: '4/4',
+    boxedDefault: true,
+    textSummary: '♪.𝅘𝅥𝅯 ♪.𝅘𝅥𝅯 ♩ ♩',
+    events: [
+      { kind: 'note', duration: '8', dotted: true, beamGroup: 1 },
+      { kind: 'note', duration: '16', beamGroup: 1 },
+      { kind: 'note', duration: '8', dotted: true, beamGroup: 2 },
+      { kind: 'note', duration: '16', beamGroup: 2 },
+      { kind: 'note', duration: 'q' },
+      { kind: 'note', duration: 'q' }
+    ]
+  },
+  {
+    id: 'r_shuffle_triplet',
+    name: 'Swing Triplet Shuffle (3)',
+    category: 'Shuffle & Triplet',
+    timeSig: '4/4',
+    boxedDefault: true,
+    textSummary: '[3:♪♪♪] [3:♪♪♪] ♩ ♩',
+    events: [
+      { kind: 'note', duration: '8', triplet: true, beamGroup: 1 },
+      { kind: 'note', duration: '8', triplet: true, beamGroup: 1 },
+      { kind: 'note', duration: '8', triplet: true, beamGroup: 1 },
+      { kind: 'note', duration: '8', triplet: true, beamGroup: 2 },
+      { kind: 'note', duration: '8', triplet: true, beamGroup: 2 },
+      { kind: 'note', duration: '8', triplet: true, beamGroup: 2 },
+      { kind: 'note', duration: 'q' },
+      { kind: 'note', duration: 'q' }
+    ]
+  },
+  {
+    id: 'r_two_beat_choke',
+    name: 'Staccato Hits & Rests (♩▲ 𝄽)',
+    category: 'Stops & Hits',
+    timeSig: '4/4',
+    boxedDefault: true,
+    textSummary: '♩▲ 𝄽 ♩▲ 𝄽',
+    events: [
+      { kind: 'note', duration: 'q', accent: 'caret' },
+      { kind: 'rest', duration: 'q' },
+      { kind: 'note', duration: 'q', accent: 'caret' },
+      { kind: 'rest', duration: 'q' }
+    ]
+  },
+  {
+    id: 'r_waltz_34',
+    name: '3/4 Waltz Boom-Chick-Chick',
+    category: 'Waltz & Compound',
+    timeSig: '3/4',
+    boxedDefault: false,
+    textSummary: '♩ ♫ ♩',
+    events: [
+      { kind: 'note', duration: 'q', accent: 'tenuto' },
+      { kind: 'note', duration: '8', beamGroup: 1 },
+      { kind: 'note', duration: '8', beamGroup: 1 },
+      { kind: 'note', duration: 'q', accent: 'staccato' }
+    ]
+  },
+  {
+    id: 'r_compound_68',
+    name: '6/8 Slow Ballad Roll',
+    category: 'Waltz & Compound',
+    timeSig: '6/8',
+    boxedDefault: false,
+    textSummary: '♪♪♪ ♪♪♪',
+    events: [
+      { kind: 'note', duration: '8', beamGroup: 1 },
+      { kind: 'note', duration: '8', beamGroup: 1 },
+      { kind: 'note', duration: '8', beamGroup: 1 },
+      { kind: 'note', duration: '8', beamGroup: 2 },
+      { kind: 'note', duration: '8', beamGroup: 2 },
+      { kind: 'note', duration: '8', beamGroup: 2 }
+    ]
+  }
+];
+
+export function resolveMeasureRhythmEvents(
+  rhythmPresetId?: string,
+  rhythmBelow?: string
+): EngravedRhythmEvent[] {
+  if (rhythmPresetId) {
+    const found = ENGRAVED_RHYTHM_PRESETS.find(p => p.id === rhythmPresetId);
+    if (found) return found.events;
+  }
+  if (!rhythmBelow || !rhythmBelow.trim()) return [];
+  const trimmed = rhythmBelow.trim();
+  const byText = ENGRAVED_RHYTHM_PRESETS.find(
+    p => p.textSummary.replace(/\s+/g, ' ') === trimmed.replace(/\s+/g, ' ')
+  );
+  if (byText) return byText.events;
+
+  if (trimmed.includes('♩.') && trimmed.includes('♪')) {
+    return ENGRAVED_RHYTHM_PRESETS.find(p => p.id === 'r_dotted_q_8')!.events;
+  }
+  if (trimmed.includes('♪‿♪')) {
+    return ENGRAVED_RHYTHM_PRESETS.find(p => p.id === 'r_syncopated_push')!.events;
+  }
+  if (trimmed.includes('𝅗𝅥')) {
+    return ENGRAVED_RHYTHM_PRESETS.find(p => p.id === 'r_half_pulse')!.events;
+  }
+  if (trimmed === '♩   ♩' || trimmed === '♩ ♩') {
+    return [
+      { kind: 'note', duration: 'q', accent: 'caret' },
+      { kind: 'note', duration: 'q', accent: 'caret' }
+    ];
+  }
+
+  // Fallback parser for custom tokens
+  const tokens = trimmed.split(/\s+/).filter(Boolean);
+  const events: EngravedRhythmEvent[] = [];
+  tokens.forEach((tok, idx) => {
+    if (tok.includes('𝄽') || tok.toLowerCase() === 'rest') {
+      events.push({ kind: 'rest', duration: 'q' });
+    } else if (tok.includes('𝅗𝅥')) {
+      events.push({ kind: 'note', duration: 'h', dotted: tok.includes('.') });
+    } else if (tok.includes('♫')) {
+      events.push(
+        { kind: 'note', duration: '8', beamGroup: idx + 1 },
+        { kind: 'note', duration: '8', beamGroup: idx + 1 }
+      );
+    } else if (tok.includes('♬')) {
+      events.push(
+        { kind: 'note', duration: '16', beamGroup: idx + 1 },
+        { kind: 'note', duration: '16', beamGroup: idx + 1 }
+      );
+    } else if (tok.includes('♪')) {
+      events.push({
+        kind: 'note',
+        duration: '8',
+        dotted: tok.includes('.'),
+        tieNext: tok.includes('‿')
+      });
+    } else {
+      events.push({
+        kind: 'note',
+        duration: 'q',
+        dotted: tok.includes('.'),
+        accent: tok.includes('▲') ? 'caret' : undefined
+      });
+    }
+  });
+  return events;
+}
+
+export function computeTabRhythmBeams(
+  steps: { type: 'note' | 'rest' | 'bar'; duration?: 'w' | 'h' | 'q' | '8' | '16'; triplet?: boolean }[]
+): TabRhythmBeamInfo[] {
+  const result: TabRhythmBeamInfo[] = steps.map((st, idx) => {
+    const beamCount: 0 | 1 | 2 =
+      st.type === 'note'
+        ? st.duration === '16'
+          ? 2
+          : st.duration === '8'
+          ? 1
+          : 0
+        : 0;
+    return {
+      stepIdx: idx,
+      beamCount,
+      connectLeft: 0,
+      connectRight: 0
+    };
+  });
+
+  // Connect adjacent beamable notes (up to groups of 4 within a measure)
+  let runLen = 0;
+  for (let i = 0; i < steps.length; i++) {
+    const cur = result[i];
+    if (cur.beamCount === 0) {
+      runLen = 0;
+      continue;
+    }
+    runLen++;
+    const next = i + 1 < steps.length ? result[i + 1] : null;
+    if (next && next.beamCount > 0 && runLen < 4) {
+      const shared = Math.min(cur.beamCount, next.beamCount) as 1 | 2;
+      cur.connectRight = shared;
+      next.connectLeft = shared;
+    } else {
+      runLen = 0;
+    }
+  }
+
+  // Compute triplet bracket positions
+  let i = 0;
+  while (i < steps.length) {
+    if (steps[i].type !== 'bar' && steps[i].triplet) {
+      let j = i;
+      while (j + 1 < steps.length && steps[j + 1].type !== 'bar' && steps[j + 1].triplet && j - i < 2) {
+        j++;
+      }
+      if (j === i) {
+        result[i].tripletPos = 'single';
+      } else {
+        for (let k = i; k <= j; k++) {
+          result[k].tripletPos = k === i ? 'start' : k === j ? 'end' : 'mid';
+        }
+      }
+      i = j + 1;
+    } else {
+      i++;
+    }
+  }
+
+  return result;
+}
+
+export function computeMeasureBeatLayout(
+  chords: {
+    id: string;
+    degree: string;
+    quality: string;
+    bassDegree?: string;
+    hashMarks?: number;
+    beatDots?: number;
+  }[],
+  timeSig: string = '4/4'
+): BeatBlockSlot[] {
+  const totalBeats = timeSig.includes('3/4') ? 3 : timeSig.includes('2/4') ? 2 : timeSig.includes('6/8') ? 6 : 4;
+  if (!chords || chords.length === 0) {
+    return [
+      {
+        chordId: 'empty',
+        degree: '1',
+        quality: '',
+        startBeat: 1,
+        beatCount: totalBeats,
+        widthPercent: 100
+      }
+    ];
+  }
+
+  if (chords.length === 1) {
+    return [
+      {
+        chordId: chords[0].id,
+        degree: chords[0].degree,
+        quality: chords[0].quality,
+        bassDegree: chords[0].bassDegree,
+        startBeat: 1,
+        beatCount: totalBeats,
+        widthPercent: 100
+      }
+    ];
+  }
+
+  const explicitBeats = chords.map(c => c.hashMarks || c.beatDots || 0);
+  const sumExplicit = explicitBeats.reduce((a, b) => a + b, 0);
+
+  let beatsPerChord: number[];
+  if (sumExplicit > 0) {
+    const remaining = Math.max(0, totalBeats - sumExplicit);
+    const unspecifiedCount = explicitBeats.filter(b => b === 0).length;
+    const fallbackEach = unspecifiedCount > 0 ? Math.max(1, remaining / unspecifiedCount) : 1;
+    beatsPerChord = explicitBeats.map(b => (b > 0 ? b : fallbackEach));
+  } else if (chords.length === 2) {
+    const half = totalBeats / 2;
+    beatsPerChord = [half, totalBeats - half];
+  } else if (chords.length === 3) {
+    beatsPerChord = totalBeats === 4 ? [2, 1, 1] : [1, 1, 1];
+  } else {
+    beatsPerChord = chords.map(() => totalBeats / chords.length);
+  }
+
+  const totalAssigned = beatsPerChord.reduce((a, b) => a + b, 0) || totalBeats;
+  let runningBeat = 1;
+
+  return chords.map((c, idx) => {
+    const bc = beatsPerChord[idx];
+    const slot: BeatBlockSlot = {
+      chordId: c.id,
+      degree: c.degree,
+      quality: c.quality,
+      bassDegree: c.bassDegree,
+      startBeat: Number(runningBeat.toFixed(1)),
+      beatCount: Number(bc.toFixed(1)),
+      widthPercent: Number(((bc / totalAssigned) * 100).toFixed(2))
+    };
+    runningBeat += bc;
+    return slot;
+  });
+}
+
+const SCALE_DEGREE_SEMITONES: Record<string, number> = {
+  '1': 0,
+  'b2': 1,
+  '2': 2,
+  '#2': 3,
+  'b3': 3,
+  '3': 4,
+  '4': 5,
+  '#4': 6,
+  'b5': 6,
+  '5': 7,
+  '#5': 8,
+  'b6': 8,
+  '6': 9,
+  'b7': 10,
+  '7': 11
+};
+
+export function parseMelodyDegreeTokens(melodyString: string): {
+  raw: string;
+  degree: string;
+  octaveOffset: -1 | 0 | 1;
+  semitonesFromKey: number;
+  colorHex: string;
+}[] {
+  if (!melodyString || !melodyString.trim()) return [];
+  const tokens = melodyString.trim().split(/\s+/).filter(Boolean);
+  return tokens.map(raw => {
+    const octaveOffset: -1 | 0 | 1 = raw.includes('↓') ? -1 : raw.includes('↑') ? 1 : 0;
+    const cleanDeg = raw.replace(/[↓↑]/g, '') || '1';
+    const baseSemi = SCALE_DEGREE_SEMITONES[cleanDeg] ?? 0;
+    const meta = getChromaticDegreeMeta(cleanDeg, '');
+    return {
+      raw,
+      degree: cleanDeg,
+      octaveOffset,
+      semitonesFromKey: baseSemi + octaveOffset * 12,
+      colorHex: meta.colorHex
+    };
+  });
+}
+
+export interface HistoryStackState<T> {
+  past: T[];
+  present: T;
+  future: T[];
+}
+
+export function pushHistoryState<T>(
+  stack: HistoryStackState<T>,
+  nextPresent: T,
+  maxDepth: number = 40
+): HistoryStackState<T> {
+  const nextPast = [...stack.past, stack.present].slice(-maxDepth);
+  return {
+    past: nextPast,
+    present: nextPresent,
+    future: []
+  };
+}
+
+export function undoHistoryState<T>(stack: HistoryStackState<T>): HistoryStackState<T> {
+  if (stack.past.length === 0) return stack;
+  const previous = stack.past[stack.past.length - 1];
+  const newPast = stack.past.slice(0, stack.past.length - 1);
+  return {
+    past: newPast,
+    present: previous,
+    future: [stack.present, ...stack.future]
+  };
+}
+
+export function redoHistoryState<T>(stack: HistoryStackState<T>): HistoryStackState<T> {
+  if (stack.future.length === 0) return stack;
+  const next = stack.future[0];
+  const newFuture = stack.future.slice(1);
+  return {
+    past: [...stack.past, stack.present],
+    present: next,
+    future: newFuture
+  };
+}
+
+export function formatConcertChordSlot(slot: { root: string; type: string; bass?: string }): string {
+  const qualMap: Record<string, string> = {
+    M: '',
+    m: 'm',
+    dom7: '7',
+    M7: 'maj7',
+    m7: 'm7',
+    '6': '6',
+    m6: 'm6',
+    m7b5: 'm7b5',
+    dim7: 'dim7',
+    dom9: '9',
+    maj9: 'maj9',
+    m9: 'm9',
+    dom13: '13',
+    maj13: 'maj13',
+    '7alt': '7alt',
+    sus: 'sus4',
+    sus4: 'sus4',
+    sus2: 'sus2',
+    aug: '+',
+    '+': '+'
+  };
+  const qStr = qualMap[slot.type] !== undefined ? qualMap[slot.type] : slot.type;
+  const bassClean =
+    slot.bass && slot.bass !== 'any' && slot.bass !== 'R'
+      ? `/${slot.bass.replace('note:', '')}`
+      : '';
+  return `${slot.root}${qStr}${bassClean}`;
+}
+
+export interface RhythmFigureStamp {
+  id: string;
+  label: string;
+  category: 'Straight' | 'Syncopated' | 'Subdivision' | 'Articulated' | 'Rests';
+  glyphText: string;
+  description: string;
+  events: EngravedRhythmEvent[];
+}
+
+export const RHYTHM_FIGURE_STAMPS: RhythmFigureStamp[] = [
+  {
+    id: 'r_eighth_flag',
+    label: '8th Note (1 Flag)',
+    category: 'Subdivision',
+    glyphText: '♪',
+    description: 'Single eighth note with 1 engraved flag (1/2 beat)',
+    events: [{ kind: 'note', duration: '8' }]
+  },
+  {
+    id: 'r_sixteenth_flag',
+    label: '16th Note (2 Flags)',
+    category: 'Subdivision',
+    glyphText: '𝅘𝅥𝅯',
+    description: 'Single sixteenth note with 2 engraved flags (1/4 beat)',
+    events: [{ kind: 'note', duration: '16' }]
+  },
+  {
+    id: 'r_dotted_q_8th',
+    label: 'Dotted Q + 8th Flag',
+    category: 'Syncopated',
+    glyphText: '♩. ♪',
+    description: 'Dotted quarter followed by a single-flagged eighth note',
+    events: [
+      { kind: 'note', duration: 'q', dotted: true },
+      { kind: 'note', duration: '8' }
+    ]
+  },
+  {
+    id: 'r_eighth_pair',
+    label: 'Beamed Eighths',
+    category: 'Subdivision',
+    glyphText: '♫',
+    description: 'Connected eighth-note single-beam pair',
+    events: [
+      { kind: 'note', duration: '8', beamGroup: 1 },
+      { kind: 'note', duration: '8', beamGroup: 1 }
+    ]
+  },
+  {
+    id: 'r_sixteenth_quad',
+    label: '16th Double Beam',
+    category: 'Subdivision',
+    glyphText: '♬',
+    description: 'Four double-beamed sixteenth notes (Train Beat cell)',
+    events: [
+      { kind: 'note', duration: '16', beamGroup: 1 },
+      { kind: 'note', duration: '16', beamGroup: 1 },
+      { kind: 'note', duration: '16', beamGroup: 1 },
+      { kind: 'note', duration: '16', beamGroup: 1 }
+    ]
+  },
+  {
+    id: 'r_gallop_8_16_16',
+    label: '8th + Two 16ths',
+    category: 'Subdivision',
+    glyphText: '♪♬',
+    description: 'Country gallop / train-beat subdivision (8th + two 16ths)',
+    events: [
+      { kind: 'note', duration: '8', beamGroup: 1 },
+      { kind: 'note', duration: '16', beamGroup: 1 },
+      { kind: 'note', duration: '16', beamGroup: 1 }
+    ]
+  },
+  {
+    id: 'r_syncopated_push',
+    label: 'Syncopated Push',
+    category: 'Syncopated',
+    glyphText: '♪ ⁀ ♩ ♪',
+    description: 'Eighth-note anticipation tied across the beat',
+    events: [
+      { kind: 'note', duration: '8' },
+      { kind: 'note', duration: 'q', tieNext: true },
+      { kind: 'note', duration: '8' }
+    ]
+  },
+  {
+    id: 'r_triplet_3',
+    label: 'Triplet Bracket (3)',
+    category: 'Subdivision',
+    glyphText: '[3:♪♪♪]',
+    description: 'Three beamed eighth-note triplets with numeral 3',
+    events: [
+      { kind: 'note', duration: '8', triplet: true, beamGroup: 1 },
+      { kind: 'note', duration: '8', triplet: true, beamGroup: 1 },
+      { kind: 'note', duration: '8', triplet: true, beamGroup: 1 }
+    ]
+  },
+  {
+    id: 'r_rest_half',
+    label: 'Half Rest (2 Beats)',
+    category: 'Rests',
+    glyphText: '𝄼',
+    description: 'Engraved half rest sitting on top of the middle staff line',
+    events: [{ kind: 'rest', duration: 'h' }]
+  },
+  {
+    id: 'r_rest_quarter',
+    label: 'Quarter Rest (1 Beat)',
+    category: 'Rests',
+    glyphText: '𝄽',
+    description: 'Engraved calligraphic quarter-note rest',
+    events: [{ kind: 'rest', duration: 'q' }]
+  },
+  {
+    id: 'r_rest_eighth',
+    label: '8th Rest (1 Hook)',
+    category: 'Rests',
+    glyphText: '𝄾',
+    description: 'Engraved eighth-note rest with single hook & bulb',
+    events: [{ kind: 'rest', duration: '8' }]
+  },
+  {
+    id: 'r_rest_sixteenth',
+    label: '16th Rest (2 Hooks)',
+    category: 'Rests',
+    glyphText: '𝄿',
+    description: 'Engraved sixteenth-note rest with double hooks & bulbs',
+    events: [{ kind: 'rest', duration: '16' }]
+  },
+  {
+    id: 'r_two_hits_rest',
+    label: 'Hit + Quarter Rest',
+    category: 'Articulated',
+    glyphText: '♩▲ 𝄽',
+    description: 'Accented quarter hit followed by an engraved quarter rest',
+    events: [
+      { kind: 'note', duration: 'q', accent: 'caret' },
+      { kind: 'rest', duration: 'q' }
+    ]
+  },
+  {
+    id: 'r_half_hits',
+    label: 'Two Half Notes',
+    category: 'Straight',
+    glyphText: '𝅗𝅥  𝅗𝅥',
+    description: 'Two 2-beat half-note pulses (Beats 1 & 3)',
+    events: [
+      { kind: 'note', duration: 'h' },
+      { kind: 'note', duration: 'h' }
+    ]
+  },
+  {
+    id: 'r_quarter',
+    label: 'Quarter Pulse',
+    category: 'Straight',
+    glyphText: '♩ ♩ ♩ ♩',
+    description: 'Four steady quarter-note beats',
+    events: [
+      { kind: 'note', duration: 'q' },
+      { kind: 'note', duration: 'q' },
+      { kind: 'note', duration: 'q' },
+      { kind: 'note', duration: 'q' }
+    ]
+  },
+  {
+    id: 'r_whole',
+    label: 'Whole Note',
+    category: 'Straight',
+    glyphText: '𝅝',
+    description: '4-beat sustained whole note',
+    events: [{ kind: 'note', duration: 'w' }]
+  }
+];
+
+export interface VoiceLeadingRulerStep {
+  chordId: string;
+  measureId: string;
+  measureNum: number;
+  measureNumber: number;
+  degreeLabel: string;
+  degreeDisplay: string;
+  romanLabel: string;
+  functionalRole: ChromaticDegreeMeta['functionalRole'];
+  colorHex: string;
+  estimatedFret: number;
+  suggestedFret: number;
+  fretDelta: number;
+  mechSummary: string;
+  pivotType: string;
+}
+
+export function computeVoiceLeadingRuler(
+  input:
+    | {
+        id: string;
+        stampedGrip?: { fret: number; mechLabel?: string };
+        chords: { id: string; degree: string; quality: string; bassDegree?: string }[];
+      }[]
+    | {
+        keyRoot?: string;
+        rows?: {
+          measures?: {
+            id: string;
+            stampedGrip?: { fret: number; mechLabel?: string };
+            chords: { id: string; degree: string; quality: string; bassDegree?: string }[];
+          }[];
+        }[];
+      }
+    | null
+    | undefined,
+  keyRoot?: string
+): VoiceLeadingRulerStep[] {
+  if (!input) return [];
+
+  const resolvedKeyRoot =
+    keyRoot || (!Array.isArray(input) && typeof input.keyRoot === 'string' ? input.keyRoot : 'C');
+
+  const measures: {
+    id: string;
+    stampedGrip?: { fret: number; mechLabel?: string };
+    chords: { id: string; degree: string; quality: string; bassDegree?: string }[];
+  }[] = Array.isArray(input)
+    ? input
+    : Array.isArray(input.rows)
+    ? input.rows.flatMap(r => (Array.isArray(r?.measures) ? r.measures : []))
+    : [];
+
+  const keySemi = NOTE_SEMITONE_MAP[resolvedKeyRoot] ?? 0;
+  // On standard E9th (Open = E = 4 semitones), compute open tonic home fret
+  const openE9Root = 4;
+  const homeFret = ((keySemi - openE9Root) % 12 + 12) % 12;
+
+  const steps: VoiceLeadingRulerStep[] = [];
+  let prevFret = homeFret;
+
+  measures.forEach((m, mIdx) => {
+    (m.chords || []).forEach(ch => {
+      const meta = getChromaticDegreeMeta(ch.degree, ch.quality);
+      let estFret = homeFret;
+      let mechSummary = 'Open';
+
+      if (m.stampedGrip) {
+        estFret = m.stampedGrip.fret;
+        mechSummary = m.stampedGrip.mechLabel || 'Open';
+      } else {
+        const cleanDeg = (ch.degree || '1').trim();
+        const isMinor = ch.quality.startsWith('-') || ch.quality.startsWith('m');
+        if (cleanDeg === '1' && !isMinor) {
+          estFret = homeFret;
+          mechSummary = ch.quality === '7' ? 'LKR' : 'Open';
+        } else if (cleanDeg === '4' && !isMinor) {
+          estFret = homeFret;
+          mechSummary = 'A+B';
+        } else if (cleanDeg === '4' && isMinor) {
+          estFret = homeFret;
+          mechSummary = 'B+LKR';
+        } else if (cleanDeg === '5') {
+          estFret = (homeFret + 2) % 12;
+          mechSummary = 'A+B';
+        } else if (cleanDeg === '6' && isMinor) {
+          estFret = homeFret;
+          mechSummary = 'A';
+        } else if (cleanDeg === '2' && isMinor) {
+          estFret = homeFret;
+          mechSummary = 'A+LKR';
+        } else if (cleanDeg === '2' && !isMinor) {
+          estFret = (homeFret + 2) % 12;
+          mechSummary = 'Open';
+        } else if (cleanDeg === '3' && isMinor) {
+          estFret = homeFret;
+          mechSummary = 'B+C';
+        } else if (cleanDeg === 'b7') {
+          estFret = (homeFret + 10) % 12;
+          mechSummary = 'Open';
+        } else {
+          const degSemis = SCALE_DEGREE_SEMITONES[cleanDeg] ?? 0;
+          estFret = (homeFret + degSemis) % 12;
+          mechSummary = isMinor ? 'A' : 'Open';
+        }
+      }
+
+      const fretDelta = steps.length === 0 ? 0 : Math.abs(estFret - prevFret);
+      prevFret = estFret;
+      const degLabel = `${ch.degree}${ch.quality}${ch.bassDegree ? `/${ch.bassDegree}` : ''}`;
+      const mNum = mIdx + 1;
+
+      steps.push({
+        chordId: ch.id,
+        measureId: m.id,
+        measureNum: mNum,
+        measureNumber: mNum,
+        degreeLabel: degLabel,
+        degreeDisplay: degLabel,
+        romanLabel: meta.romanLabel,
+        functionalRole: meta.functionalRole,
+        colorHex: meta.colorHex,
+        estimatedFret: estFret,
+        suggestedFret: estFret,
+        fretDelta,
+        mechSummary,
+        pivotType: `F${estFret} (${mechSummary}) · ${meta.steelPivotHint}`
+      });
+    });
+  });
+
+  return steps;
+}
+
