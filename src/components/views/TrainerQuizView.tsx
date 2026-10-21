@@ -789,18 +789,13 @@ export function buildSessionQuestionQueue(
           earSequenceNotes.push({
             midi: baseRoot + semi,
             delaySec: voiceIdx * 0.015,
-            durationSec: 0.95
+            durationSec: 1.05
           });
         });
         earSequenceNotes.push({
           midi: baseRoot + target.melodyOffsetSemitones,
-          delaySec: 0.08,
-          durationSec: 1.05
-        });
-        earSequenceNotes.push({
-          midi: baseRoot + target.melodyOffsetSemitones,
-          delaySec: 0.62,
-          durationSec: 0.55
+          delaySec: 0.06,
+          durationSec: 1.15
         });
 
         allCandidates.push({
@@ -870,14 +865,17 @@ export function buildSessionQuestionQueue(
 
         const earSequenceNotes = isHarmonic
           ? [
-              { midi: baseMidi, delaySec: 0, durationSec: 0.9 },
-              { midi: secondMidi, delaySec: 0.03, durationSec: 0.9 },
-              { midi: baseMidi, delaySec: 1.05, durationSec: 0.45 },
-              { midi: secondMidi, delaySec: 1.5, durationSec: 0.65 }
+              { midi: baseMidi, delaySec: 0, durationSec: 1.05 },
+              { midi: secondMidi, delaySec: 0.015, durationSec: 1.05 }
             ]
           : [
               { midi: baseMidi, delaySec: 0, durationSec: 0.55 },
-              { midi: secondMidi, startMidi: baseMidi, delaySec: 0.6, durationSec: 0.75 }
+              {
+                midi: secondMidi,
+                startMidi: styleLabel === 'Melodic Ascending (with Pedal Bend)' ? baseMidi : undefined,
+                delaySec: 0.6,
+                durationSec: 0.75
+              }
             ];
 
         allCandidates.push({
@@ -1456,6 +1454,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   // Spaced recall memory across sessions in the current browser session
   const failedSignaturesRef = React.useRef<Set<string>>(new Set());
   const encounteredSignaturesRef = React.useRef<Set<string>>(new Set());
+  const sessionRunIdRef = React.useRef<number>(0);
+  const lastAutoPlayedQuestionKeyRef = React.useRef<string | null>(null);
+  const playQuestionAudioRef = React.useRef<(q: QuizQuestion) => void>(() => {});
 
   // Per-module mastery tracking stored in localStorage
   const [moduleStats, setModuleStats] = React.useState<Record<string, { correct: number; total: number }>>(() => {
@@ -1531,12 +1532,15 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       soundEngine.stopAllVoices();
 
       let offsetSec = 0;
-      if (
+      const needsCadentialAnchor =
         cadentialPrimingEnabled &&
         q.type === 'ear' &&
-        q.tonicMidi &&
-        !q.module.includes('Melodic, Harmonic & Bend Intervals')
-      ) {
+        Boolean(q.tonicMidi) &&
+        (q.boardType === 'scale-degree' ||
+          q.boardType === 'melody-degree' ||
+          q.boardType === 'melodic-contour');
+
+      if (needsCadentialAnchor && q.tonicMidi) {
         const cad = buildCadentialPrimingEvents(q.tonicMidi, false);
         cad.events.forEach(ev => {
           soundEngine.playNote(new Note(ev.midi), {
@@ -1544,7 +1548,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
             duration: ev.durationSec
           });
         });
-        offsetSec = cad.totalDurationSec;
+        offsetSec = cad.totalDurationSec + 0.12;
       }
 
       if (q.earSequenceNotes && q.earSequenceNotes.length > 0) {
@@ -1582,6 +1586,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     [onStrumGrip, cadentialPrimingEnabled]
   );
 
+  playQuestionAudioRef.current = playQuestionAudio;
+
   const resolveAllowedModules = React.useCallback((): string[] => {
     if (mode === 'ear_academy') {
       if (earWorld === 1) return ['ear-scale-degree'];
@@ -1613,7 +1619,11 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   }, [mode, earWorld, level, selectedMods]);
 
   const handleStartSession = (overrideQuestionList?: QuizQuestion[]) => {
+    soundEngine.init();
     soundEngine.stopAllVoices();
+    sessionRunIdRef.current += 1;
+    lastAutoPlayedQuestionKeyRef.current = null;
+
     setScore(0);
     setAttempted(0);
     setStreak(0);
@@ -1647,24 +1657,25 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
     setQuestions(queue);
     setSessionActive(true);
-
-    if (autoPlayEarAudio && queue[0] && queue[0].type === 'ear') {
-      soundEngine.scheduleTimeout(() => {
-        playQuestionAudio(queue[0]);
-      }, 150);
-    }
   };
 
   React.useEffect(() => {
-    if (!sessionActive || !autoPlayEarAudio) return;
+    if (!sessionActive || !autoPlayEarAudio || answeredCurrent) return;
     const q = questions[currentIdx];
-    if (q && q.type === 'ear' && !answeredCurrent) {
-      const t = setTimeout(() => {
-        playQuestionAudio(q);
-      }, 160);
-      return () => clearTimeout(t);
+    if (!q || q.type !== 'ear') return;
+
+    const autoPlayKey = `${sessionRunIdRef.current}:${currentIdx}:${q.signatureKey || q.prompt}`;
+    if (lastAutoPlayedQuestionKeyRef.current === autoPlayKey) {
+      return;
     }
-  }, [sessionActive, currentIdx, answeredCurrent, autoPlayEarAudio, questions, playQuestionAudio]);
+
+    const t = setTimeout(() => {
+      if (lastAutoPlayedQuestionKeyRef.current === autoPlayKey) return;
+      lastAutoPlayedQuestionKeyRef.current = autoPlayKey;
+      playQuestionAudioRef.current(q);
+    }, 120);
+    return () => clearTimeout(t);
+  }, [sessionActive, currentIdx, answeredCurrent, autoPlayEarAudio, questions]);
 
   React.useEffect(() => {
     if (!sessionActive || mode !== 'timetrial') return;
@@ -1719,6 +1730,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   const handleAnswer = (isCorrect: boolean, userChoice: string, q: QuizQuestion) => {
     if (answeredCurrent && mode !== 'timetrial') return;
 
+    // Immediately stop any still-running cadence or progression from the active question
+    soundEngine.stopAllVoices();
+
     const nextAttempted = attempted + 1;
     const nextScore = isCorrect ? score + 1 : score;
     const nextStreak = isCorrect ? streak + 1 : 0;
@@ -1752,8 +1766,11 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       }
     ]);
 
-    if (q.previewNote) onAuditionNote(q.previewNote);
-    else if (q.strumNotesData) onStrumGrip(q.strumNotesData, q.strumMask);
+    // Only play confirmatory preview audio for non-ear visual questions (never re-trigger ear prompts on answer)
+    if (q.type !== 'ear' && mode !== 'timetrial') {
+      if (q.previewNote) onAuditionNote(q.previewNote);
+      else if (q.strumNotesData) onStrumGrip(q.strumNotesData, q.strumMask);
+    }
 
     if (mode === 'timetrial') {
       if (currentIdx + 1 >= questions.length) {
@@ -2086,6 +2103,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       type="button"
                       data-testid="trainer-mode-ear-academy"
                       onClick={() => {
+                        soundEngine.stopAllVoices();
                         setMode('ear_academy');
                         setSessionActive(false);
                         setSessionSummaryOpen(false);
@@ -2102,6 +2120,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       type="button"
                       data-testid="trainer-mode-levels"
                       onClick={() => {
+                        soundEngine.stopAllVoices();
                         setMode('levels');
                         setSessionActive(false);
                         setSessionSummaryOpen(false);
@@ -2118,6 +2137,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       type="button"
                       data-testid="trainer-mode-custom"
                       onClick={() => {
+                        soundEngine.stopAllVoices();
                         setMode('custom');
                         setSessionActive(false);
                         setSessionSummaryOpen(false);
@@ -2134,6 +2154,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       type="button"
                       data-testid="trainer-mode-timetrial"
                       onClick={() => {
+                        soundEngine.stopAllVoices();
                         setMode('timetrial');
                         setSessionActive(false);
                         setSessionSummaryOpen(false);
@@ -2890,6 +2911,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                                 type="button"
                                 data-testid="next-question-btn"
                                 onClick={() => {
+                                  soundEngine.init();
+                                  soundEngine.stopAllVoices();
                                   setAnsweredCurrent(false);
                                   setLastFeedback(null);
                                   if (currentIdx + 1 >= questions.length) {

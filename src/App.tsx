@@ -308,18 +308,28 @@ export default function App() {
     return () => window.removeEventListener('keydown', onGlobalKey);
   }, [selectedGripStrings, highlightedFret]);
 
+  const handleTrainerAuditionNote = React.useCallback((noteObj: any) => {
+    soundEngine.playNote(noteObj);
+  }, []);
+
+  const handleTrainerStrumGrip = React.useCallback((notesData: any[], mask?: any) => {
+    soundEngine.strumGrip(notesData, mask);
+  }, []);
+
   // Audio callback
   React.useEffect(() => {
     soundEngine.audioEnabled = audioEnabled;
     soundEngine.bendGlissando = bendGlissando;
     soundEngine.useJustIntonation = useJustIntonation;
     soundEngine.onLiveNoteCallback = ({ noteName, freq, stringIdx, fret }) => {
+      if (activeMode === 'quiz') return;
       const loc = stringIdx !== null && stringIdx !== undefined && fret !== null && fret !== undefined
         ? `S${stringIdx + 1} F${fret} `
         : '';
-      setLiveAudioText(`♪ ${loc}(${noteName}) • ${freq.toFixed(1)} Hz`);
+      const nextText = `♪ ${loc}(${noteName}) • ${freq.toFixed(1)} Hz`;
+      setLiveAudioText(prev => (prev === nextText ? prev : nextText));
     };
-  }, [audioEnabled, bendGlissando, useJustIntonation]);
+  }, [audioEnabled, bendGlissando, useJustIntonation, activeMode]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -699,6 +709,12 @@ export default function App() {
   const currentPresetLabel = COPEDENT_PRESETS[selectedPresetKeys[currentNeck]]?.label || 'Custom Copedent';
 
   const handleWorkstationModeChange = (mode: WorkstationMode) => {
+    soundEngine.stopAllVoices();
+    setIsTabPlaying(false);
+    setProgPlaying(false);
+    if (mode === 'quiz') {
+      setLiveAudioText('');
+    }
     setActiveMode(mode);
     if (mode !== 'scale') setHighlightedPocketFrets([]);
     // Auto-populate Grip Lab with core strings 3,4,5,6 if empty so user immediately sees live voicing anatomy
@@ -1569,8 +1585,8 @@ export default function App() {
           <TrainerQuizView
             currentNeck={currentNeck}
             psg={psg}
-            onAuditionNote={noteObj => soundEngine.playNote(noteObj)}
-            onStrumGrip={(notesData, mask) => soundEngine.strumGrip(notesData, mask)}
+            onAuditionNote={handleTrainerAuditionNote}
+            onStrumGrip={handleTrainerStrumGrip}
           />
         )}
       </main>

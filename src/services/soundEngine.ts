@@ -114,20 +114,33 @@ export class SoundEngine {
   }
 
   private stealVoice(voice: ActiveSynthVoice): void {
+    this.activeVoices = this.activeVoices.filter(v => v.id !== voice.id);
     if (!this.ctx) {
       voice.cleanup();
       return;
     }
+    const now = this.ctx.currentTime;
+    if (now < voice.startedAt) {
+      try {
+        voice.ampEnv.gain.cancelScheduledValues(now);
+        voice.ampEnv.gain.setValueAtTime(0.0001, now);
+        voice.oscMain.stop(voice.startedAt);
+        voice.oscBody.stop(voice.startedAt);
+        voice.vibratoOsc.stop(voice.startedAt);
+      } catch (e) {}
+      voice.cleanup();
+      return;
+    }
     try {
-      const now = this.ctx.currentTime;
       voice.ampEnv.gain.cancelScheduledValues(now);
       voice.ampEnv.gain.setValueAtTime(Math.max(0.0001, voice.ampEnv.gain.value || 0.02), now);
-      voice.ampEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.012);
-      voice.oscMain.stop(now + 0.015);
-      voice.oscBody.stop(now + 0.015);
-      voice.vibratoOsc.stop(now + 0.015);
-    } catch (e) {}
-    voice.cleanup();
+      voice.ampEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
+      voice.oscMain.stop(now + 0.018);
+      voice.oscBody.stop(now + 0.018);
+      voice.vibratoOsc.stop(now + 0.018);
+    } catch (e) {
+      voice.cleanup();
+    }
   }
 
   /**
@@ -136,10 +149,10 @@ export class SoundEngine {
   public stopAllVoices(): void {
     this.clearScheduledTimeouts();
     const copy = [...this.activeVoices];
+    this.activeVoices = [];
     for (const v of copy) {
       this.stealVoice(v);
     }
-    this.activeVoices = [];
   }
 
   /**
@@ -228,8 +241,6 @@ export class SoundEngine {
     this.init();
     if (!this.ctx) return;
 
-    this.pruneExpiredVoices();
-
     const {
       startNote = null,
       duration = 1.65,
@@ -239,6 +250,20 @@ export class SoundEngine {
       role = null,
       centsOffset = 0
     } = options;
+
+    // Route sequence notes scheduled >220ms in the future through managed timeouts
+    // so future multi-chord progressions never pile into activeVoices and steal currently playing chords.
+    if (delay > 0.22) {
+      this.scheduleTimeout(() => {
+        this.playNote(noteObj, {
+          ...options,
+          delay: 0
+        });
+      }, Math.round(delay * 1000));
+      return;
+    }
+
+    this.pruneExpiredVoices();
 
     // Same-string voice stealing: if the same physical string is re-plucked immediately, steal its previous voice
     if (stringIdx !== null && delay <= 0.05) {
