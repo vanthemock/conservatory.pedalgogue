@@ -6,7 +6,11 @@ import {
   PedalSteelGuitar,
   applyAutoBarlines
 } from './musicTheory';
-import { solveOptimalPedalSteelBeatVoicing } from './notationEngravingEngine';
+import {
+  solveOptimalPedalSteelBeatVoicing,
+  solveErgonomicPedalSteelBeatVoicing,
+  paginateEngravedScoreSystems
+} from './notationEngravingEngine';
 
 export interface MidiParsedNoteEvent {
   trackIdx: number;
@@ -20,7 +24,7 @@ export interface MidiParsedNoteEvent {
 
 export interface MidiTrackSummary {
   trackIdx: number;
-  name: string;
+  name: number | string;
   noteCount: number;
   channels: number[];
   minMidi: number;
@@ -59,6 +63,9 @@ export interface MidiTranscriptionResult {
   tracks: MidiTrackSummary[];
   selectedTrackLabel: string;
   totalNotesParsed: number;
+  totalMeasures?: number;
+  prunedBeatsCount?: number;
+  unplayableRawCount?: number;
 }
 
 const KEY_SF_TO_MAJOR_ROOT: Record<number, string> = {
@@ -474,8 +481,9 @@ export function transcribeMidiToPedalSteelTab(
   const parsed = parseStandardMidiFileBytes(bytes, cleanFileName || 'Imported MIDI Score');
   const transpose = options.transposeSemitones || 0;
   const autoFitRange = options.autoFitRange !== false;
-  const maxVoices = options.maxVoicesPerBeat || 5;
-  const maxSteps = options.maxSteps || 128;
+  const maxVoices = options.maxVoicesPerBeat || 8;
+  // Remove arbitrary file length restrictions so full-length songs (150+ measures) parse completely
+  const maxSteps = options.maxSteps || Number.MAX_SAFE_INTEGER;
 
   // Determine playable MIDI range of the active Pedal Steel copedent
   const openMidis = psg.notes.filter(Boolean).map(n => new Note(n).num);
@@ -489,7 +497,7 @@ export function transcribeMidiToPedalSteelTab(
   if (typeof options.trackIdx === 'number') {
     selectedNotes = parsed.notes.filter(n => n.trackIdx === options.trackIdx);
     const trk = parsed.tracks.find(t => t.trackIdx === options.trackIdx);
-    selectedTrackLabel = trk ? trk.name : `Track ${options.trackIdx + 1}`;
+    selectedTrackLabel = trk ? String(trk.name) : `Track ${options.trackIdx + 1}`;
   } else {
     const nonDrumNotes = parsed.notes.filter(n => n.channel !== 9);
     if (nonDrumNotes.length > 0) {
@@ -512,7 +520,10 @@ export function transcribeMidiToPedalSteelTab(
       ],
       tracks: parsed.tracks,
       selectedTrackLabel,
-      totalNotesParsed: 0
+      totalNotesParsed: 0,
+      totalMeasures: 1,
+      prunedBeatsCount: 0,
+      unplayableRawCount: 0
     };
   }
 
@@ -551,6 +562,8 @@ export function transcribeMidiToPedalSteelTab(
   const rawSteps: TabStep[] = [];
   let currentQuarterCursor = 0;
   let runningFretAnchor: number | null = null;
+  let prunedBeatsCount = 0;
+  let unplayableRawCount = 0;
 
   for (let cIdx = 0; cIdx < sortedClusters.length && rawSteps.length < maxSteps; cIdx++) {
     const cluster = sortedClusters[cIdx];
@@ -559,7 +572,7 @@ export function transcribeMidiToPedalSteelTab(
     // Insert rests if there is a gap >= 0.25 quarters before this cluster
     const gapBefore = cluster.quarterStart - currentQuarterCursor;
     if (gapBefore >= 0.24) {
-      const restSteps = decomposeQuarterGapIntoRests(Math.min(gapBefore, 8.0));
+      const restSteps = decomposeQuarterGapIntoRests(Math.min(gapBefore, 16.0));
       rawSteps.push(...restSteps);
       currentQuarterCursor = cluster.quarterStart;
     }
@@ -587,15 +600,14 @@ export function transcribeMidiToPedalSteelTab(
 
     let uniqueMidis = Array.from(new Set(foldedMidis)).sort((a, b) => a - b);
     if (uniqueMidis.length > maxVoices) {
-      // Preserve lowest bass note, highest melody note, and inner voices
       const lowest = uniqueMidis[0];
       const highest = uniqueMidis[uniqueMidis.length - 1];
       const middle = uniqueMidis.slice(1, -1).slice(-(maxVoices - 2));
       uniqueMidis = [lowest, ...middle, highest];
     }
 
-    // Solve optimal single-fret or ergonomic Pedal Steel voicing on the active copedent
-    const solvedVoicing = solveOptimalPedalSteelBeatVoicing(
+    // Solve ergonomic Pedal Steel voicing + voice-priority pruning hierarchy (Melody -> Shell 3rd/7th -> Root/5th)
+    const ergonomicSolved = solveErgonomicPedalSteelBeatVoicing(
       uniqueMidis,
       psg,
       runningFretAnchor
@@ -603,17 +615,32 @@ export function transcribeMidiToPedalSteelTab(
 
     const stepNotes: Record<number, TabNote> = {};
     const solvedFrets: number[] = [];
-    Object.entries(solvedVoicing).forEach(([sKey, v]) => {
+    Object.entries(ergonomicSolved.prunedNotes).forEach(([sKey, v]) => {
       const sNum = parseInt(sKey, 10);
       stepNotes[sNum] = {
-        fret: v.fret,
-        mechs: v.mechs,
-        art: v.mechs.length > 0 ? 'bend' : 'pluck',
-        tie: false,
-        midi: v.midi
+        ...v,
+        art: (v.mechs?.length || 0) > 0 ? 'bend' : 'pluck',
+        tie: false
       };
       solvedFrets.push(v.fret);
     });
+
+    const stepRawNotes: Record<number, TabNote> = {};
+    Object.entries(ergonomicSolved.rawNotes).forEach(([sKey, v]) => {
+      const sNum = parseInt(sKey, 10);
+      stepRawNotes[sNum] = {
+        ...v,
+        art: (v.mechs?.length || 0) > 0 ? 'bend' : 'pluck',
+        tie: false
+      };
+    });
+
+    if (ergonomicSolved.droppedVoices.length > 0) {
+      prunedBeatsCount++;
+      unplayableRawCount++;
+    } else if (ergonomicSolved.ergonomicStatus === 'unplayable') {
+      unplayableRawCount++;
+    }
 
     if (solvedFrets.length > 0) {
       runningFretAnchor = Math.round(
@@ -629,7 +656,12 @@ export function transcribeMidiToPedalSteelTab(
       dotted: qDur.dotted,
       triplet: qDur.triplet,
       chordLabel,
-      notes: stepNotes
+      notes: stepNotes,
+      rawNotes: stepRawNotes,
+      prunedNotes: stepNotes,
+      droppedVoices: ergonomicSolved.droppedVoices,
+      ergonomicStatus: ergonomicSolved.ergonomicStatus,
+      ergonomicReason: ergonomicSolved.ergonomicReason
     });
 
     currentQuarterCursor = cluster.quarterStart + qDur.exactQuarters;
@@ -640,6 +672,8 @@ export function transcribeMidiToPedalSteelTab(
     ? applyAutoBarlines(rawSteps, 0, parsed.timeSig, true, true, 'q')
     : { steps: rawSteps, cursorIdx: 0 };
 
+  const pagination = paginateEngravedScoreSystems(formatted.steps, parsed.timeSig, 4, 3);
+
   return {
     title: parsed.title,
     bpm: parsed.bpm,
@@ -648,16 +682,26 @@ export function transcribeMidiToPedalSteelTab(
     steps: formatted.steps,
     tracks: parsed.tracks,
     selectedTrackLabel,
-    totalNotesParsed: selectedNotes.length
+    totalNotesParsed: selectedNotes.length,
+    totalMeasures: pagination.totalMeasures,
+    prunedBeatsCount,
+    unplayableRawCount
   };
 }
+
+export type SampleMidiPresetId =
+  | 'g_major_steel_lick'
+  | 'c6_western_swing'
+  | 'f_major_country_ballad'
+  | 'wide_stretch_polyphonic'
+  | 'full_160_measure_suite';
 
 /**
  * Generates real binary Standard MIDI File (.mid) bytes for built-in Pedal Steel sample phrases
  * so users can test or audition MIDI auto-parsing in 1 click.
  */
 export function buildSampleMidiBytes(
-  presetId: 'g_major_steel_lick' | 'c6_western_swing' | 'f_major_country_ballad'
+  presetId: SampleMidiPresetId
 ): { bytes: Uint8Array; fileName: string; label: string } {
   const ticksPerQuarter = 480;
 
@@ -678,6 +722,122 @@ export function buildSampleMidiBytes(
 
   const writeAscii = (str: string): number[] =>
     Array.from(str).map(ch => ch.charCodeAt(0) & 0x7f);
+
+  const buildTrackChunk = (
+    trackName: string,
+    seq: { restBeforeQ: number; durationQ: number; midis: number[] }[],
+    includeMetaHeader: boolean,
+    bpm: number,
+    sf: number,
+    channel: number = 0
+  ): number[] => {
+    const events: number[] = [];
+    const nameBytes = writeAscii(trackName);
+    events.push(...writeVarLen(0), 0xff, 0x03, ...writeVarLen(nameBytes.length), ...nameBytes);
+
+    if (includeMetaHeader) {
+      const mpqn = Math.round(60000000 / bpm);
+      events.push(
+        ...writeVarLen(0),
+        0xff,
+        0x51,
+        0x03,
+        (mpqn >> 16) & 0xff,
+        (mpqn >> 8) & 0xff,
+        mpqn & 0xff
+      );
+      events.push(...writeVarLen(0), 0xff, 0x58, 0x04, 4, 2, 24, 8);
+      events.push(...writeVarLen(0), 0xff, 0x59, 0x02, sf < 0 ? 256 + sf : sf, 0);
+    }
+
+    let pendingTicks = 0;
+    const noteOnStatus = 0x90 | (channel & 0x0f);
+    const noteOffStatus = 0x80 | (channel & 0x0f);
+
+    for (const item of seq) {
+      pendingTicks += Math.round(item.restBeforeQ * ticksPerQuarter);
+      const durTicks = Math.round(item.durationQ * ticksPerQuarter);
+      item.midis.forEach((m, idx) => {
+        events.push(...writeVarLen(idx === 0 ? pendingTicks : 0), noteOnStatus, m, 96);
+      });
+      pendingTicks = 0;
+      item.midis.forEach((m, idx) => {
+        events.push(...writeVarLen(idx === 0 ? durTicks : 0), noteOffStatus, m, 0);
+      });
+    }
+
+    events.push(...writeVarLen(0), 0xff, 0x2f, 0x00);
+    const trackLen = events.length;
+    return [
+      0x4d, 0x54, 0x72, 0x6b,
+      (trackLen >> 24) & 0xff,
+      (trackLen >> 16) & 0xff,
+      (trackLen >> 8) & 0xff,
+      trackLen & 0xff,
+      ...events
+    ];
+  };
+
+  if (presetId === 'full_160_measure_suite') {
+    const longTitle =
+      'Grand Nashville Studio Concert Suite in G Major — Complete 160-Measure Multi-Track Arrangement for E9th Pedal Steel';
+    const fileName = 'grand-nashville-studio-160-measure-suite.mid';
+    const bpm = 116;
+    const sf = 1; // G Major
+
+    // 4-measure harmonic cycle repeated 40 times = 160 full 4/4 measures
+    const fourBarCycle: { restBeforeQ: number; durationQ: number; midis: number[] }[] = [
+      // Bar 1: G Major (I)
+      { restBeforeQ: 0, durationQ: 1.0, midis: [55, 59, 62, 67] },
+      { restBeforeQ: 0, durationQ: 1.0, midis: [59, 62, 71] },
+      { restBeforeQ: 0, durationQ: 1.0, midis: [62, 67, 74] },
+      { restBeforeQ: 0, durationQ: 1.0, midis: [59, 62, 67] },
+      // Bar 2: C Major (IV)
+      { restBeforeQ: 0, durationQ: 1.0, midis: [48, 60, 64, 67, 72] },
+      { restBeforeQ: 0, durationQ: 1.0, midis: [60, 64, 69] },
+      { restBeforeQ: 0, durationQ: 1.0, midis: [60, 64, 67] },
+      { restBeforeQ: 0, durationQ: 1.0, midis: [55, 60, 64] },
+      // Bar 3: D7 (V7)
+      { restBeforeQ: 0, durationQ: 1.0, midis: [50, 57, 60, 66, 74] },
+      { restBeforeQ: 0, durationQ: 1.0, midis: [57, 62, 66, 72] },
+      { restBeforeQ: 0, durationQ: 1.0, midis: [54, 60, 62, 69] },
+      { restBeforeQ: 0, durationQ: 1.0, midis: [57, 60, 66] },
+      // Bar 4: G Major Turnaround (I)
+      { restBeforeQ: 0, durationQ: 1.0, midis: [55, 59, 62, 67] },
+      { restBeforeQ: 0, durationQ: 1.0, midis: [59, 64, 67] },
+      { restBeforeQ: 0, durationQ: 2.0, midis: [55, 59, 62, 67, 71] }
+    ];
+
+    const track1Seq: { restBeforeQ: number; durationQ: number; midis: number[] }[] = [];
+    const track2Seq: { restBeforeQ: number; durationQ: number; midis: number[] }[] = [];
+    for (let cycle = 0; cycle < 40; cycle++) {
+      track1Seq.push(...fourBarCycle);
+      // Track 2: Bass & pad accompaniment across all 160 bars
+      track2Seq.push(
+        { restBeforeQ: 0, durationQ: 4.0, midis: [43, 50] },
+        { restBeforeQ: 0, durationQ: 4.0, midis: [48, 55] },
+        { restBeforeQ: 0, durationQ: 4.0, midis: [50, 57] },
+        { restBeforeQ: 0, durationQ: 4.0, midis: [43, 50] }
+      );
+    }
+
+    const trk1 = buildTrackChunk(longTitle, track1Seq, true, bpm, sf, 0);
+    const trk2 = buildTrackChunk('Studio Bass & Harmony Pad', track2Seq, false, bpm, sf, 1);
+
+    const header = [
+      0x4d, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06,
+      0x00, 0x01, // Format 1 (multi-track)
+      0x00, 0x02, // 2 tracks
+      (ticksPerQuarter >> 8) & 0xff,
+      ticksPerQuarter & 0xff
+    ];
+
+    return {
+      bytes: new Uint8Array([...header, ...trk1, ...trk2]),
+      fileName,
+      label: longTitle
+    };
+  }
 
   let title = 'G Major Country Steel Lick';
   let fileName = 'g-major-steel-lick.mid';
@@ -722,60 +882,40 @@ export function buildSampleMidiBytes(
       { restBeforeQ: 0, durationQ: 1.0, midis: [60, 64, 67] },   // C Maj
       { restBeforeQ: 0, durationQ: 2.0, midis: [57, 60, 65] }    // F Maj
     ];
+  } else if (presetId === 'wide_stretch_polyphonic') {
+    title =
+      'Polyphonic Wide-Stretch Etude — Automated Melody-First Shell Pruning & Bar Slant Analysis';
+    fileName = 'wide-stretch-polyphonic-etude.mid';
+    bpm = 96;
+    sf = 1; // G Major
+    seq = [
+      // Beat 1: Impossible 3-fret raw stretch (C#3=49 on S10:F2, C4=60 on S6:F5, D#5=75 on S3:F7) -> pruned to playable!
+      { restBeforeQ: 0, durationQ: 1.0, midis: [49, 60, 75] },
+      // Beat 2: 5-voice G9 chord (G2=43, D3=50, B3=59, F4=65, A4=69) -> drops Root/5th (G2, D3), retains Melody A4 + Shell B3/F4
+      { restBeforeQ: 0, durationQ: 1.0, midis: [43, 50, 59, 65, 69] },
+      // Beat 3: 5-voice Cmaj7#11 cluster -> prunes bass root/5th reinforcement, retains Melody + 3rd/7th shell
+      { restBeforeQ: 0, durationQ: 1.0, midis: [48, 55, 60, 64, 71, 74] },
+      // Beat 4: Clean playable E9th grip (G4, B4, D5)
+      { restBeforeQ: 0, durationQ: 1.0, midis: [59, 62, 67] },
+      // Beat 5: 5-voice D7(9) chord (D3=50, A3=57, C4=60, F#4=66, E5=76) -> retains Melody E5 + Shell F#4/C4
+      { restBeforeQ: 0, durationQ: 2.0, midis: [50, 57, 60, 66, 76] },
+      // Beat 6: Clean G Major resolution
+      { restBeforeQ: 0, durationQ: 2.0, midis: [55, 59, 62, 67] }
+    ];
   }
 
-  const mpqn = Math.round(60000000 / bpm);
-  const nameBytes = writeAscii(title);
-  const events: number[] = [];
-
-  // Track Name Meta Event
-  events.push(...writeVarLen(0), 0xff, 0x03, ...writeVarLen(nameBytes.length), ...nameBytes);
-  // Tempo Meta Event
-  events.push(
-    ...writeVarLen(0),
-    0xff,
-    0x51,
-    0x03,
-    (mpqn >> 16) & 0xff,
-    (mpqn >> 8) & 0xff,
-    mpqn & 0xff
-  );
-  // Time Sig 4/4 Meta Event
-  events.push(...writeVarLen(0), 0xff, 0x58, 0x04, 4, 2, 24, 8);
-  // Key Sig Meta Event
-  events.push(...writeVarLen(0), 0xff, 0x59, 0x02, sf < 0 ? 256 + sf : sf, 0);
-
-  let pendingTicks = 0;
-  for (const item of seq) {
-    pendingTicks += Math.round(item.restBeforeQ * ticksPerQuarter);
-    const durTicks = Math.round(item.durationQ * ticksPerQuarter);
-    item.midis.forEach((m, idx) => {
-      events.push(...writeVarLen(idx === 0 ? pendingTicks : 0), 0x90, m, 96);
-    });
-    pendingTicks = 0;
-    item.midis.forEach((m, idx) => {
-      events.push(...writeVarLen(idx === 0 ? durTicks : 0), 0x80, m, 0);
-    });
-  }
-
-  // End of Track
-  events.push(...writeVarLen(0), 0xff, 0x2f, 0x00);
-
-  const trackLen = events.length;
+  const trk = buildTrackChunk(title, seq, true, bpm, sf, 0);
   const header = [
     0x4d, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06,
     0x00, 0x00, 0x00, 0x01,
-    (ticksPerQuarter >> 8) & 0xff, ticksPerQuarter & 0xff,
-    0x4d, 0x54, 0x72, 0x6b,
-    (trackLen >> 24) & 0xff,
-    (trackLen >> 16) & 0xff,
-    (trackLen >> 8) & 0xff,
-    trackLen & 0xff
+    (ticksPerQuarter >> 8) & 0xff,
+    ticksPerQuarter & 0xff
   ];
 
   return {
-    bytes: new Uint8Array([...header, ...events]),
+    bytes: new Uint8Array([...header, ...trk]),
     fileName,
     label: title
   };
 }
+

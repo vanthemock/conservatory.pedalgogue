@@ -1015,4 +1015,50 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
   .vertical-steel-slice button {
     display: none !important;
   }
+
+  /* Multi-Page Tab & Notation Print Pagination Rules */
+  .print-score-document {
+    overflow: visible !important;
+    width: 100% !important;
+  }
+
+  .print-page-sheet {
+    page-break-after: always !important;
+    break-after: page !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0.15in 0 !important;
+    width: 100% !important;
+    overflow: visible !important;
+  }
+
+  .print-page-sheet:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  .print-system-block {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    overflow: visible !important;
+  }
 }
+
+/* Light Mode Vector Engraving Contrast Enforcement */
+html.theme-light .engraved-rhythm-svg {
+  color: #000000 !important;
+}
+
+.print-page-sheet {
+  background: #ffffff;
+  color: #000000;
+}
+
+.print-system-block {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+

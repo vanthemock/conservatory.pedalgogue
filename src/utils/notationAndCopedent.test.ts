@@ -11,7 +11,11 @@ import {
   getTabNoteSoundingMidi,
   getKeySignatureSpec,
   normalizeKeySignatureRoot,
-  computeEngravedScoreLayout
+  computeEngravedScoreLayout,
+  evaluateTabGripErgonomics,
+  classifyChordVoicePriority,
+  solveErgonomicPedalSteelBeatVoicing,
+  paginateEngravedScoreSystems
 } from './notationEngravingEngine';
 import {
   buildSampleMidiBytes,
@@ -19,6 +23,11 @@ import {
   transcribeMidiToPedalSteelTab
 } from './midiFileParser';
 import { parseMelodyNotationTokens } from '../components/EngravedRhythmSvg';
+import {
+  buildCadentialPrimingEvents,
+  auditQuizQuestionSanitization,
+  NNS_16_BAR_STUDIO_PROGRESSION
+} from '../components/views/TrainerQuizView';
 
 test('all artist copedents (including the 13 Universal copedents) exist and initialize PedalSteelGuitar cleanly', () => {
   const newUniversalKeys = [
@@ -247,3 +256,135 @@ test('parseMelodyNotationTokens parses scale degrees, durations, dots, and rests
   assert.equal(tokens[2].dotted, true);
   assert.equal(tokens[3].isRest, true);
 });
+
+test('evaluateTabGripErgonomics flags physically impossible multi-fret clusters (e.g., S10 F2 + S6 F5 + S3 F7) and allows straight/slanted playable grips', () => {
+  const e9 = new PedalSteelGuitar(COPEDENT_PRESETS['e9_emmons'].data, {});
+
+  // Impossible 3-fret non-collinear cluster: Fret 2 on String 10 (idx 9), Fret 5 on String 6 (idx 5), Fret 7 on String 3 (idx 2)
+  const impossibleGrip = {
+    9: { fret: 2, mechs: [], art: 'pluck', tie: false },
+    5: { fret: 5, mechs: [], art: 'pluck', tie: false },
+    2: { fret: 7, mechs: [], art: 'pluck', tie: false }
+  };
+  const evalImpossible = evaluateTabGripErgonomics(impossibleGrip, e9);
+  assert.equal(evalImpossible.feasible, false, 'Expected S10 F2 + S6 F5 + S3 F7 cluster to be flagged unplayable');
+  assert.ok(evalImpossible.reason && evalImpossible.reason.length > 5);
+
+  // Straight bar grip at Fret 3 across 4 strings with A+B pedals is 100% playable
+  const playableGrip = {
+    2: { fret: 3, mechs: ['B'], art: 'pluck', tie: false },
+    3: { fret: 3, mechs: [], art: 'pluck', tie: false },
+    4: { fret: 3, mechs: ['A'], art: 'pluck', tie: false },
+    5: { fret: 3, mechs: ['B'], art: 'pluck', tie: false }
+  };
+  const evalPlayable = evaluateTabGripErgonomics(playableGrip, e9);
+  assert.equal(evalPlayable.feasible, true, 'Expected straight bar grip at Fret 3 with A+B pedals to be feasible');
+});
+
+test('solveErgonomicPedalSteelBeatVoicing enforces Melody -> Shell Tone (3rd/7th) -> Root/5th priority pruning when a polyphonic MIDI cluster exceeds physical reach', () => {
+  const e9 = new PedalSteelGuitar(COPEDENT_PRESETS['e9_emmons'].data, {});
+
+  // Dense 6-note wide-span G13 chord: G2 (43), D3 (50), G3 (55), B3 (59 - 3rd), F4 (65 - b7th), E5 (76 - Melody)
+  const denseMidis = [43, 50, 55, 59, 65, 76];
+  const priorities = classifyChordVoicePriority(denseMidis);
+  // Highest pitch (76) MUST be tier 1 (Melody)
+  const highest = priorities.find(p => p.midi === 76)!;
+  assert.equal(highest.tier, 1);
+
+  // 3rd (B3 = 59) and b7th (F4 = 65) MUST be tier 2 (Harmonic Shell)
+  const thirdVoice = priorities.find(p => p.midi === 59)!;
+  const seventhVoice = priorities.find(p => p.midi === 65)!;
+  assert.equal(thirdVoice.tier, 2);
+  assert.equal(seventhVoice.tier, 2);
+
+  // Root/5th doublings MUST be tier 3 (Lowest Priority - Drop First)
+  const fifthVoice = priorities.find(p => p.midi === 50)!;
+  assert.equal(fifthVoice.tier, 3);
+
+  const solved = solveErgonomicPedalSteelBeatVoicing(denseMidis, e9, 3);
+  const playableEval = evaluateTabGripErgonomics(solved.playableNotes, e9);
+  assert.equal(playableEval.feasible, true, 'Pruned playable voicing must be physically feasible on E9th');
+  assert.ok(solved.droppedVoices.length >= 1, 'Expected at least 1 low-priority voice to be pruned');
+
+  // Verify Melody tone (76) is retained in playableNotes
+  const retainedMidis = Object.values(solved.playableNotes).map(n => n.midi);
+  assert.ok(retainedMidis.includes(76), 'Primary Priority Melody tone (MIDI 76) must be retained');
+});
+
+test('Full-length 160-measure multi-track MIDI file parses completely without truncation and preserves >100-char song title', () => {
+  const e9 = new PedalSteelGuitar(COPEDENT_PRESETS['e9_emmons'].data, {});
+  const sample160 = buildSampleMidiBytes('full_160_measure_suite');
+  const res = transcribeMidiToPedalSteelTab(sample160.bytes, e9, {
+    fileName: sample160.fileName
+  });
+
+  assert.ok(res.title.length >= 90, `Expected long MIDI title >= 90 chars, got ${res.title.length}`);
+  assert.ok(res.totalMeasures >= 155, `Expected >= 155 measures parsed without truncation, got ${res.totalMeasures}`);
+  assert.ok(res.tracks.length >= 2, `Expected multi-track MIDI summary, got ${res.tracks.length} tracks`);
+  const nonBarSteps = res.steps.filter(s => s.type !== 'bar');
+  assert.ok(nonBarSteps.length >= 600, `Expected >= 600 beats across 160 measures, got ${nonBarSteps.length}`);
+});
+
+test('paginateEngravedScoreSystems divides 60+ measure scores into synchronized multi-page systems and voiceFilter isolates individual voices', () => {
+  const e9 = new PedalSteelGuitar(COPEDENT_PRESETS['e9_emmons'].data, {});
+  const wideSample = buildSampleMidiBytes('wide_stretch_polyphonic');
+  const wideRes = transcribeMidiToPedalSteelTab(wideSample.bytes, e9, {
+    fileName: wideSample.fileName
+  });
+
+  assert.ok(wideRes.prunedBeatsCount >= 1, 'Expected wide_stretch_polyphonic preset to trigger priority pruning');
+
+  // Verify voice filtering isolates V1 (0) vs All ('all')
+  const allBeats = convertTabStepsToEngravedBeats(wideRes.steps, 10, {
+    defaultDuration: 'q',
+    useRawUnpruned: false,
+    voiceFilter: 'all'
+  }).beats;
+  const v1OnlyBeats = convertTabStepsToEngravedBeats(wideRes.steps, 10, {
+    defaultDuration: 'q',
+    useRawUnpruned: false,
+    voiceFilter: 0
+  }).beats;
+
+  for (const b of v1OnlyBeats) {
+    const activeStringCount = b.strings.filter(s => s !== null && s !== '').length;
+    assert.ok(activeStringCount <= 1, `Voice 1 filter should isolate at most 1 note per beat, got ${activeStringCount}`);
+  }
+  assert.equal(allBeats.length, v1OnlyBeats.length);
+
+  // Test multi-page pagination on 160-measure score
+  const full160 = transcribeMidiToPedalSteelTab(
+    buildSampleMidiBytes('full_160_measure_suite').bytes,
+    e9
+  );
+  const fullBeats = convertTabStepsToEngravedBeats(full160.steps, 10).beats;
+  const pagination = paginateEngravedScoreSystems(fullBeats, '4/4', 4, 3);
+  assert.ok(pagination.totalMeasures >= 155);
+  assert.ok(pagination.systems.length >= 35, `Expected >= 35 stacked systems, got ${pagination.systems.length}`);
+  assert.ok(pagination.pages.length >= 10, `Expected >= 10 print pages, got ${pagination.pages.length}`);
+});
+
+test('Clean-room Cadential Priming, 16-bar NNS progression, and Quiz Prompt Sanitization pass strict audit', () => {
+  const cad = buildCadentialPrimingEvents(60, false);
+  assert.equal(cad.events.length, 16, 'Expected 4 chords x 4 voices = 16 cadential priming note events');
+  assert.ok(cad.totalDurationSec > 1.2);
+  assert.equal(NNS_16_BAR_STUDIO_PROGRESSION.length, 16, 'Expected 16 bars in NNS progression');
+
+  const sampleCleanQuestion = {
+    module: '🎯 Ear: Functional Scale Degree ID (Cadence-Primed)',
+    category: 'ear' as const,
+    type: 'ear' as const,
+    prompt: 'Listen to the I–IV–V–I cadential anchor establishing the tonic key center, then identify the target note by its Functional Scale Degree:',
+    subPrompt: 'Relative Scale Degree Drill (1 through 7 + chromatic inflections)',
+    answer: 'Degree 3 — Major 3rd (Primary Major Quality Tone)',
+    options: [
+      'Degree 1 — Tonic (Stable Home Resolution)',
+      'Degree 3 — Major 3rd (Primary Major Quality Tone)',
+      'Degree 5 — Dominant (Fifth Pillar Tone)',
+      'Degree 6 — Submediant (Country 6th / Relative Minor Root)'
+    ],
+    explanation: 'Target was Degree 3.'
+  };
+  assert.equal(auditQuizQuestionSanitization(sampleCleanQuestion).clean, true);
+});
+

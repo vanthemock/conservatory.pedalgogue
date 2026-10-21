@@ -27,12 +27,16 @@ import {
   findAllPedalSteelTabCandidatesForPitch,
   solveOptimalPedalSteelBeatVoicing,
   getTabNoteSoundingMidi,
-  EngravedStaffNote
+  EngravedStaffNote,
+  VOICE_COLOR_PALETTE,
+  VoiceFilterOption,
+  evaluateTabGripErgonomics
 } from '../../utils/notationEngravingEngine';
 import {
   transcribeMidiToPedalSteelTab,
   buildSampleMidiBytes,
-  MidiTrackSummary
+  MidiTrackSummary,
+  SampleMidiPresetId
 } from '../../utils/midiFileParser';
 import { EngravedRhythmSvg } from '../EngravedRhythmSvg';
 import { StandardStaffEngraver } from '../StandardStaffEngraver';
@@ -112,7 +116,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   const [chartTargetSpec, setChartTargetSpec] = React.useState<string>('auto');
   const [customStampLabel, setCustomStampLabel] = React.useState<string>('');
 
-  // MIDI File Auto-Parser state
+  // MIDI File Auto-Parser & Ergonomic Voice Separation state
   const midiFileInputRef = React.useRef<HTMLInputElement | null>(null);
   const [loadedMidiBytes, setLoadedMidiBytes] = React.useState<Uint8Array | null>(null);
   const [loadedMidiFileName, setLoadedMidiFileName] = React.useState<string>('');
@@ -120,6 +124,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   const [selectedMidiTrack, setSelectedMidiTrack] = React.useState<number | 'all'>('all');
   const [midiTranspose, setMidiTranspose] = React.useState<number>(0);
   const [midiStatusMsg, setMidiStatusMsg] = React.useState<string>('');
+  const [useRawUnpruned, setUseRawUnpruned] = React.useState<boolean>(false);
+  const [voiceFilter, setVoiceFilter] = React.useState<VoiceFilterOption>('all');
+  const [voiceColorCoding, setVoiceColorCoding] = React.useState<boolean>(true);
 
   const layout = useModuleLayout('tab_writer', DEFAULT_TAB_MODULES);
 
@@ -364,9 +371,33 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
 
   // Convert TabStep[] to Engraved TabBeat[] for bi-directional Standard Staff & Grand Staff Engraver
   const engravedConversion = React.useMemo(
-    () => convertTabStepsToEngravedBeats(tabState.steps, numStrings, stickyDuration),
-    [tabState.steps, numStrings, stickyDuration]
+    () =>
+      convertTabStepsToEngravedBeats(tabState.steps, numStrings, {
+        defaultDuration: stickyDuration,
+        useRawUnpruned,
+        voiceFilter
+      }),
+    [tabState.steps, numStrings, stickyDuration, useRawUnpruned, voiceFilter]
   );
+
+  // Summary of ergonomic priority-pruned and unplayable grips across current score
+  const ergonomicScoreSummary = React.useMemo(() => {
+    let prunedCount = 0;
+    let unplayableRawCount = 0;
+    tabState.steps.forEach(st => {
+      if (st.type !== 'note') return;
+      if ((st.droppedVoices && st.droppedVoices.length > 0) || st.ergonomicStatus === 'pruned') {
+        prunedCount++;
+      }
+      const rawCheck = st.rawNotes
+        ? evaluateTabGripErgonomics(st.rawNotes, psg)
+        : evaluateTabGripErgonomics(st.notes || {}, psg);
+      if (!rawCheck.feasible || st.ergonomicStatus === 'unplayable') {
+        unplayableRawCount++;
+      }
+    });
+    return { prunedCount, unplayableRawCount };
+  }, [tabState.steps, psg]);
 
   const totalBeatsCount = engravedConversion.beats.length;
 
@@ -518,7 +549,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
       setMidiStatusMsg(
         `Parsed "${res.title}" (${res.totalNotesParsed} MIDI notes → ${
           res.steps.filter(s => s.type !== 'bar').length
-        } beats · ${res.bpm} BPM · ${res.timeSig} · Key of ${normalizedKey})`
+        } beats across ${res.totalMeasures} measures · ${
+          res.prunedBeatsCount
+        } wide grips priority-pruned · ${res.bpm} BPM · ${res.timeSig} · Key of ${normalizedKey})`
       );
     } catch (err: any) {
       setMidiStatusMsg(`MIDI Parse Error: ${err?.message || 'Unsupported MIDI file format'}`);
@@ -539,9 +572,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
     e.target.value = '';
   };
 
-  const handleLoadSampleMidiPreset = (
-    presetId: 'g_major_steel_lick' | 'c6_western_swing' | 'f_major_country_ballad'
-  ) => {
+  const handleLoadSampleMidiPreset = (presetId: SampleMidiPresetId) => {
     const sample = buildSampleMidiBytes(presetId);
     applyMidiBytesToTab(sample.bytes, sample.fileName, 'all', 0);
   };
@@ -1165,6 +1196,110 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
     );
   };
 
+  // Reusable Multi-Voice Separation, Color-Coding & Ergonomic Pruning Bar
+  const renderVoiceAndErgonomicControlsBar = () => {
+    return (
+      <div
+        data-testid="voice-and-ergonomic-toolbar"
+        className="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono"
+      >
+        {/* Multi-Voice Separation & Color-Coding Controls */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-[10px] font-bold uppercase text-sky-400 mr-0.5">
+            Voice Separation:
+          </span>
+          <button
+            type="button"
+            data-testid="voice-filter-all"
+            onClick={() => setVoiceFilter('all')}
+            className={`px-2 py-0.5 rounded font-bold border cursor-pointer transition-colors ${
+              voiceFilter === 'all'
+                ? 'bg-sky-600 text-white border-sky-400 shadow'
+                : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-sky-500/50'
+            }`}
+          >
+            All Voices
+          </button>
+          {VOICE_COLOR_PALETTE.map(vc => (
+            <button
+              key={vc.voiceIdx}
+              type="button"
+              data-testid={`voice-filter-${vc.voiceIdx}`}
+              onClick={() => setVoiceFilter(vc.voiceIdx as VoiceFilterOption)}
+              title={`Isolate ${vc.label} across both Standard Staff Notation and Pedal Steel Tablature`}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-bold border cursor-pointer transition-colors ${
+                voiceFilter === vc.voiceIdx
+                  ? 'bg-slate-800 text-white border-white shadow'
+                  : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
+              }`}
+            >
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: vc.hex }}
+              />
+              <span>{vc.shortLabel}</span>
+            </button>
+          ))}
+
+          <button
+            type="button"
+            data-testid="toggle-voice-colors-btn"
+            onClick={() => setVoiceColorCoding(prev => !prev)}
+            title="Toggle distinct per-voice color highlighting across both Staff Notation and Tablature"
+            className={`px-2 py-0.5 rounded font-bold border cursor-pointer ${
+              voiceColorCoding
+                ? 'bg-indigo-600/30 text-indigo-200 border-indigo-400/60'
+                : 'bg-slate-950 text-slate-400 border-slate-800'
+            }`}
+          >
+            🎨 Voice Colors: {voiceColorCoding ? 'ON' : 'OFF'}
+          </button>
+        </div>
+
+        {/* Ergonomic Priority Pruning vs Raw Unpruned Toggle */}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-[10px] font-bold uppercase text-amber-400">
+            Ergonomic Solver:
+          </span>
+          <div className="inline-flex rounded bg-slate-950 p-0.5 border border-slate-700 text-[10.5px]">
+            <button
+              type="button"
+              data-testid="voicing-mode-pruned-btn"
+              onClick={() => setUseRawUnpruned(false)}
+              title="Automated Priority Pruning: Retains 1. Melody (highest pitch) → 2. Harmonic Shell (3rds & 7ths) → drops low-priority 5ths/Roots when a MIDI chord exceeds physical bar/pedal reach"
+              className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                !useRawUnpruned
+                  ? 'bg-emerald-600 text-white shadow'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              ✓ Playable Priority-Pruned
+              {ergonomicScoreSummary.prunedCount > 0
+                ? ` (${ergonomicScoreSummary.prunedCount} pruned)`
+                : ''}
+            </button>
+            <button
+              type="button"
+              data-testid="voicing-mode-raw-btn"
+              onClick={() => setUseRawUnpruned(true)}
+              title="View Raw Unpruned MIDI Transcription with physical fret-stretch warning flags (⚠ STRETCH)"
+              className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                useRawUnpruned
+                  ? 'bg-rose-600 text-white shadow'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              ⚠ Raw Transcription + Flags
+              {ergonomicScoreSummary.unplayableRawCount > 0
+                ? ` (${ergonomicScoreSummary.unplayableRawCount} flagged)`
+                : ''}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const renderModule = (modId: string, modIdx: number) => {
     const commonProps = {
       id: modId,
@@ -1675,6 +1810,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             {/* Section Range Selection & Chart Stamp Toolbar */}
             {renderSectionSelectionAndStampBar()}
 
+            {/* Multi-Voice Separation, Color-Coding & Ergonomic Pruning Toolbar */}
+            {renderVoiceAndErgonomicControlsBar()}
+
             <StandardStaffEngraver
               beats={engravedConversion.beats}
               psg={psg}
@@ -1688,6 +1826,8 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               rangeSelectMode={rangeSelectMode}
               accidentalInput={accidentalInput}
               interactive={true}
+              voiceColorCoding={voiceColorCoding}
+              showErgonomicWarnings={true}
               onSelectBeat={(beatIdx, isShift) => {
                 if (isShift || rangeSelectMode) {
                   handleSelectOrRangeBeat(beatIdx, true);
@@ -1800,6 +1940,43 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                   ? getChromaticDegreeMeta(nnsItem.degree, nnsItem.quality)
                   : null;
 
+                const sourceStepNotes =
+                  useRawUnpruned && step.rawNotes ? step.rawNotes : step.notes || {};
+
+                // Assign deterministic voice indices (0 = highest melody pitch -> 3 = lowest bass)
+                const computedVoiceMap: Record<number, number> = {};
+                if (step.type === 'note' && sourceStepNotes) {
+                  const entries = Object.entries(sourceStepNotes)
+                    .map(([sKey, nObj]) => {
+                      const sNum = parseInt(sKey, 10);
+                      const midiVal =
+                        typeof nObj.midi === 'number'
+                          ? nObj.midi
+                          : getTabNoteSoundingMidi(psg, sNum, nObj.fret, nObj.mechs);
+                      return { sNum, nObj, midiVal };
+                    })
+                    .sort((a, b) => b.midiVal - a.midiVal || a.sNum - b.sNum);
+                  entries.forEach((item, rankIdx) => {
+                    computedVoiceMap[item.sNum] =
+                      item.nObj.voiceIndex !== undefined ? item.nObj.voiceIndex : rankIdx;
+                  });
+                }
+
+                // Evaluate ergonomic stretch / pruning status for this beat column
+                const stepErgoEval =
+                  step.type === 'note'
+                    ? evaluateTabGripErgonomics(sourceStepNotes, psg)
+                    : { feasible: true };
+                const isStepUnplayable =
+                  step.type === 'note' &&
+                  (!stepErgoEval.feasible ||
+                    (useRawUnpruned && step.ergonomicStatus === 'unplayable'));
+                const isStepPruned =
+                  step.type === 'note' &&
+                  !useRawUnpruned &&
+                  ((step.droppedVoices && step.droppedVoices.length > 0) ||
+                    step.ergonomicStatus === 'pruned');
+
                 return (
                   <div
                     key={idx}
@@ -1814,13 +1991,46 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                     }}
                     title={`Step ${idx + 1}${
                       step.chordLabel ? ` (${step.chordLabel})` : ''
+                    }${
+                      isStepUnplayable
+                        ? ` — ⚠ UNPLAYABLE VOICING: ${stepErgoEval.reason || step.ergonomicReason || 'Exceeds physical bar slant/fret span'}`
+                        : isStepPruned
+                        ? ` — ✂ PRIORITY PRUNED: ${step.ergonomicReason || 'Dropped low-priority voices to fit bar geometry'}`
+                        : ''
                     } — Click to select cursor, Shift+Click to select section range`}
-                    className={`tab-col px-2 flex flex-col cursor-pointer border-r border-slate-900 transition-colors ${cursorClass}`}
+                    className={`tab-col px-2 flex flex-col cursor-pointer border-r border-slate-900 transition-colors ${cursorClass} ${
+                      isStepUnplayable ? 'bg-rose-950/30 border-rose-500/40' : ''
+                    }`}
                   >
-                    {/* Functional Scale-Degree & Chord Label Header */}
+                    {/* Functional Scale-Degree, Chord Label & Ergonomic Warning Header */}
                     <div className="h-6 flex items-center justify-center gap-1 truncate">
                       {isInSelectedRange && step.type !== 'bar' && (
                         <span className="text-[8px] font-extrabold text-emerald-400">●</span>
+                      )}
+                      {isStepUnplayable && (
+                        <span
+                          data-testid={`tab-ergo-flag-${idx}`}
+                          className="px-1 py-0.2 rounded bg-rose-600 text-white text-[8.5px] font-extrabold leading-tight"
+                          title={
+                            stepErgoEval.reason ||
+                            step.ergonomicReason ||
+                            'Physically unplayable fret stretch'
+                          }
+                        >
+                          ⚠ STRETCH
+                        </span>
+                      )}
+                      {!isStepUnplayable && isStepPruned && (
+                        <span
+                          data-testid={`tab-ergo-flag-${idx}`}
+                          className="px-1 py-0.2 rounded bg-amber-500 text-slate-950 text-[8.5px] font-extrabold leading-tight"
+                          title={
+                            step.ergonomicReason ||
+                            `Pruned ${step.droppedVoices?.length || 1} low-priority voice(s)`
+                          }
+                        >
+                          ✂ -{step.droppedVoices?.length || 1}V
+                        </span>
                       )}
                       {degMeta && nnsItem ? (
                         <span
@@ -1861,7 +2071,14 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                       </div>
                     )}
                     {Array.from({ length: numStrings }, (_, s) => {
-                      const n = step.notes?.[s];
+                      const rawNote = sourceStepNotes?.[s];
+                      const vIdx = computedVoiceMap[s] ?? rawNote?.voiceIndex ?? 0;
+                      const clampedVIdx = Math.min(VOICE_COLOR_PALETTE.length - 1, Math.max(0, vIdx));
+                      const voiceVisible =
+                        voiceFilter === 'all' || clampedVIdx === voiceFilter;
+                      const n = voiceVisible ? rawNote : undefined;
+                      const voiceColorMeta = VOICE_COLOR_PALETTE[clampedVIdx];
+
                       return (
                         <div
                           key={s}
@@ -1879,8 +2096,19 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                             )
                           ) : n ? (
                             <span
-                              className="px-1 rounded bg-slate-900 text-white font-bold"
-                              title={`String ${s + 1}: Fret ${n.fret}${
+                              data-voice-idx={clampedVIdx}
+                              style={
+                                voiceColorCoding
+                                  ? {
+                                      borderColor: voiceColorMeta.hex,
+                                      color: voiceColorMeta.hex
+                                    }
+                                  : undefined
+                              }
+                              className={`px-1 rounded bg-slate-900 font-bold ${
+                                voiceColorCoding ? 'border' : 'text-white'
+                              }`}
+                              title={`String ${s + 1} (${voiceColorMeta.label}): Fret ${n.fret}${
                                 n.mechs?.length ? ` (${n.mechs.join('+')})` : ''
                               }`}
                             >
@@ -1930,7 +2158,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                     [
                       { id: 'g_major_steel_lick', label: 'Sample: G Maj Steel Lick.mid' },
                       { id: 'c6_western_swing', label: 'Sample: C6 Swing 6ths.mid' },
-                      { id: 'f_major_country_ballad', label: 'Sample: F Maj Ballad.mid' }
+                      { id: 'f_major_country_ballad', label: 'Sample: F Maj Ballad.mid' },
+                      { id: 'wide_stretch_polyphonic', label: 'Sample: Wide-Stretch Pruning.mid' },
+                      { id: 'full_160_measure_suite', label: 'Sample: 160-Bar Full Suite.mid' }
                     ] as const
                   ).map(smp => (
                     <button
@@ -2001,12 +2231,52 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               {midiStatusMsg && (
                 <div
                   data-testid="midi-parse-status"
-                  className="text-[11px] text-emerald-300 font-bold"
+                  className="text-[11px] text-emerald-300 font-bold break-words"
                 >
                   ✓ {midiStatusMsg}
                 </div>
               )}
             </div>
+
+            {/* Active Beat Ergonomic Feasibility & Priority Pruning Inspector */}
+            {activeStep &&
+              activeStep.type === 'note' &&
+              ((activeStep.droppedVoices && activeStep.droppedVoices.length > 0) ||
+                activeStep.ergonomicReason) && (
+                <div
+                  data-testid="active-beat-ergonomic-inspector"
+                  className="p-3 rounded-xl bg-amber-950/20 border border-amber-500/40 space-y-1.5 font-mono text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-extrabold text-amber-300">
+                      {useRawUnpruned
+                        ? '⚠ Unplayable Raw Voicing Detected on Active Beat'
+                        : '✂ Automated Voice-Priority Pruning Applied on Active Beat'}
+                    </span>
+                    <span className="text-[10.5px] text-slate-300">
+                      Hierarchy: 1. Melody Tone (Highest) → 2. Shell Tones (3rd/7th) → 3. Root/5th (Drop First)
+                    </span>
+                  </div>
+                  {activeStep.ergonomicReason && (
+                    <div className="text-[11px] text-slate-300">{activeStep.ergonomicReason}</div>
+                  )}
+                  {activeStep.droppedVoices && activeStep.droppedVoices.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <span className="text-[10.5px] text-rose-300 font-bold">
+                        Pruned Low-Priority Voices:
+                      </span>
+                      {activeStep.droppedVoices.map((dv, dvIdx) => (
+                        <span
+                          key={dvIdx}
+                          className="px-2 py-0.5 rounded bg-rose-950/60 border border-rose-500/40 text-rose-200 text-[10.5px] font-bold"
+                        >
+                          {dv.pitchName} ({dv.roleLabel}) — {dv.reason}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
             {/* Per-String Voice Inspector */}
             <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
@@ -2022,7 +2292,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                     Active Beat Voices (Click voice to cycle Pluck → Tie → Bend → Release → Slide · Click ⇄ to cycle alternative String/Fret for same pitch):
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {Object.entries(activeStep.notes).map(([sIdxStr, nInfo]) => {
+                    {Object.entries(
+                      useRawUnpruned && activeStep.rawNotes ? activeStep.rawNotes : activeStep.notes
+                    ).map(([sIdxStr, nInfo]) => {
                       const sIdx = parseInt(sIdxStr, 10);
                       const isTiedOrBent = nInfo.tie || (nInfo.art && nInfo.art !== 'pluck');
                       const soundingMidi = getTabNoteSoundingMidi(
@@ -2032,10 +2304,15 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                         nInfo.mechs
                       );
                       const pitchLabel = new Note(soundingMidi).getNameWithOctave(preferFlats);
+                      const vColor =
+                        VOICE_COLOR_PALETTE[
+                          Math.min(VOICE_COLOR_PALETTE.length - 1, Math.max(0, nInfo.voiceIndex ?? 0))
+                        ];
                       return (
                         <div
                           key={sIdx}
                           className="inline-flex items-center rounded border border-slate-700 overflow-hidden"
+                          style={voiceColorCoding ? { borderColor: vColor.hex } : undefined}
                         >
                           <button
                             type="button"
@@ -2057,7 +2334,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                               nextSteps[tabState.cursorIdx] = curr;
                               onTabStateChange({ ...tabState, steps: nextSteps });
                             }}
-                            title={`String ${sIdx + 1} (${pitchLabel}): Click to cycle articulation (Pluck, Partial Tie, Pedal Bend, Release, Slide)`}
+                            title={`String ${sIdx + 1} (${pitchLabel} · ${vColor.label}): Click to cycle articulation (Pluck, Partial Tie, Pedal Bend, Release, Slide)`}
                             className={`px-2.5 py-1 text-xs font-mono font-bold cursor-pointer ${
                               isTiedOrBent
                                 ? 'bg-emerald-600 text-white'
@@ -2083,17 +2360,23 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             </div>
 
             {/* Playback & Export Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-              <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex flex-col gap-2.5 pt-2 border-t border-slate-800">
+              {/* Full-Capacity Arrangement / MIDI Track Title Bar (No Truncation) */}
+              <div className="flex flex-wrap items-center gap-2 w-full">
+                <label className="text-[10.5px] font-mono font-bold uppercase text-amber-400 shrink-0">
+                  Song / Track Title:
+                </label>
                 <input
                   type="text"
+                  data-testid="tab-song-title-input"
                   value={tabState.title}
                   onChange={e => onTabStateChange({ ...tabState, title: e.target.value })}
-                  title="Arrangement Title (included on ASCII, MIDI, and Grand Staff Print Sheet exports)"
-                  className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs font-bold text-white w-56"
+                  placeholder="Enter arrangement or imported MIDI song title (unlimited length)..."
+                  title="Arrangement Title (expanded capacity — displays in full without truncation across toolbar and print exports)"
+                  className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-bold text-white flex-1 min-w-[280px] sm:min-w-[480px]"
                 />
                 <div
-                  className="flex items-center gap-1 bg-slate-950 px-2 py-1 rounded-lg border border-slate-800"
+                  className="flex items-center gap-1 bg-slate-950 px-2.5 py-1.5 rounded-lg border border-slate-800 shrink-0"
                   title="Playback Tempo in Beats Per Minute (40–240 BPM)"
                 >
                   <span className="text-[10px] font-bold uppercase text-slate-400">BPM:</span>
@@ -2112,6 +2395,14 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                   />
                 </div>
               </div>
+              {tabState.title && tabState.title.length > 45 && (
+                <div
+                  data-testid="tab-song-title-full-banner"
+                  className="px-3 py-1.5 rounded-lg bg-slate-950/90 border border-slate-800 text-xs font-bold text-amber-300 break-words whitespace-normal leading-snug"
+                >
+                  📄 Active Score Title: <span className="text-white">{tabState.title}</span>
+                </div>
+              )}
 
               <div className="flex items-center gap-1.5 flex-wrap font-mono">
                 <button
@@ -2203,17 +2494,29 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
       />
 
       {/* Top Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
-        <div>
-          <h2
-            className="text-base font-console font-bold text-white"
-            title="10/12-String Pedal Steel Tablature Writer, Grand Staff Engraver & Voice-Leading Composer"
+      <div className="flex flex-col gap-2.5 pb-3 border-b border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h2
+              className="text-base font-console font-bold text-white"
+              title="10/12-String Pedal Steel Tablature Writer, Grand Staff Engraver & Voice-Leading Composer"
+            >
+              10/12-String Pedal Steel Tab Writer &amp; Grand Staff Engraver
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Bi-directional Standard Staff (Treble &amp; Bass Grand Staff) to Pedal Steel Tablature with Key Signatures, Full-Song MIDI Auto-Parser, Ergonomic Priority Pruning &amp; Multi-Voice Separation.
+            </p>
+          </div>
+          <div
+            data-testid="tab-header-song-title-display"
+            className="px-3 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-amber-300 max-w-full break-words whitespace-normal"
+            title="Active Arrangement / MIDI Track Title"
           >
-            10/12-String Pedal Steel Tab Writer &amp; Grand Staff Engraver
-          </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Bi-directional Standard Staff (Treble &amp; Bass Grand Staff) to Pedal Steel Tablature with Key Signatures, MIDI Auto-Parser &amp; Section Stamping.
-          </p>
+            🎵 <span className="font-bold text-white">{tabState.title || 'Untitled Arrangement'}</span>
+            <span className="text-slate-400 ml-2">
+              ({tabState.steps.filter(s => s.type !== 'bar').length} beats · {tabState.bpm} BPM · {tabState.timeSig})
+            </span>
+          </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap font-mono">

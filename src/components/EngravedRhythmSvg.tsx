@@ -216,11 +216,28 @@ export const EngravedRhythmFigureSvg: React.FC<EngravedRhythmFigureSvgProps> = (
   isPaper = false,
   compact = false
 }) => {
+  const [domThemeLight, setDomThemeLight] = React.useState<boolean>(() =>
+    typeof document !== 'undefined'
+      ? document.documentElement.classList.contains('theme-light')
+      : false
+  );
+
+  React.useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const sync = () =>
+      setDomThemeLight(document.documentElement.classList.contains('theme-light'));
+    sync();
+    const obs = new MutationObserver(sync);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, []);
+
   if (!events || events.length === 0) return null;
 
-  const strokeColor = isPaper ? '#0f172a' : '#38bdf8';
-  const accentColor = isPaper ? '#0f172a' : '#fbbf24';
-  const tieColor = isPaper ? '#0f172a' : '#34d399';
+  const isLight = isPaper || domThemeLight;
+  const strokeColor = isLight ? '#000000' : '#38bdf8';
+  const accentColor = isLight ? '#000000' : '#fbbf24';
+  const tieColor = isLight ? '#000000' : '#34d399';
 
   const spacing = compact ? 19 : 22;
   const padX = 13;
@@ -437,6 +454,7 @@ export const EngravedRhythmFigureSvg: React.FC<EngravedRhythmFigureSvgProps> = (
 interface EngravedTabStepRhythmSvgProps {
   step: TabStep;
   beamInfo: TabRhythmBeamInfo;
+  isPaper?: boolean;
 }
 
 /**
@@ -445,8 +463,30 @@ interface EngravedTabStepRhythmSvgProps {
  */
 export const EngravedTabStepRhythmSvg: React.FC<EngravedTabStepRhythmSvgProps> = ({
   step,
-  beamInfo
+  beamInfo,
+  isPaper = false
 }) => {
+  const [domThemeLight, setDomThemeLight] = React.useState<boolean>(() =>
+    typeof document !== 'undefined'
+      ? document.documentElement.classList.contains('theme-light')
+      : false
+  );
+
+  React.useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const sync = () =>
+      setDomThemeLight(document.documentElement.classList.contains('theme-light'));
+    sync();
+    const obs = new MutationObserver(sync);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, []);
+
+  const isLight = isPaper || domThemeLight;
+  const noteStroke = isLight ? '#000000' : '#38bdf8';
+  const restAndDotStroke = isLight ? '#000000' : '#fbbf24';
+  const tieStroke = isLight ? '#000000' : '#34d399';
+
   if (step.type === 'bar') {
     return <div className="h-8 flex items-center justify-center text-slate-600 font-mono text-xs">|</div>;
   }
@@ -463,29 +503,29 @@ export const EngravedTabStepRhythmSvg: React.FC<EngravedTabStepRhythmSvgProps> =
     <div className="h-8 w-full flex items-center justify-center relative select-none">
       <svg
         viewBox="0 0 36 32"
-        className="w-9 h-8 overflow-visible"
+        className="w-9 h-8 overflow-visible engraved-rhythm-svg"
         aria-label={`Rhythm ${dur}${step.dotted ? ' dotted' : ''}${step.triplet ? ' triplet' : ''}`}
       >
         {/* Triplet Bracket Across Top */}
         {beamInfo.tripletPos && (
           <g>
             {beamInfo.tripletPos === 'start' && (
-              <path d="M 4 5 L 4 2 L 36 2" fill="none" stroke="#fbbf24" strokeWidth="1.2" />
+              <path d="M 4 5 L 4 2 L 36 2" fill="none" stroke={restAndDotStroke} strokeWidth="1.2" />
             )}
             {beamInfo.tripletPos === 'mid' && (
               <>
-                <line x1="0" y1="2" x2="12" y2="2" stroke="#fbbf24" strokeWidth="1.2" />
-                <text x="18" y="4.5" textAnchor="middle" fill="#fbbf24" fontSize="7" fontWeight="900">
+                <line x1="0" y1="2" x2="12" y2="2" stroke={restAndDotStroke} strokeWidth="1.2" />
+                <text x="18" y="4.5" textAnchor="middle" fill={restAndDotStroke} fontSize="7" fontWeight="900">
                   3
                 </text>
-                <line x1="24" y1="2" x2="36" y2="2" stroke="#fbbf24" strokeWidth="1.2" />
+                <line x1="24" y1="2" x2="36" y2="2" stroke={restAndDotStroke} strokeWidth="1.2" />
               </>
             )}
             {beamInfo.tripletPos === 'end' && (
-              <path d="M 0 2 L 32 2 L 32 5" fill="none" stroke="#fbbf24" strokeWidth="1.2" />
+              <path d="M 0 2 L 32 2 L 32 5" fill="none" stroke={restAndDotStroke} strokeWidth="1.2" />
             )}
             {beamInfo.tripletPos === 'single' && (
-              <text x="18" y="5" textAnchor="middle" fill="#fbbf24" fontSize="7.5" fontWeight="900">
+              <text x="18" y="5" textAnchor="middle" fill={restAndDotStroke} fontSize="7.5" fontWeight="900">
                 3
               </text>
             )}
@@ -493,23 +533,23 @@ export const EngravedTabStepRhythmSvg: React.FC<EngravedTabStepRhythmSvgProps> =
         )}
 
         {step.type === 'rest' ? (
-          renderEngravedRestGlyph(18, 5, 25, dur, '#fbbf24', step.dotted, '#fbbf24')
+          renderEngravedRestGlyph(18, 5, 25, dur, restAndDotStroke, step.dotted, restAndDotStroke)
         ) : (
           <g>
             {/* Connected Left Beams */}
             {beamInfo.connectLeft >= 1 && (
-              <line x1="-2" y1="5.5" x2="21.5" y2="5.5" stroke="#38bdf8" strokeWidth="2.5" />
+              <line x1="-2" y1="5.5" x2="21.5" y2="5.5" stroke={noteStroke} strokeWidth="2.5" />
             )}
             {beamInfo.connectLeft === 2 && (
-              <line x1="-2" y1="10" x2="21.5" y2="10" stroke="#38bdf8" strokeWidth="2.2" />
+              <line x1="-2" y1="10" x2="21.5" y2="10" stroke={noteStroke} strokeWidth="2.2" />
             )}
 
             {/* Connected Right Beams */}
             {beamInfo.connectRight >= 1 && (
-              <line x1="21.5" y1="5.5" x2="38" y2="5.5" stroke="#38bdf8" strokeWidth="2.5" />
+              <line x1="21.5" y1="5.5" x2="38" y2="5.5" stroke={noteStroke} strokeWidth="2.5" />
             )}
             {beamInfo.connectRight === 2 && (
-              <line x1="21.5" y1="10" x2="38" y2="10" stroke="#38bdf8" strokeWidth="2.2" />
+              <line x1="21.5" y1="10" x2="38" y2="10" stroke={noteStroke} strokeWidth="2.2" />
             )}
 
             {/* Isolated 16th Stub when paired with an 8th note */}
@@ -522,7 +562,7 @@ export const EngravedTabStepRhythmSvg: React.FC<EngravedTabStepRhythmSvgProps> =
                   y1="10"
                   x2={beamInfo.connectLeft === 1 ? '14' : '29'}
                   y2="10"
-                  stroke="#38bdf8"
+                  stroke={noteStroke}
                   strokeWidth="2.2"
                 />
               )}
@@ -534,7 +574,7 @@ export const EngravedTabStepRhythmSvg: React.FC<EngravedTabStepRhythmSvgProps> =
                 y1="24"
                 x2="21.6"
                 y2="5.5"
-                stroke="#38bdf8"
+                stroke={noteStroke}
                 strokeWidth="1.7"
                 strokeLinecap="round"
               />
@@ -543,7 +583,7 @@ export const EngravedTabStepRhythmSvg: React.FC<EngravedTabStepRhythmSvgProps> =
             {/* Unbeamed 8th (Single Flag) / 16th (Double Flag) */}
             {beamInfo.connectLeft === 0 &&
               beamInfo.connectRight === 0 &&
-              renderStemFlags(21.6, 5.5, dur, '#38bdf8')}
+              renderStemFlags(21.6, 5.5, dur, noteStroke)}
 
             {/* Angled Notehead */}
             <ellipse
@@ -552,20 +592,20 @@ export const EngravedTabStepRhythmSvg: React.FC<EngravedTabStepRhythmSvgProps> =
               rx={dur === 'w' ? 4.8 : 4.2}
               ry={dur === 'w' ? 3.2 : 2.9}
               transform={dur === 'w' ? undefined : 'rotate(-22 18 25)'}
-              fill={isOpenHead ? 'none' : '#38bdf8'}
-              stroke="#38bdf8"
+              fill={isOpenHead ? 'none' : noteStroke}
+              stroke={noteStroke}
               strokeWidth={isOpenHead ? '2.0' : '1'}
             />
 
             {/* Augmentation Dot */}
-            {step.dotted && <circle cx="25.5" cy="24" r="1.6" fill="#fbbf24" />}
+            {step.dotted && <circle cx="25.5" cy="24" r="1.6" fill={restAndDotStroke} />}
 
             {/* Incoming Tie Arc */}
             {hasAnyTie && (
               <path
                 d="M 2 26 Q 9 31 15 26"
                 fill="none"
-                stroke="#34d399"
+                stroke={tieStroke}
                 strokeWidth="1.7"
                 strokeLinecap="round"
               />
@@ -1015,8 +1055,25 @@ export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetS
     [melodyString, keyRoot, effectiveClef]
   );
 
+  const [domThemeLight, setDomThemeLight] = React.useState<boolean>(() =>
+    typeof document !== 'undefined'
+      ? document.documentElement.classList.contains('theme-light')
+      : false
+  );
+
+  React.useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const sync = () =>
+      setDomThemeLight(document.documentElement.classList.contains('theme-light'));
+    sync();
+    const obs = new MutationObserver(sync);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, []);
+
   if (tokens.length === 0) return null;
 
+  const isLight = isPaper || domThemeLight;
   const lineSpacing = compact ? 5.2 : 6.2;
   const stepSpacing = lineSpacing / 2;
   const topPad = compact ? 11 : 14;
@@ -1028,9 +1085,9 @@ export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetS
   const noteSpacing = compact ? 20 : 24;
   const svgWidth = Math.max(68, leftClefWidth + tokens.length * noteSpacing + 10);
 
-  const staffColor = isPaper ? '#475569' : '#64748b';
-  const inkColor = isPaper ? '#0f172a' : '#f8fafc';
-  const beamColor = isPaper ? '#0f172a' : '#38bdf8';
+  const staffColor = isLight ? '#000000' : '#64748b';
+  const inkColor = isLight ? '#000000' : '#f8fafc';
+  const beamColor = isLight ? '#000000' : '#38bdf8';
 
   const getOffsetY = (offset: number) => bottomLineY - offset * stepSpacing;
 

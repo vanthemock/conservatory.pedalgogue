@@ -142,12 +142,26 @@ export interface ProgressionPathStep extends GripCandidate {
   transition: VoiceLeadingTransition | null;
 }
 
+export type NoteDuration = 'w' | 'h' | 'q' | '8' | '16' | '32';
+
+export type ErgonomicStatus = 'playable' | 'slanted' | 'pruned' | 'unplayable';
+
+export interface PrunedMidiVoice {
+  midi: number;
+  pitchName: string;
+  priorityRole: 'melody' | 'shell' | 'root_fifth';
+  reason: string;
+}
+
 export interface TabNote {
   fret: number;
   mechs: string[];
   art: 'pluck' | 'slide' | 'bend' | 'release' | 'tie' | string;
   tie: boolean;
   midi: number;
+  voiceIndex?: number; // 0 = Voice 1 (Melody/Highest), 1 = Voice 2, 2 = Voice 3, 3 = Voice 4 (Bass/Lowest)
+  priorityRole?: 'melody' | 'shell' | 'root_fifth';
+  ergonomicWarning?: boolean;
 }
 
 export interface TabStep {
@@ -155,9 +169,35 @@ export interface TabStep {
   duration?: 'w' | 'h' | 'q' | '8' | '16' | string;
   dotted?: boolean;
   triplet?: boolean;
+  isRest?: boolean;
   chordLabel?: string;
   articulation?: string;
   notes?: Record<number, TabNote>;
+  rawNotes?: Record<number, TabNote>;
+  prunedNotes?: Record<number, TabNote>;
+  droppedVoices?: PrunedMidiVoice[];
+  ergonomicStatus?: ErgonomicStatus;
+  ergonomicReason?: string;
+}
+
+export interface TabBeat {
+  id: number;
+  chordLabel?: string;
+  fretHint: number | null;
+  strings: (number | string | null)[];
+  ties?: boolean[];
+  morphs?: (string | null)[];
+  voiceIndices?: (number | null)[];
+  duration?: NoteDuration;
+  dotted?: boolean;
+  tuplet?: 3 | null;
+  isRest?: boolean;
+  barlineAfter?: 'none' | 'single' | 'double' | 'end' | 'repeat-end';
+  beamGroup?: number;
+  dynamic?: string;
+  ergonomicStatus?: ErgonomicStatus;
+  ergonomicReason?: string;
+  droppedVoices?: PrunedMidiVoice[];
 }
 
 export interface TabWriterState {
@@ -215,8 +255,11 @@ export interface QuizQuestion {
   strumMask?: (string | number)[] | null;
   tonicMidi?: number;
   tonicLabel?: string;
+  cadenceKeyRoot?: string;
+  cadenceMode?: 'major' | 'minor';
+  cadenceChords?: { label: string; notesData: (NoteCellData | null)[]; mask?: (string | number)[] | null; delaySec: number; durationSec?: number }[];
   earSequenceNotes?: { midi: number; startMidi?: number; delaySec: number; durationSec?: number }[];
-  earProgressionChords?: { label: string; notesData: (NoteCellData | null)[]; mask?: (string | number)[] | null; delaySec: number }[];
+  earProgressionChords?: { label: string; notesData: (NoteCellData | null)[]; mask?: (string | number)[] | null; delaySec: number; durationSec?: number; overlayMelodyMidi?: number }[];
   staffSteps?: TabStep[];
   staffClef?: 'treble' | 'bass' | 'grand';
 }

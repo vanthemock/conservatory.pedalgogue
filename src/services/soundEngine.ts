@@ -26,13 +26,31 @@ const JI_ROLE_CENTS: Record<string, number> = {
   M13: -15.6
 };
 
+interface ActiveSynthVoice {
+  id: number;
+  startedAt: number;
+  stopTime: number;
+  stringIdx: number | null;
+  oscMain: OscillatorNode;
+  oscBody: OscillatorNode;
+  vibratoOsc: OscillatorNode;
+  ampEnv: GainNode;
+  cleanup: () => void;
+}
+
 export class SoundEngine {
+  public static readonly MAX_POLYPHONY = 24;
+
   private ctx: AudioContext | null = null;
   private steelWave: PeriodicWave | null = null;
   private masterBus: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private reverbConvolver: ConvolverNode | null = null;
   private reverbWetGain: GainNode | null = null;
+
+  private activeVoices: ActiveSynthVoice[] = [];
+  private nextVoiceId = 1;
+  private scheduledTimers: ReturnType<typeof setTimeout>[] = [];
 
   public audioEnabled = true;
   public bendGlissando = false;
@@ -61,6 +79,69 @@ export class SoundEngine {
     }
   }
 
+  public getActiveVoiceCount(): number {
+    this.pruneExpiredVoices();
+    return this.activeVoices.length;
+  }
+
+  public getMaxPolyphony(): number {
+    return SoundEngine.MAX_POLYPHONY;
+  }
+
+  public scheduleTimeout(fn: () => void, delayMs: number): ReturnType<typeof setTimeout> {
+    const timer = setTimeout(() => {
+      this.scheduledTimers = this.scheduledTimers.filter(t => t !== timer);
+      fn();
+    }, Math.max(0, delayMs));
+    this.scheduledTimers.push(timer);
+    return timer;
+  }
+
+  public clearScheduledTimeouts(): void {
+    for (const timer of this.scheduledTimers) {
+      clearTimeout(timer);
+    }
+    this.scheduledTimers = [];
+  }
+
+  private pruneExpiredVoices(): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const expired = this.activeVoices.filter(v => now >= v.stopTime + 0.05);
+    for (const v of expired) {
+      v.cleanup();
+    }
+  }
+
+  private stealVoice(voice: ActiveSynthVoice): void {
+    if (!this.ctx) {
+      voice.cleanup();
+      return;
+    }
+    try {
+      const now = this.ctx.currentTime;
+      voice.ampEnv.gain.cancelScheduledValues(now);
+      voice.ampEnv.gain.setValueAtTime(Math.max(0.0001, voice.ampEnv.gain.value || 0.02), now);
+      voice.ampEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.012);
+      voice.oscMain.stop(now + 0.015);
+      voice.oscBody.stop(now + 0.015);
+      voice.vibratoOsc.stop(now + 0.015);
+    } catch (e) {}
+    voice.cleanup();
+  }
+
+  /**
+   * Immediately cancels any pending scheduled sequence timers and smoothly releases all active voices.
+   */
+  public stopAllVoices(): void {
+    this.clearScheduledTimeouts();
+    const copy = [...this.activeVoices];
+    for (const v of copy) {
+      this.stealVoice(v);
+    }
+    this.activeVoices = [];
+  }
+
   /**
    * Builds a custom Pedal Steel harmonic PeriodicWave (single-coil pickup + heavy steel bar overtones)
    * and a lush vintage tube-amp spring reverb + soft studio limiter bus.
@@ -68,9 +149,6 @@ export class SoundEngine {
   private setupPedalSteelChain() {
     if (!this.ctx) return;
 
-    // 1. Custom harmonic spectrum of a plucked pedal steel string under a chrome bar:
-    // Fundamental + strong 2nd & 3rd singing overtones + sweet 4th/5th bell harmonics,
-    // with attenuated harsh upper-odd harmonics (7th/9th).
     const real = new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 0]);
     const imag = new Float32Array([
       0,
@@ -89,30 +167,27 @@ export class SoundEngine {
       this.steelWave = null;
     }
 
-    // 2. Master Compressor / Limiter so multi-string chord grips sound full without clipping
     this.compressor = this.ctx.createDynamicsCompressor();
     this.compressor.threshold.value = -16;
     this.compressor.knee.value = 18;
-    this.compressor.ratio.value = 3.5;
-    this.compressor.attack.value = 0.008;
-    this.compressor.release.value = 0.22;
+    this.compressor.ratio.value = 4.0;
+    this.compressor.attack.value = 0.006;
+    this.compressor.release.value = 0.20;
 
     this.masterBus = this.ctx.createGain();
-    this.masterBus.gain.value = 0.85;
+    this.masterBus.gain.value = 0.78;
 
-    // 3. Procedural Spring / Plate Studio Reverb Impulse (1.55s warm decay)
     try {
       const sampleRate = this.ctx.sampleRate;
-      const length = Math.floor(sampleRate * 1.55);
+      const length = Math.floor(sampleRate * 1.35);
       const impulse = this.ctx.createBuffer(2, length, sampleRate);
       for (let ch = 0; ch < 2; ch++) {
         const data = impulse.getChannelData(ch);
         for (let i = 0; i < length; i++) {
           const t = i / sampleRate;
-          // Exponential decay with subtle early spring reflections
           const env = Math.pow(1 - i / length, 2.8);
           const springMod = 1 + 0.18 * Math.sin(t * 190 + ch * 1.4);
-          data[i] = (Math.random() * 2 - 1) * env * springMod * 0.35;
+          data[i] = (Math.random() * 2 - 1) * env * springMod * 0.32;
         }
       }
       this.reverbConvolver = this.ctx.createConvolver();
@@ -120,10 +195,10 @@ export class SoundEngine {
 
       const reverbFilter = this.ctx.createBiquadFilter();
       reverbFilter.type = 'lowpass';
-      reverbFilter.frequency.value = 2600;
+      reverbFilter.frequency.value = 2500;
 
       this.reverbWetGain = this.ctx.createGain();
-      this.reverbWetGain.gain.value = 0.26;
+      this.reverbWetGain.gain.value = 0.22;
 
       this.masterBus.connect(this.compressor);
       this.masterBus.connect(this.reverbConvolver);
@@ -153,9 +228,11 @@ export class SoundEngine {
     this.init();
     if (!this.ctx) return;
 
+    this.pruneExpiredVoices();
+
     const {
       startNote = null,
-      duration = 1.85,
+      duration = 1.65,
       delay = 0,
       stringIdx = null,
       fret = null,
@@ -163,22 +240,36 @@ export class SoundEngine {
       centsOffset = 0
     } = options;
 
-    // Crisp Web Audio timing synchronized with visual cursor
-    const now = this.ctx.currentTime + (delay || 0.002);
+    // Same-string voice stealing: if the same physical string is re-plucked immediately, steal its previous voice
+    if (stringIdx !== null && delay <= 0.05) {
+      const sameStringVoice = this.activeVoices.find(v => v.stringIdx === stringIdx);
+      if (sameStringVoice) {
+        this.stealVoice(sameStringVoice);
+      }
+    }
 
-    // Apply Just Intonation sweetening if enabled
-    const jiCents = this.useJustIntonation && role && JI_ROLE_CENTS[role] !== undefined
-      ? JI_ROLE_CENTS[role]
-      : 0;
+    // Global polyphony cap: steal oldest voice(s) if at or above MAX_POLYPHONY
+    while (this.activeVoices.length >= SoundEngine.MAX_POLYPHONY) {
+      const oldest = this.activeVoices[0];
+      if (!oldest) break;
+      this.stealVoice(oldest);
+    }
+
+    const now = this.ctx.currentTime + Math.max(0.002, delay || 0.002);
+
+    const jiCents =
+      this.useJustIntonation && role && JI_ROLE_CENTS[role] !== undefined
+        ? JI_ROLE_CENTS[role]
+        : 0;
     const totalCents = centsOffset + jiCents;
 
-    const targetFreq = noteObj.getFrequency(totalCents);
+    const targetFreq = Math.max(30, Math.min(8000, noteObj.getFrequency(totalCents)));
     const hasPullSlide = startNote && startNote.num !== noteObj.num;
-    const startFreq = (this.bendGlissando && hasPullSlide)
-      ? startNote.getFrequency(totalCents)
-      : targetFreq;
+    const startFreq =
+      this.bendGlissando && hasPullSlide
+        ? Math.max(30, Math.min(8000, startNote.getFrequency(totalCents)))
+        : targetFreq;
 
-    // Primary Voice: Custom Pedal Steel Harmonic PeriodicWave
     const oscMain = this.ctx.createOscillator();
     if (this.steelWave) {
       oscMain.setPeriodicWave(this.steelWave);
@@ -186,28 +277,23 @@ export class SoundEngine {
       oscMain.type = 'sawtooth';
     }
 
-    // Secondary Voice: Warm Fundamental Sub-Body (Sine +微微 detuned chorus warmth)
     const oscBody = this.ctx.createOscillator();
     oscBody.type = 'sine';
 
     oscMain.frequency.setValueAtTime(startFreq, now);
     oscBody.frequency.setValueAtTime(startFreq, now);
 
-    // Audible Pedal / Knee Lever Changer Pitch Glide
     if (startFreq !== targetFreq) {
-      // Brief hold on open pitch (35ms), then smooth mechanical changer pull over 175ms
       oscMain.frequency.setValueAtTime(startFreq, now + 0.035);
       oscMain.frequency.exponentialRampToValueAtTime(targetFreq, now + 0.21);
       oscBody.frequency.setValueAtTime(startFreq, now + 0.035);
       oscBody.frequency.exponentialRampToValueAtTime(targetFreq, now + 0.21);
     }
 
-    // Subtle Steel Bar Vibrato LFO (5.2 Hz, delayed onset after note settles)
     const vibratoOsc = this.ctx.createOscillator();
     const vibratoGain = this.ctx.createGain();
     vibratoOsc.type = 'sine';
     vibratoOsc.frequency.setValueAtTime(5.2, now);
-    // Vibrato depth in Hz (~3.5 cents of targetFreq), blooming gently at +0.22s
     const maxVibHz = targetFreq * 0.0021;
     vibratoGain.gain.setValueAtTime(0.0001, now);
     vibratoGain.gain.linearRampToValueAtTime(0.0001, now + 0.18);
@@ -216,40 +302,42 @@ export class SoundEngine {
     vibratoGain.connect(oscMain.frequency);
     vibratoGain.connect(oscBody.frequency);
 
-    // Dynamic Lowpass Filter (Bright metal fingerpick attack -> warm singing steel sustain)
     const lowpass = this.ctx.createBiquadFilter();
     lowpass.type = 'lowpass';
-    lowpass.Q.setValueAtTime(1.8, now);
+    lowpass.Q.setValueAtTime(1.6, now);
     const peakCutoff = Math.min(6200, Math.max(2400, targetFreq * 7.5));
     const sustainCutoff = Math.min(2800, Math.max(950, targetFreq * 3.4));
+    const noteDuration = Math.max(0.32, Math.min(6.0, duration));
     lowpass.frequency.setValueAtTime(peakCutoff, now);
     lowpass.frequency.exponentialRampToValueAtTime(sustainCutoff, now + 0.19);
-    lowpass.frequency.exponentialRampToValueAtTime(Math.max(700, sustainCutoff * 0.72), now + duration);
+    lowpass.frequency.exponentialRampToValueAtTime(
+      Math.max(700, sustainCutoff * 0.72),
+      now + noteDuration
+    );
 
-    // Tube-Amp Cabinet Warmth & Mid-Contour Filter
     const cabinetFilter = this.ctx.createBiquadFilter();
     cabinetFilter.type = 'peaking';
     cabinetFilter.frequency.setValueAtTime(1950, now);
     cabinetFilter.Q.setValueAtTime(1.1, now);
-    cabinetFilter.gain.setValueAtTime(2.5, now);
+    cabinetFilter.gain.setValueAtTime(2.2, now);
 
-    // Mix Gains
     const mainMix = this.ctx.createGain();
     mainMix.gain.value = 0.55;
     const bodyMix = this.ctx.createGain();
     bodyMix.gain.value = 0.45;
 
-    // Volume-Pedal Swell & Singing Sustain Envelope
+    // Polyphony headroom scaling: prevent multi-chord accumulation from clipping Web Audio buffers
+    const polyphonyScale = 1 / Math.sqrt(Math.max(1, (this.activeVoices.length + 1) / 3.5));
+    const attackGain = 0.13 * polyphonyScale;
+    const bloomGain = 0.19 * polyphonyScale;
+    const sustainGain = 0.085 * polyphonyScale;
+
     const ampEnv = this.ctx.createGain();
-    const noteDuration = Math.max(0.45, duration);
     ampEnv.gain.setValueAtTime(0.0001, now);
-    // Crisp metal fingerpick initial contact (12ms)
-    ampEnv.gain.linearRampToValueAtTime(0.14, now + 0.012);
-    // Subtle volume-pedal swell bloom (65ms)
-    ampEnv.gain.linearRampToValueAtTime(0.21, now + 0.068);
-    // Long singing sustain plateau before smooth decay
-    ampEnv.gain.exponentialRampToValueAtTime(0.09, now + noteDuration * 0.48);
-    ampEnv.gain.exponentialRampToValueAtTime(0.0006, now + noteDuration);
+    ampEnv.gain.linearRampToValueAtTime(attackGain, now + 0.012);
+    ampEnv.gain.linearRampToValueAtTime(bloomGain, now + 0.065);
+    ampEnv.gain.exponentialRampToValueAtTime(sustainGain, now + noteDuration * 0.48);
+    ampEnv.gain.exponentialRampToValueAtTime(0.0004, now + noteDuration);
 
     oscMain.connect(mainMix);
     oscBody.connect(bodyMix);
@@ -264,11 +352,45 @@ export class SoundEngine {
       ampEnv.connect(this.ctx.destination);
     }
 
+    const stopTime = now + noteDuration + 0.03;
+    const voiceId = this.nextVoiceId++;
+    let cleanedUp = false;
+
+    const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      this.activeVoices = this.activeVoices.filter(v => v.id !== voiceId);
+      try {
+        ampEnv.disconnect();
+        cabinetFilter.disconnect();
+        lowpass.disconnect();
+        mainMix.disconnect();
+        bodyMix.disconnect();
+        vibratoGain.disconnect();
+        oscMain.disconnect();
+        oscBody.disconnect();
+        vibratoOsc.disconnect();
+      } catch (e) {}
+    };
+
+    oscMain.onended = cleanup;
+
+    this.activeVoices.push({
+      id: voiceId,
+      startedAt: now,
+      stopTime,
+      stringIdx,
+      oscMain,
+      oscBody,
+      vibratoOsc,
+      ampEnv,
+      cleanup
+    });
+
     oscMain.start(now);
     oscBody.start(now);
     vibratoOsc.start(now);
 
-    const stopTime = now + noteDuration + 0.04;
     oscMain.stop(stopTime);
     oscBody.stop(stopTime);
     vibratoOsc.stop(stopTime);
@@ -286,7 +408,8 @@ export class SoundEngine {
   strumGrip(
     notesData: (NoteCellData | null)[],
     stringMaskArray: (string | number | boolean)[] | null = null,
-    mutedSet = new Set<number>()
+    mutedSet = new Set<number>(),
+    durationSec: number = 1.65
   ) {
     if (!this.audioEnabled || !notesData) return;
     const playable: { idx: number; d: NoteCellData; midi: number; role: string | null }[] = [];
@@ -294,18 +417,21 @@ export class SoundEngine {
     notesData.forEach((d, idx) => {
       if (mutedSet.has(idx) || !d || !d.note) return;
       if (stringMaskArray && !stringMaskArray[idx]) return;
-      const roleVal = stringMaskArray && typeof stringMaskArray[idx] === 'string'
-        ? (stringMaskArray[idx] as string)
-        : null;
+      const roleVal =
+        stringMaskArray && typeof stringMaskArray[idx] === 'string'
+          ? (stringMaskArray[idx] as string)
+          : null;
       playable.push({ idx, d, midi: d.note.num, role: roleVal });
     });
 
     playable.sort((a, b) => a.midi - b.midi);
-    playable.forEach((item, step) => {
+    // Cap max notes per strum to 6 voices so dense grips leave headroom for progressions
+    const capped = playable.slice(-6);
+    capped.forEach((item, step) => {
       this.playNote(item.d.note, {
         startNote: item.d.openFretNote,
-        delay: step * 0.042,
-        duration: 2.1,
+        delay: step * 0.036,
+        duration: durationSec,
         stringIdx: item.idx,
         role: item.role
       });
@@ -326,6 +452,12 @@ export class SoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
     osc.connect(gain);
     gain.connect(this.ctx.destination);
+    osc.onended = () => {
+      try {
+        gain.disconnect();
+        osc.disconnect();
+      } catch (e) {}
+    };
     osc.start(now);
     osc.stop(now + 0.045);
   }

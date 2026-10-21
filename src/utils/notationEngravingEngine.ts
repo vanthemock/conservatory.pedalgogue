@@ -1,4 +1,11 @@
-import { NoteDuration, TabBeat, TabStep } from '../types/pedalSteel';
+import {
+  ErgonomicStatus,
+  NoteDuration,
+  PrunedMidiVoice,
+  TabBeat,
+  TabNote,
+  TabStep
+} from '../types/pedalSteel';
 import {
   Note,
   PedalSteelGuitar,
@@ -7,10 +14,74 @@ import {
   getMechanismCombinations
 } from './musicTheory';
 
+export type VoiceFilterOption = 'all' | 0 | 1 | 2 | 3;
+
+export const VOICE_COLOR_PALETTE: {
+  voiceIndex: number;
+  voiceIdx: number;
+  label: string;
+  shortLabel: string;
+  hex: string;
+  darkHex: string;
+  lightHex: string;
+  badgeBg: string;
+}[] = [
+  {
+    voiceIndex: 0,
+    voiceIdx: 0,
+    label: 'Voice 1 — Melody (Lead)',
+    shortLabel: 'V1 Melody',
+    hex: '#38bdf8',
+    darkHex: '#38bdf8',
+    lightHex: '#0284c7',
+    badgeBg: 'bg-sky-600'
+  },
+  {
+    voiceIndex: 1,
+    voiceIdx: 1,
+    label: 'Voice 2 — Upper Shell',
+    shortLabel: 'V2 Upper',
+    hex: '#34d399',
+    darkHex: '#34d399',
+    lightHex: '#059669',
+    badgeBg: 'bg-emerald-600'
+  },
+  {
+    voiceIndex: 2,
+    voiceIdx: 2,
+    label: 'Voice 3 — Inner Harmony',
+    shortLabel: 'V3 Inner',
+    hex: '#f59e0b',
+    darkHex: '#f59e0b',
+    lightHex: '#d97706',
+    badgeBg: 'bg-amber-600'
+  },
+  {
+    voiceIndex: 3,
+    voiceIdx: 3,
+    label: 'Voice 4 — Bass / Root',
+    shortLabel: 'V4 Bass',
+    hex: '#c084fc',
+    darkHex: '#c084fc',
+    lightHex: '#7c3aed',
+    badgeBg: 'bg-purple-600'
+  }
+];
+
 export function convertTabStepsToEngravedBeats(
   steps: TabStep[],
   numStrings: number = 10,
-  defaultDuration: NoteDuration = 'q'
+  defaultDurationOrOptions:
+    | NoteDuration
+    | {
+        defaultDuration?: NoteDuration;
+        useRawUnpruned?: boolean;
+        voiceFilter?: VoiceFilterOption;
+      } = 'q',
+  extraOptions?: {
+    useRawUnpruned?: boolean;
+    voiceFilter?: VoiceFilterOption;
+  }
 ): {
   beats: TabBeat[];
   beatToStepIdx: number[];
@@ -19,6 +90,14 @@ export function convertTabStepsToEngravedBeats(
   const beats: TabBeat[] = [];
   const beatToStepIdx: number[] = [];
   const stepToBeatIdx: Record<number, number> = {};
+  const isObjArg =
+    typeof defaultDurationOrOptions === 'object' && defaultDurationOrOptions !== null;
+  const defaultDuration: NoteDuration = isObjArg
+    ? defaultDurationOrOptions.defaultDuration || 'q'
+    : defaultDurationOrOptions || 'q';
+  const mergedOpts = isObjArg ? defaultDurationOrOptions : extraOptions;
+  const useRaw = Boolean(mergedOpts?.useRawUnpruned);
+  const voiceFilter = mergedOpts?.voiceFilter ?? 'all';
 
   steps.forEach((st, sIdx) => {
     if (st.type === 'bar') {
@@ -31,18 +110,46 @@ export function convertTabStepsToEngravedBeats(
     const stringsArr: (number | string | null)[] = Array(numStrings).fill(null);
     const tiesArr: boolean[] = Array(numStrings).fill(false);
     const morphsArr: (string | null)[] = Array(numStrings).fill(null);
+    const voiceIndicesArr: (number | null)[] = Array(numStrings).fill(null);
     let fretHint: number | null = null;
 
-    if (st.type === 'note' && st.notes) {
-      Object.entries(st.notes).forEach(([k, nInfo]) => {
-        const strIdx = parseInt(k, 10);
-        if (strIdx >= 0 && strIdx < numStrings && nInfo && nInfo.fret !== undefined) {
-          const cleanMechs = (nInfo.mechs || []).map((m: string) => m.replace(/_Full$/, ''));
-          const mechStr = cleanMechs.join('+');
-          stringsArr[strIdx] = `${nInfo.fret}${mechStr}`;
-          tiesArr[strIdx] = Boolean(nInfo.tie);
-          if (fretHint === null) fretHint = nInfo.fret;
+    const sourceNotes =
+      useRaw && st.rawNotes && Object.keys(st.rawNotes).length > 0
+        ? st.rawNotes
+        : st.notes;
+
+    if (st.type === 'note' && sourceNotes) {
+      // Rank notes in this step high-to-low by MIDI pitch so Voice 0 = Melody (highest), Voice 1 = next, etc.
+      const entries = Object.entries(sourceNotes)
+        .map(([k, nInfo]) => ({
+          strIdx: parseInt(k, 10),
+          nInfo
+        }))
+        .filter(
+          item =>
+            item.strIdx >= 0 &&
+            item.strIdx < numStrings &&
+            item.nInfo &&
+            item.nInfo.fret !== undefined
+        )
+        .sort((a, b) => (b.nInfo.midi || 0) - (a.nInfo.midi || 0) || a.strIdx - b.strIdx);
+
+      entries.forEach((item, rankIdx) => {
+        const assignedVoice =
+          item.nInfo.voiceIndex !== undefined
+            ? item.nInfo.voiceIndex
+            : Math.min(3, rankIdx);
+        if (voiceFilter !== 'all' && assignedVoice !== voiceFilter) {
+          return;
         }
+        const cleanMechs = (item.nInfo.mechs || []).map((m: string) =>
+          m.replace(/_Full$/, '')
+        );
+        const mechStr = cleanMechs.join('+');
+        stringsArr[item.strIdx] = `${item.nInfo.fret}${mechStr}`;
+        tiesArr[item.strIdx] = Boolean(item.nInfo.tie);
+        voiceIndicesArr[item.strIdx] = assignedVoice;
+        if (fretHint === null) fretHint = item.nInfo.fret;
       });
     }
 
@@ -57,11 +164,15 @@ export function convertTabStepsToEngravedBeats(
       strings: stringsArr,
       ties: tiesArr,
       morphs: morphsArr,
-      duration: ((st.duration as NoteDuration) || defaultDuration || 'q'),
+      voiceIndices: voiceIndicesArr,
+      duration: (st.duration as NoteDuration) || defaultDuration || 'q',
       dotted: Boolean(st.dotted),
       tuplet: st.triplet ? 3 : null,
       isRest: st.type === 'rest' || Boolean(st.isRest) || st.chordLabel === 'REST',
-      barlineAfter: 'none'
+      barlineAfter: 'none',
+      ergonomicStatus: st.ergonomicStatus,
+      ergonomicReason: st.ergonomicReason,
+      droppedVoices: st.droppedVoices
     });
   });
 
@@ -73,6 +184,7 @@ export function convertTabStepsToEngravedBeats(
       strings: Array(numStrings).fill(null),
       ties: Array(numStrings).fill(false),
       morphs: Array(numStrings).fill(null),
+      voiceIndices: Array(numStrings).fill(null),
       duration: defaultDuration || 'q',
       isRest: false
     });
@@ -106,6 +218,7 @@ export interface EngravedStaffNote {
   ledgerLines: number[];   // staffLineOffsets that require ledger lines (e.g. -2 for C4 in treble, +10 for A5 in treble)
   accidentalXOffset: number;
   noteheadXOffset: number; // VexFlow second-interval notehead displacement
+  voiceIndex: number;      // 0 = Melody (highest), 1 = Upper, 2 = Inner, 3 = Bass
 }
 
 export interface EngravedBeatLayout {
@@ -651,9 +764,18 @@ export function extractSoundingNotesFromTabBeat(
       staffLineOffset: coords.staffLineOffset,
       ledgerLines: coords.ledgerLines,
       accidentalXOffset: 0,
-      noteheadXOffset: 0
+      noteheadXOffset: 0,
+      voiceIndex: beat.voiceIndices?.[sIdx]
     });
   }
+
+  // If voiceIndices were not explicitly tagged on the beat, assign them by pitch order (highest = 0 Melody, etc.)
+  const byPitchDesc = [...rawNotes].sort((a, b) => b.midi - a.midi || a.stringIdx - b.stringIdx);
+  byPitchDesc.forEach((n, idx) => {
+    if (n.voiceIndex === undefined) {
+      n.voiceIndex = Math.min(3, idx);
+    }
+  });
 
   // Sort low-to-high by diatonicStep, then midi, then stringIdx
   rawNotes.sort(
@@ -1162,3 +1284,609 @@ export function computeEngravedScoreLayout(
 
   return layouts;
 }
+
+/**
+ * Evaluates a pedal steel grip for physical bar geometry, fret span limits,
+ * right-hand 4-finger (T-I-M-R) pick limits, and achievable bar slants.
+ */
+export function evaluateTabGripErgonomics(
+  notes: Record<number, TabNote>,
+  psg?: PedalSteelGuitar
+): {
+  feasible: boolean;
+  status: ErgonomicStatus;
+  reason?: string;
+  fretSpan: number;
+  distinctFrets: number[];
+} {
+  const entries = Object.entries(notes || {})
+    .map(([sStr, n]) => ({ stringIdx: Number(sStr), note: n }))
+    .filter(e => e.note && typeof e.note.fret === 'number' && !Number.isNaN(e.note.fret));
+
+  if (entries.length <= 1) {
+    return {
+      feasible: true,
+      status: 'playable',
+      fretSpan: 0,
+      distinctFrets: entries.map(e => e.note.fret)
+    };
+  }
+
+  const distinctFrets = Array.from(new Set(entries.map(e => e.note.fret))).sort((a, b) => a - b);
+  const fretSpan = distinctFrets[distinctFrets.length - 1] - distinctFrets[0];
+  const allMechs = new Set<string>();
+  entries.forEach(e => (e.note.mechs || []).forEach(m => allMechs.add(m.replace(/_Full$/, ''))));
+
+  // Rule 1: Right-hand physical limit (Thumb + Index + Middle + Ring = max 4 simultaneous strings)
+  if (entries.length > 4) {
+    return {
+      feasible: false,
+      status: 'unplayable',
+      reason: `${entries.length}-note cluster exceeds 4-finger right-hand pick capacity`,
+      fretSpan,
+      distinctFrets
+    };
+  }
+
+  // Rule 2: 3 or more distinct frets simultaneously (e.g., S10:F2 + S6:F5 + S3:F7) is physically impossible with a straight steel bar
+  if (distinctFrets.length >= 3) {
+    const clusterDesc = entries
+      .sort((a, b) => b.stringIdx - a.stringIdx)
+      .map(e => `S${e.stringIdx + 1}:F${e.note.fret}`)
+      .join(', ');
+    return {
+      feasible: false,
+      status: 'unplayable',
+      reason: `Impossible multi-fret bar cluster (${clusterDesc}) across ${distinctFrets.length} frets`,
+      fretSpan,
+      distinctFrets
+    };
+  }
+
+  // Rule 3: 2 distinct frets — check if it is a physically achievable 2-note bar slant
+  if (distinctFrets.length === 2) {
+    if (entries.length > 2) {
+      const clusterDesc = entries
+        .sort((a, b) => b.stringIdx - a.stringIdx)
+        .map(e => `S${e.stringIdx + 1}:F${e.note.fret}`)
+        .join(', ');
+      return {
+        feasible: false,
+        status: 'unplayable',
+        reason: `3+ string split-fret slant (${clusterDesc}) cannot be intonated cleanly with a straight bar`,
+        fretSpan,
+        distinctFrets
+      };
+    }
+
+    const stringSpan = Math.abs(entries[0].stringIdx - entries[1].stringIdx);
+    // A 2-note bar slant is only feasible across 1–2 adjacent/skip strings and max 1–2 frets of angle
+    if (fretSpan > 2 || stringSpan > 3 || (fretSpan === 2 && stringSpan > 2)) {
+      const clusterDesc = entries
+        .sort((a, b) => b.stringIdx - a.stringIdx)
+        .map(e => `S${e.stringIdx + 1}:F${e.note.fret}`)
+        .join(', ');
+      return {
+        feasible: false,
+        status: 'unplayable',
+        reason: `Extreme bar slant (${clusterDesc}, ${fretSpan}-fret span across ${stringSpan} strings) exceeds bar geometry`,
+        fretSpan,
+        distinctFrets
+      };
+    }
+
+    return {
+      feasible: true,
+      status: 'slant',
+      reason: `Playable ${fretSpan}-fret bar slant (${entries
+        .map(e => `S${e.stringIdx + 1}:F${e.note.fret}`)
+        .join(' / ')})`,
+      fretSpan,
+      distinctFrets
+    };
+  }
+
+  // Rule 4: Single bar fret (fretSpan === 0) — verify pedal/knee combination is physically combinable
+  if (allMechs.size > 3) {
+    return {
+      feasible: false,
+      status: 'unplayable',
+      reason: `Requires ${allMechs.size} simultaneous pedals/levers (${Array.from(allMechs).join('+')})`,
+      fretSpan: 0,
+      distinctFrets
+    };
+  }
+
+  if (psg && allMechs.size >= 2) {
+    const aliasMap: Record<string, string> = { A: 'P1', B: 'P2', C: 'P3' };
+    const normalizedMechs = Array.from(allMechs).map(m =>
+      !psg.pedals[m] && aliasMap[m] && psg.pedals[aliasMap[m]] ? aliasMap[m] : m
+    );
+    const validCombos = getMechanismCombinations(psg, false);
+    const matchesValidCombo = validCombos.some(combo => {
+      const cleanSet = new Set(combo.map(m => m.replace(/_Full$/, '')));
+      return normalizedMechs.every(m => cleanSet.has(m));
+    });
+    if (!matchesValidCombo) {
+      return {
+        feasible: false,
+        status: 'unplayable',
+        reason: `Incompatible pedal/lever combination (${Array.from(allMechs).join('+')})`,
+        fretSpan: 0,
+        distinctFrets
+      };
+    }
+  }
+
+  return { feasible: true, status: 'playable', fretSpan: 0, distinctFrets };
+}
+
+/**
+ * Classifies a set of simultaneous MIDI pitches according to the Pedal Steel Voice-Priority Hierarchy:
+ * 1. Primary Priority (Retain): Melody tone (highest pitch) -> role: 'melody', tier: 1
+ * 2. Secondary Priority (Retain): Harmonic shell tones (3rds and 7ths defining chord quality) -> role: 'shell', tier: 2
+ * 3. Lowest Priority (Drop first): Roots, 5ths, and octave doublings -> role: 'root_fifth', tier: 3
+ */
+export function classifyChordVoicePriority(
+  midis: number[]
+): {
+  midi: number;
+  pitchName: string;
+  role: 'melody' | 'shell' | 'root_fifth';
+  roleLabel: string;
+  tier: 1 | 2 | 3;
+  priorityScore: number;
+  voiceIndex: number;
+}[] {
+  const uniqueDesc = Array.from(new Set(midis)).sort((a, b) => b - a);
+  if (uniqueDesc.length === 0) return [];
+
+  const highestMidi = uniqueDesc[0];
+  const lowestMidi = uniqueDesc[uniqueDesc.length - 1];
+
+  const pitchClasses = Array.from(new Set(uniqueDesc.map(m => ((m % 12) + 12) % 12)));
+  let inferredRootPc = ((lowestMidi % 12) + 12) % 12;
+  let bestRootScore = -999;
+
+  for (const candidatePc of pitchClasses) {
+    const intervals = new Set(pitchClasses.map(pc => (pc - candidatePc + 12) % 12));
+    let rScore = candidatePc === ((lowestMidi % 12) + 12) % 12 ? 12 : 0;
+    if (intervals.has(3) || intervals.has(4)) rScore += 20; // Major or minor 3rd
+    if (intervals.has(7)) rScore += 14; // Perfect 5th
+    if (intervals.has(10) || intervals.has(11)) rScore += 16; // Minor or major 7th
+    if (intervals.has(6) || intervals.has(8)) rScore += 6; // Dim/Aug 5th
+    if (rScore > bestRootScore) {
+      bestRootScore = rScore;
+      inferredRootPc = candidatePc;
+    }
+  }
+
+  const seenPitchClasses = new Set<number>();
+
+  return uniqueDesc.map((midi, idx) => {
+    const pc = ((midi % 12) + 12) % 12;
+    const intervalFromRoot = (pc - inferredRootPc + 12) % 12;
+    const isOctaveDoubling = seenPitchClasses.has(pc);
+    seenPitchClasses.add(pc);
+    const pitchName = new Note(midi).getNameWithOctave();
+
+    // 1. Primary Priority: Melody tone (highest pitch)
+    if (midi === highestMidi) {
+      return {
+        midi,
+        pitchName,
+        role: 'melody',
+        roleLabel: '1. Melody Tone (Highest)',
+        tier: 1,
+        priorityScore: 1000,
+        voiceIndex: 0
+      };
+    }
+
+    // 2. Secondary Priority: Harmonic shell tones (3rds = 3,4; 7ths = 10,11; or 6th/9th color = 9,6 if not doubled)
+    const isThird = intervalFromRoot === 3 || intervalFromRoot === 4;
+    const isSeventh = intervalFromRoot === 10 || intervalFromRoot === 11;
+    const isColorShell = intervalFromRoot === 9 || intervalFromRoot === 6;
+
+    if (!isOctaveDoubling && (isThird || isSeventh || isColorShell)) {
+      const shellBoost = isThird ? 720 : isSeventh ? 680 : 540;
+      const shellLabel = isThird
+        ? '2. Harmonic Shell (3rd)'
+        : isSeventh
+        ? '2. Harmonic Shell (7th)'
+        : '2. Harmonic Color Shell';
+      return {
+        midi,
+        pitchName,
+        role: 'shell',
+        roleLabel: shellLabel,
+        tier: 2,
+        priorityScore: shellBoost - idx * 5,
+        voiceIndex: Math.min(3, idx)
+      };
+    }
+
+    // 3. Lowest Priority: Roots (0), 5ths (7), and octave doublings
+    let lowScore = 240 - idx * 8;
+    if (intervalFromRoot === 7) lowScore = 180 - idx * 5;
+    if (intervalFromRoot === 0) lowScore = 210 - idx * 5;
+    if (isOctaveDoubling) lowScore = 90 - idx * 5;
+
+    const lowLabel = isOctaveDoubling
+      ? '3. Octave Doubling'
+      : intervalFromRoot === 7
+      ? '3. Fifth Reinforcement (5th)'
+      : '3. Root Reinforcement';
+
+    return {
+      midi,
+      pitchName,
+      role: 'root_fifth',
+      roleLabel: lowLabel,
+      tier: 3,
+      priorityScore: lowScore,
+      voiceIndex: Math.min(3, idx)
+    };
+  });
+}
+
+/**
+ * Ergonomic Auto-Tabbing Solver with Voice-Priority Pruning Hierarchy:
+ * Computes both:
+ * - `rawNotes`: The unpruned transcription of all input MIDI notes (flagged if physically unplayable).
+ * - `prunedNotes` / `playableNotes`: An immediately playable single-bar-fret (or valid 2-note slant) grip achieved by
+ *   retaining Melody (1st priority) -> Shell 3rds/7ths (2nd priority) -> Roots/5ths (3rd priority).
+ */
+export function solveErgonomicPedalSteelBeatVoicing(
+  targetMidis: number[],
+  psg: PedalSteelGuitar,
+  preferredFret: number | null = null
+): {
+  prunedNotes: Record<number, TabNote>;
+  playableNotes: Record<number, TabNote>;
+  rawNotes: Record<number, TabNote>;
+  droppedVoices: PrunedMidiVoice[];
+  ergonomicStatus: ErgonomicStatus;
+  ergonomicReason?: string;
+} {
+  const uniqueMidis = Array.from(new Set(targetMidis)).sort((a, b) => b - a);
+  if (uniqueMidis.length === 0) {
+    return {
+      prunedNotes: {},
+      playableNotes: {},
+      rawNotes: {},
+      droppedVoices: [],
+      ergonomicStatus: 'playable'
+    };
+  }
+
+  const classified = classifyChordVoicePriority(uniqueMidis);
+  const roleByMidi = new Map(classified.map(c => [c.midi, c]));
+
+  const toTabNotesMap = (
+    assignment: Record<
+      number,
+      { fret: number; mechs: string[]; midi: number; openNoteMidi: number }
+    >
+  ): Record<number, TabNote> => {
+    const out: Record<number, TabNote> = {};
+    const sortedEntries = Object.entries(assignment)
+      .map(([sStr, val]) => ({ sIdx: Number(sStr), val }))
+      .sort((a, b) => b.val.midi - a.val.midi || a.sIdx - b.sIdx);
+
+    sortedEntries.forEach(({ sIdx, val }, orderIdx) => {
+      const info = roleByMidi.get(val.midi);
+      out[sIdx] = {
+        fret: val.fret,
+        mechs: val.mechs,
+        midi: val.midi,
+        openNoteMidi: val.openNoteMidi,
+        voiceIndex: info ? info.voiceIndex : Math.min(3, orderIdx),
+        priorityRole: info ? info.role : orderIdx === 0 ? 'melody' : 'root_fifth'
+      };
+    });
+    return out;
+  };
+
+  const rawAssignment = solveOptimalPedalSteelBeatVoicing(uniqueMidis, psg, preferredFret);
+  const rawNotes = toTabNotesMap(rawAssignment);
+
+  const assignedRawMidis = new Set(Object.values(rawNotes).map(n => n.midi));
+  const rawErgo = evaluateTabGripErgonomics(rawNotes, psg);
+
+  if (
+    rawErgo.status !== 'unplayable' &&
+    assignedRawMidis.size === uniqueMidis.length
+  ) {
+    return {
+      prunedNotes: rawNotes,
+      playableNotes: rawNotes,
+      rawNotes,
+      droppedVoices: [],
+      ergonomicStatus: rawErgo.status,
+      ergonomicReason: rawErgo.reason
+    };
+  }
+
+  const orderedByPriority = [...classified].sort(
+    (a, b) => b.priorityScore - a.priorityScore || b.midi - a.midi
+  );
+
+  const maxPlayableVoices = Math.min(4, orderedByPriority.length);
+
+  for (let k = maxPlayableVoices; k >= 1; k--) {
+    const melodyVoice = orderedByPriority[0];
+    const remainingPool = orderedByPriority.slice(1);
+
+    const candidateSubsets: (typeof orderedByPriority)[] = [];
+    const combine = (startIdx: number, acc: typeof orderedByPriority) => {
+      if (acc.length === k - 1) {
+        candidateSubsets.push([melodyVoice, ...acc]);
+        return;
+      }
+      for (let i = startIdx; i < remainingPool.length; i++) {
+        combine(i + 1, [...acc, remainingPool[i]]);
+      }
+    };
+    combine(0, []);
+
+    candidateSubsets.sort((subA, subB) => {
+      const sumA = subA.reduce((s, v) => s + v.priorityScore, 0);
+      const sumB = subB.reduce((s, v) => s + v.priorityScore, 0);
+      return sumB - sumA;
+    });
+
+    for (const subset of candidateSubsets) {
+      const subsetMidis = subset.map(v => v.midi);
+      const subAssignment = solveOptimalPedalSteelBeatVoicing(
+        subsetMidis,
+        psg,
+        preferredFret
+      );
+      const subTabNotes = toTabNotesMap(subAssignment);
+      const matchedMidis = new Set(Object.values(subTabNotes).map(n => n.midi));
+      if (matchedMidis.size < subsetMidis.length) continue;
+
+      const subErgo = evaluateTabGripErgonomics(subTabNotes, psg);
+      if (subErgo.status === 'playable' || (k === 2 && subErgo.status === 'slant')) {
+        const retainedSet = new Set(subsetMidis);
+        const droppedVoices: PrunedMidiVoice[] = classified
+          .filter(c => !retainedSet.has(c.midi))
+          .map(c => ({
+            midi: c.midi,
+            pitchName: c.pitchName,
+            role: c.role,
+            roleLabel: c.roleLabel,
+            priorityTier: c.tier,
+            reason:
+              c.role === 'root_fifth'
+                ? 'Dropped root/5th reinforcement to fit bar reach'
+                : 'Dropped inner voice to eliminate impossible fret stretch'
+          }));
+
+        return {
+          prunedNotes: subTabNotes,
+          playableNotes: subTabNotes,
+          rawNotes,
+          droppedVoices,
+          ergonomicStatus: 'pruned',
+          ergonomicReason:
+            rawErgo.reason ||
+            `Pruned ${droppedVoices.length} voice(s) (${droppedVoices
+              .map(d => d.pitchName)
+              .join(', ')}) to fit single-bar grip`
+        };
+      }
+    }
+  }
+
+  const melodyOnly = solveOptimalPedalSteelBeatVoicing(
+    [orderedByPriority[0].midi],
+    psg,
+    preferredFret
+  );
+  const prunedNotes = toTabNotesMap(melodyOnly);
+  const droppedVoices: PrunedMidiVoice[] = classified.slice(1).map(c => ({
+    midi: c.midi,
+    pitchName: c.pitchName,
+    role: c.role,
+    roleLabel: c.roleLabel,
+    priorityTier: c.tier,
+    reason: 'Pruned to isolate playable melody line'
+  }));
+
+  return {
+    prunedNotes,
+    playableNotes: prunedNotes,
+    rawNotes,
+    droppedVoices,
+    ergonomicStatus: 'pruned',
+    ergonomicReason: rawErgo.reason || 'Pruned unplayable multi-fret stretch to melody'
+  };
+}
+
+export function getDurationInQuarters(
+  duration?: string,
+  dotted?: boolean,
+  tupletOrTriplet?: string | boolean
+): number {
+  let base = 1;
+  switch (duration) {
+    case 'w':
+    case 'whole':
+      base = 4;
+      break;
+    case 'h':
+    case 'half':
+      base = 2;
+      break;
+    case 'q':
+    case 'quarter':
+      base = 1;
+      break;
+    case '8':
+    case 'eighth':
+      base = 0.5;
+      break;
+    case '16':
+    case 'sixteenth':
+      base = 0.25;
+      break;
+    case '32':
+    case 'thirty-second':
+      base = 0.125;
+      break;
+    default:
+      base = 1;
+      break;
+  }
+  if (dotted) base *= 1.5;
+  if (tupletOrTriplet === 'triplet' || tupletOrTriplet === true) {
+    base *= 2 / 3;
+  }
+  return base;
+}
+
+export interface PaginatedScoreSystem {
+  systemIndex: number;
+  pageIndex: number;
+  startMeasureIdx: number;
+  endMeasureIdx: number;
+  measureCount: number;
+  startStepIdx: number;
+  endStepIdx: number;
+  steps: TabStep[];
+}
+
+export interface PaginatedScorePage {
+  pageNumber: number;
+  systems: PaginatedScoreSystem[];
+}
+
+/**
+ * Multi-Page Printing & Row-by-Row System Wrapping Engine:
+ * Divides an arbitrary-length sequence of TabSteps (or TabBeats) into measure-aware stacked rows (systems)
+ * and distributes those rows across multi-page print sheets so notation and tablature stack
+ * in locked vertical alignment with zero horizontal overflow.
+ */
+export function paginateEngravedScoreSystems(
+  steps: any[],
+  timeSig: string = '4/4',
+  measuresPerSystem: number = 4,
+  systemsPerPage: number = 3
+): {
+  systems: PaginatedScoreSystem[];
+  pages: PaginatedScorePage[];
+  totalMeasures: number;
+} {
+  if (!steps || steps.length === 0) {
+    return { systems: [], pages: [], totalMeasures: 0 };
+  }
+
+  const [numStr, denStr] = (timeSig || '4/4').split('/');
+  const num = parseInt(numStr, 10) || 4;
+  const den = parseInt(denStr, 10) || 4;
+  const measureCapacityQuarters = num * (4 / den);
+
+  // Group step indices into discrete measures
+  const measures: { measureIdx: number; stepIndices: number[] }[] = [];
+  let currentStepIndices: number[] = [];
+  let runningQ = 0;
+
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    if (step.type === 'bar') {
+      currentStepIndices.push(i);
+      if (currentStepIndices.length > 0) {
+        measures.push({
+          measureIdx: measures.length,
+          stepIndices: currentStepIndices
+        });
+        currentStepIndices = [];
+        runningQ = 0;
+      }
+      continue;
+    }
+
+    const durQ = getDurationInQuarters(
+      step.duration || 'q',
+      Boolean(step.dotted),
+      step.triplet ?? step.tuplet
+    );
+    currentStepIndices.push(i);
+    runningQ += durQ;
+
+    const hasExplicitBarline =
+      Boolean(step.barlineAfter && step.barlineAfter !== 'none') ||
+      Boolean(steps[i + 1] && steps[i + 1].type === 'bar');
+
+    if (
+      (!steps[i + 1] || steps[i + 1].type !== 'bar') &&
+      (hasExplicitBarline ||
+        runningQ >= measureCapacityQuarters - 0.001 ||
+        i === steps.length - 1)
+    ) {
+      measures.push({
+        measureIdx: measures.length,
+        stepIndices: currentStepIndices
+      });
+      currentStepIndices = [];
+      runningQ = 0;
+    }
+  }
+
+  if (currentStepIndices.length > 0) {
+    measures.push({
+      measureIdx: measures.length,
+      stepIndices: currentStepIndices
+    });
+  }
+
+  const safeMeasuresPerSystem = Math.max(1, measuresPerSystem);
+  const safeSystemsPerPage = Math.max(1, systemsPerPage);
+
+  const systems: PaginatedScoreSystem[] = [];
+  for (let m = 0; m < measures.length; m += safeMeasuresPerSystem) {
+    const chunk = measures.slice(m, m + safeMeasuresPerSystem);
+    const allStepIndices = chunk.flatMap(c => c.stepIndices);
+    if (allStepIndices.length === 0) continue;
+
+    const startStepIdx = allStepIndices[0];
+    const endStepIdx = allStepIndices[allStepIndices.length - 1];
+    const systemIndex = systems.length;
+    const pageIndex = Math.floor(systemIndex / safeSystemsPerPage);
+
+    systems.push({
+      systemIndex,
+      pageIndex,
+      startMeasureIdx: chunk[0].measureIdx,
+      endMeasureIdx: chunk[chunk.length - 1].measureIdx,
+      measureCount: chunk.length,
+      startStepIdx,
+      endStepIdx,
+      steps: steps.slice(startStepIdx, endStepIdx + 1)
+    });
+  }
+
+  const pagesMap = new Map<number, PaginatedScoreSystem[]>();
+  for (const sys of systems) {
+    if (!pagesMap.has(sys.pageIndex)) {
+      pagesMap.set(sys.pageIndex, []);
+    }
+    pagesMap.get(sys.pageIndex)!.push(sys);
+  }
+
+  const pages: PaginatedScorePage[] = Array.from(pagesMap.entries()).map(
+    ([pIdx, sysList]) => ({
+      pageNumber: pIdx + 1,
+      systems: sysList
+    })
+  );
+
+  return {
+    systems,
+    pages,
+    totalMeasures: measures.length
+  };
+}
+

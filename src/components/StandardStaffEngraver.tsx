@@ -8,7 +8,8 @@ import {
   staffLineOffsetToMidi,
   findOptimalPedalSteelTabForPitch,
   getKeySignatureSpec,
-  EngravedStaffNote
+  EngravedStaffNote,
+  VOICE_COLOR_PALETTE
 } from '../utils/notationEngravingEngine';
 import { soundEngine } from '../services/soundEngine';
 
@@ -26,6 +27,10 @@ interface StandardStaffEngraverProps {
   columnWidth?: number;
   leftHeaderWidth?: number;
   paperMode?: boolean;
+  lightMode?: boolean;
+  voiceColorCoding?: boolean;
+  showErgonomicWarnings?: boolean;
+  startBeatNumberOffset?: number;
   interactive?: boolean;
   compact?: boolean;
   accidentalInput?: StaffAccidentalInputMode;
@@ -57,6 +62,10 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
   columnWidth = 62,
   leftHeaderWidth = 118,
   paperMode = false,
+  lightMode = false,
+  voiceColorCoding = false,
+  showErgonomicWarnings = true,
+  startBeatNumberOffset = 0,
   interactive = true,
   compact = false,
   accidentalInput = 'key',
@@ -69,6 +78,28 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
     clef: 'treble' | 'bass';
     offset: number;
   } | null>(null);
+
+  const [domThemeLight, setDomThemeLight] = React.useState<boolean>(() =>
+    typeof document !== 'undefined'
+      ? document.documentElement.classList.contains('theme-light')
+      : false
+  );
+
+  React.useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const checkTheme = () => {
+      setDomThemeLight(document.documentElement.classList.contains('theme-light'));
+    };
+    checkTheme();
+    const observer = new MutationObserver(checkTheme);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class']
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  const isLightEngraving = paperMode || lightMode || domThemeLight;
 
   const keySpec = React.useMemo(
     () => getKeySignatureSpec(keySignatureRoot),
@@ -126,19 +157,19 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
     return getBottomLineY(clef) - staffLineOffset * stepSpacing;
   };
 
-  // Colors
-  const staffLineColor = paperMode ? '#475569' : '#475569';
-  const barlineColor = paperMode ? '#0f172a' : '#94a3b8';
-  const noteColor = paperMode ? '#0f172a' : '#f8fafc';
-  const activeColor = paperMode ? '#0284c7' : '#38bdf8';
-  const selectedBg = paperMode ? 'rgba(245, 158, 11, 0.14)' : 'rgba(245, 158, 11, 0.13)';
-  const rangeSelectedBg = paperMode
+  // Enforce solid black (#000000) rendering for all vector engraving assets in Light Mode / Paper Mode
+  const staffLineColor = isLightEngraving ? '#000000' : '#475569';
+  const barlineColor = isLightEngraving ? '#000000' : '#94a3b8';
+  const noteColor = isLightEngraving ? '#000000' : '#f8fafc';
+  const activeColor = isLightEngraving ? '#0284c7' : '#38bdf8';
+  const selectedBg = isLightEngraving ? 'rgba(245, 158, 11, 0.14)' : 'rgba(245, 158, 11, 0.13)';
+  const rangeSelectedBg = isLightEngraving
     ? 'rgba(16, 185, 129, 0.14)'
     : 'rgba(16, 185, 129, 0.15)';
-  const playingBg = paperMode ? 'rgba(16, 185, 129, 0.22)' : 'rgba(16, 185, 129, 0.20)';
-  const beamColor = paperMode ? '#0f172a' : '#38bdf8';
-  const mechBadgeColor = paperMode ? '#b45309' : '#fbbf24';
-  const restGlyphColor = paperMode ? '#0f172a' : '#fbbf24';
+  const playingBg = isLightEngraving ? 'rgba(16, 185, 129, 0.22)' : 'rgba(16, 185, 129, 0.20)';
+  const beamColor = isLightEngraving ? '#000000' : '#38bdf8';
+  const mechBadgeColor = isLightEngraving ? '#b45309' : '#fbbf24';
+  const restGlyphColor = isLightEngraving ? '#000000' : '#fbbf24';
 
   const [numStr, denStr] = (timeSig || '4/4').split('/');
   const sysTopY = topPadding;
@@ -247,8 +278,8 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
     isSecondaryClef = false
   ) => {
     const color = isSecondaryClef
-      ? paperMode
-        ? '#475569'
+      ? isLightEngraving
+        ? '#000000'
         : '#94a3b8'
       : restGlyphColor;
     const opacity = isSecondaryClef ? 0.72 : 1;
@@ -524,7 +555,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
             keySpec.type === '#' ? '#' : 'b',
             kx,
             ky,
-            paperMode ? '#0f172a' : '#fbbf24',
+            isLightEngraving ? '#000000' : '#fbbf24',
             `ks-${clef}-${kIdx}`
           );
         })}
@@ -563,7 +594,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
               y={bottomY - staffHeight / 2 - 2}
               fontSize={8.5}
               fontWeight="700"
-              fill={paperMode ? '#64748b' : '#94a3b8'}
+              fill={isLightEngraving ? '#334155' : '#94a3b8'}
               textAnchor="end"
               fontFamily="monospace"
             >
@@ -574,7 +605,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
               y={bottomY - staffHeight / 2 + 8}
               fontSize={8}
               fontWeight="800"
-              fill={paperMode ? '#0369a1' : '#38bdf8'}
+              fill={isLightEngraving ? '#000000' : '#38bdf8'}
               textAnchor="end"
               fontFamily="monospace"
             >
@@ -588,12 +619,13 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
   };
 
   return (
-    <div className="w-full overflow-x-auto select-none">
+    <div className="w-full overflow-x-auto select-none print:overflow-visible">
       <svg
         width={totalWidth}
         height={svgHeight}
         viewBox={`0 0 ${totalWidth} ${svgHeight}`}
-        className="block"
+        className="block engraved-staff-svg"
+        data-light-engraving={isLightEngraving ? 'true' : 'false'}
       >
         {/* System left connector line & Grand Staff brace */}
         <line
@@ -740,8 +772,8 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
                   width={columnWidth - 4}
                   height={sysBottomY - topPadding + 12}
                   rx={4}
-                  fill={paperMode ? 'rgba(148, 163, 184, 0.06)' : 'rgba(30, 41, 59, 0.28)'}
-                  stroke={paperMode ? 'rgba(148, 163, 184, 0.25)' : 'rgba(51, 65, 85, 0.45)'}
+                  fill={isLightEngraving ? 'rgba(148, 163, 184, 0.08)' : 'rgba(30, 41, 59, 0.28)'}
+                  stroke={isLightEngraving ? 'rgba(100, 116, 139, 0.35)' : 'rgba(51, 65, 85, 0.45)'}
                   strokeDasharray="3 3"
                 />
               )}
@@ -771,17 +803,19 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
                       isInSelectedRange
                         ? '#34d399'
                         : isSelected
-                        ? '#38bdf8'
+                        ? '#0284c7'
                         : isGhostColumn
                         ? '#64748b'
-                        : paperMode
-                        ? '#64748b'
+                        : isLightEngraving
+                        ? '#334155'
                         : '#94a3b8'
                     }
                     textAnchor="middle"
                     fontFamily="monospace"
                   >
-                    {isGhostColumn ? `+B${bIdx + 1}` : `B${bIdx + 1}`}
+                    {isGhostColumn
+                      ? `+B${startBeatNumberOffset + bIdx + 1}`
+                      : `B${startBeatNumberOffset + bIdx + 1}`}
                   </text>
                 )}
                 {layout?.beat.chordLabel && (
@@ -790,7 +824,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
                     y={compact ? 13 : selectedBeatRange ? 33 : 23}
                     fontSize={compact ? 9.5 : 10.5}
                     fontWeight="800"
-                    fill={paperMode ? '#b45309' : '#fbbf24'}
+                    fill={isLightEngraving ? '#000000' : '#fbbf24'}
                     textAnchor="middle"
                     fontFamily="monospace"
                   >
@@ -1104,10 +1138,20 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
               {allNotes.map((n, nIdx) => {
                 const ny = getOffsetY(n.clef, n.staffLineOffset);
                 const nx = centerX + n.noteheadXOffset;
+                const voiceSpec = VOICE_COLOR_PALETTE[Math.min(3, n.voiceIndex ?? 0)];
+                const effectiveNoteColor = isPlaying
+                  ? activeColor
+                  : voiceColorCoding && voiceSpec
+                  ? isLightEngraving
+                    ? voiceSpec.lightHex
+                    : voiceSpec.darkHex
+                  : noteColor;
+
                 return (
                   <g
                     key={`note-${nIdx}`}
                     className="cursor-pointer"
+                    data-voice-index={n.voiceIndex ?? 0}
                     onClick={e => {
                       e.stopPropagation();
                       if (rangeSelectMode || e.shiftKey) {
@@ -1130,7 +1174,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
                     <title>
                       {`${n.pitchName} (MIDI ${n.midi}) — String ${n.stringIdx + 1}, Fret ${n.fret}${
                         n.mechSuffix ? ` (${n.mechSuffix})` : ''
-                      } · Click to remove or toggle on staff`}
+                      }${voiceSpec ? ` · ${voiceSpec.label}` : ''} · Click to remove or toggle on staff`}
                     </title>
                     {/* VexFlow Contextual Vector Accidental */}
                     {n.displayAccidental &&
@@ -1138,7 +1182,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
                         n.displayAccidental,
                         centerX + n.accidentalXOffset + 2,
                         ny,
-                        isPlaying ? activeColor : noteColor,
+                        effectiveNoteColor,
                         `staff-acc-${bIdx}-${n.pitchName}`
                       )}
 
@@ -1153,14 +1197,12 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
                       }
                       fill={
                         isHollow
-                          ? paperMode
+                          ? isLightEngraving
                             ? '#ffffff'
                             : '#0f172a'
-                          : isPlaying
-                          ? activeColor
-                          : noteColor
+                          : effectiveNoteColor
                       }
-                      stroke={isPlaying ? activeColor : noteColor}
+                      stroke={effectiveNoteColor}
                       strokeWidth={isHollow ? 1.8 : 1.1}
                     />
 
@@ -1170,7 +1212,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
                         cx={nx + 8.5}
                         cy={n.staffLineOffset % 2 === 0 ? ny - 2.5 : ny}
                         r={1.7}
-                        fill={isPlaying ? activeColor : noteColor}
+                        fill={effectiveNoteColor}
                       />
                     )}
 
@@ -1187,9 +1229,57 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
                         {n.mechSuffix}
                       </text>
                     )}
+
+                    {/* Voice Line Tag when Voice Color-Coding is active */}
+                    {voiceColorCoding && !compact && (
+                      <text
+                        x={nx - 7}
+                        y={ny - 5}
+                        fontSize={7}
+                        fontWeight="900"
+                        fill={effectiveNoteColor}
+                        textAnchor="end"
+                        fontFamily="monospace"
+                      >
+                        {`V${(n.voiceIndex ?? 0) + 1}`}
+                      </text>
+                    )}
                   </g>
                 );
               })}
+
+              {/* Ergonomic Warning / Pruned Voicing Indicator on Staff */}
+              {showErgonomicWarnings &&
+                !compact &&
+                !isGhostColumn &&
+                layout.beat.ergonomicStatus &&
+                layout.beat.ergonomicStatus !== 'playable' && (
+                  <g pointerEvents="none">
+                    <text
+                      x={centerX}
+                      y={sysBottomY + 34}
+                      fontSize={7.5}
+                      fontWeight="900"
+                      fill={
+                        layout.beat.ergonomicStatus === 'unplayable'
+                          ? '#ef4444'
+                          : layout.beat.ergonomicStatus === 'pruned'
+                          ? isLightEngraving
+                            ? '#b45309'
+                            : '#f59e0b'
+                          : '#0284c7'
+                      }
+                      textAnchor="middle"
+                      fontFamily="monospace"
+                    >
+                      {layout.beat.ergonomicStatus === 'unplayable'
+                        ? '⚠ STRETCH'
+                        : layout.beat.ergonomicStatus === 'pruned'
+                        ? `✂ -${layout.beat.droppedVoices?.length || 1}V`
+                        : 'SLANT'}
+                    </text>
+                  </g>
+                )}
 
               {/* Synchronized Tablature Assignment Footer under each beat column */}
               {!compact && !isGhostColumn && allNotes.length > 0 && (
@@ -1198,7 +1288,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
                   y={sysBottomY + 22}
                   fontSize={8.5}
                   fontWeight="800"
-                  fill={paperMode ? '#0369a1' : '#38bdf8'}
+                  fill={isLightEngraving ? '#000000' : '#38bdf8'}
                   textAnchor="middle"
                   fontFamily="monospace"
                 >
@@ -1216,7 +1306,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
                   y={sysTopY - 6}
                   fontSize={9}
                   fontWeight="800"
-                  fill={paperMode ? '#7c3aed' : '#c084fc'}
+                  fill={isLightEngraving ? '#000000' : '#c084fc'}
                   textAnchor="middle"
                   fontFamily="monospace"
                 >
@@ -1235,7 +1325,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
                       centerX + columnWidth - 5
                     } ${sysTopY + staffHeight / 2 + 6}`}
                     fill="none"
-                    stroke={paperMode ? '#0284c7' : '#38bdf8'}
+                    stroke={isLightEngraving ? '#000000' : '#38bdf8'}
                     strokeWidth={1.6}
                   />
                 )}
