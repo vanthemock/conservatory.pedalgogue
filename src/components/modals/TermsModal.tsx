@@ -18,8 +18,10 @@ export const TermsModal: React.FC<TermsModalProps> = ({ isOpen, onClose }) => {
           </div>
           <button
             type="button"
+            data-testid="modal-close-btn"
+            aria-label="Close modal"
             onClick={onClose}
-            className="text-2xl text-slate-400 hover:text-white px-1 leading-none cursor-pointer"
+            className="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center text-lg font-bold leading-none shrink-0 cursor-pointer"
           >
             &times;
           </button>

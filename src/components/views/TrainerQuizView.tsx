@@ -1,5 +1,11 @@
 import React from 'react';
-import { NeckType, QuizQuestion, ScoreboardEntry, TabStep } from '../../types/pedalSteel';
+import {
+  NeckType,
+  QuizAttemptRecord,
+  QuizQuestion,
+  ScoreboardEntry,
+  TabStep
+} from '../../types/pedalSteel';
 import {
   Chord,
   Note,
@@ -18,6 +24,7 @@ import {
   useModuleLayout,
   ModuleLayoutConfig
 } from '../ModularSection';
+import { Star, Check, X, RotateCcw } from 'lucide-react';
 
 interface TrainerQuizViewProps {
   currentNeck: NeckType;
@@ -28,39 +35,44 @@ interface TrainerQuizViewProps {
 
 export const TRAINER_MODULES_META: {
   id: string;
+  curriculumGroup: 'functional_ear' | 'pedal_steel_applied';
   category: 'ear' | 'copedent' | 'harmony' | 'notation' | 'fretboard';
   label: string;
   badge: string;
   sourceMode: string;
   desc: string;
 }[] = [
-  // Clean-Room Functional Ear Training Modules
+  // Track A: Functional Ear Training Curriculum
   {
     id: 'ear-scale-degree',
+    curriculumGroup: 'functional_ear',
     category: 'ear',
     label: '🎯 Ear: Functional Scale Degree ID (Cadence-Primed)',
     badge: 'Functional Ear • World 1',
     sourceMode: 'Cadential Tonal Context Engine',
-    desc: 'Hear an establishing I–IV–V–I cadence, then identify single target tones by functional scale degree (1–7 & chromatic inflections)'
+    desc: 'Hear an establishing I–IV–V–I cadence, then identify single target tones on the 12-Degree Scale Board'
   },
   {
     id: 'ear-nns-function',
+    curriculumGroup: 'functional_ear',
     category: 'ear',
     label: '🏛️ Ear: Functional Harmony & NNS Progression Drills',
     badge: 'Functional Ear • World 2',
     sourceMode: 'NNS Functional Harmony Engine',
-    desc: 'Distinguish IV vs V vs vi, borrowed iv minor plagal, and ii–V–I harmonic movements relative to the established tonic'
+    desc: 'Distinguish IV vs V vs vi, borrowed iv minor plagal, and ii–V–I harmonic movements relative to tonic'
   },
   {
     id: 'ear-melody-over-chord',
+    curriculumGroup: 'functional_ear',
     category: 'ear',
     label: '🎤 Ear: Simultaneous Melodic Tone Over Harmony',
     badge: 'Functional Ear • World 3',
     sourceMode: 'Lead Voice Separation Engine',
-    desc: 'Separate and identify the prominent upper lead scale degree sounding simultaneously over an underlying chord progression'
+    desc: 'Separate and identify the prominent upper lead scale degree sounding simultaneously over a chord voicing'
   },
   {
     id: 'ear-triad-inversion',
+    curriculumGroup: 'functional_ear',
     category: 'ear',
     label: '📐 Ear: Triad Inversions & Pocket Grip Quality',
     badge: 'Functional Ear • World 4',
@@ -69,14 +81,16 @@ export const TRAINER_MODULES_META: {
   },
   {
     id: 'ear-interval',
+    curriculumGroup: 'functional_ear',
     category: 'ear',
     label: '👂 Ear: Melodic, Harmonic & Bend Intervals',
     badge: 'Functional Ear • World 5',
     sourceMode: 'Audio Engine & Changer Gliss',
-    desc: 'Identify ascending, descending, harmonic, and pedal-gliss intervals (m2 through Octave)'
+    desc: 'Identify ascending, descending, harmonic, and pedal-gliss intervals across the full 12-Interval Board'
   },
   {
     id: 'ear-dictation',
+    curriculumGroup: 'functional_ear',
     category: 'ear',
     label: '🎧 Ear: Extended Chord Quality Recognition',
     badge: 'Functional Ear • World 5',
@@ -85,6 +99,7 @@ export const TRAINER_MODULES_META: {
   },
   {
     id: 'ear-scale-melody',
+    curriculumGroup: 'functional_ear',
     category: 'ear',
     label: '🎶 Ear: Scale Modes & Melodic Dictation',
     badge: 'Functional Ear • World 5',
@@ -93,88 +108,97 @@ export const TRAINER_MODULES_META: {
   },
   {
     id: 'ear-cadence',
+    curriculumGroup: 'functional_ear',
     category: 'ear',
     label: '🎹 Ear: Multi-Bar NNS Cadence & Turnaround ID',
     badge: 'Functional Ear • World 2',
     sourceMode: 'Progression Lab & Chart Writer',
     desc: 'Listen to a 4-chord voice-led pedal steel progression and identify its Nashville Number cadence'
   },
-  // Pedagogical Cross-App Recall Modules
+  // Track B: Pedal Steel Applied Studies (Instrument-Specific Training)
   {
     id: 'note-radar',
+    curriculumGroup: 'pedal_steel_applied',
     category: 'fretboard',
     label: '📍 Fretboard Note Radar',
-    badge: 'Fretboard Mastery',
+    badge: 'Applied Steel • Tier 1',
     sourceMode: 'Fretboard Explorer',
-    desc: 'Identify exact concert pitch at any string + fret with open or engaged pedals/levers'
+    desc: 'Identify exact concert pitch at any string + fret with open or engaged pedals/levers on the 12-Note Chromatic Board'
   },
   {
     id: 'string-target',
+    curriculumGroup: 'pedal_steel_applied',
     category: 'fretboard',
     label: '🎯 String Target Finder',
-    badge: 'Fretboard Mastery',
+    badge: 'Applied Steel • Tier 1',
     sourceMode: 'Fretboard Explorer',
-    desc: 'Locate and click the exact fret on a target string that produces a requested pitch'
+    desc: 'Locate and select the exact fret on a target string that produces a requested pitch'
   },
   {
     id: 'copedent-mech',
+    curriculumGroup: 'pedal_steel_applied',
     category: 'copedent',
     label: '⚙️ Copedent Changer & Split Mechanics',
-    badge: 'Copedent Studio Recall',
+    badge: 'Applied Steel • Tier 2',
     sourceMode: 'Copedent Studio',
-    desc: 'Identify which pedal or knee lever raises/lowers specific strings on your active copedent'
+    desc: 'Identify which pedal or knee lever raises/lowers specific strings on your active copedent selector board'
   },
   {
     id: 'grip-anatomy',
+    curriculumGroup: 'pedal_steel_applied',
     category: 'harmony',
     label: '🧩 Chord Grip & Voicing Anatomy',
-    badge: 'Grip Lab Recall',
+    badge: 'Applied Steel • Tier 3',
     sourceMode: 'Grip Lab',
-    desc: 'Inspect a multi-string pedal steel grip and identify the interval role of any voice'
+    desc: 'Inspect a multi-string pedal steel grip and identify the interval role of any voice on the Harmonic Role Board'
   },
   {
     id: 'pedal-pivot',
+    curriculumGroup: 'pedal_steel_applied',
     category: 'harmony',
     label: '🧭 Same-Fret Voice-Leading Pivots',
-    badge: 'Progression Lab Recall',
+    badge: 'Applied Steel • Tier 4',
     sourceMode: 'Progression Lab',
-    desc: 'Find the stationary-bar pedal/lever combination that pivots into a target chord'
+    desc: 'Find the stationary-bar pedal/lever combination that pivots into a target chord voicing'
   },
   {
     id: 'scale-pocket',
+    curriculumGroup: 'pedal_steel_applied',
     category: 'harmony',
-    label: '🎸 Harmonized Pairs & Scale Pockets',
-    badge: 'Scales Mode Recall',
+    label: '🎸 Harmonized Pairs & Bar Scale Pockets',
+    badge: 'Applied Steel • Tier 2',
     sourceMode: 'Scales & Pockets',
-    desc: 'Recall classic E9/C6/U12 harmonized dyad string pairs and lever substitutions'
+    desc: 'Master E9/C6/U12 harmonized dyad string pairs, split-tuning combinations, and bar pocket voicings'
   },
   {
     id: 'nns-harmony',
+    curriculumGroup: 'pedal_steel_applied',
     category: 'harmony',
-    label: '📋 Nashville Number & Borrowed Harmony',
-    badge: 'Chart Writer Recall',
+    label: '📋 Applied NNS & Pedal Steel Chord Substitutions',
+    badge: 'Applied Steel • Tier 4',
     sourceMode: 'Chart Writer',
-    desc: 'Translate between NNS scale degrees, secondary dominants (V7/x), and modal mixture (4-, b7)'
+    desc: 'Map Nashville Number degrees, secondary dominants (V7/x), and minor plagal pulls to pedal steel grips'
   },
   {
     id: 'staff-sightread',
+    curriculumGroup: 'pedal_steel_applied',
     category: 'notation',
     label: '🎼 Standard Staff to Pedal Steel Tab',
-    badge: 'Notation Engraver Recall',
+    badge: 'Applied Steel • Tier 3',
     sourceMode: 'Tab Writer & Engraver',
-    desc: 'Sight-read engraved Treble/Bass/Grand Staff notes and match them to optimal steel tab'
+    desc: 'Sight-read engraved Treble/Bass/Grand Staff notes and match them to the full Pedal Steel String & Fret Board'
   }
 ];
 
 const ALL_MODULE_IDS = TRAINER_MODULES_META.map(m => m.id);
 
 const DEFAULT_TRAINER_SECTIONS: ModuleLayoutConfig[] = [
-  { id: 'trainer_arena', title: 'Clean-Room Functional Ear Trainer & Pedagogical Quiz Arena', defaultCollapsed: false },
-  { id: 'curriculum_matrix', title: 'Pedagogical Cross-App Mastery Matrix & Ear Reference', defaultCollapsed: false },
-  { id: 'scoreboard_telemetry', title: 'Session Telemetry & Personal Best Scoreboard', defaultCollapsed: false }
+  { id: 'trainer_arena', title: 'Ear Trainer & Pedal Steel Applied Studies Arena', defaultCollapsed: false },
+  { id: 'curriculum_matrix', title: 'Curriculum Mastery Matrix (Functional Ear vs. Pedal Steel Applied Studies)', defaultCollapsed: false },
+  { id: 'scoreboard_telemetry', title: 'Session History & Personal Best Scoreboard', defaultCollapsed: false }
 ];
 
-const INTERVAL_CATALOG = [
+export const INTERVAL_CATALOG = [
   { semitones: 1, name: 'Minor 2nd (m2 • 1 semitone)', short: 'm2' },
   { semitones: 2, name: 'Major 2nd (M2 • Whole Step)', short: 'M2' },
   { semitones: 3, name: 'Minor 3rd (m3 • 3 semitones)', short: 'm3' },
@@ -189,24 +213,25 @@ const INTERVAL_CATALOG = [
   { semitones: 12, name: 'Perfect Octave (P8 • 12 semitones)', short: 'P8' }
 ];
 
-const FUNCTIONAL_SCALE_DEGREES = [
-  { semitones: 0, degree: '1', label: 'Degree 1 — Tonic (Stable Home Resolution)', diatonic: true },
-  { semitones: 1, degree: 'b2', label: 'Degree b2 — Flat-2 (Phrygian / Chromatic Upper Neighbor to 1)', diatonic: false },
-  { semitones: 2, degree: '2', label: 'Degree 2 — Supertonic (Whole Step Above Tonic)', diatonic: true },
-  { semitones: 3, degree: 'b3', label: 'Degree b3 — Minor 3rd (Blues / Minor Modal Inflection)', diatonic: false },
-  { semitones: 4, degree: '3', label: 'Degree 3 — Major 3rd (Primary Major Quality Tone)', diatonic: true },
-  { semitones: 5, degree: '4', label: 'Degree 4 — Subdominant (Plagal Suspension Tone)', diatonic: true },
-  { semitones: 6, degree: '#4 / b5', label: 'Degree #4 / b5 — Tritone (Lydian / Blues Passing Inflection)', diatonic: false },
-  { semitones: 7, degree: '5', label: 'Degree 5 — Dominant (Fifth Pillar Tone)', diatonic: true },
-  { semitones: 8, degree: 'b6', label: 'Degree b6 — Minor 6th (Borrowed Aeolian / Augmented Pull)', diatonic: false },
-  { semitones: 9, degree: '6', label: 'Degree 6 — Submediant (Country 6th / Relative Minor Root)', diatonic: true },
-  { semitones: 10, degree: 'b7', label: 'Degree b7 — Subtonic (Dominant 7th / Mixolydian Blue Note)', diatonic: false },
-  { semitones: 11, degree: '7', label: 'Degree 7 — Leading Tone (Half-Step Pull to Tonic)', diatonic: true }
+export const FUNCTIONAL_SCALE_DEGREES = [
+  { semitones: 0, degree: '1', roman: 'I', label: 'Degree 1 — Tonic (Stable Home Resolution)', diatonic: true },
+  { semitones: 1, degree: 'b2', roman: 'bII', label: 'Degree b2 — Flat-2 (Phrygian Upper Neighbor)', diatonic: false },
+  { semitones: 2, degree: '2', roman: 'ii', label: 'Degree 2 — Supertonic (Whole Step Above Tonic)', diatonic: true },
+  { semitones: 3, degree: 'b3', roman: 'bIII', label: 'Degree b3 — Minor 3rd (Blues / Minor Inflection)', diatonic: false },
+  { semitones: 4, degree: '3', roman: 'III', label: 'Degree 3 — Major 3rd (Primary Major Quality Tone)', diatonic: true },
+  { semitones: 5, degree: '4', roman: 'IV', label: 'Degree 4 — Subdominant (Plagal Suspension Tone)', diatonic: true },
+  { semitones: 6, degree: '#4 / b5', roman: '#IV/bV', label: 'Degree #4 / b5 — Tritone (Lydian / Blues Inflection)', diatonic: false },
+  { semitones: 7, degree: '5', roman: 'V', label: 'Degree 5 — Dominant (Fifth Pillar Tone)', diatonic: true },
+  { semitones: 8, degree: 'b6', roman: 'bVI', label: 'Degree b6 — Minor 6th (Borrowed Aeolian Pull)', diatonic: false },
+  { semitones: 9, degree: '6', roman: 'vi', label: 'Degree 6 — Submediant (Country 6th / Relative Minor)', diatonic: true },
+  { semitones: 10, degree: 'b7', roman: 'bVII', label: 'Degree b7 — Subtonic (Dominant 7th / Mixolydian)', diatonic: false },
+  { semitones: 11, degree: '7', roman: 'vii°', label: 'Degree 7 — Leading Tone (Half-Step Pull to Tonic)', diatonic: true }
 ];
 
-const FUNCTIONAL_NNS_MOVEMENTS = [
+export const FUNCTIONAL_NNS_MOVEMENTS = [
   {
     id: 'plagal_iv',
+    shortCode: '1 → 4 → 1',
     label: '1 → 4 → 1 (Subdominant Plagal Resolution • A+B Pedal Bounce)',
     chords: [
       { rel: 0, intervals: [0, 4, 7, 12], deg: '1' },
@@ -216,6 +241,7 @@ const FUNCTIONAL_NNS_MOVEMENTS = [
   },
   {
     id: 'authentic_v',
+    shortCode: '1 → 57 → 1',
     label: '1 → 57 → 1 (Dominant Authentic Resolution • V7 to I)',
     chords: [
       { rel: 0, intervals: [0, 4, 7, 12], deg: '1' },
@@ -225,6 +251,7 @@ const FUNCTIONAL_NNS_MOVEMENTS = [
   },
   {
     id: 'deceptive_vi',
+    shortCode: '1 → 57 → 6-',
     label: '1 → 57 → 6- (Deceptive Cadence into Relative Minor • B+C Pull)',
     chords: [
       { rel: 0, intervals: [0, 4, 7, 12], deg: '1' },
@@ -234,6 +261,7 @@ const FUNCTIONAL_NNS_MOVEMENTS = [
   },
   {
     id: 'minor_plagal_ivm',
+    shortCode: '1 → 4 → 4- → 1',
     label: '1 → 4 → 4- → 1 (Borrowed Minor Plagal Heartbreak Cadence)',
     chords: [
       { rel: 0, intervals: [0, 4, 7, 12], deg: '1' },
@@ -244,6 +272,7 @@ const FUNCTIONAL_NNS_MOVEMENTS = [
   },
   {
     id: 'ii_v_i',
+    shortCode: '2- → 57 → 1',
     label: '2- → 57 → 1 (Supertonic-Dominant-Tonic ii–V–I Turnaround)',
     chords: [
       { rel: 2, intervals: [0, 3, 7, 10], deg: '2-7' },
@@ -253,6 +282,7 @@ const FUNCTIONAL_NNS_MOVEMENTS = [
   },
   {
     id: 'backdoor_bvii',
+    shortCode: '1 → b7 → 4 → 1',
     label: '1 → b7 → 4 → 1 (Mixolydian Subtonic Double-Plagal Cadence)',
     chords: [
       { rel: 0, intervals: [0, 4, 7, 12], deg: '1' },
@@ -260,82 +290,156 @@ const FUNCTIONAL_NNS_MOVEMENTS = [
       { rel: 5, intervals: [0, 4, 7, 12], deg: '4' },
       { rel: 0, intervals: [0, 4, 7, 12], deg: '1' }
     ]
+  },
+  {
+    id: 'sec_dom_v_of_v',
+    shortCode: '1 → 27 → 57 → 1',
+    label: '1 → 27 (V7/V) → 57 → 1 (Secondary Dominant Ragtime Turnaround)',
+    chords: [
+      { rel: 0, intervals: [0, 4, 7, 12], deg: '1' },
+      { rel: 2, intervals: [0, 4, 7, 10], deg: '27' },
+      { rel: 7, intervals: [0, 4, 7, 10], deg: '57' },
+      { rel: 0, intervals: [0, 4, 7, 12], deg: '1' }
+    ]
+  },
+  {
+    id: 'vi_iv_i_v',
+    shortCode: '6- → 4 → 1 → 5',
+    label: '6- → 4 → 1 → 5 (Relative Minor Opening Progression)',
+    chords: [
+      { rel: 9, intervals: [0, 3, 7, 12], deg: '6-' },
+      { rel: 5, intervals: [0, 4, 7, 12], deg: '4' },
+      { rel: 0, intervals: [0, 4, 7, 12], deg: '1' },
+      { rel: 7, intervals: [0, 4, 7, 12], deg: '5' }
+    ]
   }
 ];
 
-const MELODY_OVER_CHORD_VOICINGS = [
+export const MELODY_OVER_CHORD_VOICINGS = [
   {
     id: 'melody_deg_1',
+    shortDeg: 'Deg 1 (Root)',
     label: 'Scale Degree 1 (Root Lead Voice on Top of Harmony)',
     chordIntervals: [0, 4, 7],
     melodyOffsetSemitones: 12
   },
   {
+    id: 'melody_deg_2',
+    shortDeg: 'Deg 2 (9th)',
+    label: 'Scale Degree 2 / 9th (Added 9th Color Lead Voice on Top)',
+    chordIntervals: [0, 4, 7],
+    melodyOffsetSemitones: 14
+  },
+  {
+    id: 'melody_deg_b3',
+    shortDeg: 'Deg b3 (Blue 3rd)',
+    label: 'Scale Degree b3 (Blues Minor 3rd Lead Voice on Top)',
+    chordIntervals: [0, 7, 10],
+    melodyOffsetSemitones: 15
+  },
+  {
     id: 'melody_deg_3',
+    shortDeg: 'Deg 3 (Maj 3rd)',
     label: 'Scale Degree 3 (Major 3rd Lead Voice on Top of Harmony)',
     chordIntervals: [0, 7, 12],
     melodyOffsetSemitones: 16
   },
   {
+    id: 'melody_deg_4',
+    shortDeg: 'Deg 4 (Sus4)',
+    label: 'Scale Degree 4 (Suspended 4th Lead Voice on Top)',
+    chordIntervals: [0, 7, 12],
+    melodyOffsetSemitones: 17
+  },
+  {
     id: 'melody_deg_5',
+    shortDeg: 'Deg 5 (5th)',
     label: 'Scale Degree 5 (Perfect 5th Lead Voice on Top of Harmony)',
     chordIntervals: [0, 4, 12],
     melodyOffsetSemitones: 19
   },
   {
     id: 'melody_deg_6',
+    shortDeg: 'Deg 6 (Maj 6th)',
     label: 'Scale Degree 6 (Major 6th Western Swing Lead Voice on Top)',
     chordIntervals: [0, 4, 7],
     melodyOffsetSemitones: 21
   },
   {
     id: 'melody_deg_b7',
+    shortDeg: 'Deg b7 (Dom 7th)',
     label: 'Scale Degree b7 (Dominant 7th Blues Lead Voice on Top)',
     chordIntervals: [0, 4, 7],
     melodyOffsetSemitones: 22
-  },
-  {
-    id: 'melody_deg_2',
-    label: 'Scale Degree 2 / 9th (Added 9th Color Lead Voice on Top)',
-    chordIntervals: [0, 4, 7],
-    melodyOffsetSemitones: 14
   }
 ];
 
-const TRIAD_INVERSION_CATALOG = [
+export const TRIAD_INVERSION_CATALOG = [
   {
     id: 'maj_root',
+    shortLabel: 'Major • Root Pos (1–3–5)',
     label: 'Major Triad — Root Position (1–3–5 • Root in Bass)',
     intervals: [0, 4, 7]
   },
   {
     id: 'maj_first',
+    shortLabel: 'Major • 1st Inv (3–5–1)',
     label: 'Major Triad — 1st Inversion (3–5–1 • 3rd in Bass)',
     intervals: [4, 7, 12]
   },
   {
     id: 'maj_second',
+    shortLabel: 'Major • 2nd Inv (5–1–3)',
     label: 'Major Triad — 2nd Inversion (5–1–3 • 5th in Bass)',
     intervals: [7, 12, 16]
   },
   {
     id: 'min_root',
+    shortLabel: 'Minor • Root Pos (1–b3–5)',
     label: 'Minor Triad — Root Position (1–b3–5 • Root in Bass)',
     intervals: [0, 3, 7]
   },
   {
     id: 'min_first',
+    shortLabel: 'Minor • 1st Inv (b3–5–1)',
     label: 'Minor Triad — 1st Inversion (b3–5–1 • Minor 3rd in Bass)',
     intervals: [3, 7, 12]
   },
   {
     id: 'min_second',
+    shortLabel: 'Minor • 2nd Inv (5–1–b3)',
     label: 'Minor Triad — 2nd Inversion (5–1–b3 • 5th in Bass)',
     intervals: [7, 12, 15]
   }
 ];
 
-const MELODIC_PHRASE_PATTERNS = [
+export const CHORD_QUALITY_BOARD_OPTIONS = [
+  { key: 'M', label: 'Major Triad (1–3–5)' },
+  { key: 'm', label: 'Minor Triad (1–b3–5)' },
+  { key: 'dom7', label: 'Dominant 7th (1–3–5–b7)' },
+  { key: 'M7', label: 'Major 7th (1–3–5–7)' },
+  { key: 'm7', label: 'Minor 7th (1–b3–5–b7)' },
+  { key: '6', label: 'Major 6th (1–3–5–6)' },
+  { key: 'm7b5', label: 'Half-Diminished m7b5 (1–b3–b5–b7)' },
+  { key: 'dim7', label: 'Diminished 7th (1–b3–b5–bb7)' },
+  { key: 'aug', label: 'Augmented Triad (1–3–#5)' }
+];
+
+export const HARMONY_ROLE_BOARD_OPTIONS = [
+  'Root',
+  'Minor 2nd',
+  'Major 2nd',
+  'Minor 3rd',
+  'Major 3rd',
+  'Perfect 4th',
+  'Tritone (b5)',
+  'Perfect 5th',
+  'Major 6th',
+  'Minor 7th',
+  'Major 7th'
+];
+
+export const MELODIC_PHRASE_PATTERNS = [
   { label: '1 – 2 – 3 – 5 (Major Country Walk-Up)', semitones: [0, 2, 4, 7] },
   { label: '5 – 3 – 2 – 1 (Classic Turnaround Descent)', semitones: [7, 4, 2, 0] },
   { label: '1 – 3 – 4 – 5 (Diapason Pedal Climb)', semitones: [0, 4, 5, 7] },
@@ -346,7 +450,7 @@ const MELODIC_PHRASE_PATTERNS = [
   { label: '1 – b7 – 4 – 1 (Mixolydian Backdoor Motif)', semitones: [0, 10, 5, 0] }
 ];
 
-const CADENCE_PATTERNS = [
+export const CADENCE_PATTERNS = [
   {
     label: '1 – 4 – 5 – 1 (Authentic Country Cadence)',
     chords: [
@@ -403,7 +507,6 @@ const CADENCE_PATTERNS = [
   }
 ];
 
-// 16-Bar Nashville Number System (NNS) Studio Progression for Continuity & Polyphony Verification
 export const NNS_16_BAR_STUDIO_PROGRESSION: {
   bar: number;
   degree: string;
@@ -429,8 +532,46 @@ export const NNS_16_BAR_STUDIO_PROGRESSION: {
   { bar: 16, degree: '1', relSemitones: 0, intervals: [0, 4, 7, 12], roleLabel: 'Final Tonic Resolution' }
 ];
 
+const SCALE_POCKET_CONCEPT_BOARD = [
+  'Strings 4 & 6 (Upper E & G# Harmonized 3rds/6ths Track)',
+  'Strings 5 & 8 (Middle B & Lower E Dyad Track)',
+  'Strings 3 & 5 (High G# & B Country Major Dyad Track)',
+  'Strings 6 & 8 (G# & E Lower Grip Pocket Track)',
+  'Major 3rd / Major 6th Dyad (Pedal A + LKL Split Interval)',
+  'Minor 3rd / Major 6th Dyad (Pedal B + LKR Split Interval)',
+  '4–5 Fret Stationary Zone (All 7 Diatonic Degrees via Pedals/Levers)',
+  'Split-Tuning Combination (Simultaneous Raise + Lower to Hit Exact Target)'
+];
+
+const APPLIED_NNS_CONCEPT_BOARD = [
+  '1 (I) — Tonic Home Chord (Open E9th / A+B at IV Fret)',
+  '2- (ii) — Supertonic Minor Predominant (Pedal A + LKR)',
+  '27 (V7/V) — Secondary Dominant of the 5 Chord (II7)',
+  '37 (V7/vi) — Secondary Dominant Resolving to 6- Relative Minor',
+  '4 (IV) — Subdominant Major (A+B Pedals at Tonic Fret)',
+  '4- (iv) — Minor Plagal Borrowed Subdominant (Pedal A + LKL)',
+  '57 (V7) — Dominant 7th Cadential Tension (Pedal B + RKR/LKR)',
+  '6- (vi) — Relative Minor Tonic (B+C Pedals at Tonic Fret)',
+  'b7 (bVII) — Mixolydian Subtonic / Backdoor Cadence Chord'
+];
+
+const STAFF_SIGHTREAD_BOARD_POSITIONS = [
+  { strIdx: 2, fret: 0, mech: null, label: 'String 3 • Fret 0 (Open)' },
+  { strIdx: 3, fret: 0, mech: null, label: 'String 4 • Fret 0 (Open)' },
+  { strIdx: 4, fret: 0, mech: 'A', label: 'String 5 • Fret 0 (+A)' },
+  { strIdx: 5, fret: 0, mech: 'B', label: 'String 6 • Fret 0 (+B)' },
+  { strIdx: 3, fret: 3, mech: null, label: 'String 4 • Fret 3 (Open)' },
+  { strIdx: 4, fret: 3, mech: 'A', label: 'String 5 • Fret 3 (+A)' },
+  { strIdx: 5, fret: 5, mech: 'B', label: 'String 6 • Fret 5 (+B)' },
+  { strIdx: 7, fret: 0, mech: null, label: 'String 8 • Fret 0 (Open)' },
+  { strIdx: 4, fret: 5, mech: null, label: 'String 5 • Fret 5 (Open)' },
+  { strIdx: 3, fret: 7, mech: null, label: 'String 4 • Fret 7 (Open)' },
+  { strIdx: 4, fret: 8, mech: 'A', label: 'String 5 • Fret 8 (+A)' },
+  { strIdx: 5, fret: 10, mech: 'B', label: 'String 6 • Fret 10 (+B)' }
+];
+
 /**
- * Clean-room Cadential Priming sequence builder.
+ * Cadential Priming sequence builder.
  * Generates the scheduled notes for a I - IV - V7 - I (or i - iv - V7 - i) cadence
  * so the listener's ear is firmly anchored to the tonic before testing target tones.
  */
@@ -441,19 +582,19 @@ export function buildCadentialPrimingEvents(
   events: { midi: number; delaySec: number; durationSec: number }[];
   totalDurationSec: number;
 } {
-  const baseRoot = tonicMidi >= 60 ? tonicMidi - 12 : tonicMidi; // Anchor in rich C3-B3 register
+  const baseRoot = tonicMidi >= 60 ? tonicMidi - 12 : tonicMidi;
   const chordSpecs = isMinor
     ? [
-        [0, 3, 7, 12], // i
-        [5, 8, 12, 17], // iv
-        [7, 11, 14, 17], // V7
-        [0, 3, 7, 12] // i
+        [0, 3, 7, 12],
+        [5, 8, 12, 17],
+        [7, 11, 14, 17],
+        [0, 3, 7, 12]
       ]
     : [
-        [0, 4, 7, 12], // I
-        [5, 9, 12, 17], // IV
-        [7, 11, 14, 17], // V7
-        [0, 4, 7, 12] // I
+        [0, 4, 7, 12],
+        [5, 9, 12, 17],
+        [7, 11, 14, 17],
+        [0, 4, 7, 12]
       ];
 
   const events: { midi: number; delaySec: number; durationSec: number }[] = [];
@@ -490,7 +631,6 @@ export function auditQuizQuestionSanitization(q: QuizQuestion): {
     return { clean: false, reason: 'Empty answer' };
   }
 
-  // Ensure the exact answer string is never exposed in prompt/subPrompt/module title
   if (ansLower.length > 2 && promptText.includes(ansLower)) {
     return {
       clean: false,
@@ -498,13 +638,11 @@ export function auditQuizQuestionSanitization(q: QuizQuestion): {
     };
   }
 
-  // For pitch, interval, and staff sight-reading identification drills, verify note names don't leak
   if (
     q.type === 'ear' ||
     q.type === 'staff-sightread' ||
     q.type === 'chromatic-pad'
   ) {
-    // Check that no explicit MIDI number or octave-qualified note name (like C4, F#3, G4) is leaked in prompt/subPrompt
     const octavePitchRegex = /\b[A-G][#b]?[2-6]\b/;
     if (octavePitchRegex.test(q.prompt) || octavePitchRegex.test(q.subPrompt || '')) {
       return {
@@ -514,7 +652,6 @@ export function auditQuizQuestionSanitization(q: QuizQuestion): {
     }
   }
 
-  // For staff-sightread, ensure the options themselves do not reveal the note name
   if (q.type === 'staff-sightread' && q.options) {
     for (const opt of q.options) {
       if (/\b[A-G][#b]?[2-6]\b/.test(opt)) {
@@ -527,6 +664,758 @@ export function auditQuizQuestionSanitization(q: QuizQuestion): {
   }
 
   return { clean: true };
+}
+
+/**
+ * Deterministic Fisher-Yates shuffle helper.
+ */
+function shuffleArray<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+/**
+ * Builds a complete, deduplicated candidate pool for the requested modules and selects
+ * `count` questions using an anti-repetition queue with spaced recall priority for
+ * unencountered or previously failed items. Guarantees zero duplicate prompts or closely
+ * transposed items until the entire pool has cycled.
+ */
+export function buildSessionQuestionQueue(
+  count: number,
+  params: {
+    allowedMods: string[];
+    psg: PedalSteelGuitar;
+    currentNeck: NeckType;
+    earTonicKey: string;
+    maxFret: number;
+    failedSignatures?: Set<string>;
+    encounteredSignatures?: Set<string>;
+  }
+): QuizQuestion[] {
+  const {
+    allowedMods,
+    psg,
+    currentNeck,
+    earTonicKey,
+    maxFret,
+    failedSignatures = new Set<string>(),
+    encounteredSignatures = new Set<string>()
+  } = params;
+
+  const activeMods = allowedMods.length > 0 ? allowedMods : ALL_MODULE_IDS;
+  const activeMechsPool = psg.allMechanisms
+    .filter(m => psg.pedals[m]?.some(v => v !== 0))
+    .map(m => m.replace('_Half', ' ½').replace('_Full', ' Full'));
+  const rawActiveMechs = psg.allMechanisms.filter(m => psg.pedals[m]?.some(v => v !== 0));
+
+  const tonicKeysCycle = [earTonicKey || 'C', 'G', 'D', 'A', 'E', 'F', 'Bb', 'Eb'];
+  const allCandidates: QuizQuestion[] = [];
+
+  for (const mod of activeMods) {
+    if (mod === 'ear-scale-degree') {
+      FUNCTIONAL_SCALE_DEGREES.forEach((picked, degIdx) => {
+        const kName = tonicKeysCycle[degIdx % tonicKeysCycle.length];
+        const kPc = Note.pitchClassFromName(kName);
+        const tMidi = 60 + kPc;
+        const targetMidi = tMidi + picked.semitones;
+        const targetNote = new Note(targetMidi);
+
+        allCandidates.push({
+          module: '🎯 Ear: Functional Scale Degree ID (Cadence-Primed)',
+          signatureKey: `ear-scale-degree:${picked.degree}:${kName}`,
+          boardType: 'scale-degree',
+          category: 'ear',
+          type: 'ear',
+          prompt: `Listen to the I–IV–V–I cadential anchor in Key of ${kName} establishing the tonic, then select the target note's Scale Degree (${picked.diatonic ? 'Diatonic' : 'Chromatic'} Ref #${degIdx + 1}):`,
+          subPrompt: 'Full 12-Degree Functional Scale Board • Click "Replay Cadence" at any time to re-anchor the tonic.',
+          answer: picked.label,
+          options: FUNCTIONAL_SCALE_DEGREES.map(d => d.label),
+          explanation: `In the Key of ${kName}, the target pitch was ${targetNote.getNameWithOctave()}, which functions as ${picked.label}.`,
+          tonicMidi: tMidi,
+          tonicLabel: `Tonic (${kName})`,
+          earSequenceNotes: [{ midi: targetMidi, delaySec: 0.05, durationSec: 0.85 }]
+        });
+      });
+    } else if (mod === 'ear-nns-function') {
+      FUNCTIONAL_NNS_MOVEMENTS.forEach((mov, mIdx) => {
+        const kName = tonicKeysCycle[mIdx % tonicKeysCycle.length];
+        const kPc = Note.pitchClassFromName(kName);
+        const tMidi = 60 + kPc;
+        const baseRoot = tMidi - 12;
+        const earSequenceNotes: { midi: number; delaySec: number; durationSec: number }[] = [];
+
+        mov.chords.forEach((ch, cIdx) => {
+          const startSec = cIdx * 0.65;
+          ch.intervals.forEach((semi, vIdx) => {
+            earSequenceNotes.push({
+              midi: baseRoot + ch.rel + semi,
+              delaySec: startSec + vIdx * 0.015,
+              durationSec: 0.58
+            });
+          });
+        });
+
+        allCandidates.push({
+          module: '🏛️ Ear: Functional Harmony & NNS Progression Drills',
+          signatureKey: `ear-nns-function:${mov.id}:${kName}`,
+          boardType: 'nns-progression',
+          category: 'ear',
+          type: 'ear',
+          prompt: `After the cadential key anchor in Key of ${kName}, identify this ${mov.chords.length}-chord Nashville Number System (NNS) harmonic progression (Drill #${mIdx + 1}):`,
+          subPrompt: 'Full NNS Functional Harmony Board • Distinguish subdominant (4), dominant (57), relative minor (6-), and borrowed modal movements.',
+          answer: mov.label,
+          options: FUNCTIONAL_NNS_MOVEMENTS.map(m => m.label),
+          explanation: `In the Key of ${kName}, the chord progression followed ${mov.label}.`,
+          tonicMidi: tMidi,
+          tonicLabel: `Tonic (${kName})`,
+          earSequenceNotes
+        });
+      });
+    } else if (mod === 'ear-melody-over-chord') {
+      MELODY_OVER_CHORD_VOICINGS.forEach((target, vIdx) => {
+        const kName = tonicKeysCycle[vIdx % tonicKeysCycle.length];
+        const kPc = Note.pitchClassFromName(kName);
+        const tMidi = 60 + kPc;
+        const baseRoot = tMidi - 12;
+        const earSequenceNotes: { midi: number; delaySec: number; durationSec: number }[] = [];
+
+        target.chordIntervals.forEach((semi, voiceIdx) => {
+          earSequenceNotes.push({
+            midi: baseRoot + semi,
+            delaySec: voiceIdx * 0.015,
+            durationSec: 0.95
+          });
+        });
+        earSequenceNotes.push({
+          midi: baseRoot + target.melodyOffsetSemitones,
+          delaySec: 0.08,
+          durationSec: 1.05
+        });
+        earSequenceNotes.push({
+          midi: baseRoot + target.melodyOffsetSemitones,
+          delaySec: 0.62,
+          durationSec: 0.55
+        });
+
+        allCandidates.push({
+          module: '🎤 Ear: Simultaneous Melodic Tone Over Harmony',
+          signatureKey: `ear-melody-over-chord:${target.id}:${kName}`,
+          boardType: 'melody-degree',
+          category: 'ear',
+          type: 'ear',
+          prompt: `In Key of ${kName}, listen to the chord voicing while a prominent upper lead note rings on top, and select the Scale Degree of the top melody voice (Voicing #${vIdx + 1}):`,
+          subPrompt: 'Full Upper-Voice Scale Degree Board • Separate the highest lead voice from the lower harmonic accompaniment.',
+          answer: target.label,
+          options: MELODY_OVER_CHORD_VOICINGS.map(m => m.label),
+          explanation: `The prominent upper melody voice over the ${kName} chord was ${target.label}.`,
+          tonicMidi: tMidi,
+          tonicLabel: `Tonic (${kName})`,
+          earSequenceNotes
+        });
+      });
+    } else if (mod === 'ear-triad-inversion') {
+      TRIAD_INVERSION_CATALOG.forEach((picked, invIdx) => {
+        const kName = tonicKeysCycle[invIdx % tonicKeysCycle.length];
+        const kPc = Note.pitchClassFromName(kName);
+        const baseRoot = 55 + kPc;
+        const earSequenceNotes: { midi: number; delaySec: number; durationSec: number }[] = [];
+
+        picked.intervals.forEach((semi, vIdx) => {
+          earSequenceNotes.push({
+            midi: baseRoot + semi,
+            delaySec: vIdx * 0.02,
+            durationSec: 0.75
+          });
+        });
+        picked.intervals.forEach((semi, vIdx) => {
+          earSequenceNotes.push({
+            midi: baseRoot + semi,
+            delaySec: 0.85 + vIdx * 0.26,
+            durationSec: 0.45
+          });
+        });
+
+        allCandidates.push({
+          module: '📐 Ear: Triad Inversions & Pocket Grip Quality',
+          signatureKey: `ear-triad-inversion:${picked.id}:${kName}`,
+          boardType: 'triad-inversion',
+          category: 'ear',
+          type: 'ear',
+          prompt: `Listen to this 3-string pocket triad in ${kName} (strummed then arpeggiated from lowest bass string to highest) and select its Quality & Inversion (Pocket #${invIdx + 1}):`,
+          subPrompt: 'Full 6-Inversion Pocket Board • Listen for whether the Root (1), Third (3/b3), or Fifth (5) sits in the lowest bass voice.',
+          answer: picked.label,
+          options: TRIAD_INVERSION_CATALOG.map(t => t.label),
+          explanation: `That 3-string pocket voicing in ${kName} was ${picked.label}.`,
+          tonicMidi: baseRoot,
+          tonicLabel: 'Triad Root Reference',
+          earSequenceNotes
+        });
+      });
+    } else if (mod === 'ear-interval') {
+      INTERVAL_CATALOG.forEach((picked, intIdx) => {
+        const styles = ['Melodic Ascending (with Pedal Bend)', 'Melodic Descending', 'Harmonic Dyad (Simultaneous)'] as const;
+        const styleLabel = styles[intIdx % styles.length];
+        const isDescending = styleLabel === 'Melodic Descending';
+        const isHarmonic = styleLabel === 'Harmonic Dyad (Simultaneous)';
+        const baseMidi = 55 + (intIdx % 11);
+        const secondMidi = isDescending ? baseMidi - picked.semitones : baseMidi + picked.semitones;
+        const baseNote = new Note(baseMidi);
+        const secondNote = new Note(secondMidi);
+
+        const earSequenceNotes = isHarmonic
+          ? [
+              { midi: baseMidi, delaySec: 0, durationSec: 0.9 },
+              { midi: secondMidi, delaySec: 0.03, durationSec: 0.9 },
+              { midi: baseMidi, delaySec: 1.05, durationSec: 0.45 },
+              { midi: secondMidi, delaySec: 1.5, durationSec: 0.65 }
+            ]
+          : [
+              { midi: baseMidi, delaySec: 0, durationSec: 0.55 },
+              { midi: secondMidi, startMidi: baseMidi, delaySec: 0.6, durationSec: 0.75 }
+            ];
+
+        allCandidates.push({
+          module: '👂 Ear: Melodic, Harmonic & Bend Intervals',
+          signatureKey: `ear-interval:${picked.semitones}:${styleLabel}`,
+          boardType: 'interval',
+          category: 'ear',
+          type: 'ear',
+          prompt: `Listen to this ${styleLabel} interval on the pedal steel (Interval Drill #${intIdx + 1}) and select the exact interval distance on the 12-Interval Board:`,
+          subPrompt: 'Full 12-Interval Chromatic Board (m2 through Octave) • Click "Replay Audio" or "Play Reference Tone" anytime.',
+          answer: picked.name,
+          options: INTERVAL_CATALOG.map(i => i.name),
+          explanation: `${baseNote.getNameWithOctave()} → ${secondNote.getNameWithOctave()} is a ${picked.name} (${picked.semitones} semitones).`,
+          tonicMidi: baseMidi,
+          tonicLabel: 'Reference Tone',
+          earSequenceNotes
+        });
+      });
+    } else if (mod === 'ear-dictation') {
+      CHORD_QUALITY_BOARD_OPTIONS.forEach((qSpec, qIdx) => {
+        const root = CHROMATIC_SHARP[(qIdx * 5) % 12];
+        const chord = new Chord(root, qSpec.key, 'any');
+        const grips = findChordPositions(chord, psg, false);
+        if (grips.length > 0) {
+          const g = grips[0];
+          const rootMidi = 60 + Note.pitchClassFromName(root);
+          allCandidates.push({
+            module: '🎧 Ear: Extended Chord Quality Recognition',
+            signatureKey: `ear-dictation:${qSpec.key}:${root}`,
+            boardType: 'chord-quality',
+            category: 'ear',
+            type: 'ear',
+            prompt: `Listen to this ${currentNeck.toUpperCase()} pedal steel voicing (Voicing Set #${qIdx + 1}) and select its chord quality on the Full Chord Quality Board:`,
+            subPrompt: 'Full 9-Quality Chord Board • Click "Replay Audio" to hear the voicing again or "Play Root Reference" to hear the root.',
+            answer: qSpec.label,
+            options: CHORD_QUALITY_BOARD_OPTIONS.map(o => o.label),
+            explanation: `That voicing was ${chord.name} (${qSpec.label}) at Fret ${g.fret} (${g.mechLabel}).`,
+            strumNotesData: g.notesData,
+            strumMask: g.strings,
+            tonicMidi: rootMidi,
+            tonicLabel: 'Root Reference'
+          });
+        }
+      });
+    } else if (mod === 'ear-scale-melody') {
+      MELODIC_PHRASE_PATTERNS.forEach((pattern, pIdx) => {
+        const kName = tonicKeysCycle[pIdx % tonicKeysCycle.length];
+        const kPc = Note.pitchClassFromName(kName);
+        const tMidi = 60 + kPc;
+        const earSequenceNotes = pattern.semitones.map((semi, idx) => ({
+          midi: tMidi + semi,
+          delaySec: idx * 0.42,
+          durationSec: 0.45
+        }));
+        const staffSteps: TabStep[] = pattern.semitones.map(semi => ({
+          type: 'note',
+          duration: 'q',
+          notes: {
+            3: {
+              fret: Math.max(0, Math.min(24, semi)),
+              mechs: [],
+              art: 'pluck',
+              tie: false,
+              midi: tMidi + semi
+            }
+          }
+        }));
+
+        allCandidates.push({
+          module: '🎶 Ear: Scale Modes & Melodic Dictation',
+          signatureKey: `ear-scale-melody:${pattern.label}:${kName}`,
+          boardType: 'melodic-contour',
+          category: 'ear',
+          type: 'ear',
+          prompt: `In Key of ${kName}, listen to this 4-note pedal steel phrase (Phrase #${pIdx + 1}) and select its Nashville Scale-Degree contour:`,
+          subPrompt: 'Full 8-Contour Melodic Board • Click "Replay Cadence" to re-establish the tonic key center.',
+          answer: pattern.label,
+          options: MELODIC_PHRASE_PATTERNS.map(p => p.label),
+          explanation: `In the Key of ${kName}, those pitches followed the ${pattern.label} contour.`,
+          tonicMidi: tMidi,
+          tonicLabel: `Tonic (${kName})`,
+          earSequenceNotes,
+          staffSteps,
+          staffClef: 'treble'
+        });
+      });
+    } else if (mod === 'ear-cadence') {
+      CADENCE_PATTERNS.forEach((cad, cIdx) => {
+        const kName = tonicKeysCycle[cIdx % tonicKeysCycle.length];
+        const kPc = Note.pitchClassFromName(kName);
+        const tMidi = 60 + kPc;
+        const earProgressionChords: {
+          label: string;
+          notesData: any[];
+          mask?: any;
+          delaySec: number;
+        }[] = [];
+
+        cad.chords.forEach((cSpec, idx) => {
+          const cRootName = CHROMATIC_SHARP[(kPc + cSpec.rel) % 12];
+          const chordObj = new Chord(cRootName, cSpec.qual, 'any');
+          const grips = findChordPositions(chordObj, psg, false);
+          const chosenGrip = grips[0];
+          if (chosenGrip && chosenGrip.notesData) {
+            earProgressionChords.push({
+              label: `${cSpec.deg} (${chordObj.name})`,
+              notesData: chosenGrip.notesData,
+              mask: chosenGrip.strings,
+              delaySec: idx * 0.85
+            });
+          }
+        });
+
+        const chordNamesList = cad.chords
+          .map(
+            cSpec =>
+              `${cSpec.deg} (${CHROMATIC_SHARP[(kPc + cSpec.rel) % 12]}${
+                cSpec.qual === 'm' ? 'm' : cSpec.qual === 'dom7' ? '7' : ''
+              })`
+          )
+          .join(' → ');
+
+        allCandidates.push({
+          module: '🎹 Ear: Multi-Bar NNS Cadence & Turnaround ID',
+          signatureKey: `ear-cadence:${cad.label}:${kName}`,
+          boardType: 'cadence',
+          category: 'ear',
+          type: 'ear',
+          prompt: `In Key of ${kName}, listen to this 4-chord pedal steel turnaround (Cadence #${cIdx + 1}) and select its Nashville Number progression:`,
+          subPrompt: 'Full 6-Cadence Turnaround Board • 4 functional chords strummed in sequence relative to the established tonic.',
+          answer: cad.label,
+          options: CADENCE_PATTERNS.map(c => c.label),
+          explanation: `In the Key of ${kName}, the progression was ${cad.label}: ${chordNamesList}.`,
+          tonicMidi: tMidi,
+          tonicLabel: `Tonic (${kName})`,
+          earProgressionChords
+        });
+      });
+    } else if (mod === 'note-radar') {
+      const fretsToSample = [0, 3, 5, 7, 8, 10, 12].filter(f => f <= maxFret);
+      for (let sIdx = 0; sIdx < Math.min(10, psg.notes.length); sIdx++) {
+        for (const f of fretsToSample) {
+          const chosenMech =
+            rawActiveMechs.length > 0 && (sIdx + f) % 2 === 1
+              ? rawActiveMechs[(sIdx + f) % rawActiveMechs.length]
+              : null;
+          const tempPsg = psg.getCopy();
+          tempPsg.applyActuatedState(chosenMech ? { [chosenMech]: true } : {});
+          const cellD = tempPsg.getNoteAt(sIdx, f);
+          const ansNote = cellD.note!.getName();
+          const mechText = chosenMech
+            ? `with ${chosenMech.replace('_Half', ' ½').replace('_Full', ' Full')} engaged`
+            : '(Open / Pedals Up)';
+
+          allCandidates.push({
+            module: '📍 Fretboard Note Radar',
+            signatureKey: `note-radar:S${sIdx + 1}:F${f}:${chosenMech || 'open'}`,
+            boardType: 'chromatic',
+            category: 'fretboard',
+            type: 'chromatic-pad',
+            prompt: `Identify the concert pitch class on String ${sIdx + 1} at Fret ${f} ${mechText}:`,
+            subPrompt: 'Full 12-Pitch Chromatic Answer Board • Static key layout for spatial muscle memory.',
+            targetStringIdx: sIdx,
+            targetFret: f,
+            mechKey: chosenMech,
+            answer: ansNote,
+            options: [...CHROMATIC_SHARP],
+            explanation: `String ${sIdx + 1} at Fret ${f} ${mechText} sounds ${cellD.note!.getNameWithOctave()}.`,
+            previewNote: cellD.note!,
+            previewStartNote: cellD.openFretNote!
+          });
+        }
+      }
+    } else if (mod === 'string-target') {
+      for (let sIdx = 0; sIdx < Math.min(10, psg.notes.length); sIdx++) {
+        for (const targetFret of [0, 2, 3, 5, 7, 8, 10, 12]) {
+          const chosenMech =
+            rawActiveMechs.length > 0 && targetFret % 3 === 1
+              ? rawActiveMechs[sIdx % rawActiveMechs.length]
+              : null;
+          const tempPsg = psg.getCopy();
+          tempPsg.applyActuatedState(chosenMech ? { [chosenMech]: true } : {});
+          const targetCell = tempPsg.getNoteAt(sIdx, targetFret);
+          const targetName = targetCell.note!.getName();
+          const mechText = chosenMech
+            ? `with ${chosenMech.replace('_Half', ' ½').replace('_Full', ' Full')} engaged`
+            : '(Open / Pedals Up)';
+
+          allCandidates.push({
+            module: '🎯 String Target Finder',
+            signatureKey: `string-target:S${sIdx + 1}:${targetName}:${chosenMech || 'open'}`,
+            boardType: 'fretboard-click',
+            category: 'fretboard',
+            type: 'fretboard-click',
+            prompt: `Select the fret along String ${sIdx + 1} ${mechText} that produces pitch class ${targetName}:`,
+            subPrompt: 'Full 13-Fret String Selector Board (Frets 0–12).',
+            targetStringIdx: sIdx,
+            targetNoteName: targetName,
+            mechKey: chosenMech,
+            answer: `Fret ${targetFret}`,
+            options: Array.from({ length: 13 }, (_, f) => `Fret ${f}`),
+            explanation: `On String ${sIdx + 1} ${mechText}, ${targetName} is located at Fret ${targetFret}.`,
+            previewNote: targetCell.note!
+          });
+        }
+      }
+    } else if (mod === 'copedent-mech' && rawActiveMechs.length > 0) {
+      rawActiveMechs.forEach(targetMech => {
+        const pulls = psg.pedals[targetMech];
+        const changedIndices = pulls.map((v, i) => (v !== 0 ? i : -1)).filter(i => i !== -1);
+        changedIndices.forEach(targetStrIdx => {
+          const delta = pulls[targetStrIdx];
+          const openNote = psg.getNoteAt(targetStrIdx, 0).openFretNote!;
+          const bentNote = openNote.addHalfSteps(delta);
+          const dirWord = delta > 0 ? 'raises' : 'lowers';
+          const cleanMech = targetMech.replace('_Half', ' ½').replace('_Full', ' Full');
+
+          allCandidates.push({
+            module: '⚙️ Copedent Changer & Split Mechanics',
+            signatureKey: `copedent-mech:${targetMech}:S${targetStrIdx + 1}`,
+            boardType: 'copedent-mech',
+            category: 'copedent',
+            type: 'mc',
+            prompt: `On the ${currentNeck.toUpperCase()} neck (Open Fret 0), which pedal or knee lever ${dirWord} String ${targetStrIdx + 1} by ${delta > 0 ? '+' : ''}${delta} semitone${Math.abs(delta) > 1 ? 's' : ''} (${openNote.getName()} → ${bentNote.getName()})?`,
+            subPrompt: `Full Active Copedent Selector Board (${activeMechsPool.length} mechanisms available on ${currentNeck.toUpperCase()}).`,
+            answer: cleanMech,
+            options: activeMechsPool,
+            explanation: `${cleanMech} ${dirWord} String ${targetStrIdx + 1} (${openNote.getNameWithOctave()} → ${bentNote.getNameWithOctave()}).`,
+            previewNote: bentNote,
+            previewStartNote: openNote
+          });
+        });
+      });
+    } else if (mod === 'grip-anatomy') {
+      const roots = ['C', 'G', 'D', 'A', 'E', 'F'];
+      const quals = ['M', 'm', 'dom7', 'M7', 'm7', '6'];
+      roots.forEach((root, rIdx) => {
+        const qual = quals[rIdx % quals.length];
+        const chord = new Chord(root, qual, 'any');
+        const grips = findChordPositions(chord, psg, false);
+        if (grips.length > 0) {
+          const g = grips[0];
+          const activeStrings = g.strings.map((r, i) => (r ? i : -1)).filter(i => i !== -1);
+          activeStrings.slice(0, 3).forEach(targetS => {
+            const roleCode = String(g.strings[targetS]);
+            const ansName = FUNCTION_NAMES[roleCode] || 'Root';
+            allCandidates.push({
+              module: '🧩 Chord Grip & Voicing Anatomy',
+              signatureKey: `grip-anatomy:${chord.name}:F${g.fret}:S${targetS + 1}`,
+              boardType: 'harmony-role',
+              category: 'harmony',
+              type: 'grip-diagram',
+              prompt: `In this ${chord.name} grip at Fret ${g.fret} (${g.mechLabel}), what is the harmonic interval role of String ${targetS + 1} (marked '?')?`,
+              subPrompt: 'Full 11-Role Harmonic Interval Board • Inspect the vertical string grip and select the voice role.',
+              grip: g,
+              targetStringIdx: targetS,
+              answer: ansName,
+              options: HARMONY_ROLE_BOARD_OPTIONS,
+              explanation: `At Fret ${g.fret} (${g.mechLabel}), String ${targetS + 1} sounds ${
+                g.notesData?.[targetS]?.note?.getNameWithOctave() || ''
+              }, which is the ${ansName} (${roleCode}) of ${chord.name}.`,
+              strumNotesData: g.notesData,
+              strumMask: g.strings
+            });
+          });
+        }
+      });
+    } else if (mod === 'pedal-pivot') {
+      const pivotFrets = [0, 3, 5, 7, 8, 10];
+      const mechChoices = rawActiveMechs.slice(0, 8);
+      pivotFrets.forEach(pivotFret => {
+        mechChoices.forEach(mechKey => {
+          const tempPsg = psg.getCopy();
+          tempPsg.applyActuatedState({ [mechKey]: true });
+          const notesData = tempPsg.getNotesAt(pivotFret);
+          const quals = ['M', 'm', 'dom7', 'M7', 'm7', '6'];
+          let matchedChord: Chord | null = null;
+          for (const r of CHROMATIC_SHARP) {
+            for (const q of quals) {
+              const tc = new Chord(r, q, 'any');
+              if (tc.evaluateVoicingAtFret(notesData, new Set())) {
+                matchedChord = tc;
+                break;
+              }
+            }
+            if (matchedChord) break;
+          }
+          if (matchedChord) {
+            const cleanMech = mechKey.replace('_Half', ' ½').replace('_Full', ' Full');
+            allCandidates.push({
+              module: '🧭 Same-Fret Voice-Leading Pivots',
+              signatureKey: `pedal-pivot:F${pivotFret}:${cleanMech}:${matchedChord.name}`,
+              boardType: 'copedent-mech',
+              category: 'harmony',
+              type: 'mc',
+              prompt: `Keeping the bar stationary at Fret ${pivotFret}, engaging which mechanism pivots the ${currentNeck.toUpperCase()} neck into a ${matchedChord.name} voicing?`,
+              subPrompt: 'Full Active Copedent Selector Board • Stationary-bar pedal/lever voice-leading drill.',
+              answer: cleanMech,
+              options: activeMechsPool,
+              explanation: `At Fret ${pivotFret}, engaging ${cleanMech} produces the tones of ${matchedChord.name}.`,
+              strumNotesData: notesData
+            });
+          }
+        });
+      });
+    } else if (mod === 'scale-pocket') {
+      const pocketDrills = [
+        {
+          sig: 'pocket-s4-s6',
+          q: 'On standard E9th, which two strings form the primary upper-register Major/Minor 3rds & 6ths harmonized dyad track using the B Pedal and F Knee Lever (LKL)?',
+          a: 'Strings 4 & 6 (Upper E & G# Harmonized 3rds/6ths Track)',
+          exp: 'Strings 4 & 6 (E and G#) form the primary upper-register harmonized dyad track on E9th using B+C pedals and B+LKL (F lever).'
+        },
+        {
+          sig: 'pocket-s5-s8',
+          q: 'On E9th, which mid-register string pair provides the classic B & E harmonized scale track utilizing Pedal A and the E-lowering / E-raising knee levers?',
+          a: 'Strings 5 & 8 (Middle B & Lower E Dyad Track)',
+          exp: 'Strings 5 & 8 (B and E) form the core mid-register two-string harmonized track across the E9th neck.'
+        },
+        {
+          sig: 'pocket-s3-s5',
+          q: 'Which high-register string pair on E9th is used with A+B pedals for bright Bakersfield country double-stops above the melody?',
+          a: 'Strings 3 & 5 (High G# & B Country Major Dyad Track)',
+          exp: 'Strings 3 & 5 (G# and B, raised to A and C# with A+B pedals) deliver the classic Bakersfield high country dyad.'
+        },
+        {
+          sig: 'pocket-split-a-lkl',
+          q: 'On E9th Strings 5 & 8, engaging Pedal A (+2st on S5) together with LKL (+1st on S8) creates what harmonic interval at a single bar fret?',
+          a: 'Major 3rd / Major 6th Dyad (Pedal A + LKL Split Interval)',
+          exp: 'Raising String 5 a whole step (B→C#) and String 8 a half step (E→F) produces an exact Major 3rd/6th dyad.'
+        },
+        {
+          sig: 'pocket-zone-def',
+          q: 'In Pedal Steel Applied Studies, what defines a playable "Bar Scale Pocket" on the neck?',
+          a: '4–5 Fret Stationary Zone (All 7 Diatonic Degrees via Pedals/Levers)',
+          exp: 'Bar Scale Pockets combine adjacent string groups with A, B, and knee-lever pulls so all 7 scale degrees lie inside a 4–5 fret zone.'
+        },
+        {
+          sig: 'pocket-split-tuning',
+          q: 'What copedent mechanic allows a pedal steel player to hit an exact intermediate pitch when a raise pedal and a lower lever act on the same string?',
+          a: 'Split-Tuning Combination (Simultaneous Raise + Lower to Hit Exact Target)',
+          exp: 'Split-tuning rules tune the combined raise pedal + lower knee lever to a precise intermediate semitone offset.'
+        }
+      ];
+      pocketDrills.forEach(item => {
+        allCandidates.push({
+          module: '🎸 Harmonized Pairs & Bar Scale Pockets',
+          signatureKey: `scale-pocket:${item.sig}`,
+          boardType: 'concept-board',
+          category: 'harmony',
+          type: 'mc',
+          prompt: item.q,
+          subPrompt: 'Full 8-Concept Pedal Steel Pocket & Split-Tuning Board.',
+          answer: item.a,
+          options: SCALE_POCKET_CONCEPT_BOARD,
+          explanation: item.exp
+        });
+      });
+    } else if (mod === 'nns-harmony') {
+      const nnsDrills = [
+        {
+          sig: 'nns-1-tonic',
+          q: 'In Nashville Number System applied to E9th pedal steel, which NNS degree and function corresponds to the open Tonic home position (or A+B pedals 5 frets down)?',
+          a: '1 (I) — Tonic Home Chord (Open E9th / A+B at IV Fret)',
+          exp: 'NNS Degree 1 is the Tonic home chord, played open at the root fret or with A+B pedals 5 frets lower.'
+        },
+        {
+          sig: 'nns-2m-predom',
+          q: 'Which NNS degree represents the Supertonic minor predominant chord (frequently voiced on E9th using Pedal A + LKR)?',
+          a: '2- (ii) — Supertonic Minor Predominant (Pedal A + LKR)',
+          exp: 'NNS 2- (ii) is the Supertonic minor predominant chord leading smoothly into 57.'
+        },
+        {
+          sig: 'nns-27-sec-dom',
+          q: 'On a Nashville Number chart, what chord function does "27" (Major II7) serve in country and western swing turnarounds?',
+          a: '27 (V7/V) — Secondary Dominant of the 5 Chord (II7)',
+          exp: '27 is the Secondary Dominant (V7/V) that resolves with strong chromatic voice-leading into the 57 chord.'
+        },
+        {
+          sig: 'nns-37-sec-dom-vi',
+          q: 'When a Nashville chart calls for "37" (Major III7) before a 6- chord, what harmonic role is it playing?',
+          a: '37 (V7/vi) — Secondary Dominant Resolving to 6- Relative Minor',
+          exp: '37 functions as V7/vi, raising the 5th of the mediant triad to create a leading-tone pull into 6-.'
+        },
+        {
+          sig: 'nns-4-subdom',
+          q: 'Engaging the A+B pedals at your open Tonic fret on E9th immediately pivots the neck into which primary NNS chord?',
+          a: '4 (IV) — Subdominant Major (A+B Pedals at Tonic Fret)',
+          exp: 'Pressing Pedals A+B raises Strings 5 & 10 a whole step and Strings 3 & 6 a half step, converting the 1 chord into the 4 (IV) chord at the same fret.'
+        },
+        {
+          sig: 'nns-4m-minor-plagal',
+          q: 'Which borrowed NNS chord creates the classic country "heartbreak" minor plagal resolution back to the 1 chord (voiced with Pedal A + LKL)?',
+          a: '4- (iv) — Minor Plagal Borrowed Subdominant (Pedal A + LKL)',
+          exp: 'The borrowed 4- (minor iv) lowers the 6th scale degree to b6 before resolving to the 5th of the 1 chord.'
+        },
+        {
+          sig: 'nns-6m-rel-minor',
+          q: 'Engaging the B+C pedals at the open Tonic fret on E9th voices which diatonic Nashville Number chord?',
+          a: '6- (vi) — Relative Minor Tonic (B+C Pedals at Tonic Fret)',
+          exp: 'Pressing B+C raises Strings 4 & 5 a whole step and String 6 a half step, voicing the 6- (Relative Minor) triad at the Tonic fret.'
+        },
+        {
+          sig: 'nns-b7-backdoor',
+          q: 'Which non-diatonic NNS chord (located a whole step below the Tonic fret) drives Mixolydian and double-plagal (b7 → 4 → 1) progressions?',
+          a: 'b7 (bVII) — Mixolydian Subtonic / Backdoor Cadence Chord',
+          exp: 'The b7 (bVII) major triad sits two frets below the Open Tonic fret and resolves plagally to 4 or 1.'
+        }
+      ];
+      nnsDrills.forEach(item => {
+        allCandidates.push({
+          module: '📋 Applied NNS & Pedal Steel Chord Substitutions',
+          signatureKey: `nns-harmony:${item.sig}`,
+          boardType: 'concept-board',
+          category: 'harmony',
+          type: 'mc',
+          prompt: item.q,
+          subPrompt: 'Full 9-Degree Applied NNS & Copedent Function Board.',
+          answer: item.a,
+          options: APPLIED_NNS_CONCEPT_BOARD,
+          explanation: item.exp
+        });
+      });
+    } else if (mod === 'staff-sightread') {
+      const allPosOptions = STAFF_SIGHTREAD_BOARD_POSITIONS.map(p => p.label);
+      STAFF_SIGHTREAD_BOARD_POSITIONS.forEach((pos, idx) => {
+        if (pos.strIdx >= psg.notes.length) return;
+        const hasMech = pos.mech && rawActiveMechs.includes(pos.mech);
+        const tempPsg = psg.getCopy();
+        tempPsg.applyActuatedState(hasMech && pos.mech ? { [pos.mech]: true } : {});
+        const cellD = tempPsg.getNoteAt(pos.strIdx, pos.fret);
+        const targetNote = cellD.note!;
+
+        const staffSteps: TabStep[] = [
+          {
+            type: 'note',
+            duration: 'h',
+            chordLabel: '',
+            notes: {
+              [pos.strIdx]: {
+                fret: pos.fret,
+                mechs: hasMech && pos.mech ? [pos.mech] : [],
+                art: 'pluck',
+                tie: false,
+                midi: targetNote.num
+              }
+            }
+          }
+        ];
+
+        allCandidates.push({
+          module: '🎼 Standard Staff to Pedal Steel Tab',
+          signatureKey: `staff-sightread:${pos.label}:${idx}`,
+          boardType: 'staff-position',
+          category: 'notation',
+          type: 'staff-sightread',
+          prompt: `Sight-read the engraved note on the Standard Staff below (Sight-Read #${idx + 1}) and select its ${currentNeck.toUpperCase()} String & Fret position on the Full Position Board:`,
+          subPrompt: 'Full 12-Position Pedal Steel Staff-to-Tab Board • Read the clef and staff line/space without pitch labels.',
+          answer: pos.label,
+          options: allPosOptions,
+          explanation: `The engraved note is ${targetNote.getNameWithOctave()} (MIDI ${targetNote.num}), played at ${pos.label}.`,
+          previewNote: targetNote,
+          staffSteps,
+          staffClef: 'grand'
+        });
+      });
+    }
+  }
+
+  // Deduplicate by signatureKey and prompt text
+  const uniqueBySig = new Map<string, QuizQuestion>();
+  for (const q of allCandidates) {
+    const sig = q.signatureKey || `${q.module}:${q.prompt}:${q.answer}`;
+    if (!uniqueBySig.has(sig)) {
+      uniqueBySig.set(sig, q);
+    }
+  }
+
+  const uniquePool = Array.from(uniqueBySig.values());
+
+  // Spaced Recall Priority:
+  // 1. Previously failed items first (shuffled)
+  // 2. Unencountered items second (shuffled)
+  // 3. Previously mastered items last (shuffled)
+  const failedTier = shuffleArray(
+    uniquePool.filter(q => q.signatureKey && failedSignatures.has(q.signatureKey))
+  );
+  const unencounteredTier = shuffleArray(
+    uniquePool.filter(
+      q =>
+        (!q.signatureKey || !failedSignatures.has(q.signatureKey)) &&
+        (!q.signatureKey || !encounteredSignatures.has(q.signatureKey))
+    )
+  );
+  const masteredTier = shuffleArray(
+    uniquePool.filter(
+      q =>
+        q.signatureKey &&
+        !failedSignatures.has(q.signatureKey) &&
+        encounteredSignatures.has(q.signatureKey)
+    )
+  );
+
+  // Interleave across active modules so a single module doesn't clump if multiple modules are active
+  const prioritizedPool = [...failedTier, ...unencounteredTier, ...masteredTier];
+  const byModule = new Map<string, QuizQuestion[]>();
+  for (const q of prioritizedPool) {
+    const list = byModule.get(q.module) || [];
+    list.push(q);
+    byModule.set(q.module, list);
+  }
+
+  const interleaved: QuizQuestion[] = [];
+  const modKeys = shuffleArray(Array.from(byModule.keys()));
+  let added = true;
+  while (added) {
+    added = false;
+    for (const mKey of modKeys) {
+      const list = byModule.get(mKey);
+      if (list && list.length > 0) {
+        interleaved.push(list.shift()!);
+        added = true;
+      }
+    }
+  }
+
+  const result: QuizQuestion[] = [];
+  let cycleIndex = 0;
+  while (result.length < count && interleaved.length > 0) {
+    const cycleSlice = cycleIndex === 0 ? interleaved : shuffleArray(interleaved);
+    for (const item of cycleSlice) {
+      if (result.length >= count) break;
+      result.push(item);
+    }
+    cycleIndex++;
+  }
+
+  return result;
 }
 
 export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
@@ -546,13 +1435,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   const [cadentialPrimingEnabled, setCadentialPrimingEnabled] = React.useState<boolean>(true);
   const [earTonicKey, setEarTonicKey] = React.useState<string>('C');
 
-  // 16-Bar NNS Progression Continuity Player state
-  const [isPlaying16BarNns, setIsPlaying16BarNns] = React.useState<boolean>(false);
-  const [active16BarIndex, setActive16BarIndex] = React.useState<number>(-1);
-  const [completed16BarCount, setCompleted16BarCount] = React.useState<number>(0);
-  const [peakActiveVoices, setPeakActiveVoices] = React.useState<number>(0);
-
   const [sessionActive, setSessionActive] = React.useState<boolean>(false);
+  const [sessionSummaryOpen, setSessionSummaryOpen] = React.useState<boolean>(false);
+  const [sessionAttempts, setSessionAttempts] = React.useState<QuizAttemptRecord[]>([]);
   const [questions, setQuestions] = React.useState<QuizQuestion[]>([]);
   const [currentIdx, setCurrentIdx] = React.useState<number>(0);
   const [score, setScore] = React.useState<number>(0);
@@ -568,6 +1453,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   const [blitzRemainingSec, setBlitzRemainingSec] = React.useState<number>(60);
   const [scoreboard, setScoreboard] = React.useState<ScoreboardEntry[]>([]);
 
+  // Spaced recall memory across sessions in the current browser session
+  const failedSignaturesRef = React.useRef<Set<string>>(new Set());
+  const encounteredSignaturesRef = React.useRef<Set<string>>(new Set());
+
   // Per-module mastery tracking stored in localStorage
   const [moduleStats, setModuleStats] = React.useState<Record<string, { correct: number; total: number }>>(() => {
     try {
@@ -579,7 +1468,6 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
   const layout = useModuleLayout('pedalgogue_layout_trainer_v1', DEFAULT_TRAINER_SECTIONS);
 
-  // Load scoreboard from localStorage
   React.useEffect(() => {
     try {
       const raw = localStorage.getItem('psg_quiz_scoreboard_v1');
@@ -590,7 +1478,6 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     } catch (e) {}
   }, []);
 
-  // Stop any scheduled audio voices on unmount
   React.useEffect(() => {
     return () => {
       soundEngine.stopAllVoices();
@@ -626,7 +1513,6 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     });
   };
 
-  // Play only the Cadential Priming anchor (I - IV - V7 - I) at any time
   const playCadentialAnchorOnly = React.useCallback((tonicMidi: number) => {
     soundEngine.init();
     soundEngine.stopAllVoices();
@@ -639,51 +1525,6 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     });
   }, []);
 
-  // Play 16-Bar Nashville Number System (NNS) Progression with polyphony management
-  const handlePlay16BarNnsProgression = React.useCallback(() => {
-    if (isPlaying16BarNns) {
-      soundEngine.stopAllVoices();
-      setIsPlaying16BarNns(false);
-      setActive16BarIndex(-1);
-      return;
-    }
-
-    soundEngine.init();
-    soundEngine.stopAllVoices();
-    setIsPlaying16BarNns(true);
-    setActive16BarIndex(0);
-    setCompleted16BarCount(0);
-    setPeakActiveVoices(0);
-
-    const keyPc = Note.pitchClassFromName(earTonicKey || 'C');
-    const baseRootMidi = 48 + keyPc; // C3 register
-    const barDurationSec = 0.22; // Fast 16-bar stress & continuity cadence (~3.5s full 16 bars)
-
-    NNS_16_BAR_STUDIO_PROGRESSION.forEach((barSpec, idx) => {
-      const delaySec = idx * barDurationSec;
-      soundEngine.scheduleTimeout(() => {
-        setActive16BarIndex(idx);
-        setCompleted16BarCount(idx + 1);
-        barSpec.intervals.forEach((semi, vIdx) => {
-          const noteMidi = baseRootMidi + barSpec.relSemitones + semi;
-          soundEngine.playNote(new Note(noteMidi), {
-            delay: vIdx * 0.01,
-            duration: barDurationSec * 0.92
-          });
-        });
-        const currentVoices = soundEngine.getActiveVoiceCount();
-        setPeakActiveVoices(prev => Math.max(prev, currentVoices));
-      }, Math.round(delaySec * 1000));
-    });
-
-    soundEngine.scheduleTimeout(() => {
-      setIsPlaying16BarNns(false);
-      setActive16BarIndex(-1);
-      setCompleted16BarCount(16);
-    }, Math.round(NNS_16_BAR_STUDIO_PROGRESSION.length * barDurationSec * 1000 + 220));
-  }, [isPlaying16BarNns, earTonicKey]);
-
-  // Play question audio helper with voice-stealing & scheduled timeout management
   const playQuestionAudio = React.useCallback(
     (q: QuizQuestion) => {
       soundEngine.init();
@@ -741,794 +1582,38 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     [onStrumGrip, cadentialPrimingEnabled]
   );
 
-  const generateSingleQuestion = React.useCallback(
-    (overrideMod?: string): QuizQuestion => {
-      const maxFret = mode === 'levels' ? (level >= 3 ? 24 : 12) : fretRange;
-      let allowedMods = ALL_MODULE_IDS;
+  const resolveAllowedModules = React.useCallback((): string[] => {
+    if (mode === 'ear_academy') {
+      if (earWorld === 1) return ['ear-scale-degree'];
+      if (earWorld === 2) return ['ear-nns-function', 'ear-cadence'];
+      if (earWorld === 3) return ['ear-melody-over-chord'];
+      if (earWorld === 4) return ['ear-triad-inversion'];
+      return [
+        'ear-scale-degree',
+        'ear-nns-function',
+        'ear-melody-over-chord',
+        'ear-triad-inversion',
+        'ear-interval',
+        'ear-dictation',
+        'ear-scale-melody',
+        'ear-cadence'
+      ];
+    }
+    if (mode === 'levels') {
+      // Pedal Steel Applied Studies (Instrument-Specific Progressive Curriculum)
+      if (level === 1) return ['note-radar', 'string-target'];
+      if (level === 2) return ['copedent-mech', 'scale-pocket'];
+      if (level === 3) return ['grip-anatomy', 'staff-sightread'];
+      return ['pedal-pivot', 'nns-harmony', 'copedent-mech', 'grip-anatomy'];
+    }
+    if (mode === 'custom') {
+      return selectedMods.length > 0 ? selectedMods : ALL_MODULE_IDS;
+    }
+    return ALL_MODULE_IDS;
+  }, [mode, earWorld, level, selectedMods]);
 
-      if (overrideMod) {
-        allowedMods = [overrideMod];
-      } else if (mode === 'ear_academy') {
-        if (earWorld === 1) allowedMods = ['ear-scale-degree'];
-        else if (earWorld === 2) allowedMods = ['ear-nns-function', 'ear-cadence'];
-        else if (earWorld === 3) allowedMods = ['ear-melody-over-chord'];
-        else if (earWorld === 4) allowedMods = ['ear-triad-inversion'];
-        else
-          allowedMods = [
-            'ear-scale-degree',
-            'ear-nns-function',
-            'ear-melody-over-chord',
-            'ear-triad-inversion',
-            'ear-interval',
-            'ear-dictation',
-            'ear-scale-melody',
-            'ear-cadence'
-          ];
-      } else if (mode === 'levels') {
-        if (level === 1) allowedMods = ['note-radar', 'string-target', 'ear-scale-degree'];
-        else if (level === 2)
-          allowedMods = ['note-radar', 'copedent-mech', 'scale-pocket', 'ear-triad-inversion'];
-        else if (level === 3)
-          allowedMods = ['grip-anatomy', 'nns-harmony', 'staff-sightread', 'ear-nns-function'];
-        else
-          allowedMods = [
-            'pedal-pivot',
-            'ear-melody-over-chord',
-            'ear-nns-function',
-            'ear-cadence',
-            'staff-sightread',
-            'nns-harmony'
-          ];
-      } else if (mode === 'custom') {
-        if (selectedMods.length > 0) allowedMods = selectedMods;
-      }
-
-      const mod = allowedMods[Math.floor(Math.random() * allowedMods.length)];
-      const fret = Math.floor(Math.random() * (maxFret + 1));
-      const sIdx = Math.floor(Math.random() * psg.notes.length);
-      const activeMechsPool = psg.allMechanisms.filter(m => psg.pedals[m]?.some(v => v !== 0));
-      const keyName = earTonicKey || ['C', 'G', 'D', 'A', 'E', 'F'][Math.floor(Math.random() * 6)];
-      const keyPc = Note.pitchClassFromName(keyName);
-      const tonicMidi = 60 + keyPc;
-
-      // =========================================================================
-      // 1. CLEAN-ROOM FUNCTIONAL EAR WORLD 1: SCALE DEGREE RECOGNITION (RELATIVE TO TONIC)
-      // =========================================================================
-      if (mod === 'ear-scale-degree') {
-        const picked =
-          FUNCTIONAL_SCALE_DEGREES[Math.floor(Math.random() * FUNCTIONAL_SCALE_DEGREES.length)];
-        const targetMidi = tonicMidi + picked.semitones;
-        const targetNote = new Note(targetMidi);
-
-        const earSequenceNotes = [
-          {
-            midi: targetMidi,
-            delaySec: 0.05,
-            durationSec: 0.85
-          }
-        ];
-
-        const distractors = FUNCTIONAL_SCALE_DEGREES.filter(d => d.label !== picked.label)
-          .sort(() => Math.random() - 0.5)
-          .slice(0, 3)
-          .map(d => d.label);
-
-        return {
-          module: '🎯 Ear: Functional Scale Degree ID (Cadence-Primed)',
-          category: 'ear',
-          type: 'ear',
-          prompt:
-            'Listen to the I–IV–V–I cadential anchor establishing the tonic key center, then identify the target note by its Functional Scale Degree:',
-          subPrompt:
-            'Relative Scale Degree Drill (1 through 7 + chromatic inflections) • Click "Replay Cadence" at any time to re-anchor the tonic.',
-          answer: picked.label,
-          options: [...distractors, picked.label].sort(),
-          explanation: `In the Key of ${keyName}, the target pitch was ${targetNote.getNameWithOctave()}, which functions as ${picked.label}.`,
-          tonicMidi,
-          tonicLabel: 'Tonic Center',
-          earSequenceNotes
-        };
-      }
-
-      // =========================================================================
-      // 2. CLEAN-ROOM FUNCTIONAL EAR WORLD 2: FUNCTIONAL HARMONY & NNS DRILLS
-      // =========================================================================
-      if (mod === 'ear-nns-function') {
-        const mov =
-          FUNCTIONAL_NNS_MOVEMENTS[Math.floor(Math.random() * FUNCTIONAL_NNS_MOVEMENTS.length)];
-        const baseRoot = tonicMidi - 12;
-        const earSequenceNotes: { midi: number; delaySec: number; durationSec: number }[] = [];
-
-        mov.chords.forEach((ch, cIdx) => {
-          const startSec = cIdx * 0.65;
-          ch.intervals.forEach((semi, vIdx) => {
-            earSequenceNotes.push({
-              midi: baseRoot + ch.rel + semi,
-              delaySec: startSec + vIdx * 0.015,
-              durationSec: 0.58
-            });
-          });
-        });
-
-        const distractors = FUNCTIONAL_NNS_MOVEMENTS.filter(m => m.label !== mov.label)
-          .sort(() => Math.random() - 0.5)
-          .slice(0, 3)
-          .map(m => m.label);
-
-        return {
-          module: '🏛️ Ear: Functional Harmony & NNS Progression Drills',
-          category: 'ear',
-          type: 'ear',
-          prompt:
-            'After the cadential key anchor, listen to this harmonic chord movement and identify its Nashville Number System (NNS) functional progression:',
-          subPrompt:
-            'Functional Harmony Drill • Distinguish subdominant (4), dominant (57), relative minor (6-), and borrowed modal movements.',
-          answer: mov.label,
-          options: [...distractors, mov.label].sort(),
-          explanation: `In the Key of ${keyName}, the chord progression followed ${mov.label}.`,
-          tonicMidi,
-          tonicLabel: 'Tonic Center',
-          earSequenceNotes
-        };
-      }
-
-      // =========================================================================
-      // 3. CLEAN-ROOM FUNCTIONAL EAR WORLD 3: SIMULTANEOUS MELODIC TONES OVER CHORDS
-      // =========================================================================
-      if (mod === 'ear-melody-over-chord') {
-        const target =
-          MELODY_OVER_CHORD_VOICINGS[Math.floor(Math.random() * MELODY_OVER_CHORD_VOICINGS.length)];
-        const baseRoot = tonicMidi - 12;
-
-        // Play a I - IV - I backing movement while sounding the target lead degree prominently on top
-        const earSequenceNotes: { midi: number; delaySec: number; durationSec: number }[] = [];
-        // Chord 1: Tonic harmony + prominent upper melody tone
-        target.chordIntervals.forEach((semi, vIdx) => {
-          earSequenceNotes.push({
-            midi: baseRoot + semi,
-            delaySec: vIdx * 0.015,
-            durationSec: 0.95
-          });
-        });
-        // Prominent lead voice on top (slightly staggered & sustained so the ear locks onto the lead voice)
-        earSequenceNotes.push({
-          midi: baseRoot + target.melodyOffsetSemitones,
-          delaySec: 0.08,
-          durationSec: 1.05
-        });
-        earSequenceNotes.push({
-          midi: baseRoot + target.melodyOffsetSemitones,
-          delaySec: 0.62,
-          durationSec: 0.55
-        });
-
-        const distractors = MELODY_OVER_CHORD_VOICINGS.filter(m => m.label !== target.label)
-          .sort(() => Math.random() - 0.5)
-          .slice(0, 3)
-          .map(m => m.label);
-
-        return {
-          module: '🎤 Ear: Simultaneous Melodic Tone Over Harmony',
-          category: 'ear',
-          type: 'ear',
-          prompt:
-            'Listen to the underlying chord voicing while a prominent upper lead note rings on top, and identify the Scale Degree of the top melody voice:',
-          subPrompt:
-            'Polyphonic Voice-Separation Drill • Separate the highest lead voice from the lower harmonic accompaniment.',
-          answer: target.label,
-          options: [...distractors, target.label].sort(),
-          explanation: `The prominent upper melody voice over the chord was ${target.label}.`,
-          tonicMidi,
-          tonicLabel: 'Tonic Center',
-          earSequenceNotes
-        };
-      }
-
-      // =========================================================================
-      // 4. CLEAN-ROOM FUNCTIONAL EAR WORLD 4: TRIAD INVERSIONS & POCKET GRIP QUALITY
-      // =========================================================================
-      if (mod === 'ear-triad-inversion') {
-        const picked =
-          TRIAD_INVERSION_CATALOG[Math.floor(Math.random() * TRIAD_INVERSION_CATALOG.length)];
-        const baseRoot = tonicMidi - 5; // Comfortable mid-neck pocket register
-
-        // Strum the 3-voice pocket grip simultaneously, then arpeggiate bottom-to-top so inversion bass/top is audible
-        const earSequenceNotes: { midi: number; delaySec: number; durationSec: number }[] = [];
-        picked.intervals.forEach((semi, vIdx) => {
-          earSequenceNotes.push({
-            midi: baseRoot + semi,
-            delaySec: vIdx * 0.02,
-            durationSec: 0.75
-          });
-        });
-        picked.intervals.forEach((semi, vIdx) => {
-          earSequenceNotes.push({
-            midi: baseRoot + semi,
-            delaySec: 0.85 + vIdx * 0.26,
-            durationSec: 0.45
-          });
-        });
-
-        const distractors = TRIAD_INVERSION_CATALOG.filter(t => t.label !== picked.label)
-          .sort(() => Math.random() - 0.5)
-          .slice(0, 3)
-          .map(t => t.label);
-
-        return {
-          module: '📐 Ear: Triad Inversions & Pocket Grip Quality',
-          category: 'ear',
-          type: 'ear',
-          prompt:
-            'Listen to this 3-string pedal steel pocket triad (strummed then arpeggiated from lowest bass string to highest) and identify its Quality & Inversion:',
-          subPrompt:
-            'Pocket Grip Inversion Drill • Listen for whether the Root (1), Third (3/b3), or Fifth (5) sits in the lowest bass voice.',
-          answer: picked.label,
-          options: [...distractors, picked.label].sort(),
-          explanation: `That 3-string pocket voicing was ${picked.label}.`,
-          tonicMidi: baseRoot,
-          tonicLabel: 'Triad Root Reference',
-          earSequenceNotes
-        };
-      }
-
-      // =========================================================================
-      // 5. MELODIC, HARMONIC & PEDAL-GLISS INTERVALS (SANITIZED)
-      // =========================================================================
-      if (mod === 'ear-interval') {
-        const baseMidi = 55 + Math.floor(Math.random() * 14); // G3 to A4
-        const baseNote = new Note(baseMidi);
-        const picked = INTERVAL_CATALOG[Math.floor(Math.random() * INTERVAL_CATALOG.length)];
-        const styleRoll = Math.random();
-        const isDescending = styleRoll < 0.3;
-        const isHarmonic = styleRoll >= 0.3 && styleRoll < 0.65;
-        const secondMidi = isDescending ? baseMidi - picked.semitones : baseMidi + picked.semitones;
-        const secondNote = new Note(secondMidi);
-
-        const styleLabel = isHarmonic
-          ? 'Harmonic Dyad (Simultaneous)'
-          : isDescending
-          ? 'Melodic Descending'
-          : 'Melodic Ascending (with Pedal Bend Replay)';
-
-        const earSequenceNotes = isHarmonic
-          ? [
-              { midi: baseMidi, delaySec: 0, durationSec: 0.9 },
-              { midi: secondMidi, delaySec: 0.03, durationSec: 0.9 },
-              { midi: baseMidi, delaySec: 1.05, durationSec: 0.45 },
-              { midi: secondMidi, delaySec: 1.5, durationSec: 0.65 }
-            ]
-          : [
-              { midi: baseMidi, delaySec: 0, durationSec: 0.55 },
-              { midi: secondMidi, startMidi: baseMidi, delaySec: 0.6, durationSec: 0.75 }
-            ];
-
-        const distractors = INTERVAL_CATALOG.filter(i => i.name !== picked.name)
-          .sort(() => Math.random() - 0.5)
-          .slice(0, 3)
-          .map(i => i.name);
-
-        return {
-          module: '👂 Ear: Melodic, Harmonic & Bend Intervals',
-          category: 'ear',
-          type: 'ear',
-          prompt: `Listen to this ${styleLabel} interval on the pedal steel and identify the exact interval distance:`,
-          subPrompt:
-            'Click "Replay Audio" to hear the interval again, or "Play Reference Tone" to audition the starting pitch.',
-          answer: picked.name,
-          options: [...distractors, picked.name].sort(),
-          explanation: `${baseNote.getNameWithOctave()} → ${secondNote.getNameWithOctave()} is a ${picked.name} (${picked.semitones} semitones).`,
-          tonicMidi: baseMidi,
-          tonicLabel: 'Reference Tone',
-          earSequenceNotes
-        };
-      }
-
-      // =========================================================================
-      // 6. EXTENDED CHORD QUALITY RECOGNITION (SANITIZED)
-      // =========================================================================
-      if (mod === 'ear-dictation') {
-        const root = CHROMATIC_SHARP[Math.floor(Math.random() * 12)];
-        const qualMap: Record<string, string> = {
-          M: 'Major Triad (1–3–5)',
-          m: 'Minor Triad (1–b3–5)',
-          dom7: 'Dominant 7th (1–3–5–b7)',
-          M7: 'Major 7th (1–3–5–7)',
-          m7: 'Minor 7th (1–b3–5–b7)',
-          '6': 'Major 6th (1–3–5–6)',
-          m7b5: 'Half-Diminished m7b5 (1–b3–b5–b7)',
-          dim7: 'Diminished 7th (1–b3–b5–bb7)',
-          aug: 'Augmented Triad (1–3–#5)'
-        };
-        const qKeys = Object.keys(qualMap);
-        const targetQ = qKeys[Math.floor(Math.random() * qKeys.length)];
-        const chord = new Chord(root, targetQ, 'any');
-        const grips = findChordPositions(chord, psg, false);
-        if (grips.length > 0) {
-          const g = grips[Math.floor(Math.random() * Math.min(4, grips.length))];
-          const ansLabel = qualMap[targetQ];
-          const distractors = Object.values(qualMap)
-            .filter(v => v !== ansLabel)
-            .sort(() => Math.random() - 0.5)
-            .slice(0, 3);
-          const rootMidi = 60 + Note.pitchClassFromName(root);
-          return {
-            module: '🎧 Ear: Extended Chord Quality Recognition',
-            category: 'ear',
-            type: 'ear',
-            prompt: `Listen to this pedal steel voicing strummed on the ${currentNeck.toUpperCase()} neck and identify its chord quality by ear:`,
-            subPrompt:
-              'Click "Replay Audio" to hear the chord voicing again, or "Play Root Reference" to hear the chord root.',
-            answer: ansLabel,
-            options: [...distractors, ansLabel].sort(),
-            explanation: `That voicing was ${chord.name} (${ansLabel}) at Fret ${g.fret} (${g.mechLabel}).`,
-            strumNotesData: g.notesData,
-            strumMask: g.strings,
-            tonicMidi: rootMidi,
-            tonicLabel: 'Root Reference'
-          };
-        }
-      }
-
-      // =========================================================================
-      // 7. SCALE MODES & MELODIC DICTATION (SANITIZED)
-      // =========================================================================
-      if (mod === 'ear-scale-melody') {
-        const pattern =
-          MELODIC_PHRASE_PATTERNS[Math.floor(Math.random() * MELODIC_PHRASE_PATTERNS.length)];
-
-        const earSequenceNotes = pattern.semitones.map((semi, idx) => ({
-          midi: tonicMidi + semi,
-          delaySec: idx * 0.42,
-          durationSec: 0.45
-        }));
-
-        const staffSteps: TabStep[] = pattern.semitones.map(semi => ({
-          type: 'note',
-          duration: 'q',
-          notes: {
-            3: {
-              fret: Math.max(0, Math.min(24, semi)),
-              mechs: [],
-              art: 'pluck',
-              tie: false,
-              midi: tonicMidi + semi
-            }
-          }
-        }));
-
-        const distractors = MELODIC_PHRASE_PATTERNS.filter(p => p.label !== pattern.label)
-          .sort(() => Math.random() - 0.5)
-          .slice(0, 3)
-          .map(p => p.label);
-
-        return {
-          module: '🎶 Ear: Scale Modes & Melodic Dictation',
-          category: 'ear',
-          type: 'ear',
-          prompt:
-            'After hearing the cadential key center, listen to this 4-note pedal steel melodic phrase and identify its Nashville Scale-Degree contour:',
-          subPrompt:
-            'Click "Replay Cadence" to re-establish the tonic key center before replaying the 4-note phrase.',
-          answer: pattern.label,
-          options: [...distractors, pattern.label].sort(),
-          explanation: `In the Key of ${keyName}, those pitches followed the ${pattern.label} contour.`,
-          tonicMidi,
-          tonicLabel: 'Tonic Center',
-          earSequenceNotes,
-          staffSteps,
-          staffClef: 'treble'
-        };
-      }
-
-      // =========================================================================
-      // 8. NASHVILLE CADENCE & PROGRESSION DICTATION (SANITIZED)
-      // =========================================================================
-      if (mod === 'ear-cadence') {
-        const cad = CADENCE_PATTERNS[Math.floor(Math.random() * CADENCE_PATTERNS.length)];
-
-        const earProgressionChords: {
-          label: string;
-          notesData: any[];
-          mask?: any;
-          delaySec: number;
-        }[] = [];
-
-        cad.chords.forEach((cSpec, idx) => {
-          const cRootName = CHROMATIC_SHARP[(keyPc + cSpec.rel) % 12];
-          const chordObj = new Chord(cRootName, cSpec.qual, 'any');
-          const grips = findChordPositions(chordObj, psg, false);
-          const chosenGrip = grips[0];
-          if (chosenGrip && chosenGrip.notesData) {
-            earProgressionChords.push({
-              label: `${cSpec.deg} (${chordObj.name})`,
-              notesData: chosenGrip.notesData,
-              mask: chosenGrip.strings,
-              delaySec: idx * 0.85
-            });
-          }
-        });
-
-        const distractors = CADENCE_PATTERNS.filter(c => c.label !== cad.label)
-          .sort(() => Math.random() - 0.5)
-          .slice(0, 3)
-          .map(c => c.label);
-
-        const chordNamesList = cad.chords
-          .map(
-            cSpec =>
-              `${cSpec.deg} (${CHROMATIC_SHARP[(keyPc + cSpec.rel) % 12]}${
-                cSpec.qual === 'm' ? 'm' : cSpec.qual === 'dom7' ? '7' : ''
-              })`
-          )
-          .join(' → ');
-
-        return {
-          module: '🎹 Ear: Multi-Bar NNS Cadence & Turnaround ID',
-          category: 'ear',
-          type: 'ear',
-          prompt:
-            'Listen to this 4-chord pedal steel progression (starting on the 1 chord) and identify its Nashville Number cadence:',
-          subPrompt: '4 functional chords strummed in sequence relative to the established tonic.',
-          answer: cad.label,
-          options: [...distractors, cad.label].sort(),
-          explanation: `In the Key of ${keyName}, the progression was ${cad.label}: ${chordNamesList}.`,
-          tonicMidi,
-          tonicLabel: 'Tonic (1 Chord Root)',
-          earProgressionChords
-        };
-      }
-
-      // =========================================================================
-      // 9. STANDARD STAFF TO PEDAL STEEL TAB SIGHT-READING (SANITIZED - NO PITCH LEAK)
-      // =========================================================================
-      if (mod === 'staff-sightread') {
-        const targetStr = Math.floor(Math.random() * Math.min(8, psg.notes.length));
-        const targetFretNum = [0, 3, 5, 7, 8, 10, 12][Math.floor(Math.random() * 7)];
-        const usePedal = activeMechsPool.length > 0 && Math.random() > 0.45;
-        const chosenMech = usePedal
-          ? activeMechsPool[Math.floor(Math.random() * activeMechsPool.length)]
-          : null;
-
-        const tempPsg = psg.getCopy();
-        tempPsg.applyActuatedState(chosenMech ? { [chosenMech]: true } : {});
-        const cellD = tempPsg.getNoteAt(targetStr, targetFretNum);
-        const targetNote = cellD.note!;
-        const mechClean = chosenMech
-          ? `+${chosenMech.replace('_Half', '½').replace('_Full', 'Full')}`
-          : 'Open';
-        // Strictly sanitized: do NOT include targetNote name in option text!
-        const ansText = `String ${targetStr + 1} • Fret ${targetFretNum} (${mechClean})`;
-
-        const staffSteps: TabStep[] = [
-          {
-            type: 'note',
-            duration: 'h',
-            chordLabel: '',
-            notes: {
-              [targetStr]: {
-                fret: targetFretNum,
-                mechs: chosenMech ? [chosenMech] : [],
-                art: 'pluck',
-                tie: false,
-                midi: targetNote.num
-              }
-            }
-          }
-        ];
-
-        const distractors: string[] = [];
-        for (let i = 0; i < 10 && distractors.length < 3; i++) {
-          const dStr = (targetStr + i + 1) % psg.notes.length;
-          const dFret = (targetFretNum + (i % 3) * 2 + 1) % 13;
-          const cand = `String ${dStr + 1} • Fret ${dFret} (${mechClean})`;
-          if (cand !== ansText && !distractors.includes(cand)) {
-            distractors.push(cand);
-          }
-        }
-
-        return {
-          module: '🎼 Standard Staff to Pedal Steel Tab',
-          category: 'notation',
-          type: 'staff-sightread',
-          prompt: `Sight-read the engraved note on the Standard Staff below and select the matching ${currentNeck.toUpperCase()} Pedal Steel String & Fret position:`,
-          subPrompt: 'Read the staff line/space and clef below to determine the concert pitch and its copedent location.',
-          answer: ansText,
-          options: [...distractors, ansText].sort(),
-          explanation: `The engraved note is ${targetNote.getNameWithOctave()} (MIDI ${targetNote.num}), played on String ${targetStr + 1} at Fret ${targetFretNum} (${mechClean}).`,
-          previewNote: targetNote,
-          staffSteps,
-          staffClef: 'grand'
-        };
-      }
-
-      // =========================================================================
-      // 10. HARMONIZED PAIRS & SCALE POCKET RECALL
-      // =========================================================================
-      if (mod === 'scale-pocket') {
-        const e9Questions = [
-          {
-            q: 'On standard E9th, which two strings form the classic Major/Minor 3rds & 6ths harmonized scale track using the B Pedal and F Knee Lever (LKL)?',
-            a: 'Strings 4 & 6 (Upper E and G# Dyad Track)',
-            opts: [
-              'Strings 4 & 6 (Upper E and G# Dyad Track)',
-              'Strings 5 & 8 (Middle B and Lower E Track)',
-              'Strings 3 & 5 (High G# and B Track)',
-              'Strings 1 & 2 (Chromatic F# and D# Track)'
-            ],
-            exp: 'Strings 4 & 6 (E and G#) form the primary upper-register harmonized dyad track on E9th using B+C pedals and B+LKL (F lever).'
-          },
-          {
-            q: 'On E9th, when playing harmonized scale dyads on Strings 5 & 8, engaging Pedal A + LKL (F Lever) produces what harmonic interval at the same fret?',
-            a: 'A Major 3rd / Major 6th dyad (1st-inversion triad foundation)',
-            opts: [
-              'A Major 3rd / Major 6th dyad (1st-inversion triad foundation)',
-              'A Tritone b5 dyad',
-              'A Minor 2nd cluster',
-              'An Open Octave'
-            ],
-            exp: 'Raising String 5 a whole step with Pedal A (B→C#) and raising String 8 a half step with LKL (E→F) creates a Major 3rd/6th dyad.'
-          },
-          {
-            q: 'What defines a playable "5-Fret Scale Pocket" on the pedal steel guitar?',
-            a: 'A 4–5 fret zone where all 7 diatonic scale degrees are playable using pedals/levers with minimal bar travel',
-            opts: [
-              'A 4–5 fret zone where all 7 diatonic scale degrees are playable using pedals/levers with minimal bar travel',
-              'Playing a scale on a single string across 12 frets',
-              'Tuning all 10 strings to the same pitch',
-              'Only playing open strings at Fret 0'
-            ],
-            exp: '5-Fret Scale Pockets combine horizontal string groups with A, B, and LKL/LKR pulls so you can play complete 7-note scales inside a 4–5 fret box.'
-          }
-        ];
-        const item = e9Questions[Math.floor(Math.random() * e9Questions.length)];
-        return {
-          module: '🎸 Harmonized Pairs & Scale Pockets',
-          category: 'harmony',
-          type: 'mc',
-          prompt: item.q,
-          answer: item.a,
-          options: item.opts.sort(),
-          explanation: item.exp
-        };
-      }
-
-      // =========================================================================
-      // 11. NASHVILLE NUMBER & FUNCTIONAL HARMONY RECALL
-      // =========================================================================
-      if (mod === 'nns-harmony') {
-        const keyRoot = ['C', 'G', 'D', 'A', 'E', 'F'][Math.floor(Math.random() * 6)];
-        const kPc = Note.pitchClassFromName(keyRoot);
-        const scenarios = [
-          {
-            deg: '4-',
-            role: 'Minor Plagal Borrowed Subdominant (iv)',
-            semitones: 5,
-            suffix: 'm'
-          },
-          {
-            deg: '27 (V7/V)',
-            role: 'Secondary Dominant of the 5 Chord (II7)',
-            semitones: 2,
-            suffix: '7'
-          },
-          {
-            deg: '6-',
-            role: 'Relative Minor Tonic (vi) — E9th B+C Pedals at Open Fret',
-            semitones: 9,
-            suffix: 'm'
-          },
-          {
-            deg: 'b7',
-            role: 'Mixolydian Subtonic / Backdoor Cadence Chord (bVII)',
-            semitones: 10,
-            suffix: ''
-          },
-          {
-            deg: '37 (V7/vi)',
-            role: 'Secondary Dominant resolving to the 6- Relative Minor (III7)',
-            semitones: 4,
-            suffix: '7'
-          }
-        ];
-        const picked = scenarios[Math.floor(Math.random() * scenarios.length)];
-        const targetRoot = CHROMATIC_SHARP[(kPc + picked.semitones) % 12];
-        const ans = `${targetRoot}${picked.suffix} — ${picked.role}`;
-        const distractors = scenarios
-          .filter(s => s.deg !== picked.deg)
-          .sort(() => Math.random() - 0.5)
-          .slice(0, 3)
-          .map(s => `${CHROMATIC_SHARP[(kPc + s.semitones) % 12]}${s.suffix} — ${s.role}`);
-
-        return {
-          module: '📋 Nashville Number & Borrowed Harmony',
-          category: 'harmony',
-          type: 'mc',
-          prompt: `In a Nashville Number Chart in the Key of ${keyRoot}, what concert chord and harmonic function does "${picked.deg}" represent?`,
-          answer: ans,
-          options: [...distractors, ans].sort(),
-          explanation: `In the Key of ${keyRoot}, NNS degree "${picked.deg}" is ${targetRoot}${picked.suffix} (${picked.role}).`
-        };
-      }
-
-      // =========================================================================
-      // 12. COPEDENT MECHANIC RECALL
-      // =========================================================================
-      if (mod === 'copedent-mech' && activeMechsPool.length > 0) {
-        const targetMech = activeMechsPool[Math.floor(Math.random() * activeMechsPool.length)];
-        const pulls = psg.pedals[targetMech];
-        const changedIndices = pulls.map((v, i) => (v !== 0 ? i : -1)).filter(i => i !== -1);
-        const targetStrIdx = changedIndices[Math.floor(Math.random() * changedIndices.length)];
-        const delta = pulls[targetStrIdx];
-        const openNote = psg.getNoteAt(targetStrIdx, 0).openFretNote!;
-        const bentNote = openNote.addHalfSteps(delta);
-        const dirWord = delta > 0 ? 'raises' : 'lowers';
-        const cleanMech = targetMech.replace('_Half', ' ½').replace('_Full', ' Full');
-        const distractors = activeMechsPool
-          .filter(m => m !== targetMech)
-          .map(m => m.replace('_Half', ' ½').replace('_Full', ' Full'))
-          .sort(() => Math.random() - 0.5)
-          .slice(0, 3);
-        const options = [...new Set([cleanMech, ...distractors])].sort();
-
-        return {
-          module: '⚙️ Copedent Changer & Split Mechanics',
-          category: 'copedent',
-          type: 'mc',
-          prompt: `On the ${currentNeck.toUpperCase()} neck (Open Fret 0), which mechanism ${dirWord} String ${targetStrIdx + 1} by ${delta > 0 ? '+' : ''}${delta} semitone${Math.abs(delta) > 1 ? 's' : ''}?`,
-          answer: cleanMech,
-          options,
-          explanation: `${cleanMech} ${dirWord} String ${targetStrIdx + 1} (${openNote.getNameWithOctave()} → ${bentNote.getNameWithOctave()}).`,
-          previewNote: bentNote,
-          previewStartNote: openNote
-        };
-      }
-
-      // =========================================================================
-      // 13. CHORD GRIP ANATOMY (SANITIZED)
-      // =========================================================================
-      if (mod === 'grip-anatomy') {
-        const root = CHROMATIC_SHARP[Math.floor(Math.random() * 12)];
-        const qual = ['M', 'm', 'dom7', 'M7', 'm7', '6'][Math.floor(Math.random() * 6)];
-        const chord = new Chord(root, qual, 'any');
-        const grips = findChordPositions(chord, psg, false);
-        if (grips.length > 0) {
-          const g = grips[Math.floor(Math.random() * Math.min(8, grips.length))];
-          const activeStrings = g.strings.map((r, i) => (r ? i : -1)).filter(i => i !== -1);
-          const targetS = activeStrings[Math.floor(Math.random() * activeStrings.length)];
-          const roleCode = String(g.strings[targetS]);
-          const ansName = FUNCTION_NAMES[roleCode] || 'Root';
-          const distractors = [
-            'Root',
-            'Major 3rd',
-            'Minor 3rd',
-            'Perfect 5th',
-            'Major 6th',
-            'Minor 7th',
-            'Major 7th'
-          ]
-            .filter(n => n !== ansName)
-            .sort(() => Math.random() - 0.5)
-            .slice(0, 3);
-
-          return {
-            module: '🧩 Chord Grip & Voicing Anatomy',
-            category: 'harmony',
-            type: 'grip-diagram',
-            prompt: `In this ${chord.name} grip at Fret ${g.fret} (${g.mechLabel}), what is the harmonic interval role of String ${targetS + 1} (marked '?')?`,
-            grip: g,
-            targetStringIdx: targetS,
-            answer: ansName,
-            options: [...distractors, ansName].sort(),
-            explanation: `At Fret ${g.fret} (${g.mechLabel}), String ${targetS + 1} sounds ${
-              g.notesData?.[targetS]?.note?.getNameWithOctave() || ''
-            }, which is the ${ansName} (${roleCode}) of ${chord.name}.`,
-            strumNotesData: g.notesData,
-            strumMask: g.strings
-          };
-        }
-      }
-
-      // =========================================================================
-      // 14. SAME-FRET PEDAL PIVOTS
-      // =========================================================================
-      if (mod === 'pedal-pivot') {
-        const pivotFret = [3, 5, 7, 8, 10][Math.floor(Math.random() * 5)];
-        const combos = (psg.allMechanisms || [])
-          .filter(
-            m => m.startsWith('P') || ['A', 'B', 'C', 'LKL', 'LKR', 'RKL', 'RKR'].includes(m)
-          )
-          .map(m => [m]);
-        const chosenCombo = combos[Math.floor(Math.random() * combos.length)] || [];
-        const tempPsg = psg.getCopy();
-        const act: Record<string, boolean> = {};
-        chosenCombo.forEach(m => {
-          act[m] = true;
-        });
-        tempPsg.applyActuatedState(act);
-        const notesData = tempPsg.getNotesAt(pivotFret);
-        const quals = ['M', 'm', 'dom7', 'M7', 'm7', '6'];
-        let matchedChord: Chord | null = null;
-        for (const r of CHROMATIC_SHARP) {
-          for (const q of quals) {
-            const tc = new Chord(r, q, 'any');
-            if (tc.evaluateVoicingAtFret(notesData, new Set())) {
-              matchedChord = tc;
-              break;
-            }
-          }
-          if (matchedChord) break;
-        }
-        if (matchedChord) {
-          const ansLabel = chosenCombo.join(' + ');
-          const otherLabels = psg.allMechanisms.filter(m => m !== chosenCombo[0]).slice(0, 3);
-          return {
-            module: '🧭 Same-Fret Voice-Leading Pivots',
-            category: 'harmony',
-            type: 'mc',
-            prompt: `Keeping the bar stationary at Fret ${pivotFret}, engaging which mechanism pivots the ${currentNeck.toUpperCase()} neck into a complete ${matchedChord.name} voicing?`,
-            answer: ansLabel,
-            options: [...new Set([ansLabel, ...otherLabels])].sort(),
-            explanation: `At Fret ${pivotFret}, engaging ${ansLabel} produces the tones of ${matchedChord.name}.`,
-            strumNotesData: notesData
-          };
-        }
-      }
-
-      // =========================================================================
-      // 15 & 16. FRETBOARD NOTE RADAR & STRING TARGET FINDER (SANITIZED)
-      // =========================================================================
-      const useMech =
-        (mode === 'levels' && level >= 2) || (mode !== 'levels' && Math.random() > 0.45);
-      const chosenMech =
-        useMech && activeMechsPool.length
-          ? activeMechsPool[Math.floor(Math.random() * activeMechsPool.length)]
-          : null;
-      const tempPsg = psg.getCopy();
-      tempPsg.applyActuatedState(chosenMech ? { [chosenMech]: true } : {});
-      const cellD = tempPsg.getNoteAt(sIdx, fret);
-      const ansNote = cellD.note!.getName();
-      const mechText = chosenMech
-        ? `with ${chosenMech.replace('_Half', ' ½').replace('_Full', ' Full')} engaged`
-        : '(Open / Pedals Up)';
-
-      if (mod === 'string-target') {
-        const targetFret = Math.floor(Math.random() * 12);
-        const targetCell = tempPsg.getNoteAt(sIdx, targetFret);
-        const targetName = targetCell.note!.getName();
-        return {
-          module: '🎯 String Target Finder',
-          category: 'fretboard',
-          type: 'fretboard-click',
-          prompt: `Click the fret along String ${sIdx + 1} ${mechText} that produces pitch class ${targetName}:`,
-          targetStringIdx: sIdx,
-          targetNoteName: targetName,
-          mechKey: chosenMech,
-          answer: `Fret ${targetFret}`,
-          explanation: `On String ${sIdx + 1} ${mechText}, ${targetName} is located at Fret ${targetFret}.`,
-          previewNote: targetCell.note!
-        };
-      }
-
-      return {
-        module: '📍 Fretboard Note Radar',
-        category: 'fretboard',
-        type: 'chromatic-pad',
-        prompt: `Identify the concert pitch class on String ${sIdx + 1} at Fret ${fret} ${mechText}:`,
-        targetStringIdx: sIdx,
-        targetFret: fret,
-        mechKey: chosenMech,
-        answer: ansNote,
-        explanation: `String ${sIdx + 1} at Fret ${fret} ${mechText} sounds ${cellD.note!.getNameWithOctave()}.`,
-        previewNote: cellD.note!,
-        previewStartNote: cellD.openFretNote!
-      };
-    },
-    [mode, earWorld, level, fretRange, selectedMods, psg, currentNeck, earTonicKey]
-  );
-
-  const handleStartSession = () => {
+  const handleStartSession = (overrideQuestionList?: QuizQuestion[]) => {
     soundEngine.stopAllVoices();
-    setIsPlaying16BarNns(false);
     setScore(0);
     setAttempted(0);
     setStreak(0);
@@ -1536,25 +1621,40 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     setCurrentIdx(0);
     setAnsweredCurrent(false);
     setLastFeedback(null);
+    setSessionAttempts([]);
+    setSessionSummaryOpen(false);
 
-    let firstList: QuizQuestion[] = [];
+    const maxFret = mode === 'levels' ? (level >= 3 ? 24 : 12) : fretRange;
+    const allowedMods = resolveAllowedModules();
+    const targetCount = mode === 'timetrial' ? 40 : questionCount;
+
+    const queue =
+      overrideQuestionList && overrideQuestionList.length > 0
+        ? overrideQuestionList
+        : buildSessionQuestionQueue(targetCount, {
+            allowedMods,
+            psg,
+            currentNeck,
+            earTonicKey,
+            maxFret,
+            failedSignatures: failedSignaturesRef.current,
+            encounteredSignatures: encounteredSignaturesRef.current
+          });
+
     if (mode === 'timetrial') {
       setBlitzRemainingSec(blitzSec);
-      firstList = [generateSingleQuestion()];
-    } else {
-      firstList = Array.from({ length: questionCount }, () => generateSingleQuestion());
     }
-    setQuestions(firstList);
+
+    setQuestions(queue);
     setSessionActive(true);
 
-    if (autoPlayEarAudio && firstList[0] && firstList[0].type === 'ear') {
+    if (autoPlayEarAudio && queue[0] && queue[0].type === 'ear') {
       soundEngine.scheduleTimeout(() => {
-        playQuestionAudio(firstList[0]);
+        playQuestionAudio(queue[0]);
       }, 150);
     }
   };
 
-  // Auto-play ear audio when advancing to a new ear question
   React.useEffect(() => {
     if (!sessionActive || !autoPlayEarAudio) return;
     const q = questions[currentIdx];
@@ -1566,7 +1666,6 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     }
   }, [sessionActive, currentIdx, answeredCurrent, autoPlayEarAudio, questions, playQuestionAudio]);
 
-  // Blitz Timer
   React.useEffect(() => {
     if (!sessionActive || mode !== 'timetrial') return;
     const timer = setInterval(() => {
@@ -1582,30 +1681,36 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     return () => clearInterval(timer);
   }, [sessionActive, mode]);
 
-  const handleFinishSession = () => {
+  const handleFinishSession = (finalScoreOverride?: number, finalAttemptedOverride?: number, finalBestStreakOverride?: number) => {
     soundEngine.stopAllVoices();
     setSessionActive(false);
-    const elapsedMin = mode === 'timetrial' ? blitzSec / 60 : Math.max(0.25, attempted * 0.12);
-    const qpm = score / elapsedMin;
-    const acc = attempted > 0 ? Math.round((score / attempted) * 100) : 0;
+    setSessionSummaryOpen(true);
+
+    const finalScore = finalScoreOverride !== undefined ? finalScoreOverride : score;
+    const finalAttempted = finalAttemptedOverride !== undefined ? finalAttemptedOverride : attempted;
+    const finalBestStreak = finalBestStreakOverride !== undefined ? finalBestStreakOverride : bestStreak;
+
+    const elapsedMin = mode === 'timetrial' ? blitzSec / 60 : Math.max(0.25, finalAttempted * 0.12);
+    const qpm = finalScore / elapsedMin;
+    const acc = finalAttempted > 0 ? Math.round((finalScore / finalAttempted) * 100) : 0;
     const modeLabel =
       mode === 'timetrial'
         ? `Blitz ${blitzSec}s`
         : mode === 'ear_academy'
         ? `Functional Ear World ${earWorld}`
         : mode === 'levels'
-        ? `Level ${level}`
-        : 'Custom';
+        ? `Applied Steel Tier ${level}`
+        : 'Custom Curriculum';
 
-    if (attempted > 0) {
+    if (finalAttempted > 0) {
       saveScoreEntry({
         neck: currentNeck,
         modeLabel,
-        score,
-        attempted,
+        score: finalScore,
+        attempted: finalAttempted,
         accuracy: acc,
         qpm,
-        bestStreak,
+        bestStreak: finalBestStreak,
         date: new Date().toLocaleDateString()
       });
     }
@@ -1613,25 +1718,56 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
   const handleAnswer = (isCorrect: boolean, userChoice: string, q: QuizQuestion) => {
     if (answeredCurrent && mode !== 'timetrial') return;
-    setAttempted(prev => prev + 1);
+
+    const nextAttempted = attempted + 1;
+    const nextScore = isCorrect ? score + 1 : score;
+    const nextStreak = isCorrect ? streak + 1 : 0;
+    const nextBestStreak = Math.max(bestStreak, nextStreak);
+
+    setAttempted(nextAttempted);
+    setScore(nextScore);
+    setStreak(nextStreak);
+    setBestStreak(nextBestStreak);
     recordModuleAttempt(q.module, isCorrect);
 
-    if (isCorrect) {
-      setScore(prev => prev + 1);
-      setStreak(prev => {
-        const next = prev + 1;
-        if (next > bestStreak) setBestStreak(next);
-        return next;
-      });
-    } else {
-      setStreak(0);
+    if (q.signatureKey) {
+      encounteredSignaturesRef.current.add(q.signatureKey);
+      if (isCorrect) {
+        failedSignaturesRef.current.delete(q.signatureKey);
+      } else {
+        failedSignaturesRef.current.add(q.signatureKey);
+      }
     }
+
+    setSessionAttempts(prev => [
+      ...prev,
+      {
+        questionIndex: currentIdx + 1,
+        module: q.module,
+        prompt: q.prompt,
+        userChoice,
+        correctAnswer: q.answer,
+        isCorrect,
+        explanation: q.explanation
+      }
+    ]);
 
     if (q.previewNote) onAuditionNote(q.previewNote);
     else if (q.strumNotesData) onStrumGrip(q.strumNotesData, q.strumMask);
 
     if (mode === 'timetrial') {
-      setQuestions(prev => [...prev, generateSingleQuestion()]);
+      if (currentIdx + 1 >= questions.length) {
+        const more = buildSessionQuestionQueue(20, {
+          allowedMods: resolveAllowedModules(),
+          psg,
+          currentNeck,
+          earTonicKey,
+          maxFret: fretRange,
+          failedSignatures: failedSignaturesRef.current,
+          encounteredSignatures: encounteredSignaturesRef.current
+        });
+        setQuestions(prev => [...prev, ...more]);
+      }
       setCurrentIdx(ci => ci + 1);
       return;
     }
@@ -1646,14 +1782,257 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   const bestQpm = scoreboard.reduce((max, s) => Math.max(max, s.qpm || 0), 0);
   const bestHistoricalStreak = scoreboard.reduce((max, s) => Math.max(max, s.bestStreak || 0), 0);
 
+  const renderFullPaletteAnswerBoard = (q: QuizQuestion) => {
+    const boardType = q.boardType;
+
+    // 1. Complete 12-Pitch Chromatic Answer Board
+    if (q.type === 'chromatic-pad' || boardType === 'chromatic') {
+      return (
+        <div
+          data-testid="full-palette-answer-board"
+          data-board-type="chromatic-12"
+          className="space-y-2"
+        >
+          <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+            <span className="font-bold uppercase text-sky-400">
+              Full 12-Pitch Chromatic Answer Board (Static Spatial Layout)
+            </span>
+            <span>All 12 Pitch Classes</span>
+          </div>
+          <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-1.5">
+            {CHROMATIC_SHARP.map((sName, cIdx) => {
+              const isSelected = answeredCurrent && lastFeedback?.userChoice === sName;
+              const isCorrectAns = answeredCurrent && q.answer === sName;
+              return (
+                <button
+                  key={sName}
+                  type="button"
+                  data-testid={`quiz-option-${cIdx}`}
+                  onClick={() => handleAnswer(sName === q.answer, sName, q)}
+                  className={`h-14 px-2 rounded-xl border font-mono text-xs font-extrabold transition-colors flex flex-col items-center justify-center cursor-pointer ${
+                    isCorrectAns
+                      ? 'bg-emerald-600 border-emerald-300 text-white shadow'
+                      : isSelected
+                      ? 'bg-rose-700 border-rose-400 text-white'
+                      : 'bg-slate-900 hover:bg-sky-600 border-slate-700 text-white'
+                  }`}
+                >
+                  <span>{sName}</span>
+                  {sName.includes('#') && (
+                    <span className="text-[10px] text-slate-300 font-normal">
+                      {CHROMATIC_FLAT[cIdx]}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    // 2. Complete 13-Fret String Target Selector Board
+    if (q.type === 'fretboard-click' || boardType === 'fretboard-click') {
+      return (
+        <div
+          data-testid="full-palette-answer-board"
+          data-board-type="fretboard-13"
+          className="space-y-2"
+        >
+          <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+            <span className="font-bold uppercase text-sky-400">
+              Full 13-Fret String Selector Board — String {(q.targetStringIdx || 0) + 1}
+            </span>
+            <span>Frets 0 – 12</span>
+          </div>
+          <div className="grid grid-cols-4 sm:grid-cols-7 lg:grid-cols-13 gap-1.5">
+            {Array.from({ length: 13 }, (_, f) => {
+              const tempPsg = psg.getCopy();
+              tempPsg.applyActuatedState(q.mechKey ? { [q.mechKey]: true } : {});
+              const cell = tempPsg.getNoteAt(q.targetStringIdx || 0, f);
+              const nName = cell.note!.getName();
+              const isAns = nName === q.targetNoteName;
+              const choiceLabel = `Fret ${f}`;
+              const isSelected = answeredCurrent && lastFeedback?.userChoice === choiceLabel;
+              const isCorrectHighlight = answeredCurrent && isAns;
+
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  data-testid={`quiz-option-${f}`}
+                  onClick={() => handleAnswer(isAns, choiceLabel, q)}
+                  className={`h-12 rounded-xl border text-center font-mono text-xs font-extrabold transition-colors cursor-pointer ${
+                    isCorrectHighlight
+                      ? 'bg-emerald-600 border-emerald-300 text-white shadow'
+                      : isSelected
+                      ? 'bg-rose-700 border-rose-400 text-white'
+                      : 'bg-slate-900 hover:bg-sky-600 border-slate-700 text-white'
+                  }`}
+                >
+                  Fret {f}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    // 3. Complete 12-Degree Scale Degree / Roman Numeral Board
+    if (boardType === 'scale-degree') {
+      return (
+        <div
+          data-testid="full-palette-answer-board"
+          data-board-type="scale-degree-12"
+          className="space-y-2"
+        >
+          <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+            <span className="font-bold uppercase text-emerald-400">
+              Complete 12-Degree Scale Degree &amp; Roman Numeral Answer Board
+            </span>
+            <span>Degrees 1 – 7 + Chromatic Alterations</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
+            {FUNCTIONAL_SCALE_DEGREES.map((degItem, dIdx) => {
+              const isSelected = answeredCurrent && lastFeedback?.userChoice === degItem.label;
+              const isCorrectAns = answeredCurrent && q.answer === degItem.label;
+              return (
+                <button
+                  key={degItem.degree}
+                  type="button"
+                  data-testid={`quiz-option-${dIdx}`}
+                  onClick={() => handleAnswer(degItem.label === q.answer, degItem.label, q)}
+                  className={`min-h-[60px] p-2.5 rounded-xl border text-left font-mono transition-colors flex flex-col justify-between cursor-pointer ${
+                    isCorrectAns
+                      ? 'bg-emerald-600 border-emerald-300 text-white shadow'
+                      : isSelected
+                      ? 'bg-rose-700 border-rose-400 text-white'
+                      : degItem.diatonic
+                      ? 'bg-slate-900 hover:bg-emerald-700 border-slate-700 text-white'
+                      : 'bg-slate-950 hover:bg-sky-700 border-slate-800 text-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-extrabold text-amber-300">
+                      Deg {degItem.degree}
+                    </span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 font-bold">
+                      {degItem.roman}
+                    </span>
+                  </div>
+                  <div className="text-[10.5px] leading-snug line-clamp-1 opacity-90">
+                    {degItem.label.split('—')[1]?.trim() || degItem.label}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    // 4. Complete 12-Interval Chromatic Board
+    if (boardType === 'interval') {
+      return (
+        <div
+          data-testid="full-palette-answer-board"
+          data-board-type="interval-12"
+          className="space-y-2"
+        >
+          <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+            <span className="font-bold uppercase text-emerald-400">
+              Complete 12-Interval Chromatic Answer Board (m2 through Octave)
+            </span>
+            <span>All 12 Intervals</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
+            {INTERVAL_CATALOG.map((intItem, iIdx) => {
+              const isSelected = answeredCurrent && lastFeedback?.userChoice === intItem.name;
+              const isCorrectAns = answeredCurrent && q.answer === intItem.name;
+              return (
+                <button
+                  key={intItem.short}
+                  type="button"
+                  data-testid={`quiz-option-${iIdx}`}
+                  onClick={() => handleAnswer(intItem.name === q.answer, intItem.name, q)}
+                  className={`min-h-[58px] p-2.5 rounded-xl border text-left font-mono transition-colors flex flex-col justify-between cursor-pointer ${
+                    isCorrectAns
+                      ? 'bg-emerald-600 border-emerald-300 text-white shadow'
+                      : isSelected
+                      ? 'bg-rose-700 border-rose-400 text-white'
+                      : 'bg-slate-900 hover:bg-sky-600 border-slate-700 text-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-amber-300">{intItem.short}</span>
+                    <span className="text-[10px] text-slate-400">{intItem.semitones} st</span>
+                  </div>
+                  <div className="text-[10.5px] leading-tight truncate">{intItem.name}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    // 5. Generic Full-Palette Static Contextual Board (6 to 12 static options)
+    const boardOptions = q.options || [];
+    const gridColsClass =
+      boardOptions.length >= 9
+        ? 'grid-cols-1 sm:grid-cols-3 lg:grid-cols-3'
+        : boardOptions.length === 8
+        ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+        : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
+
+    return (
+      <div
+        data-testid="full-palette-answer-board"
+        data-board-type={boardType || 'contextual-palette'}
+        className="space-y-2"
+      >
+        <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+          <span className="font-bold uppercase text-sky-400">
+            Full Contextual Selector Board ({boardOptions.length} Complete Module Options)
+          </span>
+          <span>Static Input Positions</span>
+        </div>
+        <div className={`grid ${gridColsClass} gap-2`}>
+          {boardOptions.map((opt, optIdx) => {
+            const isSelected = answeredCurrent && lastFeedback?.userChoice === opt;
+            const isCorrectAns = answeredCurrent && q.answer === opt;
+            return (
+              <button
+                key={opt}
+                type="button"
+                data-testid={`quiz-option-${optIdx}`}
+                onClick={() => handleAnswer(opt === q.answer, opt, q)}
+                className={`min-h-[56px] p-3 rounded-xl border text-xs font-bold text-left font-mono transition-colors flex items-center cursor-pointer ${
+                  isCorrectAns
+                    ? 'bg-emerald-600 border-emerald-300 text-white shadow'
+                    : isSelected
+                    ? 'bg-rose-700 border-rose-400 text-white'
+                    : 'bg-slate-900 hover:bg-sky-600 border-slate-700 text-white'
+                }`}
+              >
+                {opt}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="text-xs font-mono text-slate-400">
           <span className="text-emerald-400 font-bold">
-            CLEAN-ROOM FUNCTIONAL EAR TRAINER &amp; PEDAGOGICAL ACADEMY
+            EAR TRAINER &amp; PEDAL STEEL APPLIED STUDIES
           </span>{' '}
-          — Cadential Priming • Scale Degrees • NNS Harmony • Lead Voice Separation • Triad Inversions
+          — Cadential Priming • Full-Palette Answer Boards • Copedent Mechanics • Spaced Recall
         </div>
         <ModuleLayoutToolbar
           onExpandAll={layout.expandAll}
@@ -1664,15 +2043,24 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
       {layout.order.map((sectionId, idx) => {
         // =====================================================================
-        // MODULE 1: INTERACTIVE TRAINER & FUNCTIONAL EAR TRAINING ARENA
+        // MODULE 1: EAR TRAINER & PEDAL STEEL APPLIED STUDIES ARENA
         // =====================================================================
         if (sectionId === 'trainer_arena') {
+          const finalAccuracy = attempted > 0 ? Math.round((score / attempted) * 100) : 0;
+          const starCount = finalAccuracy >= 90 ? 3 : finalAccuracy >= 70 ? 2 : 1;
+          const milestoneBadge =
+            finalAccuracy >= 90
+              ? '🏆 Gold Conservatory Master'
+              : finalAccuracy >= 70
+              ? '🥈 Silver Session Pro'
+              : '🥉 Bronze Studio Apprentice';
+
           return (
             <ModularSection
               key={sectionId}
               id={sectionId}
-              title="Clean-Room Functional Ear Trainer & Pedagogical Quiz Arena"
-              badge={`${TRAINER_MODULES_META.length} Modules • 5 Functional Ear Worlds`}
+              title="Ear Trainer & Pedal Steel Applied Studies Arena"
+              badge="8 Functional Ear Modules • 8 Pedal Steel Applied Modules"
               isCollapsed={Boolean(layout.collapsed[sectionId])}
               onToggleCollapse={() => layout.toggleCollapse(sectionId)}
               onMoveUp={() => layout.moveSection(sectionId, 'up')}
@@ -1687,10 +2075,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
                   <div>
                     <h2 className="text-base font-console uppercase tracking-wider font-bold text-white">
-                      Clean-Room Functional Ear Trainer &amp; Pedal Steel Academy
+                      Ear Trainer &amp; Pedal Steel Applied Studies
                     </h2>
                     <p className="text-xs text-slate-400">
-                      Cadential Priming (I–IV–V–I) • Scale Degrees Relative to Tonic • NNS Functional Progressions • Melodic Lead Over Chords • Triad Inversions.
+                      Choose between general <strong className="text-emerald-300">Functional Ear Training</strong> (scale degrees, NNS harmony, intervals) and instrument-specific <strong className="text-sky-300">Pedal Steel Applied Studies</strong> (copedent mechanics, split tunings, bar pockets &amp; pivots).
                     </p>
                   </div>
                   <div className="inline-flex flex-wrap rounded-sm bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
@@ -1700,14 +2088,15 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       onClick={() => {
                         setMode('ear_academy');
                         setSessionActive(false);
+                        setSessionSummaryOpen(false);
                       }}
-                      className={`px-3 py-1 rounded-sm font-bold cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-sm font-bold cursor-pointer ${
                         mode === 'ear_academy'
                           ? 'bg-emerald-600 text-white shadow'
                           : 'text-emerald-300 hover:text-white'
                       }`}
                     >
-                      🎧 FUNCTIONAL EAR ACADEMY
+                      🎧 FUNCTIONAL EAR TRAINING
                     </button>
                     <button
                       type="button"
@@ -1715,14 +2104,15 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       onClick={() => {
                         setMode('levels');
                         setSessionActive(false);
+                        setSessionSummaryOpen(false);
                       }}
-                      className={`px-3 py-1 rounded-sm font-bold cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-sm font-bold cursor-pointer ${
                         mode === 'levels'
                           ? 'bg-sky-600 text-white shadow'
-                          : 'text-slate-300 hover:text-white'
+                          : 'text-sky-300 hover:text-white'
                       }`}
                     >
-                      PROGRESSIVE TIERS
+                      🎸 PEDAL STEEL APPLIED STUDIES
                     </button>
                     <button
                       type="button"
@@ -1730,10 +2120,11 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       onClick={() => {
                         setMode('custom');
                         setSessionActive(false);
+                        setSessionSummaryOpen(false);
                       }}
-                      className={`px-3 py-1 rounded-sm font-bold cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-sm font-bold cursor-pointer ${
                         mode === 'custom'
-                          ? 'bg-sky-600 text-white shadow'
+                          ? 'bg-indigo-600 text-white shadow'
                           : 'text-slate-300 hover:text-white'
                       }`}
                     >
@@ -1745,8 +2136,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       onClick={() => {
                         setMode('timetrial');
                         setSessionActive(false);
+                        setSessionSummaryOpen(false);
                       }}
-                      className={`px-3 py-1 rounded-sm font-bold cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-sm font-bold cursor-pointer ${
                         mode === 'timetrial'
                           ? 'bg-amber-500 text-slate-950 shadow'
                           : 'text-amber-300 hover:text-white'
@@ -1757,129 +2149,259 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   </div>
                 </div>
 
-                {/* 16-Bar Nashville Number System (NNS) Progression Continuity & Polyphony Player */}
-                <div
-                  data-testid="nns-16bar-progression-panel"
-                  className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5 font-mono"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-extrabold text-amber-400 uppercase">
-                        🎸 16-Bar Nashville Number System (NNS) Harmonic Progression Continuity Studio
-                      </div>
-                      <div className="text-[11px] text-slate-400">
-                        Audition a full 16-bar voice-led NNS progression in Key of {earTonicKey} with voice-stealing polyphony management (Max {soundEngine.getMaxPolyphony()} voices).
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <select
-                        aria-label="Ear Training Tonic Key"
-                        data-testid="ear-tonic-key-select"
-                        value={earTonicKey}
-                        onChange={e => setEarTonicKey(e.target.value)}
-                        className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-xs font-bold text-amber-300"
-                      >
-                        {['C', 'G', 'D', 'A', 'E', 'F', 'Bb', 'Eb'].map(k => (
-                          <option key={k} value={k}>
-                            Key Center: {k}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        data-testid="play-cadence-anchor-btn"
-                        onClick={() =>
-                          playCadentialAnchorOnly(60 + Note.pitchClassFromName(earTonicKey))
-                        }
-                        className="px-3 py-1.5 rounded-lg bg-sky-600/30 hover:bg-sky-600/50 border border-sky-400/50 text-xs font-bold text-sky-200 cursor-pointer"
-                      >
-                        🎹 Play I–IV–V–I Cadence
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="play-16bar-nns-btn"
-                        onClick={handlePlay16BarNnsProgression}
-                        className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold text-white shadow cursor-pointer ${
-                          isPlaying16BarNns
-                            ? 'bg-rose-600 hover:bg-rose-500'
-                            : 'bg-emerald-600 hover:bg-emerald-500'
-                        }`}
-                      >
-                        {isPlaying16BarNns
-                          ? `■ Stop 16-Bar NNS (Bar ${active16BarIndex + 1}/16)`
-                          : '▶ Play 16-Bar NNS Progression'}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* 16-Bar Visual Grid */}
-                  <div className="grid grid-cols-4 sm:grid-cols-8 lg:grid-cols-16 gap-1 pt-1">
-                    {NNS_16_BAR_STUDIO_PROGRESSION.map((bItem, bIdx) => {
-                      const isCurrent = active16BarIndex === bIdx;
-                      return (
-                        <div
-                          key={bItem.bar}
-                          data-testid={`nns-16bar-cell-${bItem.bar}`}
-                          className={`p-1.5 rounded border text-center transition-colors ${
-                            isCurrent
-                              ? 'bg-emerald-600 border-emerald-300 text-white shadow'
-                              : bIdx < completed16BarCount
-                              ? 'bg-slate-900 border-emerald-500/40 text-emerald-300'
-                              : 'bg-slate-900/60 border-slate-800 text-slate-300'
-                          }`}
-                          title={`Bar ${bItem.bar}: NNS ${bItem.degree} (${bItem.roleLabel})`}
-                        >
-                          <div className="text-[9px] text-slate-400">B{bItem.bar}</div>
-                          <div className="text-xs font-extrabold">{bItem.degree}</div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {completed16BarCount > 0 && (
-                    <div
-                      data-testid="nns-16bar-status"
-                      className="text-[11px] text-emerald-300 font-bold flex items-center justify-between flex-wrap gap-2"
+                {/* Compact Tonic Key & Cadence Reference Bar */}
+                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <span className="font-bold text-emerald-400 uppercase">
+                      Tonal Center &amp; Cadential Anchor:
+                    </span>
+                    <select
+                      aria-label="Ear Training Tonic Key"
+                      data-testid="ear-tonic-key-select"
+                      value={earTonicKey}
+                      onChange={e => setEarTonicKey(e.target.value)}
+                      className="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-xs font-bold text-amber-300"
                     >
-                      <span>
-                        ✓ {isPlaying16BarNns ? 'Rendering' : 'Completed'} {completed16BarCount} / 16 NNS Bars in Key of {earTonicKey} (Zero Engine Overloads)
-                      </span>
-                      <span className="text-sky-300">
-                        Peak Polyphony Voices: {peakActiveVoices} / {soundEngine.getMaxPolyphony()} max
-                      </span>
-                    </div>
-                  )}
+                      {['C', 'G', 'D', 'A', 'E', 'F', 'Bb', 'Eb'].map(k => (
+                        <option key={k} value={k}>
+                          Key Center: {k}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      data-testid="play-cadence-anchor-btn"
+                      onClick={() =>
+                        playCadentialAnchorOnly(60 + Note.pitchClassFromName(earTonicKey))
+                      }
+                      className="px-3 py-1 rounded-lg bg-sky-600/30 hover:bg-sky-600/50 border border-sky-400/50 text-xs font-bold text-sky-200 cursor-pointer"
+                    >
+                      🎹 Audition I–IV–V–I Cadence ({earTonicKey})
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-4 flex-wrap">
+                    <label className="inline-flex items-center gap-1.5 text-amber-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        data-testid="toggle-cadential-priming"
+                        checked={cadentialPrimingEnabled}
+                        onChange={e => setCadentialPrimingEnabled(e.target.checked)}
+                        className="rounded text-amber-500"
+                      />
+                      <span>Cadential Priming (I–IV–V–I First)</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={autoPlayEarAudio}
+                        onChange={e => setAutoPlayEarAudio(e.target.checked)}
+                        className="rounded text-emerald-500"
+                      />
+                      <span>Auto-Play Question Audio</span>
+                    </label>
+                  </div>
                 </div>
 
-                {!sessionActive ? (
-                  /* Configuration Setup */
+                {/* ========================================================= */}
+                {/* STATE 1: DEDICATED SESSION SUMMARY & SCORING SCREEN       */}
+                {/* ========================================================= */}
+                {!sessionActive && sessionSummaryOpen ? (
+                  <div
+                    data-testid="quiz-session-summary-screen"
+                    className="p-5 rounded-2xl bg-slate-950 border-2 border-emerald-500/60 space-y-5 shadow-2xl"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
+                      <div className="space-y-1">
+                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-mono font-extrabold">
+                          <span>{milestoneBadge}</span>
+                          <span>•</span>
+                          <span
+                            className="inline-flex items-center gap-0.5"
+                            aria-label={`${starCount} out of 3 stars`}
+                          >
+                            {[1, 2, 3].map(starIdx => (
+                              <Star
+                                key={starIdx}
+                                className={`w-3.5 h-3.5 ${
+                                  starIdx <= starCount
+                                    ? 'fill-amber-400 text-amber-400'
+                                    : 'text-slate-600'
+                                }`}
+                              />
+                            ))}
+                          </span>
+                        </div>
+                        <h3 className="text-lg font-console font-extrabold text-white">
+                          Training Session Complete — Performance &amp; Recall Summary
+                        </h3>
+                        <p className="text-xs text-slate-400">
+                          Spaced-recall deduplication tracked {sessionAttempts.length} prompts on the {currentNeck.toUpperCase()} neck.
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-wrap font-mono">
+                        {sessionAttempts.some(a => !a.isCorrect) && (
+                          <button
+                            type="button"
+                            data-testid="retry-missed-questions-btn"
+                            onClick={() => handleStartSession()}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-extrabold text-slate-950 shadow cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Retry Session (Prioritize Missed)</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          data-testid="start-new-session-btn"
+                          onClick={() => handleStartSession()}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-extrabold text-white shadow cursor-pointer"
+                        >
+                          ▶ New Training Round
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="return-to-setup-btn"
+                          onClick={() => setSessionSummaryOpen(false)}
+                          className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
+                        >
+                          Configure Curriculum
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 4-Card KPI Metrics Strip */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-center">
+                      <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
+                        <div className="text-[10px] font-bold uppercase text-slate-400">
+                          Session Accuracy
+                        </div>
+                        <div
+                          data-testid="summary-accuracy-pct"
+                          className="text-2xl font-extrabold text-emerald-400 mt-0.5"
+                        >
+                          {finalAccuracy}%
+                        </div>
+                      </div>
+                      <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
+                        <div className="text-[10px] font-bold uppercase text-slate-400">
+                          Correct / Incorrect
+                        </div>
+                        <div
+                          data-testid="summary-correct-breakdown"
+                          className="text-lg font-extrabold text-white mt-1 inline-flex items-center justify-center gap-1.5"
+                        >
+                          <span className="text-emerald-400 inline-flex items-center gap-0.5">
+                            {score} <Check className="w-4 h-4" />
+                          </span>
+                          <span className="text-slate-500">/</span>
+                          <span className="text-rose-400 inline-flex items-center gap-0.5">
+                            {Math.max(0, attempted - score)} <X className="w-4 h-4" />
+                          </span>
+                        </div>
+                      </div>
+                      <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
+                        <div className="text-[10px] font-bold uppercase text-slate-400">
+                          Best Streak
+                        </div>
+                        <div
+                          data-testid="summary-best-streak"
+                          className="text-2xl font-extrabold text-amber-400 mt-0.5"
+                        >
+                          🔥 {bestStreak}
+                        </div>
+                      </div>
+                      <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
+                        <div className="text-[10px] font-bold uppercase text-slate-400">
+                          Prompts Completed
+                        </div>
+                        <div className="text-2xl font-extrabold text-sky-400 mt-0.5">
+                          {attempted}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Prompt-by-Prompt Session Review List */}
+                    <div className="space-y-2">
+                      <div className="text-xs font-mono font-bold uppercase text-slate-300">
+                        Prompt-by-Prompt Session Review ({sessionAttempts.length} Items):
+                      </div>
+                      <div
+                        data-testid="session-review-list"
+                        className="max-h-80 overflow-y-auto studio-scroll space-y-2 pr-1"
+                      >
+                        {sessionAttempts.map(rec => (
+                          <div
+                            key={rec.questionIndex}
+                            className={`p-3 rounded-xl border text-xs font-mono space-y-1 ${
+                              rec.isCorrect
+                                ? 'bg-emerald-950/20 border-emerald-500/40'
+                                : 'bg-rose-950/25 border-rose-500/50'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-bold text-white">
+                                #{rec.questionIndex} • {rec.module}
+                              </span>
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-extrabold ${
+                                  rec.isCorrect
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-rose-600 text-white'
+                                }`}
+                              >
+                                {rec.isCorrect ? (
+                                  <>
+                                    <Check className="w-3 h-3" />
+                                    <span>CORRECT</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <X className="w-3 h-3" />
+                                    <span>MISSED</span>
+                                  </>
+                                )}
+                              </span>
+                            </div>
+                            <div className="text-slate-300">{rec.prompt}</div>
+                            <div className="flex flex-wrap items-center gap-4 pt-1 text-[11px]">
+                              <span className="text-slate-400">
+                                Your Answer:{' '}
+                                <strong className={rec.isCorrect ? 'text-emerald-300' : 'text-rose-300'}>
+                                  {rec.userChoice}
+                                </strong>
+                              </span>
+                              {!rec.isCorrect && (
+                                <span className="text-slate-400">
+                                  Target Answer:{' '}
+                                  <strong className="text-emerald-300">{rec.correctAnswer}</strong>
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-400 pt-0.5">
+                              {rec.explanation}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ) : !sessionActive ? (
+                  /* ========================================================= */
+                  /* STATE 2: CURRICULUM CONFIGURATION & MODULE SELECTION      */
+                  /* ========================================================= */
                   <div className="space-y-4">
                     {mode === 'ear_academy' && (
                       <div className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-bold uppercase tracking-wider text-emerald-400 font-mono">
-                            Select Clean-Room Functional Ear Training World:
-                          </span>
-                          <div className="flex items-center gap-4 flex-wrap font-mono">
-                            <label className="inline-flex items-center gap-1.5 text-amber-300 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                data-testid="toggle-cadential-priming"
-                                checked={cadentialPrimingEnabled}
-                                onChange={e => setCadentialPrimingEnabled(e.target.checked)}
-                                className="rounded text-amber-500"
-                              />
-                              <span>Cadential Priming (Play I–IV–V–I Anchor First)</span>
-                            </label>
-                            <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={autoPlayEarAudio}
-                                onChange={e => setAutoPlayEarAudio(e.target.checked)}
-                                className="rounded text-emerald-500"
-                              />
-                              <span>Auto-Play Audio on Question Load</span>
-                            </label>
+                          <div>
+                            <span className="font-bold uppercase tracking-wider text-emerald-400 font-mono">
+                              Path A — Functional Ear Training Worlds (Relative Pitch &amp; NNS Harmony):
+                            </span>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              General functional ear training anchored by I–IV–V–I cadential priming and full-palette scale-degree, interval, and harmony answer boards.
+                            </p>
                           </div>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2.5">
@@ -1888,7 +2410,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                               w: 1,
                               tag: 'World 1 • Scale Degrees',
                               title: 'Tonic-Anchored Degrees (1–7)',
-                              desc: 'Hear the I–IV–V–I cadence, then identify single notes by scale degree relative to the tonic',
+                              desc: 'Hear the I–IV–V–I cadence, then identify single notes on the Full 12-Degree Scale Board',
                               color: 'border-emerald-500'
                             },
                             {
@@ -1916,7 +2438,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                               w: 5,
                               tag: 'World 5 • Conservatory Mix',
                               title: 'Complete Functional Mastery',
-                              desc: 'Combined rotation of Scale Degrees, NNS Harmony, Lead Over Chords, Inversions & Intervals',
+                              desc: 'Combined rotation of Scale Degrees, NNS Harmony, Lead Over Chords, Inversions & 12 Intervals',
                               color: 'border-rose-500'
                             }
                           ].map(item => (
@@ -1943,60 +2465,73 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     )}
 
                     {mode === 'levels' && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
-                        {[
-                          {
-                            lvl: 1,
-                            tag: 'Level 1 • Foundation',
-                            title: 'Open Neck & Scale Degrees',
-                            desc: 'Frets 0–12 • Note Radar, String Target Finder & Functional Scale Degree ID',
-                            color: 'border-sky-500'
-                          },
-                          {
-                            lvl: 2,
-                            tag: 'Level 2 • Changer & Inversions',
-                            title: 'Pedals, Pockets & Inversions',
-                            desc: 'Copedent Changer Mechanics, Harmonized String Pairs & Triad Inversion Ear ID',
-                            color: 'border-emerald-500'
-                          },
-                          {
-                            lvl: 3,
-                            tag: 'Level 3 • Harmony & Staff',
-                            title: 'Grips, NNS & Staff Reading',
-                            desc: 'Grip Lab Voicing Anatomy, NNS Functional Drills & Standard Staff Sight-Reading',
-                            color: 'border-amber-500'
-                          },
-                          {
-                            lvl: 4,
-                            tag: 'Level 4 • Studio Master',
-                            title: 'Pivots, Lead Over Chords & NNS',
-                            desc: 'Same-Fret Pedal Pivots, Simultaneous Melody Over Chords & NNS Cadence Ear ID',
-                            color: 'border-purple-500'
-                          }
-                        ].map(item => (
-                          <button
-                            key={item.lvl}
-                            type="button"
-                            onClick={() => setLevel(item.lvl)}
-                            className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
-                              level === item.lvl
-                                ? `${item.color} bg-sky-950/30 shadow-md`
-                                : 'border-slate-800 bg-slate-950 hover:border-slate-700'
-                            }`}
-                          >
-                            <div className="text-[10px] font-extrabold uppercase text-sky-400">{item.tag}</div>
-                            <div className="text-sm font-bold text-white mt-0.5">{item.title}</div>
-                            <p className="text-[11px] text-slate-400 mt-1">{item.desc}</p>
-                          </button>
-                        ))}
+                      <div className="space-y-3">
+                        <div>
+                          <span className="text-xs font-bold uppercase tracking-wider text-sky-400 font-mono">
+                            Path B — Pedal Steel Applied Studies (Instrument-Specific Mechanics &amp; Voicings):
+                          </span>
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            Dedicated exclusively to physical pedal steel mastery: copedent pedal/lever changes, split-tuning identification, bar pocket voicings, and stationary-bar pivots on your active {currentNeck.toUpperCase()} neck.
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+                          {[
+                            {
+                              lvl: 1,
+                              tag: 'Applied Tier 1 • Neck Geography',
+                              title: 'Fretboard Radar & String Targets',
+                              desc: 'Frets 0–12 • 12-Pitch Chromatic Note Radar & 13-Fret String Target Finder on your active neck',
+                              color: 'border-sky-500'
+                            },
+                            {
+                              lvl: 2,
+                              tag: 'Applied Tier 2 • Copedent & Pockets',
+                              title: 'Pedals, Levers, Splits & Bar Pockets',
+                              desc: 'Copedent Pedal/Knee Lever Pulls, Split-Tuning Identification & Harmonized Bar Pocket Dyads',
+                              color: 'border-emerald-500'
+                            },
+                            {
+                              lvl: 3,
+                              tag: 'Applied Tier 3 • Grips & Engraving',
+                              title: 'Voicing Anatomy & Staff-to-Tab',
+                              desc: 'Multi-String Grip Interval Role Identification & Standard Staff Sight-Reading to Steel Tab',
+                              color: 'border-amber-500'
+                            },
+                            {
+                              lvl: 4,
+                              tag: 'Applied Tier 4 • Pivots & Studio NNS',
+                              title: 'Stationary-Bar Pivots & Applied NNS',
+                              desc: 'Same-Fret Pedal/Lever Voice-Leading Pivots & Nashville Number Copedent Substitutions',
+                              color: 'border-purple-500'
+                            }
+                          ].map(item => (
+                            <button
+                              key={item.lvl}
+                              type="button"
+                              data-testid={`applied-tier-btn-${item.lvl}`}
+                              onClick={() => setLevel(item.lvl)}
+                              className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                                level === item.lvl
+                                  ? `${item.color} bg-sky-950/30 shadow-md`
+                                  : 'border-slate-800 bg-slate-950 hover:border-slate-700'
+                              }`}
+                            >
+                              <div className="text-[10px] font-extrabold uppercase text-sky-400 font-mono">
+                                {item.tag}
+                              </div>
+                              <div className="text-sm font-bold text-white mt-0.5">{item.title}</div>
+                              <p className="text-[11px] text-slate-400 mt-1">{item.desc}</p>
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     )}
 
                     {mode === 'custom' && (
-                      <div className="space-y-2.5">
+                      <div className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           <span className="font-bold uppercase text-slate-300 font-mono">
-                            Select Custom Pedagogical &amp; Functional Ear Modules ({selectedMods.length} of {TRAINER_MODULES_META.length} active):
+                            Custom Curriculum Selector ({selectedMods.length} of {TRAINER_MODULES_META.length} active):
                           </span>
                           <div className="flex flex-wrap gap-2 font-mono">
                             <button
@@ -2010,23 +2545,27 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                               type="button"
                               onClick={() =>
                                 setSelectedMods(
-                                  TRAINER_MODULES_META.filter(m => m.category === 'ear').map(m => m.id)
+                                  TRAINER_MODULES_META.filter(
+                                    m => m.curriculumGroup === 'functional_ear'
+                                  ).map(m => m.id)
                                 )
                               }
                               className="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 hover:text-white font-semibold cursor-pointer"
                             >
-                              Only Ear Training (8)
+                              Functional Ear Only (8)
                             </button>
                             <button
                               type="button"
                               onClick={() =>
                                 setSelectedMods(
-                                  TRAINER_MODULES_META.filter(m => m.category !== 'ear').map(m => m.id)
+                                  TRAINER_MODULES_META.filter(
+                                    m => m.curriculumGroup === 'pedal_steel_applied'
+                                  ).map(m => m.id)
                                 )
                               }
-                              className="px-2 py-0.5 rounded bg-amber-950/60 border border-amber-500/40 text-amber-300 hover:text-white font-semibold cursor-pointer"
+                              className="px-2 py-0.5 rounded bg-sky-950/60 border border-sky-500/40 text-sky-300 hover:text-white font-semibold cursor-pointer"
                             >
-                              Only Steel &amp; Theory (8)
+                              Pedal Steel Applied Studies Only (8)
                             </button>
                             <button
                               type="button"
@@ -2037,7 +2576,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                             </button>
                           </div>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
                           {TRAINER_MODULES_META.map(modItem => {
                             const checked = selectedMods.includes(modItem.id);
                             return (
@@ -2086,7 +2626,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                               ⏱️ Time Trial (Blitz) Duration
                             </span>
                             <p className="text-[11px] text-slate-300">
-                              Answer as many questions as possible across all active pedagogical &amp; ear modules before the clock runs out.
+                              Answer as many deduplicated prompts as possible across Functional Ear Training &amp; Pedal Steel Applied Studies before the clock expires.
                             </p>
                           </div>
                           <div className="flex items-center gap-1.5 flex-wrap">
@@ -2143,7 +2683,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       <button
                         type="button"
                         data-testid="launch-training-session-btn"
-                        onClick={handleStartSession}
+                        onClick={() => handleStartSession()}
                         className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-extrabold text-white shadow-lg cursor-pointer"
                       >
                         ▶ Launch Training Session
@@ -2151,7 +2691,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     </div>
                   </div>
                 ) : (
-                  /* Active Question Arena */
+                  /* ========================================================= */
+                  /* STATE 3: ACTIVE QUESTION ARENA (STATIC ANSWER BOARDS)     */
+                  /* ========================================================= */
                   <div className="space-y-4">
                     {currentQ ? (
                       <div
@@ -2182,16 +2724,18 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                             <span className="text-amber-400">🔥 Streak: {streak}</span>
                             <button
                               type="button"
-                              onClick={handleFinishSession}
+                              data-testid="end-session-btn"
+                              onClick={() => handleFinishSession()}
                               className="px-2.5 py-0.5 rounded bg-slate-800 hover:bg-red-900/60 text-slate-300 text-[11px] cursor-pointer"
                             >
-                              End Session
+                              Finish &amp; Summary
                             </button>
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div className="space-y-1">
+                        {/* Fixed Min-Height Question Prompt Container (Zero Layout Shift) */}
+                        <div className="min-h-[64px] flex flex-wrap items-center justify-between gap-3">
+                          <div className="space-y-1 flex-1 min-w-[260px]">
                             <div
                               data-testid="quiz-question-prompt"
                               className="text-sm sm:text-base font-bold text-white"
@@ -2310,103 +2854,66 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                           </div>
                         )}
 
-                        {/* Feedback Banner */}
-                        {answeredCurrent && lastFeedback && (
-                          <div
-                            data-testid="quiz-feedback-banner"
-                            className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
-                              lastFeedback.isCorrect
-                                ? 'bg-emerald-950/40 border-emerald-500 text-emerald-200'
-                                : 'bg-red-950/40 border-red-500 text-red-200'
-                            }`}
-                          >
-                            <div className="text-xs">
-                              <div className="font-extrabold text-sm">
-                                {lastFeedback.isCorrect
-                                  ? '✓ Correct!'
-                                  : `✗ Incorrect (You chose: ${lastFeedback.userChoice})`}
-                              </div>
-                              <div className="mt-0.5 text-slate-200">
-                                {lastFeedback.explanation}
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              data-testid="next-question-btn"
-                              onClick={() => {
-                                setAnsweredCurrent(false);
-                                setLastFeedback(null);
-                                if (currentIdx + 1 >= questions.length) handleFinishSession();
-                                else setCurrentIdx(ci => ci + 1);
-                              }}
-                              className="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-extrabold text-white shadow cursor-pointer"
-                            >
-                              Next Question ➔
-                            </button>
-                          </div>
-                        )}
+                        {/* Static Full-Palette Contextual Answer Board (Rendered BEFORE Feedback Slot so Coordinates Never Shift) */}
+                        {renderFullPaletteAnswerBoard(currentQ)}
 
-                        {/* Choices Grid */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                          {currentQ.type === 'chromatic-pad' ? (
-                            CHROMATIC_SHARP.map((sName, cIdx) => (
+                        {/* Reserved Fixed-Height Feedback & Navigation Slot (Eliminates Layout Shift Between Questions) */}
+                        <div className="min-h-[76px] flex items-center">
+                          {answeredCurrent && lastFeedback ? (
+                            <div
+                              data-testid="quiz-feedback-banner"
+                              className={`w-full p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
+                                lastFeedback.isCorrect
+                                  ? 'bg-emerald-950/40 border-emerald-500 text-emerald-200'
+                                  : 'bg-red-950/40 border-red-500 text-red-200'
+                              }`}
+                            >
+                              <div className="text-xs flex-1 min-w-[220px]">
+                                <div className="font-extrabold text-sm inline-flex items-center gap-1.5">
+                                  {lastFeedback.isCorrect ? (
+                                    <>
+                                      <Check className="w-4 h-4 text-emerald-400" />
+                                      <span>Correct!</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <X className="w-4 h-4 text-rose-400" />
+                                      <span>Incorrect (You selected: {lastFeedback.userChoice})</span>
+                                    </>
+                                  )}
+                                </div>
+                                <div className="mt-0.5 text-slate-200">
+                                  {lastFeedback.explanation}
+                                </div>
+                              </div>
                               <button
-                                key={sName}
                                 type="button"
-                                data-testid={`quiz-option-${sName}`}
-                                onClick={() =>
-                                  handleAnswer(sName === currentQ.answer, sName, currentQ)
-                                }
-                                className="p-2.5 rounded-xl bg-slate-800 hover:bg-sky-600 text-xs font-bold text-white font-mono transition-colors cursor-pointer"
+                                data-testid="next-question-btn"
+                                onClick={() => {
+                                  setAnsweredCurrent(false);
+                                  setLastFeedback(null);
+                                  if (currentIdx + 1 >= questions.length) {
+                                    handleFinishSession();
+                                  } else {
+                                    setCurrentIdx(ci => ci + 1);
+                                  }
+                                }}
+                                className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-extrabold text-white shadow cursor-pointer shrink-0"
                               >
-                                {sName.includes('#') ? `${sName} / ${CHROMATIC_FLAT[cIdx]}` : sName}
+                                {currentIdx + 1 >= questions.length
+                                  ? 'View Session Summary ➔'
+                                  : 'Next Question ➔'}
                               </button>
-                            ))
-                          ) : currentQ.type === 'fretboard-click' ? (
-                            <div className="col-span-full space-y-2">
-                              <div className="text-[11px] text-slate-400">
-                                Click the fret along String {(currentQ.targetStringIdx || 0) + 1}:
-                              </div>
-                              <div className="grid grid-cols-6 sm:grid-cols-13 gap-1.5">
-                                {Array.from({ length: 13 }, (_, f) => {
-                                  const tempPsg = psg.getCopy();
-                                  tempPsg.applyActuatedState(
-                                    currentQ.mechKey ? { [currentQ.mechKey]: true } : {}
-                                  );
-                                  const cell = tempPsg.getNoteAt(
-                                    currentQ.targetStringIdx || 0,
-                                    f
-                                  );
-                                  const nName = cell.note!.getName();
-                                  const isAns = nName === currentQ.targetNoteName;
-                                  return (
-                                    <button
-                                      key={f}
-                                      type="button"
-                                      data-testid={`quiz-fret-btn-${f}`}
-                                      onClick={() => handleAnswer(isAns, `Fret ${f}`, currentQ)}
-                                      className="p-2 rounded-lg bg-slate-800 hover:bg-sky-600 text-center font-mono text-xs font-bold text-white cursor-pointer"
-                                    >
-                                      F{f}
-                                    </button>
-                                  );
-                                })}
-                              </div>
                             </div>
                           ) : (
-                            currentQ.options?.map((opt, optIdx) => (
-                              <button
-                                key={opt}
-                                type="button"
-                                data-testid={`quiz-option-${optIdx}`}
-                                onClick={() =>
-                                  handleAnswer(opt === currentQ.answer, opt, currentQ)
-                                }
-                                className="p-3 rounded-xl bg-slate-800 hover:bg-sky-600 text-xs font-bold text-white text-left transition-colors cursor-pointer"
-                              >
-                                {opt}
-                              </button>
-                            ))
+                            <div className="w-full px-3.5 py-3 rounded-xl bg-slate-900/50 border border-slate-800/80 text-xs font-mono text-slate-400 flex items-center justify-between">
+                              <span>
+                                Select your answer from the static full-palette board above.
+                              </span>
+                              <span>
+                                Queue: {questions.length - currentIdx - 1} unique prompts remaining
+                              </span>
+                            </div>
                           )}
                         </div>
                       </div>
@@ -2419,15 +2926,22 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         }
 
         // =====================================================================
-        // MODULE 2: PEDAGOGICAL CROSS-APP MASTERY MATRIX & INTERACTIVE EAR REF
+        // MODULE 2: CURRICULUM MASTERY MATRIX (DEMARCATED BY TRACK)
         // =====================================================================
         if (sectionId === 'curriculum_matrix') {
+          const functionalEarMods = TRAINER_MODULES_META.filter(
+            m => m.curriculumGroup === 'functional_ear'
+          );
+          const appliedSteelMods = TRAINER_MODULES_META.filter(
+            m => m.curriculumGroup === 'pedal_steel_applied'
+          );
+
           return (
             <ModularSection
               key={sectionId}
               id={sectionId}
-              title="Pedagogical Cross-App Mastery Matrix & Functional Scale-Degree Reference"
-              badge={`${TRAINER_MODULES_META.length} Modules Audited Across All Workstation Modes`}
+              title="Curriculum Mastery Matrix — Functional Ear vs. Pedal Steel Applied Studies"
+              badge="8 Functional Ear Modules • 8 Pedal Steel Applied Modules"
               isCollapsed={Boolean(layout.collapsed[sectionId])}
               onToggleCollapse={() => layout.toggleCollapse(sectionId)}
               onMoveUp={() => layout.moveSection(sectionId, 'up')}
@@ -2438,86 +2952,111 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               onDragOver={layout.handleDragOver}
               onDrop={layout.handleDrop}
             >
-              <div className="p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
-                  <div>
-                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-sky-400 font-mono">
-                      Interactive Functional Scale-Degree &amp; Interval Audition Sandbox
-                    </h3>
-                    <p className="text-[11px] text-slate-400">
-                      Click any scale degree below to hear the establishing tonic followed by that degree in Key of {earTonicKey}.
-                    </p>
+              <div className="p-5 space-y-6">
+                {/* Section A: General Functional Ear Training */}
+                <div className="space-y-2.5">
+                  <div className="pb-2 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-emerald-400 font-mono">
+                        Track I — Functional Ear Training Curriculum (8 Modules)
+                      </h3>
+                      <p className="text-[11px] text-slate-400">
+                        Tonic-anchored scale degree recognition, Nashville Number System harmonic progressions, simultaneous melody-over-chord separation, triad inversions, and interval perception.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {functionalEarMods.map(m => {
+                      const st = moduleStats[m.id] || { correct: 0, total: 0 };
+                      const pct = st.total > 0 ? Math.round((st.correct / st.total) * 100) : 0;
+                      return (
+                        <div
+                          key={m.id}
+                          className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-2"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-[10px] font-mono font-bold uppercase text-emerald-400">
+                                {m.badge}
+                              </span>
+                              <span className="text-[10px] font-mono text-emerald-300 font-bold">
+                                {st.total > 0 ? `${pct}% (${st.correct}/${st.total})` : 'Untested'}
+                              </span>
+                            </div>
+                            <div className="text-xs font-bold text-white mt-0.5">{m.label}</div>
+                            <p className="text-[10px] text-slate-400 mt-1">{m.desc}</p>
+                          </div>
+                          <button
+                            type="button"
+                            data-testid={`practice-module-${m.id}`}
+                            onClick={() => {
+                              setMode('custom');
+                              setSelectedMods([m.id]);
+                              setSessionActive(false);
+                              setSessionSummaryOpen(false);
+                            }}
+                            className="w-full py-1.5 rounded bg-slate-900 hover:bg-emerald-600 border border-slate-700 text-[10px] font-mono font-bold text-emerald-300 hover:text-white transition-colors cursor-pointer"
+                          >
+                            Focus This Ear Module
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Interactive Scale-Degree Audition Strip */}
-                <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-1.5">
-                  {FUNCTIONAL_SCALE_DEGREES.map(deg => {
-                    const baseTonic = 60 + Note.pitchClassFromName(earTonicKey);
-                    return (
-                      <button
-                        key={deg.degree}
-                        type="button"
-                        onClick={() => {
-                          soundEngine.init();
-                          soundEngine.stopAllVoices();
-                          soundEngine.playNote(new Note(baseTonic), { duration: 0.42 });
-                          soundEngine.playNote(new Note(baseTonic + deg.semitones), {
-                            delay: 0.46,
-                            duration: 0.65
-                          });
-                        }}
-                        title={`Audition ${deg.label} in Key of ${earTonicKey}`}
-                        className="p-2 rounded-lg bg-slate-950 hover:bg-emerald-950/50 border border-slate-800 hover:border-emerald-500/50 text-center transition-colors cursor-pointer"
-                      >
-                        <div className="text-xs font-extrabold text-emerald-300 font-mono">
-                          Deg {deg.degree}
-                        </div>
-                        <div className="text-[9px] text-slate-400 font-mono">
-                          +{deg.semitones}st
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                {/* Section B: Pedal Steel Applied Studies */}
+                <div className="space-y-2.5">
+                  <div className="pb-2 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-sky-400 font-mono">
+                        Track II — Pedal Steel Applied Studies (8 Instrument-Specific Modules)
+                      </h3>
+                      <p className="text-[11px] text-slate-400">
+                        Physical copedent mechanics, pedal &amp; knee-lever pulls, split-tuning combinations, bar pocket dyads, multi-string grip anatomy, stationary-bar pivots, and staff-to-tab sight-reading.
+                      </p>
+                    </div>
+                  </div>
 
-                {/* 16-Module Pedagogical Progress Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2">
-                  {TRAINER_MODULES_META.map(m => {
-                    const st = moduleStats[m.id] || { correct: 0, total: 0 };
-                    const pct = st.total > 0 ? Math.round((st.correct / st.total) * 100) : 0;
-                    return (
-                      <div
-                        key={m.id}
-                        className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-2"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-[10px] font-mono font-bold uppercase text-sky-400">
-                              {m.sourceMode}
-                            </span>
-                            <span className="text-[10px] font-mono text-emerald-300 font-bold">
-                              {st.total > 0 ? `${pct}% (${st.correct}/${st.total})` : 'Untested'}
-                            </span>
-                          </div>
-                          <div className="text-xs font-bold text-white mt-0.5">{m.label}</div>
-                          <p className="text-[10px] text-slate-400 mt-1">{m.desc}</p>
-                        </div>
-                        <button
-                          type="button"
-                          data-testid={`practice-module-${m.id}`}
-                          onClick={() => {
-                            setMode('custom');
-                            setSelectedMods([m.id]);
-                            setSessionActive(false);
-                          }}
-                          className="w-full py-1 rounded bg-slate-900 hover:bg-sky-600 border border-slate-700 text-[10px] font-mono font-bold text-sky-300 hover:text-white transition-colors cursor-pointer"
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {appliedSteelMods.map(m => {
+                      const st = moduleStats[m.id] || { correct: 0, total: 0 };
+                      const pct = st.total > 0 ? Math.round((st.correct / st.total) * 100) : 0;
+                      return (
+                        <div
+                          key={m.id}
+                          className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-2"
                         >
-                          Practice This Module Only
-                        </button>
-                      </div>
-                    );
-                  })}
+                          <div>
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-[10px] font-mono font-bold uppercase text-sky-400">
+                                {m.badge}
+                              </span>
+                              <span className="text-[10px] font-mono text-sky-300 font-bold">
+                                {st.total > 0 ? `${pct}% (${st.correct}/${st.total})` : 'Untested'}
+                              </span>
+                            </div>
+                            <div className="text-xs font-bold text-white mt-0.5">{m.label}</div>
+                            <p className="text-[10px] text-slate-400 mt-1">{m.desc}</p>
+                          </div>
+                          <button
+                            type="button"
+                            data-testid={`practice-module-${m.id}`}
+                            onClick={() => {
+                              setMode('custom');
+                              setSelectedMods([m.id]);
+                              setSessionActive(false);
+                              setSessionSummaryOpen(false);
+                            }}
+                            className="w-full py-1.5 rounded bg-slate-900 hover:bg-sky-600 border border-slate-700 text-[10px] font-mono font-bold text-sky-300 hover:text-white transition-colors cursor-pointer"
+                          >
+                            Focus This Applied Steel Module
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </ModularSection>
@@ -2525,13 +3064,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         }
 
         // =====================================================================
-        // MODULE 3: SESSION TELEMETRY & PERSONAL BEST SCOREBOARD
+        // MODULE 3: SESSION HISTORY & PERSONAL BEST SCOREBOARD
         // =====================================================================
         return (
           <ModularSection
             key={sectionId}
             id={sectionId}
-            title="Session Telemetry & Personal Best Scoreboard"
+            title="Session History & Personal Best Scoreboard"
             badge={`${scoreboard.length} Recorded Runs • Best QPM: ${bestQpm.toFixed(1)}`}
             isCollapsed={Boolean(layout.collapsed[sectionId])}
             onToggleCollapse={() => layout.toggleCollapse(sectionId)}
@@ -2586,7 +3125,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               <div className="max-h-72 overflow-y-auto studio-scroll space-y-1.5 text-xs">
                 {scoreboard.length === 0 ? (
                   <p className="text-slate-500 text-center py-6">
-                    No sessions recorded yet. Complete a quiz or Time Trial to log your QPM!
+                    No sessions recorded yet. Complete a training round to log your accuracy and QPM!
                   </p>
                 ) : (
                   scoreboard.map((entry, sIdx) => (

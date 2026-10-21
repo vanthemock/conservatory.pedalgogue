@@ -93,24 +93,52 @@ export const PrintSheetModal: React.FC<PrintSheetModalProps> = ({
       data-testid="print-sheet-modal"
     >
       <div className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden">
-        {/* Modal Control Toolbar (Hidden on Print) */}
-        <div className="no-print px-5 py-3.5 border-b border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-[240px] flex-1">
-            <h2 className="text-base font-extrabold text-white">
-              🖨️ Multi-Page Paginated Grand Staff &amp; Synchronized Tablature Score
-            </h2>
-            <p className="text-[11px] text-slate-400">
-              {pagination.totalMeasures} Measure{pagination.totalMeasures === 1 ? '' : 's'} •{' '}
-              {pagination.systems.length} Stacked System Row{pagination.systems.length === 1 ? '' : 's'} •{' '}
-              {pagination.pages.length} Print Sheet{pagination.pages.length === 1 ? '' : 's'} (Zero Horizontal Scroll)
-            </p>
+        {/* Modal Control Toolbar (Hidden on Print) — Unified Top-Right Close Button */}
+        <div className="no-print border-b border-slate-800 bg-slate-950 shrink-0">
+          <div className="px-5 py-3.5 flex items-center justify-between gap-4">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base font-extrabold text-white truncate">
+                🖨️ Multi-Page Paginated Grand Staff &amp; Synchronized Tablature Score
+              </h2>
+              <p className="text-[11px] text-slate-400">
+                {pagination.totalMeasures} Measure{pagination.totalMeasures === 1 ? '' : 's'} •{' '}
+                {pagination.systems.length} Stacked System Row{pagination.systems.length === 1 ? '' : 's'} •{' '}
+                {pagination.pages.length} Print Sheet{pagination.pages.length === 1 ? '' : 's'} (Zero Horizontal Scroll)
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0 font-mono">
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shadow cursor-pointer"
+              >
+                PRINT / SAVE PDF
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadHtml}
+                className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-amber-300 cursor-pointer"
+              >
+                EXPORT .HTML
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                data-testid="close-print-modal-btn"
+                aria-label="Close modal"
+                className="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center text-lg font-bold leading-none shrink-0 cursor-pointer"
+              >
+                &times;
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-2 flex-wrap font-mono">
+
+          <div className="px-5 py-2.5 bg-slate-900/90 border-t border-slate-800 flex items-center gap-2 flex-wrap font-mono">
             <div className="inline-flex rounded bg-slate-900 p-0.5 border border-slate-700 text-[10.5px]">
               {([
-                { id: 'grand', label: 'Grand Staff (𝄞+𝄢)' },
-                { id: 'treble', label: 'Treble (𝄞)' },
-                { id: 'bass', label: 'Bass (𝄢)' }
+                { id: 'grand', label: 'Grand Staff (Treble + Bass)' },
+                { id: 'treble', label: 'Treble Clef' },
+                { id: 'bass', label: 'Bass Clef' }
               ] as const).map(c => (
                 <button
                   key={c.id}
@@ -205,29 +233,6 @@ export const PrintSheetModal: React.FC<PrintSheetModalProps> = ({
               }`}
             >
               ASCII: {showAsciiTab ? 'ON' : 'OFF'}
-            </button>
-
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shadow cursor-pointer"
-            >
-              PRINT / SAVE PDF
-            </button>
-            <button
-              type="button"
-              onClick={handleDownloadHtml}
-              className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-amber-300 cursor-pointer"
-            >
-              EXPORT .HTML
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              data-testid="close-print-modal-btn"
-              className="text-2xl text-slate-400 hover:text-white px-1 leading-none cursor-pointer"
-            >
-              &times;
             </button>
           </div>
         </div>

@@ -177,8 +177,10 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
             </select>
             <button
               type="button"
+              data-testid="modal-close-btn"
+              aria-label="Close modal"
               onClick={onClose}
-              className="text-2xl text-slate-400 hover:text-white px-1 leading-none cursor-pointer"
+              className="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center text-lg font-bold leading-none shrink-0 cursor-pointer"
             >
               &times;
             </button>
@@ -188,7 +190,7 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
         {/* Body */}
         <div className="p-5 overflow-y-auto studio-scroll space-y-4 flex-1">
           {toastMsg && (
-            <div className="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold">
+            <div className="fixed bottom-5 right-5 z-50 pointer-events-none px-4 py-2.5 rounded-xl bg-slate-950/95 border border-sky-500/60 text-sky-200 text-xs font-mono font-bold shadow-2xl">
               {toastMsg}
             </div>
           )}

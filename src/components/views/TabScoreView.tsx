@@ -1265,7 +1265,12 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             <button
               type="button"
               data-testid="voicing-mode-pruned-btn"
-              onClick={() => setUseRawUnpruned(false)}
+              onClick={() => {
+                setUseRawUnpruned(false);
+                setMidiStatusMsg(
+                  'Playable Priority-Pruned mode active (1. Melody → 2. Shell 3rds/7ths → 3. Drop Roots/5ths)'
+                );
+              }}
               title="Automated Priority Pruning: Retains 1. Melody (highest pitch) → 2. Harmonic Shell (3rds & 7ths) → drops low-priority 5ths/Roots when a MIDI chord exceeds physical bar/pedal reach"
               className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
                 !useRawUnpruned
@@ -1281,7 +1286,12 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             <button
               type="button"
               data-testid="voicing-mode-raw-btn"
-              onClick={() => setUseRawUnpruned(true)}
+              onClick={() => {
+                setUseRawUnpruned(true);
+                setMidiStatusMsg(
+                  'Raw Transcription + Flags mode active (displaying unpruned MIDI notes with physical stretch flags)'
+                );
+              }}
               title="View Raw Unpruned MIDI Transcription with physical fret-stretch warning flags (⚠ STRETCH)"
               className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
                 useRawUnpruned
@@ -2228,58 +2238,29 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 )}
               </div>
 
-              {midiStatusMsg && (
-                <div
-                  data-testid="midi-parse-status"
-                  className="text-[11px] text-emerald-300 font-bold break-words"
-                >
-                  ✓ {midiStatusMsg}
-                </div>
-              )}
-            </div>
+              </div>
 
-            {/* Active Beat Ergonomic Feasibility & Priority Pruning Inspector */}
-            {activeStep &&
-              activeStep.type === 'note' &&
-              ((activeStep.droppedVoices && activeStep.droppedVoices.length > 0) ||
-                activeStep.ergonomicReason) && (
-                <div
-                  data-testid="active-beat-ergonomic-inspector"
-                  className="p-3 rounded-xl bg-amber-950/20 border border-amber-500/40 space-y-1.5 font-mono text-xs"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-extrabold text-amber-300">
-                      {useRawUnpruned
-                        ? '⚠ Unplayable Raw Voicing Detected on Active Beat'
-                        : '✂ Automated Voice-Priority Pruning Applied on Active Beat'}
-                    </span>
-                    <span className="text-[10.5px] text-slate-300">
-                      Hierarchy: 1. Melody Tone (Highest) → 2. Shell Tones (3rd/7th) → 3. Root/5th (Drop First)
-                    </span>
-                  </div>
-                  {activeStep.ergonomicReason && (
-                    <div className="text-[11px] text-slate-300">{activeStep.ergonomicReason}</div>
-                  )}
-                  {activeStep.droppedVoices && activeStep.droppedVoices.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                      <span className="text-[10.5px] text-rose-300 font-bold">
-                        Pruned Low-Priority Voices:
-                      </span>
-                      {activeStep.droppedVoices.map((dv, dvIdx) => (
-                        <span
-                          key={dvIdx}
-                          className="px-2 py-0.5 rounded bg-rose-950/60 border border-rose-500/40 text-rose-200 text-[10.5px] font-bold"
-                        >
-                          {dv.pitchName} ({dv.roleLabel}) — {dv.reason}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+            {/* Fixed-Height Ergonomic & Active Beat Voice Readout (Zero Layout Shift) */}
+            <div
+              data-testid="active-beat-ergonomic-inspector"
+              className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2 min-h-[108px]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono border-b border-slate-800/80 pb-1.5">
+                <span className="font-extrabold text-amber-300">
+                  {activeStep &&
+                  activeStep.type === 'note' &&
+                  ((activeStep.droppedVoices && activeStep.droppedVoices.length > 0) ||
+                    activeStep.ergonomicReason)
+                    ? useRawUnpruned
+                      ? '⚠ Unplayable Raw Voicing Detected on Active Beat'
+                      : '✂ Automated Voice-Priority Pruning Applied on Active Beat'
+                    : '✓ Ergonomic Copedent Solver Status: Feasible Grip'}
+                </span>
+                <span className="text-[10.5px] text-slate-400">
+                  Priority: 1. Melody (Top) → 2. Shell (3rd/7th) → 3. Root/5th
+                </span>
+              </div>
 
-            {/* Per-String Voice Inspector */}
-            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800">
               {!activeStep ||
               activeStep.type !== 'note' ||
               !Object.keys(activeStep.notes || {}).length ? (
@@ -2288,7 +2269,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 </div>
               ) : (
                 <div>
-                  <div className="text-xs font-bold text-amber-300 mb-2">
+                  <div className="text-xs font-bold text-amber-300 mb-1.5">
                     Active Beat Voices (Click voice to cycle Pluck → Tie → Bend → Release → Slide · Click ⇄ to cycle alternative String/Fret for same pitch):
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -2493,8 +2474,52 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
         data-testid="midi-file-input"
       />
 
-      {/* Top Header */}
-      <div className="flex flex-col gap-2.5 pb-3 border-b border-slate-800">
+      {/* Non-Disruptive Floating Toast Overlay (Fixed Bottom-Right — Never Shifts Document Flow) */}
+      {(midiStatusMsg ||
+        (activeStep &&
+          activeStep.type === 'note' &&
+          ((activeStep.droppedVoices && activeStep.droppedVoices.length > 0) ||
+            activeStep.ergonomicReason))) && (
+        <div
+          data-testid="tab-floating-toast"
+          className="fixed bottom-5 right-5 z-50 max-w-md px-4 py-3 rounded-xl bg-slate-950/95 border border-emerald-500/60 shadow-2xl font-mono text-xs space-y-1"
+        >
+          {midiStatusMsg && (
+            <div
+              data-testid="midi-parse-status"
+              className="text-[11px] text-emerald-300 font-bold flex items-start justify-between gap-2"
+            >
+              <span className="break-words">[OK] {midiStatusMsg}</span>
+              <button
+                type="button"
+                onClick={() => setMidiStatusMsg('')}
+                className="text-slate-400 hover:text-white shrink-0 cursor-pointer"
+                aria-label="Dismiss notification"
+              >
+                &times;
+              </button>
+            </div>
+          )}
+          {activeStep &&
+            activeStep.type === 'note' &&
+            ((activeStep.droppedVoices && activeStep.droppedVoices.length > 0) ||
+              activeStep.ergonomicReason) && (
+              <div className="text-[10.5px] text-amber-300 font-bold border-t border-slate-800 pt-1">
+                {useRawUnpruned
+                  ? `Raw Unpruned Stretch Flag: ${activeStep.ergonomicReason || 'Exceeds physical reach'}`
+                  : `Priority Pruning Active: ${
+                      activeStep.droppedVoices?.map(d => d.pitchName).join(', ') || 'Low-priority root/5th dropped'
+                    }`}
+              </div>
+            )}
+        </div>
+      )}
+
+      {/* Top Sticky Header & Context-Aware Transport Bar */}
+      <div
+        data-testid="tab-sticky-transport-bar"
+        className="sticky top-0 z-30 bg-slate-950/95 backdrop-blur-xs -mx-4 -mt-4 px-4 py-3 border-b border-slate-800 flex flex-col gap-2.5 shadow-md"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <h2
@@ -2509,7 +2534,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           </div>
           <div
             data-testid="tab-header-song-title-display"
-            className="px-3 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-amber-300 max-w-full break-words whitespace-normal"
+            className="px-3 py-1 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono text-amber-300 max-w-full break-words whitespace-normal"
             title="Active Arrangement / MIDI Track Title"
           >
             🎵 <span className="font-bold text-white">{tabState.title || 'Untitled Arrangement'}</span>
@@ -2519,113 +2544,161 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap font-mono">
-          {/* Quick Load MIDI File Button */}
-          <button
-            type="button"
-            onClick={() => midiFileInputRef.current?.click()}
-            title="Load a Standard MIDI File (.mid) and automatically parse it into playable Pedal Steel Tablature & Standard Notation"
-            className="px-2.5 py-1 rounded-sm text-xs font-bold border bg-emerald-950/50 text-emerald-300 border-emerald-500/50 hover:bg-emerald-900/60 cursor-pointer"
-          >
-            📂 Load .MID
-          </button>
-
-          {/* Toggleable Rhythm Transcription Switch */}
-          <button
-            type="button"
-            onClick={() => onTabStateChange({ ...tabState, rhythmEnabled: !rhythmEnabled })}
-            title="Toggle Rhythm Transcription On or Off (enables or hides note durations, rests, dotted/triplet subdivisions, and rhythm row)"
-            className={`px-2.5 py-1 rounded-sm text-xs font-bold border transition-colors cursor-pointer ${
-              rhythmEnabled
-                ? 'bg-sky-600 text-white border-sky-400 shadow-xs'
-                : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
-            }`}
-          >
-            ♩ Rhythm: {rhythmEnabled ? 'ON' : 'OFF'}
-          </button>
-
-          {/* Toggleable Auto-Bar Switch */}
-          <button
-            type="button"
-            onClick={() => {
-              const nextAuto = !tabState.autoBar;
-              if (nextAuto) {
-                const formatted = applyAutoBarlines(
-                  tabState.steps,
-                  tabState.cursorIdx,
-                  tabState.timeSig,
-                  true,
-                  Boolean(tabState.rhythmEnabled),
-                  stickyDuration
-                );
-                onTabStateChange({
-                  ...tabState,
-                  autoBar: true,
-                  steps: formatted.steps,
-                  cursorIdx: formatted.cursorIdx
-                });
-              } else {
-                onTabStateChange({ ...tabState, autoBar: false });
-              }
-            }}
-            title="Toggle Automatic Measure Barlines (inserts measure barlines automatically according to time signature)"
-            className={`px-2.5 py-1 rounded-sm text-xs font-bold border transition-colors cursor-pointer ${
-              tabState.autoBar
-                ? 'bg-emerald-700/80 text-white border-emerald-500 shadow-xs'
-                : 'bg-slate-900 text-slate-400 border-slate-700 hover:border-slate-500'
-            }`}
-          >
-            | Auto-Bar: {tabState.autoBar ? 'ON' : 'OFF'}
-          </button>
-
-          <div className="inline-flex rounded-sm bg-slate-950 p-0.5 border border-slate-700 text-xs">
+        <div className="flex items-center justify-between gap-2 flex-wrap font-mono">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {/* Primary Sticky Play / Stop Transport Button */}
             <button
               type="button"
-              onClick={() => onTabStateChange({ ...tabState, inputMode: 'stack' })}
-              title="Stack Beat Mode: Clicking multiple notes on the fretboard or staff stacks them into the current beat column as a chord"
-              className={`px-2.5 py-1 rounded-sm font-bold cursor-pointer ${
-                tabState.inputMode === 'stack'
-                  ? 'bg-amber-500 text-slate-950 shadow'
-                  : 'text-slate-300'
+              data-testid="sticky-play-tab-btn"
+              onClick={onTogglePlay}
+              title="Play or Stop the tablature arrangement through the Pedal Steel Audio Synthesizer"
+              className={`px-3.5 py-1.5 rounded-sm text-xs font-extrabold text-white shadow cursor-pointer ${
+                isPlaying
+                  ? 'bg-rose-600 hover:bg-rose-500'
+                  : 'bg-emerald-600 hover:bg-emerald-500'
               }`}
             >
-              STACK BEAT
+              {isPlaying ? '■ STOP TAB' : '▶ PLAY TAB'}
             </button>
+
+            <div
+              className="inline-flex items-center gap-1 bg-slate-900 px-2 py-1 rounded-sm border border-slate-700"
+              title="Playback Tempo in Beats Per Minute (40–240 BPM)"
+            >
+              <span className="text-[10px] font-bold uppercase text-slate-400">BPM:</span>
+              <input
+                type="number"
+                min="40"
+                max="240"
+                value={tabState.bpm}
+                onChange={e =>
+                  onTabStateChange({
+                    ...tabState,
+                    bpm: Math.max(40, Math.min(240, parseInt(e.target.value, 10) || 100))
+                  })
+                }
+                className="w-11 bg-transparent text-xs font-mono font-bold text-amber-300 text-center"
+              />
+            </div>
+
+            {/* Quick Load MIDI File Button */}
             <button
               type="button"
-              onClick={() => onTabStateChange({ ...tabState, inputMode: 'auto' })}
-              title="Auto-Advance Mode: Each fretboard or staff note click writes a note and immediately advances the cursor to a new beat column"
-              className={`px-2.5 py-1 rounded-sm font-bold cursor-pointer ${
-                tabState.inputMode === 'auto'
-                  ? 'bg-amber-500 text-slate-950 shadow'
-                  : 'text-slate-300'
+              onClick={() => midiFileInputRef.current?.click()}
+              title="Load a Standard MIDI File (.mid) and automatically parse it into playable Pedal Steel Tablature & Standard Notation"
+              className="px-2.5 py-1 rounded-sm text-xs font-bold border bg-emerald-950/50 text-emerald-300 border-emerald-500/50 hover:bg-emerald-900/60 cursor-pointer"
+            >
+              📂 Load .MID
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenPrintModal}
+              title="Open Multi-Page Paginated Grand Staff & Tab Print Preview"
+              className="px-2.5 py-1 rounded-sm text-xs font-bold border bg-sky-950/60 text-sky-300 border-sky-500/50 hover:bg-sky-900/60 cursor-pointer"
+            >
+              🖨️ Print Score
+            </button>
+
+            {/* Toggleable Rhythm Transcription Switch */}
+            <button
+              type="button"
+              onClick={() => onTabStateChange({ ...tabState, rhythmEnabled: !rhythmEnabled })}
+              title="Toggle Rhythm Transcription On or Off (enables or hides note durations, rests, dotted/triplet subdivisions, and rhythm row)"
+              className={`px-2.5 py-1 rounded-sm text-xs font-bold border transition-colors cursor-pointer ${
+                rhythmEnabled
+                  ? 'bg-sky-600 text-white border-sky-400 shadow-xs'
+                  : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
               }`}
             >
-              AUTO-ADVANCE
+              ♩ Rhythm: {rhythmEnabled ? 'ON' : 'OFF'}
+            </button>
+
+            {/* Toggleable Auto-Bar Switch */}
+            <button
+              type="button"
+              onClick={() => {
+                const nextAuto = !tabState.autoBar;
+                if (nextAuto) {
+                  const formatted = applyAutoBarlines(
+                    tabState.steps,
+                    tabState.cursorIdx,
+                    tabState.timeSig,
+                    true,
+                    Boolean(tabState.rhythmEnabled),
+                    stickyDuration
+                  );
+                  onTabStateChange({
+                    ...tabState,
+                    autoBar: true,
+                    steps: formatted.steps,
+                    cursorIdx: formatted.cursorIdx
+                  });
+                } else {
+                  onTabStateChange({ ...tabState, autoBar: false });
+                }
+              }}
+              title="Toggle Automatic Measure Barlines (inserts measure barlines automatically according to time signature)"
+              className={`px-2.5 py-1 rounded-sm text-xs font-bold border transition-colors cursor-pointer ${
+                tabState.autoBar
+                  ? 'bg-emerald-700/80 text-white border-emerald-500 shadow-xs'
+                  : 'bg-slate-900 text-slate-400 border-slate-700 hover:border-slate-500'
+              }`}
+            >
+              | Auto-Bar: {tabState.autoBar ? 'ON' : 'OFF'}
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={handleCarryTiedBeat}
-            className="px-3 py-1.5 rounded-sm bg-emerald-600 hover:bg-emerald-500 text-xs font-extrabold text-white shadow cursor-pointer"
-            title="Copy current beat into the next beat column as Partial Ties (+Pedal Morph) to notate mid-sustain pedal/lever bends"
-          >
-            CARRY TIED (+MORPH)
-          </button>
-          <button
-            type="button"
-            onClick={handleNextBeat}
-            title="Insert or advance to the next beat column on the tablature staff"
-            className="px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shadow-xs cursor-pointer"
-          >
-            Next Beat →
-          </button>
-          <ModuleLayoutToolbar
-            onExpandAll={layout.expandAll}
-            onCollapseAll={layout.collapseAll}
-            onResetLayout={layout.resetLayout}
-          />
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="inline-flex rounded-sm bg-slate-900 p-0.5 border border-slate-700 text-xs">
+              <button
+                type="button"
+                onClick={() => onTabStateChange({ ...tabState, inputMode: 'stack' })}
+                title="Stack Beat Mode: Clicking multiple notes on the fretboard or staff stacks them into the current beat column as a chord"
+                className={`px-2.5 py-1 rounded-sm font-bold cursor-pointer ${
+                  tabState.inputMode === 'stack'
+                    ? 'bg-amber-500 text-slate-950 shadow'
+                    : 'text-slate-300'
+                }`}
+              >
+                STACK BEAT
+              </button>
+              <button
+                type="button"
+                onClick={() => onTabStateChange({ ...tabState, inputMode: 'auto' })}
+                title="Auto-Advance Mode: Each fretboard or staff note click writes a note and immediately advances the cursor to a new beat column"
+                className={`px-2.5 py-1 rounded-sm font-bold cursor-pointer ${
+                  tabState.inputMode === 'auto'
+                    ? 'bg-amber-500 text-slate-950 shadow'
+                    : 'text-slate-300'
+                }`}
+              >
+                AUTO-ADVANCE
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleCarryTiedBeat}
+              className="px-3 py-1.5 rounded-sm bg-emerald-600 hover:bg-emerald-500 text-xs font-extrabold text-white shadow cursor-pointer"
+              title="Copy current beat into the next beat column as Partial Ties (+Pedal Morph) to notate mid-sustain pedal/lever bends"
+            >
+              CARRY TIED (+MORPH)
+            </button>
+            <button
+              type="button"
+              onClick={handleNextBeat}
+              title="Insert or advance to the next beat column on the tablature staff"
+              className="px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shadow-xs cursor-pointer"
+            >
+              Next Beat →
+            </button>
+            <ModuleLayoutToolbar
+              onExpandAll={layout.expandAll}
+              onCollapseAll={layout.collapseAll}
+              onResetLayout={layout.resetLayout}
+            />
+          </div>
         </div>
       </div>
 

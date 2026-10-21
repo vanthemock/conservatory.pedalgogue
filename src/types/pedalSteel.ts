@@ -235,8 +235,36 @@ export interface ScoreboardEntry {
   date: string;
 }
 
+export type AnswerBoardType =
+  | 'chromatic'
+  | 'scale-degree'
+  | 'interval'
+  | 'nns-progression'
+  | 'melody-degree'
+  | 'triad-inversion'
+  | 'chord-quality'
+  | 'melodic-contour'
+  | 'cadence'
+  | 'copedent-mech'
+  | 'harmony-role'
+  | 'fretboard-click'
+  | 'staff-position'
+  | 'concept-board';
+
+export interface QuizAttemptRecord {
+  questionIndex: number;
+  module: string;
+  prompt: string;
+  userChoice: string;
+  correctAnswer: string;
+  isCorrect: boolean;
+  explanation: string;
+}
+
 export interface QuizQuestion {
   module: string;
+  signatureKey?: string;
+  boardType?: AnswerBoardType;
   category?: 'ear' | 'copedent' | 'harmony' | 'notation' | 'fretboard';
   type: 'mc' | 'grip-diagram' | 'chromatic-pad' | 'fretboard-click' | 'ear' | 'staff-sightread';
   prompt: string;

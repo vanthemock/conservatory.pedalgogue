@@ -1800,7 +1800,10 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
         </div>
 
         {libraryStatusMsg && (
-          <div className="px-3 py-1.5 rounded bg-emerald-950/70 border border-emerald-500/40 text-xs font-mono font-bold text-emerald-300 flex items-center justify-between">
+          <div
+            data-testid="nns-library-toast"
+            className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-950/95 border border-emerald-500/60 text-xs font-mono font-bold text-emerald-300 shadow-2xl flex items-center gap-3"
+          >
             <span>✓ {libraryStatusMsg}</span>
             <button
               type="button"

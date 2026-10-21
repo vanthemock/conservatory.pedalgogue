@@ -26,6 +26,9 @@ import { parseMelodyNotationTokens } from '../components/EngravedRhythmSvg';
 import {
   buildCadentialPrimingEvents,
   auditQuizQuestionSanitization,
+  buildSessionQuestionQueue,
+  FUNCTIONAL_SCALE_DEGREES,
+  INTERVAL_CATALOG,
   NNS_16_BAR_STUDIO_PROGRESSION
 } from '../components/views/TrainerQuizView';
 
@@ -364,27 +367,58 @@ test('paginateEngravedScoreSystems divides 60+ measure scores into synchronized 
   assert.ok(pagination.pages.length >= 10, `Expected >= 10 print pages, got ${pagination.pages.length}`);
 });
 
-test('Clean-room Cadential Priming, 16-bar NNS progression, and Quiz Prompt Sanitization pass strict audit', () => {
+test('Cadential Priming, 20-question anti-repetition queue, spaced recall, and Full-Palette Answer Boards pass strict audit', () => {
   const cad = buildCadentialPrimingEvents(60, false);
   assert.equal(cad.events.length, 16, 'Expected 4 chords x 4 voices = 16 cadential priming note events');
   assert.ok(cad.totalDurationSec > 1.2);
   assert.equal(NNS_16_BAR_STUDIO_PROGRESSION.length, 16, 'Expected 16 bars in NNS progression');
 
-  const sampleCleanQuestion = {
-    module: '🎯 Ear: Functional Scale Degree ID (Cadence-Primed)',
-    category: 'ear' as const,
-    type: 'ear' as const,
-    prompt: 'Listen to the I–IV–V–I cadential anchor establishing the tonic key center, then identify the target note by its Functional Scale Degree:',
-    subPrompt: 'Relative Scale Degree Drill (1 through 7 + chromatic inflections)',
-    answer: 'Degree 3 — Major 3rd (Primary Major Quality Tone)',
-    options: [
-      'Degree 1 — Tonic (Stable Home Resolution)',
-      'Degree 3 — Major 3rd (Primary Major Quality Tone)',
-      'Degree 5 — Dominant (Fifth Pillar Tone)',
-      'Degree 6 — Submediant (Country 6th / Relative Minor Root)'
+  // Verify Full-Palette Answer Board catalogs have complete 12-item coverage
+  assert.equal(FUNCTIONAL_SCALE_DEGREES.length, 12, 'Expected 12 complete scale degrees (1 through 7 + chromatic alterations)');
+  assert.equal(INTERVAL_CATALOG.length, 12, 'Expected 12 complete intervals (m2 through Octave)');
+
+  const e9 = new PedalSteelGuitar(COPEDENT_PRESETS['e9_emmons'].data, {});
+  const queue20 = buildSessionQuestionQueue(20, {
+    allowedMods: [
+      'ear-scale-degree',
+      'ear-nns-function',
+      'ear-melody-over-chord',
+      'ear-triad-inversion',
+      'ear-interval',
+      'note-radar',
+      'copedent-mech',
+      'grip-anatomy'
     ],
-    explanation: 'Target was Degree 3.'
-  };
-  assert.equal(auditQuizQuestionSanitization(sampleCleanQuestion).clean, true);
+    psg: e9,
+    currentNeck: 'e9',
+    earTonicKey: 'C',
+    maxFret: 12
+  });
+
+  assert.equal(queue20.length, 20, 'Expected 20 questions in session queue');
+  const seenSignatures = new Set<string>();
+  const seenPrompts = new Set<string>();
+  for (const q of queue20) {
+    assert.ok(q.signatureKey, 'Every generated question must have a canonical signatureKey');
+    assert.equal(
+      seenSignatures.has(q.signatureKey!),
+      false,
+      `Duplicate signatureKey found within 20-question session: ${q.signatureKey}`
+    );
+    assert.equal(
+      seenPrompts.has(q.prompt),
+      false,
+      `Duplicate prompt found within 20-question session: ${q.prompt}`
+    );
+    seenSignatures.add(q.signatureKey!);
+    seenPrompts.add(q.prompt);
+
+    // Verify full-palette answer board options (>= 6 static options, never 3-4 multiple choice)
+    assert.ok(
+      (q.options?.length || 0) >= 6,
+      `Expected full-palette answer board with >= 6 options for ${q.module}, got ${q.options?.length}`
+    );
+    assert.equal(auditQuizQuestionSanitization(q).clean, true);
+  }
 });
 

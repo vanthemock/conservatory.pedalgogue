@@ -230,6 +230,18 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
               <span>{isModal ? '↙ Dock Inspector' : '↗ Pop-Out Modal'}</span>
             </button>
           )}
+
+          {isModal && onToggleModal && (
+            <button
+              type="button"
+              data-testid="modal-close-btn"
+              aria-label="Close modal"
+              onClick={onToggleModal}
+              className="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center text-lg font-bold leading-none shrink-0 cursor-pointer"
+            >
+              &times;
+            </button>
+          )}
         </div>
       </div>
 
