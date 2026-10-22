@@ -285,6 +285,9 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
   const [selectedChordId, setSelectedChordId] = React.useState<string | null>('c1');
   const [showLetterHints, setShowLetterHints] = React.useState<boolean>(true);
   const [isPaperPreview, setIsPaperPreview] = React.useState<boolean>(false);
+  const [isPrinting, setIsPrinting] = React.useState<boolean>(false);
+  const isPaperPreviewMode = isPaperPreview;
+  const effectivePaperPreview = isPaperPreview || isPrinting;
   const [isPlayingChart, setIsPlayingChart] = React.useState<boolean>(false);
   const [activePlayMeasureId, setActivePlayMeasureId] = React.useState<string | null>(null);
   const [quickChartText, setQuickChartText] = React.useState<string>('');
@@ -352,6 +355,25 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
   const importLibraryInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const layout = useModuleLayout('chart_writer', DEFAULT_CHART_WRITER_MODULES);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleBeforePrint = () => {
+      setIsPrinting(true);
+      if (layout.collapsed['chart_canvas']) {
+        layout.setModuleCollapsed('chart_canvas', false);
+      }
+    };
+    const handleAfterPrint = () => {
+      setIsPrinting(false);
+    };
+    window.addEventListener('beforeprint', handleBeforePrint);
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', handleBeforePrint);
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, [layout]);
 
   // Local Storage Chart Library State
   const [chartLibrary, setChartLibrary] = React.useState<NnsChartDocument[]>(() => {
@@ -1785,10 +1807,17 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             <button
               type="button"
               onClick={() => {
+                if (layout.collapsed['chart_canvas']) {
+                  layout.setModuleCollapsed('chart_canvas', false);
+                }
+                setIsPrinting(true);
                 if (canvasRef.current) {
                   canvasRef.current.style.setProperty('--nns-print-scale', String(effectivePrintScale));
                 }
-                window.print();
+                setTimeout(() => {
+                  window.print();
+                  setIsPrinting(false);
+                }, 40);
               }}
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold shadow whitespace-nowrap shrink-0 cursor-pointer"
               title={`Print single-page Nashville Number Chart at ${Math.round(effectivePrintScale * 100)}% scale`}
@@ -2434,19 +2463,19 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               key={modId}
               {...commonProps}
               title={`Nashville Number Chart Sheet — "${doc.title || 'Untitled'}" (Key of ${doc.keyRoot})`}
-              subtitle={`${doc.timeSig} · ${doc.bpm} BPM · ${isPaperPreview ? 'Paper Mode (Light Print Contrast)' : 'Dark Studio Mode'}`}
-              badge={isPaperPreview ? 'PAPER MODE' : 'STUDIO CANVAS'}
+              subtitle={`${doc.timeSig} · ${doc.bpm} BPM · ${effectivePaperPreview ? 'Paper Mode (Light Print Contrast)' : 'Dark Studio Mode'}`}
+              badge={effectivePaperPreview ? 'PAPER MODE' : 'STUDIO CANVAS'}
             >
       <div
         ref={canvasRef}
         style={
           {
             '--nns-print-scale': String(effectivePrintScale),
-            ...(isPaperPreview ? { zoom: effectivePrintScale } : {})
+            ...(isPaperPreviewMode ? { zoom: effectivePrintScale } : {})
           } as React.CSSProperties
         }
         className={`nns-chart-canvas p-5 sm:p-8 rounded-xl border shadow-inner space-y-6 transition-colors ${
-          isPaperPreview
+          effectivePaperPreview
             ? 'nns-paper-preview bg-white text-slate-950 border-slate-300'
             : 'bg-slate-950 text-slate-100 border-slate-700/80'
         }`}

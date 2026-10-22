@@ -31,6 +31,19 @@ import {
   INTERVAL_CATALOG,
   NNS_16_BAR_STUDIO_PROGRESSION
 } from '../components/views/TrainerQuizView';
+import {
+  PILLAR_CATALOG_V2,
+  INTERMINABLE_TENSION_HIERARCHY,
+  detectPitchYin,
+  synthesizeTestSineWave,
+  computeMechanicalStatePitches,
+  evaluateMechanicalStateSolution,
+  generateProceduralExercisePrompt,
+  updateConceptMasteryNode,
+  selectNextTargetConceptNode,
+  computeWoodshedPhaseFromTime,
+  generateWoodshedDiaryMarkdown
+} from './trainerEngineV2';
 
 test('all artist copedents (including the 13 Universal copedents) exist and initialize PedalSteelGuitar cleanly', () => {
   const newUniversalKeys = [
@@ -421,4 +434,163 @@ test('Cadential Priming, 20-question anti-repetition queue, spaced recall, and F
     assert.equal(auditQuizQuestionSanitization(q).clean, true);
   }
 });
+
+test('Pedalgogue v2.0 YIN Autocorrelation Pitch Detector accurately detects MIDI pitch and cent deviation', () => {
+  // Synthesize A4 = 440Hz (MIDI 69)
+  const buf440 = synthesizeTestSineWave(440, 44100, 2048);
+  const res440 = detectPitchYin(buf440, 44100);
+  assert.ok(res440, 'YIN detector should detect 440 Hz test sine wave');
+  assert.equal(res440!.nearestMidi, 69, 'Expected MIDI 69 (A4)');
+  assert.equal(res440!.noteName, 'A');
+  assert.ok(Math.abs(res440!.centsDeviation) <= 3, `Expected near 0 cents deviation, got ${res440!.centsDeviation}`);
+
+  // Synthesize slightly sharp E4 (MIDI 64 = 329.63Hz, shifted +12 cents)
+  const freqSharpE4 = 329.6276 * Math.pow(2, 12 / 1200);
+  const bufSharpE4 = synthesizeTestSineWave(freqSharpE4, 44100, 2048);
+  const resSharpE4 = detectPitchYin(bufSharpE4, 44100);
+  assert.ok(resSharpE4, 'YIN detector should detect shifted E4 wave');
+  assert.equal(resSharpE4!.nearestMidi, 64);
+  assert.ok(resSharpE4!.centsDeviation >= 8 && resSharpE4!.centsDeviation <= 16);
+});
+
+test('Pedalgogue v2.0 Fretboard Math & MechanicalState supports Half-Pedals (0.5) and Bar Slants', () => {
+  const e9 = new PedalSteelGuitar(COPEDENT_PRESETS['e9_emmons'].data, {});
+
+  // String 5 on E9 is B3 (MIDI 59) at Fret 0. Pedal A raises String 5 by +2 semitones at 1.0, so +1 semitone at 0.5 (C4 = MIDI 60).
+  const halfPedalState = computeMechanicalStatePitches(
+    {
+      fret: 3, // D4 on String 5 open (59 + 3 = 62)
+      barSlant: 'straight',
+      activePedals: [{ id: 'A', depression: 0.5 }], // +1 semitone -> D#4 (63)
+      activeLevers: [],
+      activeStrings: [5],
+      blockingMethod: 'palm'
+    },
+    e9
+  );
+  assert.equal(halfPedalState.length, 1);
+  assert.equal(halfPedalState[0].stringNumber, 5);
+  assert.equal(halfPedalState[0].nearestMidi, 63, 'Half-Pedal A (0.5) at Fret 3 on String 5 should produce MIDI 63 (D#4)');
+
+  // Forward slant (+1) on Strings 5 & 8 at Fret 5 raises the higher string (S5) by +1 fret
+  const slantState = computeMechanicalStatePitches(
+    {
+      fret: 5,
+      barSlant: 'forward_1',
+      activePedals: [],
+      activeLevers: [],
+      activeStrings: [5, 8],
+      blockingMethod: 'pick'
+    },
+    e9
+  );
+  const s8Pitch = slantState.find(s => s.stringNumber === 8)!;
+  const s5Pitch = slantState.find(s => s.stringNumber === 5)!;
+  assert.equal(s8Pitch.effectiveFret, 5);
+  assert.equal(s5Pitch.effectiveFret, 6);
+
+  // Verify evaluateMechanicalStateSolution enforces forbidPedals restriction
+  const samplePrompt = generateProceduralExercisePrompt({
+    pillarId: 'p2_schema_math',
+    neck: 'e9',
+    psg: e9,
+    keyCenter: 'C',
+    masteryStage: 3, // Stage 3 sets forbidPedals = true (No-Pedal / Slant-Only)
+    modality: 'away_from_steel'
+  });
+  const evalDisallowed = evaluateMechanicalStateSolution(
+    {
+      fret: 5,
+      barSlant: 'straight',
+      activePedals: [{ id: 'A', depression: 1.0 }],
+      activeLevers: [],
+      activeStrings: [5, 8],
+      blockingMethod: 'palm'
+    },
+    samplePrompt,
+    e9
+  );
+  assert.equal(evalDisallowed.passed, false);
+  assert.equal(evalDisallowed.restrictionsSatisfied, false);
+});
+
+test('Pedalgogue v2.0 5 Procedural Pillars, Sight-Reading 2-Take Cap, Coker Turnover, and Deacon Holloway v9.1 Exporter', () => {
+  const e9 = new PedalSteelGuitar(COPEDENT_PRESETS['e9_emmons'].data, {});
+  assert.equal(PILLAR_CATALOG_V2.length, 5);
+  assert.equal(INTERMINABLE_TENSION_HIERARCHY.length, 12);
+
+  // Generate procedural exercises across all 5 pillars
+  for (let pIdx = 0; pIdx < PILLAR_CATALOG_V2.length; pIdx++) {
+    const pillar = PILLAR_CATALOG_V2[pIdx];
+    const prompt = generateProceduralExercisePrompt({
+      pillarId: pillar.id,
+      neck: 'e9',
+      psg: e9,
+      keyCenter: 'G',
+      masteryStage: ((pIdx % 4) + 1) as 1 | 2 | 3 | 4,
+      modality: 'away_from_steel',
+      variantIndex: pIdx + 1
+    });
+    assert.equal(prompt.pillarId, pillar.id);
+    assert.ok(prompt.targetSolutions.length >= 1, `Pillar ${pillar.id} must produce targetSolutions`);
+    assert.ok(prompt.targetSolutions[0].validMechanicalStates.length >= 1);
+    if (pillar.id === 'p4_sight_reading') {
+      assert.equal(prompt.restrictions.maxSightReadingTakes, 2, 'Sight-reading pillar must enforce hard cap of 2 takes');
+      assert.ok((prompt.sightReadingSteps?.length || 0) >= 8, 'Sight-reading etude must generate engraved steps');
+    }
+  }
+
+  // Verify Coker Spaced Turnover promotes concept to phased_out_mastered after >=3 clean sessions >=92% at >=120 BPM
+  const nodeKey = 'p2_schema_math:E9_10_Emmons:G:stage1:pocket3';
+  let step1 = updateConceptMasteryNode(undefined, nodeKey, { isCorrect: true, latencyMs: 1200, tempoBpm: 124 });
+  let step2 = updateConceptMasteryNode(step1.updatedNode, nodeKey, { isCorrect: true, latencyMs: 1100, tempoBpm: 126 });
+  let step3 = updateConceptMasteryNode(step2.updatedNode, nodeKey, { isCorrect: true, latencyMs: 1050, tempoBpm: 128 });
+  assert.equal(step3.turnoverTriggered, true, 'Turnover should trigger on 3rd consecutive clean session >=92% at >=120 BPM');
+  assert.equal(step3.updatedNode.status, 'phased_out_mastered', 'Concept should transition to phased_out_mastered');
+  assert.equal(step3.promotedToStage, 2, 'Concept should promote to Stage 2');
+
+  // Verify selectNextTargetConceptNode skips phased_out_mastered node
+  const nextTarget = selectNextTargetConceptNode(
+    { [nodeKey]: step3.updatedNode },
+    'p2_schema_math',
+    'E9_10_Emmons'
+  );
+  assert.notEqual(nextTarget.nodeKey, nodeKey, 'Scheduler must skip phased_out_mastered node');
+
+  // Verify 3-part Woodshed Phase timer and Deacon Holloway v9.1 Markdown export
+  assert.equal(computeWoodshedPhaseFromTime(120, 45).phase, 'invocation_warmup');
+  assert.equal(computeWoodshedPhaseFromTime(1200, 45).phase, 'deliberate_work');
+  assert.equal(computeWoodshedPhaseFromTime(2400, 45).phase, 'creative_application');
+  assert.equal(computeWoodshedPhaseFromTime(2800, 45).fatigueWarningTriggered, true);
+
+  const md = generateWoodshedDiaryMarkdown({
+    sessionState: {
+      sessionId: 'woodshed_test_v2',
+      activeTuning: 'E9_10_Emmons',
+      inputModality: 'away_from_steel',
+      targetDurationMinutes: 45,
+      elapsedActiveSeconds: 1850,
+      sessionPhase: 'deliberate_work',
+      fatigueWarningTriggered: false,
+      activePrompt: null,
+      sightReadingHashesUsedToday: ['sr_hash_1', 'sr_hash_2']
+    },
+    masteryNodes: { [nodeKey]: step3.updatedNode },
+    sessionHistoryLogs: [
+      {
+        pillarId: 'p2_schema_math',
+        title: 'Half-Pedal Intonation Compensation',
+        keyCenter: 'G',
+        stage: 1,
+        passed: true,
+        latencyMs: 1050,
+        turnoverTriggered: true
+      }
+    ]
+  });
+  assert.ok(md.includes('Deacon Holloway (v9.1) — Weekly Woodshed Check-In'), 'Markdown must use Deacon Holloway v9.1 header');
+  assert.ok(md.includes('Coker Turnover & Phased-Out Mastery Nodes'));
+});
+
+
 

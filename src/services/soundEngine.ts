@@ -1,4 +1,6 @@
-import { NoteLike, NoteCellData } from '../types/pedalSteel';
+import { AccompanimentSpec, NoteLike, NoteCellData } from '../types/pedalSteel';
+import { Note } from '../utils/musicTheory';
+import { detectPitchYin, YinPitchResult } from '../utils/trainerEngineV2';
 
 /**
  * Sweetened Just Intonation cent offsets for Pedal Steel harmonic roles
@@ -51,6 +53,19 @@ export class SoundEngine {
   private activeVoices: ActiveSynthVoice[] = [];
   private nextVoiceId = 1;
   private scheduledTimers: ReturnType<typeof setTimeout>[] = [];
+
+  // Tonic Drone & 3-Voice Accompaniment Worklet State
+  private droneOscs: OscillatorNode[] = [];
+  private droneGain: GainNode | null = null;
+  private droneKeyCenter: string | null = null;
+  private accompanimentTimer: ReturnType<typeof setInterval> | null = null;
+  private accompanimentActive = false;
+
+  // Monophonic Microphone YIN Pitch Stream State
+  private micStream: MediaStream | null = null;
+  private micSource: MediaStreamAudioSourceNode | null = null;
+  private micAnalyser: AnalyserNode | null = null;
+  private micPollTimer: ReturnType<typeof setInterval> | null = null;
 
   public audioEnabled = true;
   public bendGlissando = false;
@@ -486,6 +501,369 @@ export class SoundEngine {
     osc.start(now);
     osc.stop(now + 0.045);
   }
+
+  // ===========================================================================
+  // v2.0 INVOCATION TONIC DRONE & 3-VOICE PROCEDURAL ACCOMPANIMENT ENGINE
+  // ===========================================================================
+
+  public isDroneActive(): boolean {
+    return this.droneOscs.length > 0;
+  }
+
+  public getDroneKeyCenter(): string | null {
+    return this.droneKeyCenter;
+  }
+
+  public startTonicDrone(keyCenter: string) {
+    if (!this.audioEnabled) return;
+    this.init();
+    this.stopTonicDrone();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const keyPc = Note.pitchClassFromName(keyCenter);
+    const rootFreq = new Note(48 + keyPc).getFrequency();
+    const fifthFreq = new Note(55 + keyPc).getFrequency();
+    const octaveFreq = new Note(60 + keyPc).getFrequency();
+
+    const masterDroneGain = this.ctx.createGain();
+    masterDroneGain.gain.setValueAtTime(0.0001, now);
+    masterDroneGain.gain.linearRampToValueAtTime(0.065, now + 0.35);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(620, now);
+    filter.Q.setValueAtTime(1.2, now);
+
+    const freqs = [rootFreq, fifthFreq, octaveFreq];
+    const oscs: OscillatorNode[] = [];
+
+    freqs.forEach((f, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const vGain = this.ctx.createGain();
+      osc.type = idx === 0 ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(f, now);
+      vGain.gain.value = idx === 0 ? 0.45 : idx === 1 ? 0.32 : 0.23;
+      osc.connect(vGain);
+      vGain.connect(filter);
+      osc.start(now);
+      oscs.push(osc);
+    });
+
+    filter.connect(masterDroneGain);
+    if (this.masterBus) {
+      masterDroneGain.connect(this.masterBus);
+    } else {
+      masterDroneGain.connect(this.ctx.destination);
+    }
+
+    this.droneOscs = oscs;
+    this.droneGain = masterDroneGain;
+    this.droneKeyCenter = keyCenter;
+  }
+
+  public stopTonicDrone() {
+    if (this.droneGain && this.ctx) {
+      try {
+        const now = this.ctx.currentTime;
+        this.droneGain.gain.cancelScheduledValues(now);
+        this.droneGain.gain.setValueAtTime(Math.max(0.0001, this.droneGain.gain.value || 0.04), now);
+        this.droneGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+      } catch (e) {}
+    }
+    const oscsToStop = [...this.droneOscs];
+    const gainToDisconnect = this.droneGain;
+    this.droneOscs = [];
+    this.droneGain = null;
+    this.droneKeyCenter = null;
+
+    setTimeout(() => {
+      for (const osc of oscsToStop) {
+        try {
+          osc.stop();
+          osc.disconnect();
+        } catch (e) {}
+      }
+      try {
+        gainToDisconnect?.disconnect();
+      } catch (e) {}
+    }, 95);
+  }
+
+  /**
+   * Voice 1 (Harmonic Pad): Warm triangle/sine Rhodes-style polyphonic chord voicing with low-pass filtering.
+   */
+  public playRhodesPadVoicing(midiNotes: number[], durationSec: number) {
+    if (!this.audioEnabled || !this.ctx || midiNotes.length === 0) return;
+    const now = this.ctx.currentTime + 0.005;
+    const safeDur = Math.max(0.25, Math.min(4.0, durationSec));
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1150, now);
+    filter.frequency.exponentialRampToValueAtTime(680, now + safeDur);
+
+    const env = this.ctx.createGain();
+    const voiceScale = 0.055 / Math.sqrt(Math.max(1, midiNotes.length));
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(voiceScale, now + 0.025);
+    env.gain.exponentialRampToValueAtTime(voiceScale * 0.65, now + safeDur * 0.5);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + safeDur);
+
+    filter.connect(env);
+    if (this.masterBus) {
+      env.connect(this.masterBus);
+    } else {
+      env.connect(this.ctx.destination);
+    }
+
+    midiNotes.slice(0, 5).forEach(midi => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(new Note(midi).getFrequency(), now);
+      osc.connect(filter);
+      osc.start(now);
+      osc.stop(now + safeDur + 0.02);
+    });
+  }
+
+  /**
+   * Voice 2 (Bass Ground): Plucked low-register fundamental playing roots, 5ths, or walking bass lines.
+   */
+  public playWalkingBassNote(midiNote: number, durationSec: number) {
+    if (!this.audioEnabled || !this.ctx) return;
+    const now = this.ctx.currentTime + 0.004;
+    const safeDur = Math.max(0.18, Math.min(1.5, durationSec));
+    const freq = new Note(Math.max(28, Math.min(60, midiNote))).getFrequency();
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+
+    const subHarm = this.ctx.createOscillator();
+    subHarm.type = 'triangle';
+    subHarm.frequency.setValueAtTime(freq * 2, now);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(520, now);
+    filter.frequency.exponentialRampToValueAtTime(190, now + safeDur);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(0.12, now + 0.012);
+    env.gain.exponentialRampToValueAtTime(0.0004, now + safeDur);
+
+    osc.connect(filter);
+    subHarm.connect(filter);
+    filter.connect(env);
+    if (this.masterBus) {
+      env.connect(this.masterBus);
+    } else {
+      env.connect(this.ctx.destination);
+    }
+
+    osc.start(now);
+    subHarm.start(now);
+    osc.stop(now + safeDur + 0.02);
+    subHarm.stop(now + safeDur + 0.02);
+  }
+
+  /**
+   * Voice 3 (Rhythmic Pulse): Filtered woodblock/hi-hat click providing metrical stress
+   * (beats 2 & 4 for Swing, or 1, 2, 3, 4 with drop-out bar support).
+   */
+  public playRhythmicPulseClick(accent: boolean) {
+    if (!this.audioEnabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(accent ? 1280 : 860, now);
+    osc.frequency.exponentialRampToValueAtTime(accent ? 540 : 390, now + 0.028);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(accent ? 1400 : 950, now);
+
+    gain.gain.setValueAtTime(accent ? 0.11 : 0.065, now);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.032);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + 0.036);
+  }
+
+  public isAccompanimentLooping(): boolean {
+    return this.accompanimentActive;
+  }
+
+  /**
+   * Starts the 3-Voice Procedural Accompaniment Loop (Pad + Bass + Rhythmic Pulse).
+   */
+  public startAccompanimentLoop(
+    spec: AccompanimentSpec,
+    options: {
+      dropOutEveryFourthBar?: boolean;
+      onBeat?: (info: { chordIndex: number; beatInChord: number; barCount: number; romanNns: string; concertSymbol: string }) => void;
+    } = {}
+  ) {
+    this.init();
+    this.stopAccompanimentLoop();
+    if (!this.ctx || !spec.chords || spec.chords.length === 0) return;
+
+    this.accompanimentActive = true;
+    const bpm = Math.max(45, Math.min(220, spec.tempoBpm || 108));
+    const beatMs = Math.round((60 / bpm) * 1000);
+    const beatSec = 60 / bpm;
+
+    let chordIdx = 0;
+    let beatInChord = 0;
+    let barCount = 0;
+
+    const tick = () => {
+      if (!this.accompanimentActive) return;
+      const activeChord = spec.chords[chordIdx % spec.chords.length];
+      const durBeats = Math.max(1, activeChord.durationBeats || 4);
+      const isDropOutBar = Boolean(options.dropOutEveryFourthBar && barCount % 4 === 3);
+
+      if (beatInChord === 0 && !isDropOutBar) {
+        this.playRhodesPadVoicing(activeChord.voicingMidi, durBeats * beatSec * 0.92);
+      }
+
+      if (!isDropOutBar) {
+        const bassMidi =
+          activeChord.bassLineMidi[beatInChord % activeChord.bassLineMidi.length] || 48;
+        if (
+          spec.style === 'western_swing' ||
+          spec.style === 'bebop_2_5_1' ||
+          beatInChord % 2 === 0
+        ) {
+          this.playWalkingBassNote(bassMidi, beatSec * 0.85);
+        }
+      }
+
+      // Voice 3: Rhythmic Pulse (beats 2 & 4 in Swing/Bebop, or 1..4 in Shuffle/Ballad)
+      const isSwingBackbeat = spec.style === 'western_swing' || spec.style === 'bebop_2_5_1';
+      if (!isDropOutBar) {
+        if (isSwingBackbeat) {
+          if (beatInChord % 2 === 1) {
+            this.playRhythmicPulseClick(true);
+          }
+        } else {
+          this.playRhythmicPulseClick(beatInChord === 0);
+        }
+      }
+
+      options.onBeat?.({
+        chordIndex: chordIdx % spec.chords.length,
+        beatInChord,
+        barCount,
+        romanNns: activeChord.romanNns,
+        concertSymbol: activeChord.concertSymbol
+      });
+
+      beatInChord++;
+      if (beatInChord >= durBeats) {
+        beatInChord = 0;
+        chordIdx = (chordIdx + 1) % spec.chords.length;
+        barCount++;
+      }
+    };
+
+    tick();
+    this.accompanimentTimer = setInterval(tick, beatMs);
+  }
+
+  public stopAccompanimentLoop() {
+    this.accompanimentActive = false;
+    if (this.accompanimentTimer) {
+      clearInterval(this.accompanimentTimer);
+      this.accompanimentTimer = null;
+    }
+  }
+
+  // ===========================================================================
+  // v2.0 MONOPHONIC MICROPHONE YIN PITCH TRACKING STREAM
+  // ===========================================================================
+
+  public async startMicPitchTracking(
+    onPitchDetected: (pitch: YinPitchResult | null) => void
+  ): Promise<{ ok: boolean; error?: string }> {
+    this.init();
+    this.stopMicPitchTracking();
+
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia
+    ) {
+      return {
+        ok: false,
+        error: 'Microphone API unavailable in this browser environment — use Virtual Audition or Simulated Pitch.'
+      };
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: false,
+          autoGainControl: false,
+          noiseSuppression: false
+        }
+      });
+      if (!this.ctx) {
+        return { ok: false, error: 'AudioContext unavailable' };
+      }
+
+      this.micStream = stream;
+      this.micSource = this.ctx.createMediaStreamSource(stream);
+      this.micAnalyser = this.ctx.createAnalyser();
+      this.micAnalyser.fftSize = 2048;
+      this.micSource.connect(this.micAnalyser);
+
+      const floatBuf = new Float32Array(this.micAnalyser.fftSize);
+      const sampleRate = this.ctx.sampleRate;
+
+      this.micPollTimer = setInterval(() => {
+        if (!this.micAnalyser) return;
+        this.micAnalyser.getFloatTimeDomainData(floatBuf);
+        const res = detectPitchYin(floatBuf, sampleRate);
+        onPitchDetected(res);
+      }, 65);
+
+      return { ok: true };
+    } catch (err: any) {
+      return {
+        ok: false,
+        error: err?.message || 'Microphone permission denied — use Simulated Mic Pitch Audition below.'
+      };
+    }
+  }
+
+  public stopMicPitchTracking() {
+    if (this.micPollTimer) {
+      clearInterval(this.micPollTimer);
+      this.micPollTimer = null;
+    }
+    try {
+      this.micSource?.disconnect();
+      this.micAnalyser?.disconnect();
+    } catch (e) {}
+    if (this.micStream) {
+      this.micStream.getTracks().forEach(t => t.stop());
+    }
+    this.micStream = null;
+    this.micSource = null;
+    this.micAnalyser = null;
+  }
 }
 
 export const soundEngine = new SoundEngine();
+

@@ -25,6 +25,7 @@ import {
   ModuleLayoutConfig
 } from '../ModularSection';
 import { Star, Check, X, RotateCcw } from 'lucide-react';
+import { WoodshedCockpitV2 } from './WoodshedCockpitV2';
 
 interface TrainerQuizViewProps {
   currentNeck: NeckType;
@@ -1422,6 +1423,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   onAuditionNote,
   onStrumGrip
 }) => {
+  const [engineVersion, setEngineVersion] = React.useState<'v2' | 'v1'>('v2');
   const [mode, setMode] = React.useState<'ear_academy' | 'levels' | 'custom' | 'timetrial'>('ear_academy');
   const [earWorld, setEarWorld] = React.useState<number>(1);
   const [level, setLevel] = React.useState<number>(1);
@@ -2042,14 +2044,40 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     );
   };
 
+  if (engineVersion === 'v2') {
+    return (
+      <WoodshedCockpitV2
+        currentNeck={currentNeck}
+        psg={psg}
+        onSwitchToLegacyDrills={() => {
+          soundEngine.stopAllVoices();
+          setEngineVersion('v1');
+        }}
+      />
+    );
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <div className="text-xs font-mono text-slate-400">
-          <span className="text-emerald-400 font-bold">
-            EAR TRAINER &amp; PEDAL STEEL APPLIED STUDIES
-          </span>{' '}
-          — Cadential Priming • Full-Palette Answer Boards • Copedent Mechanics • Spaced Recall
+        <div className="flex items-center gap-3 flex-wrap text-xs font-mono text-slate-400">
+          <button
+            type="button"
+            data-testid="switch-to-v2-cockpit-btn"
+            onClick={() => {
+              soundEngine.stopAllVoices();
+              setEngineVersion('v2');
+            }}
+            className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold shadow cursor-pointer"
+          >
+             Return to Woodshed Cockpit v2.0 (5 Pillars &amp; YIN Mic Engine)
+          </button>
+          <div>
+            <span className="text-emerald-400 font-bold">
+              CLASSIC QUICK DRILLS (v1.0)
+            </span>{' '}
+            — Cadential Priming • Full-Palette Answer Boards • Copedent Mechanics • Spaced Recall
+          </div>
         </div>
         <ModuleLayoutToolbar
           onExpandAll={layout.expandAll}

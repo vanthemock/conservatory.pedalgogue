@@ -1,0 +1,506 @@
+# Architectural Specification: Pedalgogue Contextual Training Engine (v2.0)
+
+**Target Audience:** AI Coding Architect / Senior Full-Stack React Engineer
+
+**Scope:** Complete pedagogical and architectural overhaul of the Pedalgogue Trainer Mode (`TrainerSessionState`, `TrainerPrompt`, Audio/Pitch DSP, Procedural Generation, and Spaced-Turnover Scheduling).
+
+---
+
+## 1. Critique of v1.0 & Pedagogical Vision for v2.0
+
+### 1.1 The Pedagogical Deficiencies of v1.0
+
+While the current v1.0 Trainer Mode has a solid technical foundation (React SPA, Web Audio synthesis, Copedent Studio inheritance), its educational loop is modeled on a **linear stimulus-reaction chain** rather than a **closed-loop epistemic control system**:
+
+1. **Isolated, Out-of-Time Testing vs. Real-Time Musical Flow:** Playing a static `I–IV–V–I` cadence and pausing for the user to click a button treats music as an out-of-time puzzle. True musical skill requires real-time sensory-motor integration against an ongoing rhythmic and harmonic ground.
+
+
+2. **Rote Recognition vs. "Attunement of Ears, Mind, and Hands":** v1.0 tests whether the eye or ear can label a static coordinate, which risks the backward process of "the body teaching the mind". Proper wiring flows **Ears $\rightarrow$ Mind $\rightarrow$ Hands $\rightarrow$ Ears**: hearing/pre-hearing in the mind's ear, computing the fretboard/copedent translation ("doing the math"), executing the motor action, and evaluating the sonic result.
+
+
+3. **Lack of Schema Separation & Organological Depth:** Improvising and reading on the pedal steel rely on a vast cognitive schema anchored to the fixed intervallic configuration of the strings. Changing between **E9**, **C6**, and **U12** restructures that entire schema. Furthermore, v1.0 ignores the four melodic performance modes (**Monophonic, Dyadic, Chordal, and Textural/Glissando**) and the three core mechanical pillars (**Picking, Bar Manipulation/Slants, and Blocking**).
+
+
+4. **Stateless Retry vs. Deliberate Practice & The "Turnover Principle":** Ericsson’s research demonstrates that mere repetition does not lead to improvement without targeted feedback, effort constraints (preventing fatigue/burnout), and structured progression. Coker emphasizes the **Turnover Principle**: students must not waste time reviewing already-mastered material ("ego practice"). Mastered skills must be phased out into long-term maintenance so new challenges can enter the queue.
+
+
+
+---
+
+## 2. Core System Architecture (v2.0 Blueprint)
+
+```
++-----------------------------------------------------------------------------------+
+|                        PEDALGOGUE TRAINER v2.0 ARCHITECTURE                       |
++-----------------------------------------------------------------------------------+
+|                                                                                   |
+|  +-----------------------------+         +-------------------------------------+  |
+|  |   Active Copedent Schema    |========>|   Procedural Exercise Generator     |  |
+|  |  (E9 / C6 / U12 / Custom)   |         | (Infinite Combinatorial Engine)     |  |
+|  +-----------------------------+         +-------------------------------------+  |
+|                 |                                           |                     |
+|                 v                                           v                     |
+|  +-----------------------------+         +-------------------------------------+  |
+|  |   3-Part Session & Turnover |<=======>|   Contextual Backing & Drone Synth  |  |
+|  |  Scheduler (Leitner + Cap)  |         |  (Web Audio Rhythm/Harmonic Ground) |  |
+|  +-----------------------------+         +-------------------------------------+  |
+|                                                             |                     |
+|                                                             v                     |
+|  +-----------------------------------------------------------------------------+  |
+|  |                  DUAL-MODALITY INTERACTION & INPUT ROUTER                   |  |
+|  +--------------------------------------+--------------------------------------+  |
+|  |   MODALITY A: "Away From Steel"      |   MODALITY B: "At The Instrument"    |  |
+|  |   (Symbolic / Virtual Simulation)    |   (Monophonic Audio DSP / Self-Eval) |  |
+|  |  - Multi-step Fretboard Math UI      |  - Web Audio Pitch Detector (YIN)    |  |
+|  |  - Interactive Bar/Pedal/String Sim  |  - Voice ("Sing First") + Steel Mic  |  |
+|  |  - Rapid Sight-Reading Matrix        |  - "Listening From Afar" Loopback    |  |
+|  +--------------------------------------+--------------------------------------+  |
++-----------------------------------------------------------------------------------+
+
+```
+
+---
+
+## 3. Dual-Modality Input & Hardware Abstraction Layer
+
+Because the user is operating in a single React web app and will frequently be **away from their instrument**—or, when at their instrument, will at best have a **monophonic audio interface (or built-in mic)** and **never hexaphonic MIDI**—every exercise generated by the engine must seamlessly adapt to an `InputModality` state:
+
+### Modality A: `"away_from_steel"` (Mental Visualization & Virtual Simulation)
+
+Grounded in Reybrouck’s symbolic representation and virtual mental simulation, this mode builds the cognitive schema without physical hardware:
+
+* **The Virtual Steel Console (Interactive Canvas):** Instead of simple multiple-choice buttons, the UI renders a unified, non-scrolling 800px-height interactive console where the user inputs answers by combining:
+1. **Bar Position & Orientation:** Clicking a fret ($0–24$) and toggling Bar State (`Straight`, `Forward Slant +1/+2`, `Reverse Slant -1/-2`).
+
+
+2. **Copedent Actuators:** Toggling active Pedals (`A, B, C` or `P4–P8`), Knee Levers (`LKL, LKR, LKV, RKL, RKR`), and **Half-Pedals / Splits**.
+
+
+3. **String/Grip Selection & Blocking Role:** Selecting the exact string set (e.g., Strings `3, 4, 5` or `5, 6, 8, 10`) and designating which right-hand fingers pick and which palm/fingers block.
+
+
+
+
+* **"Fretboard Math" Chain Prompts:** Multi-step rapid mental calculations (e.g., *"Start at Open $E9$ Fret 3 $\rightarrow$ Engage A+B Pedals $\rightarrow$ Slide up a minor 3rd $\rightarrow$ Release A pedal. What is the concert chord and what string holds the $\flat7$?"*).
+
+
+
+### Modality B: `"monophonic_mic"` (Voice & Monophonic Steel Input)
+
+Using the browser’s `navigator.mediaDevices.getUserMedia` routed into an `AudioWorkletNode` running a real-time autocorrelation / YIN pitch-detection algorithm:
+
+* **Why Monophonic Input Works for a Polyphonic Instrument:**
+1. **The "Sing First" Protocol (Pre-Hearing):** Before playing a note or answering a harmonic prompt, the user can be prompted to **sing** the target scale degree, root, or guide-tone resolution into the mic.
+
+
+2. **Arpeggiated / Broken Voicing Verification:** Since a standard audio interface cannot reliably parse 4-note polyphonic steel grips via FFT without hexaphonic pickups, any chordal/dyadic prompt in `"monophonic_mic"` mode instructs the user to **pick the grip as a sequential broken arpeggio** (e.g., lowest string to highest string on the beat) or play the single **target voice-leading guide tone** (the 3rd or 7th).
+
+
+3. **Intonation, Microtonal Slants, & Pedal Glissando Tracking:** The monophonic pitch tracker measures cent deviation ($\pm\text{cents}$) and continuous pitch contour ($f_0(t)$), allowing the app to grade **bar intonation**, **half-pedal accuracy**, and smooth **Bud Isaacs-style pedal glissandi**!
+
+
+
+
+* **Modality C: `"unmonitored_steel"` (Guided Practice + Self-Critique Loopback):**
+When the user is at their steel with no mic (or playing full polyphonic chordal passages), the app uses `MediaRecorder` (if mic is present) or an honor-system **Self-Assessment Rubric** ("Listening From Afar"), prompting the user to grade their own **Intonation, Blocking Cleanliness, and Time-Feel** after the backing track finishes.
+
+
+
+---
+
+## 4. The Procedural Exercise Generator (Infinite Combinatorial Engine)
+
+To generate an **infinite number of pedagogically sound exercises** without hardcoding static questions, the Coding Architect must implement a deterministic/stochastic **Constraint-Satisfaction Generator** (`ProceduralExerciseEngine`).
+
+Every exercise is dynamically synthesized by combining **5 Orthogonal Generative Axes**:
+
+### Axis 1: The Harmonic & Rhythmic Ground (`AccompanimentContext`)
+
+Never test in a vacuum. Instead of a static `I–IV–V–I` chime, Web Audio synthesizes a continuous, looping **Harmonic & Rhythmic Ground** (walking bass + Rhodes/organ pad + metronome click on beats $2\text{ \& }4$ or $1\text{ \& }3$):
+
+1. **Modal Drone / Vamp ("The Interminable Engine"):** Static modal vamp (e.g., $F\text{ Dorian}$, $G\text{ Mixolydian}$, $C\text{ Lydian Dominant}$) for deep scale-degree color absorption.
+
+
+2. **Short Functional Chunks (`ii–V–I`, Minor Plagal `IV–iv–I`, Turnarounds):** Moving through the **4 Core Root-Motion Sequences**:
+* *Cycle of 5ths*
+
+* *Chromatic* (half-steps up/down)
+
+
+* *Whole-Steps* (requiring 2 starting keys to cover all 12 keys)
+
+
+* *Minor Thirds / Diminished Axis* (requiring 3 starting keys—diminished chords functioning as 4 different dominant roots)
+
+
+
+
+3. **Substitutions & Reharmonizations:** Tritone substitutions ($\text{ii–}\flat\text{II}^7\text{–I}$), Major 7th tritone subs, and secondary dominants ($V^7/\text{ii}, V^7/V, V^7/\text{vi}$).
+
+
+4. **Vehicular Archetypes:** 8- or 12-bar structural frames in Western Swing, Country Ballad, Shuffle Blues, or Bebop.
+
+
+
+### Axis 2: The Copedent & Fretboard Constraint (`MechanicalConstraint`)
+
+Queries the active Copedent Studio configuration (`E9`, `C6`, `U12`, or custom) to apply "Guiding Restrictions":
+
+* **Fretboard Pocket Constraint ("Stationary Bar Pivot"):** Restrict all answers to a $\pm 2\text{ fret}$ window (e.g., Frets $7–9$) so the user must find voice-leading via pedals and levers rather than sliding the bar.
+
+
+* **Single-String / Pair Constraint:** Restrict to specific string sets (e.g., Strings $3, 4, 5, 6$ or harmonized 3rds/6ths pairs).
+
+
+* **No-Pedal / Slant-Only Constraint:** Force the user to solve dyadic harmony using manual forward or reverse bar slants (preventing the "lazy left hand" mechanical trap).
+
+
+* **Derivative Grip Mutation:** Start from a known base grip and alter *only one* pedal, lever, or string at a time to derive a new chord quality.
+
+
+
+### Axis 3: The 4 Melodic Performance Modes (`PerformanceMode`)
+
+Explicitly targets the four modes of steel playing:
+
+1. **Monophonic:** Single-note scales, digital patterns, and angular intervals.
+
+
+2. **Dyadic:** Two-note harmonized melodies in 3rds and 6ths using pedals, splits, or bar slants.
+
+
+3. **Chordal:** 3- to 5-note grips, inversions, shell voicings, and common-tone voice leading.
+
+
+4. **Textural / Expressive:** Pedal/lever glissando inflections (striking a grip and engaging/releasing a pedal in time to resolve a suspension or connect two chords).
+
+
+
+### Axis 4: The 4-Stage Pedagogical Progression (`MasteryStage`)
+
+Each musical concept progresses through four distinct stages:
+
+* **Stage 1 — "Tuning In" & Spellings (Aural-First Root/Guide-Tone Lock):** With "the book closed" (chord symbols hidden), the backing track plays a chord change. The user must locate the **Root**, **3rd**, or **7th** by ear (via singing, playing, or clicking the virtual fretboard).
+
+
+* **Stage 2 — Digital Cells & Sequence Manipulation:** Applies 4-note numeric/digital patterns (e.g., `1-2-3-5`, `3-5-7-9`, `2-1-5-3`, `5-6-7-9`) or scale intervals (3rds, 4ths, 5ths, 6ths) across the active copedent.
+
+
+* **Stage 3 — Guided Restrictions, Rhythmic Gears, & "Editing":** Imposes creative constraints—such as playing *only* wide angular leaps, shifting rhythmic "gears" (quarter notes, 8ths, triplets, quintuplets, or $3/4$ over $4/4$), or **Rhythmic Editing** (deliberately leaving notes out so lines breathe and "silence swings").
+
+
+* **Stage 4 — Call-and-Response & Voice-Led Continuity:** Interactive reflexive turn-taking (inspired by Pachet’s IRMS *Continuator* protocol). The system plays a 1- or 2-bar melodic/dyadic statement over the backing track, and the user either replicates it by ear (*Imitation*) or answers it with a complementary resolving phrase (*Statement/Response*).
+
+
+
+---
+
+## 5. Remodeled Curriculum Architecture (5 Integrated Pillars)
+
+Replace the static 16 checkboxes of v1.0 with **5 Procedural Curriculum Pillars** that work seamlessly both **Away From Steel** and **At The Steel**:
+
+### Pillar 1: "The Interminable" Aural Color & Scale-Degree Engine
+
+* **Pedagogical Basis:** Coker’s "Interminable" project and the Navy School of Music / Levine ear-training rules.
+
+
+* **How It Works:**
+* Generates a rich, continuous modal or tonal drone/vamp.
+
+
+* Introduces scale degrees sequentially in tension-ordered hierarchy: **`1` $\rightarrow$ `5` $\rightarrow$ `3` $\rightarrow$ `7` $\rightarrow$ `11 (4)` $\rightarrow$ `9 (2)` $\rightarrow$ `13 (6)**` (plus chromatic side-slipping).
+
+
+* **Away-From-Steel Task:** Hear a short melodic cell or sustained tension note over the vamp; identify its scale degree(s) *and* simultaneously map where that exact tension lives relative to the active key's Pocket Grip on the `E9` or `C6` neck.
+
+
+* **At-The-Steel / Mic Task:** Strike the root on the steel (or play reference tone), **sing** the requested tension interval (`3rd`, `7th`, `#11`, `b9`) before playing it, then play it on the steel to verify.
+
+
+
+
+
+### Pillar 2: Dual-Neck Schema & "Fretboard Math" Simulator
+
+* **Pedagogical Basis:** Solstad’s improvisation schema theory and "doing the math" from open positions.
+
+
+* **How It Works:**
+* Specifically designed to build **separate, non-interfering mental schemas for E9, C6, and U12**.
+
+
+* **Pocket & Pivot Drills:** Generates a starting grip (e.g., `Fret 8, Strings 4-5-6, Open E9 = Ab Major`) and asks for the minimal mechanical mutation (which pedal/lever + how many frets $\Delta$) to reach a target chord (e.g., `Fm7`, `DbMaj7`, `Bb7`, or `Ab7`).
+
+
+* **Split & Half-Pedal Compensations:** procedurally tests complex copedent interactions (e.g., engaging `B + LKL` vs. `B + LKR`, or half-pedaling `Pedal A` to turn a major triad into a minor triad).
+
+
+* **Cross-Neck Translation:** Shows a voicing or 4-note motif on the `E9` neck and asks the user to construct the exact same pitch-class voicing on the `C6` neck (connecting the two schemas without conflating their motor maps).
+
+
+
+
+
+### Pillar 3: "Book-Closed" NNS & Functional Chunking Lab
+
+* **Pedagogical Basis:** Chunking harmonic progressions (`ii–V–I`, turnarounds, descending bass tetrachords `8-7-6-5`, tritone subs) and practicing with "the chart turned over".
+
+
+* **How It Works:**
+* Plays a realistic 2- to 4-bar rhythm section progression with **no visual chord symbols shown**.
+
+
+* **Step 1 (Aural Chunk ID):** User identifies the Nashville Number System (NNS) functional chunk (e.g., `1 - 6m - 2m - 5`, `2m - b27 - 1`, or `1 - 17 - 4 - 4m`).
+
+
+* **Step 2 (Guide-Tone Voice Leading):** Once identified, the engraved notation/fretboard view opens, and the user must trace the **smooth guide-tone path** ($3\text{rd} \leftrightarrow 7\text{th}$) across the progression within a single 3-fret zone using pedals/levers.
+
+
+
+
+
+### Pillar 4: The "Read, Read, Read" Procedural Sight-Reading Engine
+
+* **Pedagogical Basis:** The knowledge base’s sight-reading mandate: *"BE SURE IT IS EASY TO EXECUTE... play each page NOT MORE than twice through... do not practice, do not memorize, do not use the same pages on consecutive days... vary the material... and READ, READ, READ, READ"*, combined with the Navy School of Music 4-step Sight-Reading Protocol (**I. Rhythm $\rightarrow$ II. Pitch/Key $\rightarrow$ III. Performance Directions $\rightarrow$ IV. Execute**).
+
+
+* **How It Works:**
+* Leverages Pedalgogue’s existing engraving and tablature engines to procedurally generate **brand-new, never-repeated 4- to 8-bar sight-reading etudes** tailored to the user’s current reading tier.
+
+
+* **Hard Constraint:** A generated sight-reading etude can be played **a maximum of 2 times** before it is permanently destroyed/recycled, strictly preventing memorization from masquerading as sight-reading.
+
+
+* **Pre-Read Checklist (10-Second Scan):** Before the count-off starts, the user has 10 seconds to scan the score and tag the key signature, metrical stress, and "Basic Performance Cues" (where the bar shifts or a pedal engages).
+
+
+* **Away-From-Steel Sight-Reading ("Shadow Reading"):** As the scrolling cursor moves across the engraved standard notation in real time with the metronome, the user inputs the **Fret + Pedal/Lever state** on the beat (or taps the rhythmic subdivision + identifies the final landing coordinate), training real-time eye-to-hand translation without needing the physical instrument.
+
+
+
+
+
+### Pillar 5: Reflexive Call-and-Response & "Switching Gears" Studio
+
+* **Pedagogical Basis:** Pachet’s Interactive Reflexive Musical Systems (IRMS), Bergonzi’s rhythmic "Switching Gears", and Nachmanovitch’s *Free Play* ("Muse vs. Editor").
+
+
+* **How It Works:**
+* Operates as a **Turn-Taking Musical Conversation**.
+
+
+* In **Aural Imitation Mode**, the Web Audio synth plays a 1-bar pedal steel phrase (incorporating realistic pedal bends or dyadic slants); in the next bar, the user either reconstructs it on the virtual fretboard (`away_from_steel`) or plays/sings it back (`monophonic_mic`).
+
+
+* In **Rhythmic Gears Mode**, a simple 4-note digital cell (e.g., `1-2-3-5` over `Am7 -> D7`) is displayed, and the system calls out real-time "gear shifts" (Quarter notes $\rightarrow$ 8th notes $\rightarrow$ Triplets $\rightarrow$ 3-note groupings over the bar).
+
+
+
+
+
+---
+
+## 6. Session Lifecycle, Spaced Turnover, & Anti-Burnout Engine
+
+To operationalize Ericsson’s **Deliberate Practice Effort Constraints**, Coker’s **3-Part Session Balance & Turnover Principle**, and Nachmanovitch’s **Invocation $\rightarrow$ Work $\rightarrow$ Thanks** flow, replace the open-ended drill queue with a structured **Daily Woodshed Session Engine**:
+
+### 6.1 The 3-Phase Daily Session Structure
+
+When a user launches a Guided Session (e.g., 15, 30, 45, or 60 minutes—capped at 60 minutes per block with mandatory rest warnings to prevent cognitive/physical fatigue):
+
+1. **Phase 1: Invocation & Attunement (First 15% of Session):**
+* *Goal:* Tune the ear, mind, and copedent schema.
+
+
+* *Activities:* Reference drone tuning, Stage 1 "Tuning In" scale-degree ear priming, and rapid low-stress Fretboard Radar / Copedent Warm-up maintenance.
+
+
+
+
+2. **Phase 2: Deliberate Work — The Edge of Competence (Middle 60% of Session):**
+* *Goal:* High-concentration problem-solving targeted at the user’s weakest keys, neck pockets, and harmonic transitions.
+
+
+* *Activities:* Adaptive queue pulling from Pillars 1, 2, and 3 (Fretboard Math, NNS Book-Closed Chunking, Derivative Grips, and Voice-Leading).
+
+
+3. **Phase 3: Creative Application, Sight-Reading, & "Listening From Afar" (Final 25% of Session):**
+* *Goal:* Contextual synthesis, fresh sight-reading, and self-reflection.
+
+
+* *Activities:* Pillar 4 Procedural Sight-Reading (max 2 takes per score) and Pillar 5 Call-and-Response over a vehicular style backing track (Western Swing, Country, Blues, Ballad), concluding with the **Self-Critique & Diary Log**.
+
+
+
+
+
+### 6.2 The "Turnover & Spaced Phasing" Algorithm (Modified SM-2 + Coker Phasing)
+
+Standard flashcard apps keep showing you cards you already know. In contrast, our **Pedagogical Scheduler** tracks a `ConceptMasteryNode` across every combination of `(ModuleId, TuningSchema, KeyCenter, FretPocket, MasteryStage)`:
+
+* **Fluency Threshold (The Turnover Trigger):** When a node achieves $\ge 92\%$ accuracy across 3 consecutive sessions with a response latency equivalent to $\text{♩} \ge 120\text{ BPM}$, the node triggers a **Turnover Event**:
+
+
+* The UI celebrates the mastery and **locks/phases out** that specific node into a **Long-Term Dormant Archive** (e.g., 30 to 180 days) so the user cannot waste deliberate practice time "reviewing previous successes".
+
+
+* The scheduler automatically promotes the concept to the **next `MasteryStage` (1 $\rightarrow$ 2 $\rightarrow$ 3 $\rightarrow$ 4)** or rotates the root motion to the user’s **least-practiced keys** (e.g., moving from $C, G, D$ to $F\sharp, D\flat, A\flat$).
+
+
+
+
+
+---
+
+## 7. Updated TypeScript Data Schemas (v2.0 Specification)
+
+Provide these exact interfaces to the AI Coding Architect to replace Section 7 of the v1.0 specification:
+
+```typescript
+export type TuningSchemaId = 'E9_standard' | 'C6_standard' | 'U12_universal' | string;
+
+export type InputModality = 
+  | 'away_from_steel'     // Virtual fretboard/pedal matrix & Fretboard Math
+  | 'monophonic_mic'      // Web Audio YIN pitch detection (Voice "Sing First" + Single-note/Arpeggiated Steel)
+  | 'unmonitored_steel';  // Live backing track + Self-Critique Rubric ("Listening From Afar")
+
+export type PerformanceMode = 'monophonic' | 'dyadic' | 'chordal' | 'textural_glissando';
+
+export type MasteryStage = 
+  | 1 // Tuning In, Spellings & Basic Grips
+  | 2 // Digital Patterns (1-2-3-5) & Root Cycles (5ths, Chromatic, Whole-Step, Min3)
+  | 3 // Guided Restrictions (Pocket Lock, Slant-Only, Rhythmic Gears, Editing/Space)
+  | 4; // Contextual Voice-Leading & Reflexive Call-and-Response
+
+export type RootMotionCycle = 'static_drone' | 'cycle_of_5ths' | 'chromatic' | 'whole_step' | 'minor_3rds' | 'diatonic_nns';
+
+export interface MechanicalState {
+  fret: number; // 0 - 24
+  barSlant: 'straight' | 'forward_1' | 'forward_2' | 'reverse_1' | 'reverse_2';
+  activePedals: Array<{ id: string; depression: 0.5 | 1.0 }>; // Supports half-pedals!
+  activeLevers: string[];
+  activeStrings: number[]; // e.g., [3, 4, 5]
+  blockingMethod?: 'palm' | 'pick' | 'trailing_finger';
+}
+
+export interface AccompanimentSpec {
+  style: 'modal_drone' | 'western_swing' | 'country_shuffle' | 'ballad' | 'bebop_2_5_1';
+  tempoBpm: number; // Target fluency benchmark: 120 BPM
+  timeSignature: '4/4' | '3/4' | '6/8';
+  rootMotion: RootMotionCycle;
+  chords: Array<{
+    romanNns: string;        // e.g., '2m7', 'b27', '1Maj7'
+    concertSymbol: string;   // Hidden during "Book Closed" mode!
+    durationBeats: number;
+    voicingMidi: number[];
+    bassLineMidi: number[];
+  }>;
+  bookClosedMode: boolean;   // Hides visual chord symbols until user answers by ear
+}
+
+export interface ProceduralExercisePrompt {
+  id: string;
+  pillarId: 'p1_interminable_ear' | 'p2_schema_math' | 'p3_nns_chunks' | 'p4_sight_reading' | 'p5_reflexive_gears';
+  tuningSchema: TuningSchemaId;
+  keyCenter: string; // All 12 keys supported and tracked
+  masteryStage: MasteryStage;
+  performanceMode: PerformanceMode;
+  requiredModality: InputModality;
+
+  // Contextual Audio & Visual Ground
+  accompaniment: AccompanimentSpec;
+  requirePreSinging: boolean; // Enforces "Ears -> Mind -> Hands" pre-hearing phase
+
+  // Guiding Restrictions imposed on this prompt
+  restrictions: {
+    fretWindow?: [number, number]; // e.g., [7, 9] for stationary bar pivot drills
+    allowedStrings?: number[];
+    forbidPedals?: boolean;        // Forces bar-slant solutions
+    maxSightReadingTakes?: 2;      // Hard cap of 2 takes for Pillar 4 sight-reading
+    digitalPatternCell?: number[]; // e.g., [1, 2, 3, 5] or [3, 5, 7, 9]
+    rhythmicGear?: 'quarters' | 'eighths' | 'triplets' | 'quintuplets' | '3_over_4';
+  };
+
+  // Multi-step or Single-step Target Solution(s)
+  targetSolutions: Array<{
+    stepIndex: number;
+    targetPitchesConcert: string[]; // e.g., ['F#4', 'A4', 'D5']
+    targetScaleDegrees: string[];   // e.g., ['3', '5', '1']
+    validMechanicalStates: MechanicalState[]; // All valid copedent ways to execute within restrictions
+    centTolerance?: number;         // e.g., +/- 15 cents for monophonic_mic intonation/glissando
+  }>;
+
+  // Pedagogical Explanation & Feedback
+  explanation: {
+    title: string;
+    fretboardMathBreakdown: string; // e.g., "Open E9 Fret 8 (Ab) + Pedal A & F-lever = Fm7"
+    voiceLeadingNotes: string;      // e.g., "7th of Dm7 (C) resolves down a half-step to 3rd of G7 (B) via Pedal B release"
+    historicalContext?: string;     // e.g., "Bud Isaacs 'Slowly' pedal glissando / Joaquin Murphey C6 dyad approach"
+  };
+}
+
+export interface ConceptMasteryNode {
+  nodeKey: string; // `${pillarId}:${tuningSchema}:${keyCenter}:stage${masteryStage}:pocket${fretZone}`
+  attempts: number;
+  accuracyEWMA: number;        // Exponentially Weighted Moving Average accuracy
+  avgLatencyMs: number;
+  maxCleanTempoBpm: number;
+  status: 'active_learning' | 'consolidating' | 'phased_out_mastered';
+  phasedOutUntilTimestamp?: number; // Enforces Coker's 6-month Turnover Rule
+  lastPracticedTimestamp: number;
+}
+
+export interface WoodshedSessionState {
+  sessionId: string;
+  activeTuning: TuningSchemaId; // Strict schema separation in analytics
+  inputModality: InputModality;
+  sessionPhase: 'invocation_warmup' | 'deliberate_work' | 'creative_application' | 'self_critique_summary';
+  elapsedActiveSeconds: number;
+  fatigueWarningTriggered: boolean; // Triggers at 45-60 mins per Ericsson effort constraint
+  currentPrompt: ProceduralExercisePrompt | null;
+  sightReadingHashesUsedToday: string[]; // Prevents ever repeating a sight-reading score
+  selfCritiqueLog?: {
+    intonationRating: 1 | 2 | 3 | 4 | 5;
+    blockingCleanlinessRating: 1 | 2 | 3 | 4 | 5;
+    timeFeelAndSpaceRating: 1 | 2 | 3 | 4 | 5;
+    workingNotes: string; // Exportable directly to weekly practice diary!
+  };
+}
+
+```
+
+---
+
+## 8. UI/UX & Technical Implementation Directives for the Coding Architect
+
+To resolve all v1.0 friction points (Section 8 of the existing doc) while implementing the v2.0 pedagogical engine, enforce the following engineering requirements:
+
+1. **Zero-Scroll "Cockpit" Viewport Architecture (`100vh` Locked):**
+* Eliminate the vertical overflow bug from v1.0. Use a CSS Grid `h-screen overflow-hidden` layout divided into three fixed zones:
+* **Top Bar (`64px`):** Session Phase indicator (`Invocation` $\rightarrow$ `Work` $\rightarrow$ `Application`), Modality Switcher (`Away From Steel` | `Mic Input` | `Live Backing`), Active Copedent badge (`E9` / `C6` / `U12`), and Fatigue/Turnover meter.
+* **Center Stage (`flex-1` split panel):** Left/Top renders the **Context Panel** (Engraved Notation/Tablature or "Book-Closed" Audio Visualizer + Prompt Constraint tags). Right/Bottom renders the **Interactive Steel Console** (clickable 24-fret neck, pedal/lever toggles, and scale-degree/NNS hotkeys).
+* **Bottom Dock (`80px`):** Transport controls (Play/Loop Backing Ground, Drone Toggle, Tempo Slider, and instant `Spacebar` / MIDI foot-pedal trigger for **Next Question**).
+
+
+* Render detailed Explanation Cards as a sleek **slide-over drawer or HUD overlay** rather than pushing DOM elements below the fold.
+
+
+2. **Audio Context & MIDI Handshake via the "Invocation Ritual":**
+* Solve the browser Web Audio autoplay and Web MIDI permission pop-up issues by turning session launch into Nachmanovitch’s **"Invocation" step**: a single *"Tune Up & Enter the Shed"* button that simultaneously unlocks the `AudioContext`, sounds a warm tonic drone in the active key, and gracefully initializes Web MIDI / Microphone permissions only if the user selects `"monophonic_mic"` or MIDI input.
+
+
+
+
+3. **upgraded Web Audio Procedural Accompaniment Synth:**
+* Upgrade the v1.0 oscillator engine from dry test tones to a musical **3-Voice Accompaniment Worklet**:
+* *Voice 1 (Harmonic Pad):* Warm triangle/sine Rhodes-style polyphonic voicings with low-pass filtering.
+* *Voice 2 (Bass Ground):* Plucked low-register fundamental playing roots and 5ths (or walking bass in Swing mode).
+
+
+* *Voice 3 (Rhythmic Pulse):* Filtered noise woodblock/hi-hat click providing metrical stress (beats $2\text{ \& }4$ for Swing, or $1, 2, 3, 4$ with configurable drop-out bars to test internal time-keeping).
+
+
+
+
+4. **Seamless Practice Diary & Deacon Tutor Integration:**
+* At the end of Phase 3, generate a one-click **"Export Woodshed Diary Markdown"** report containing session durations, mastered/turned-over nodes, trouble spots, and the user'sWorking Notes—formatted to paste directly into the user's **Deacon Holloway (v9.1) Weekly Woodshed Check-in**!

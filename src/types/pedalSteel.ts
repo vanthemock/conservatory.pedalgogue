@@ -402,7 +402,143 @@ export interface NnsChartDocument {
   rows: NnsChartRow[];
 }
 
+// ============================================================================
+// PEDALGOGUE CONTEXTUAL TRAINING ENGINE (v2.0 SPECIFICATION SCHEMAS)
+// ============================================================================
 
+export type TuningSchemaId = 'E9_standard' | 'C6_standard' | 'U12_universal' | string;
 
+export type InputModality =
+  | 'away_from_steel'     // Virtual fretboard/pedal matrix & Fretboard Math
+  | 'monophonic_mic'      // Web Audio YIN pitch detection (Voice "Sing First" + Single-note/Arpeggiated Steel)
+  | 'unmonitored_steel';  // Live backing track + Self-Critique Rubric ("Listening From Afar")
 
+export type PerformanceMode = 'monophonic' | 'dyadic' | 'chordal' | 'textural_glissando';
 
+export type MasteryStage =
+  | 1 // Tuning In, Spellings & Basic Grips
+  | 2 // Digital Patterns (1-2-3-5) & Root Cycles (5ths, Chromatic, Whole-Step, Min3)
+  | 3 // Guided Restrictions (Pocket Lock, Slant-Only, Rhythmic Gears, Editing/Space)
+  | 4; // Contextual Voice-Leading & Reflexive Call-and-Response
+
+export type RootMotionCycle =
+  | 'static_drone'
+  | 'cycle_of_5ths'
+  | 'chromatic'
+  | 'whole_step'
+  | 'minor_3rds'
+  | 'diatonic_nns';
+
+export type PillarId =
+  | 'p1_interminable_ear'
+  | 'p2_schema_math'
+  | 'p3_nns_chunks'
+  | 'p4_sight_reading'
+  | 'p5_reflexive_gears';
+
+export interface MechanicalState {
+  fret: number; // 0 - 24
+  barSlant: 'straight' | 'forward_1' | 'forward_2' | 'reverse_1' | 'reverse_2';
+  activePedals: Array<{ id: string; depression: 0.5 | 1.0 }>; // Supports half-pedals!
+  activeLevers: string[];
+  activeStrings: number[]; // 1-indexed string numbers, e.g., [3, 4, 5]
+  blockingMethod?: 'palm' | 'pick' | 'trailing_finger';
+}
+
+export interface AccompanimentSpec {
+  style: 'modal_drone' | 'western_swing' | 'country_shuffle' | 'ballad' | 'bebop_2_5_1';
+  tempoBpm: number; // Target fluency benchmark: 120 BPM
+  timeSignature: '4/4' | '3/4' | '6/8';
+  rootMotion: RootMotionCycle;
+  chords: Array<{
+    romanNns: string;        // e.g., '2m7', 'b27', '1Maj7'
+    concertSymbol: string;   // Hidden during "Book Closed" mode!
+    durationBeats: number;
+    voicingMidi: number[];
+    bassLineMidi: number[];
+  }>;
+  bookClosedMode: boolean;   // Hides visual chord symbols until user answers by ear
+}
+
+export interface ProceduralExercisePrompt {
+  id: string;
+  pillarId: PillarId;
+  tuningSchema: TuningSchemaId;
+  keyCenter: string; // All 12 keys supported and tracked
+  masteryStage: MasteryStage;
+  performanceMode: PerformanceMode;
+  requiredModality: InputModality;
+
+  // Human-readable prompt header & instructions for the Cockpit Context Panel
+  title: string;
+  directiveText: string;
+  subDirectiveText: string;
+  mathChainSteps?: string[];      // Multi-step "Fretboard Math" chain for Pillar 2
+  nnsChunkOptions?: string[];     // Full NNS chunk choices for Pillar 3 Step 1
+  targetNnsChunk?: string;        // Correct NNS chunk for Pillar 3 Step 1
+  sightReadingHash?: string;      // Unique hash for Pillar 4 etude (max 2 takes)
+  sightReadingSteps?: TabStep[];  // Engraved 4-to-8 bar sight-reading etude steps
+  callPhraseNotes?: Array<{ midi: number; startMidi?: number; delaySec: number; durationSec: number }>;
+
+  // Contextual Audio & Visual Ground
+  accompaniment: AccompanimentSpec;
+  requirePreSinging: boolean; // Enforces "Ears -> Mind -> Hands" pre-hearing phase
+
+  // Guiding Restrictions imposed on this prompt
+  restrictions: {
+    fretWindow?: [number, number]; // e.g., [7, 9] for stationary bar pivot drills
+    allowedStrings?: number[];
+    forbidPedals?: boolean;        // Forces bar-slant solutions
+    maxSightReadingTakes?: 2;      // Hard cap of 2 takes for Pillar 4 sight-reading
+    digitalPatternCell?: number[]; // e.g., [1, 2, 3, 5] or [3, 5, 7, 9]
+    rhythmicGear?: 'quarters' | 'eighths' | 'triplets' | 'quintuplets' | '3_over_4';
+  };
+
+  // Multi-step or Single-step Target Solution(s)
+  targetSolutions: Array<{
+    stepIndex: number;
+    targetPitchesConcert: string[]; // e.g., ['F#4', 'A4', 'D5']
+    targetScaleDegrees: string[];   // e.g., ['3', '5', '1']
+    validMechanicalStates: MechanicalState[]; // All valid copedent ways to execute within restrictions
+    centTolerance?: number;         // e.g., +/- 15 cents for monophonic_mic intonation/glissando
+  }>;
+
+  // Pedagogical Explanation & Feedback
+  explanation: {
+    title: string;
+    fretboardMathBreakdown: string; // e.g., "Open E9 Fret 8 (Ab) + Pedal A & F-lever = Fm7"
+    voiceLeadingNotes: string;      // e.g., "7th of Dm7 (C) resolves down a half-step to 3rd of G7 (B) via Pedal B release"
+    historicalContext?: string;     // e.g., "Bud Isaacs 'Slowly' pedal glissando / Joaquin Murphey C6 dyad approach"
+  };
+}
+
+export interface ConceptMasteryNode {
+  nodeKey: string; // `${pillarId}:${tuningSchema}:${keyCenter}:stage${masteryStage}:pocket${fretZone}`
+  attempts: number;
+  consecutiveCleanSessions?: number;
+  accuracyEWMA: number;        // Exponentially Weighted Moving Average accuracy
+  avgLatencyMs: number;
+  maxCleanTempoBpm: number;
+  status: 'active_learning' | 'consolidating' | 'phased_out_mastered';
+  phasedOutUntilTimestamp?: number; // Enforces Coker's 6-month Turnover Rule
+  lastPracticedTimestamp: number;
+}
+
+export interface WoodshedSessionState {
+  sessionId: string;
+  activeTuning: TuningSchemaId; // Strict schema separation in analytics
+  inputModality: InputModality;
+  sessionPhase: 'invocation_warmup' | 'deliberate_work' | 'creative_application' | 'self_critique_summary';
+  targetDurationMinutes: 15 | 30 | 45 | 60;
+  elapsedActiveSeconds: number;
+  fatigueWarningTriggered: boolean; // Triggers at 45-60 mins per Ericsson effort constraint
+  currentPrompt: ProceduralExercisePrompt | null;
+  sightReadingHashesUsedToday: string[]; // Prevents ever repeating a sight-reading score
+  sightReadingTakesByHash: Record<string, number>; // Hard cap of 2 takes per score
+  selfCritiqueLog?: {
+    intonationRating: 1 | 2 | 3 | 4 | 5;
+    blockingCleanlinessRating: 1 | 2 | 3 | 4 | 5;
+    timeFeelAndSpaceRating: 1 | 2 | 3 | 4 | 5;
+    workingNotes: string; // Exportable directly to weekly practice diary!
+  };
+}

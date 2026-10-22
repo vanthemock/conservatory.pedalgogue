@@ -308,7 +308,7 @@ export const ModularSection: React.FC<ModularSectionProps> = ({
     >
       {/* Module Header Bar (Drag Handle + Collapse Toggle + Reorder Controls) */}
       <div
-        className={`px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 select-none ${
+        className={`no-print px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 select-none ${
           isCollapsed ? '' : 'border-b border-slate-800/80'
         }`}
       >
@@ -388,7 +388,7 @@ export const ModularSection: React.FC<ModularSectionProps> = ({
       </div>
 
       {/* Module Body */}
-      {!isCollapsed && <div className={bodyClassName}>{children}</div>}
+      <div className={`${bodyClassName} ${isCollapsed ? 'hidden print:block' : ''}`}>{children}</div>
     </section>
   );
 };
@@ -407,7 +407,7 @@ export const ModuleLayoutToolbar: React.FC<ModuleLayoutToolbarProps> = ({
   onResetLayout
 }) => {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800/80 text-[11px] font-mono">
+    <div className="no-print flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800/80 text-[11px] font-mono">
       <div className="flex items-center gap-2 text-slate-400">
         <GripVertical className="w-3.5 h-3.5 text-amber-400" />
         <span className="font-semibold text-slate-300">{label}:</span>

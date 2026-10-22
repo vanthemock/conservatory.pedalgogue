@@ -1033,6 +1033,7 @@ interface EngravedMelodyStaffSnippetSvgProps {
   keyRoot?: string;
   clef?: 'treble' | 'bass' | 'grand' | 'nns_staff';
   isPaper?: boolean;
+  paperMode?: boolean;
   compact?: boolean;
   showDegreeNumbers?: boolean;
 }
@@ -1046,6 +1047,7 @@ export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetS
   keyRoot = 'G',
   clef = 'treble',
   isPaper = false,
+  paperMode = false,
   compact = false,
   showDegreeNumbers = true
 }) => {
@@ -1073,7 +1075,7 @@ export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetS
 
   if (tokens.length === 0) return null;
 
-  const isLight = isPaper || domThemeLight;
+  const isLight = isPaper || paperMode || domThemeLight;
   const lineSpacing = compact ? 5.2 : 6.2;
   const stepSpacing = lineSpacing / 2;
   const topPad = compact ? 11 : 14;

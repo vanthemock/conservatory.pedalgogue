@@ -831,22 +831,37 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
 .v-fret-row { border-bottom: 1px solid rgba(148, 163, 184, 0.22); }
 .v-nut-row { border-bottom: 4px solid #cbd5e1 !important; }
 
-/* Nashville Number System Studio Sheet Print Styles */
+/* Nashville Number System Studio Sheet & Paginated Score Print Styles */
 @media print {
   @page {
     size: letter portrait;
     margin: 0.3in 0.35in;
   }
 
-  body, html {
+  :root,
+  html,
+  body,
+  html.theme-dark,
+  html.theme-light {
+    --pg-bg-deep: #ffffff !important;
+    --pg-bg-recessed: #ffffff !important;
+    --pg-bg-card: #ffffff !important;
+    --pg-bg-elevated: #f8fafc !important;
+    --pg-border: #cbd5e1 !important;
+    --pg-border-bright: #94a3b8 !important;
+    --pg-text-main: #000000 !important;
+    --pg-text-muted: #334155 !important;
     background: #ffffff !important;
+    background-color: #ffffff !important;
     color: #000000 !important;
     margin: 0 !important;
     padding: 0 !important;
     height: auto !important;
   }
 
-  #top > *:not(main),
+  /* Hide global chrome, toolbars, and non-printable panels */
+  #top > *:not(main):not(.print-container),
+  #top:has(.print-container) > main,
   header,
   footer,
   nav,
@@ -858,21 +873,25 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
   .nns-action-bar,
   .nns-metadata-inputs,
   .mobile-pedal-dock,
-  main > *:not(:has(.nns-chart-canvas)),
-  main > div > .console-unit:not(:has(.nns-chart-canvas)),
-  main > div > *:not(:has(.nns-chart-canvas)),
-  .console-unit:has(.nns-chart-canvas) > *:not(.nns-chart-canvas) {
+  main:has(.nns-chart-canvas) > *:not(:has(.nns-chart-canvas)),
+  main:has(.nns-chart-canvas) > div > *:not(.nns-chart-canvas):not(:has(.nns-chart-canvas)),
+  .console-unit:has(.nns-chart-canvas) > *:not(.nns-chart-canvas):not(:has(.nns-chart-canvas)) {
     display: none !important;
   }
 
   #top,
   main,
   main > div,
-  main > div > div {
+  main > div > div,
+  section[data-module-id="chart_canvas"],
+  section[data-module-id="chart_canvas"] > div {
     padding: 0 !important;
     margin: 0 !important;
     max-width: 100% !important;
     width: 100% !important;
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
   }
 
   .console-unit:has(.nns-chart-canvas) {
@@ -881,10 +900,15 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
     box-shadow: none !important;
     padding: 0 !important;
     margin: 0 !important;
+    display: block !important;
   }
 
   .nns-chart-canvas {
+    display: block !important;
+    visibility: visible !important;
     background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
     border: none !important;
     box-shadow: none !important;
     padding: 0 !important;
@@ -950,6 +974,7 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
 
   .nns-row {
     background: transparent !important;
+    background-color: transparent !important;
     border: none !important;
     border-bottom: 1px dotted #cbd5e1 !important;
     padding: 3pt 0 !important;
@@ -968,14 +993,19 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
     padding-left: 4pt !important;
   }
 
-  .nns-measure-cell {
+  .nns-measure-cell,
+  .nns-chord-token {
     background: transparent !important;
+    background-color: transparent !important;
     border: none !important;
     color: #000000 !important;
     box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  .nns-measure-cell {
     min-height: 48pt !important;
     padding: 2pt 3pt !important;
-    overflow: visible !important;
   }
 
   .nns-measure-cell.nns-boxed-measure {
@@ -998,8 +1028,15 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
   }
 
   .nns-diamond-svg polygon,
-  .nns-chart-canvas svg path {
+  .nns-chart-canvas svg path,
+  .nns-chart-canvas svg line,
+  .nns-chart-canvas svg ellipse,
+  .nns-chart-canvas svg circle {
     stroke: #000000 !important;
+  }
+
+  .nns-chart-canvas svg text {
+    fill: #000000 !important;
   }
 
   .vertical-steel-slice {
@@ -1016,9 +1053,40 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
     display: none !important;
   }
 
-  /* Multi-Page Tab & Notation Print Pagination Rules */
-  .print-score-document {
+  /* Multi-Page Tab & Notation Print Modal (.print-container) Pagination Rules */
+  .print-container {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
     overflow: visible !important;
+  }
+
+  .print-container > div {
+    background: #ffffff !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  .print-score-document {
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
     width: 100% !important;
   }
 
@@ -1032,6 +1100,7 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
     margin: 0 !important;
     padding: 0.15in 0 !important;
     width: 100% !important;
+    max-width: 100% !important;
     overflow: visible !important;
   }
 
