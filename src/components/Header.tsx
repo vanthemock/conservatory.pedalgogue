@@ -428,28 +428,8 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </div>
 
-          {/* Right: Workspace Density, Studio Utilities & Collapsible Palette Selector */}
+          {/* Right: Studio Utilities & Collapsible Palette Selector */}
           <div className="flex items-center gap-1.5 flex-wrap font-mono">
-            {onToggleDensityMode && activeMode !== 'quiz' && (
-              <button
-                type="button"
-                onClick={onToggleDensityMode}
-                data-testid="toggle-density-mode-btn"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  densityMode === 'focused'
-                    ? 'bg-amber-500/15 border-amber-500/50 text-amber-300'
-                    : 'bg-sky-500/15 border-sky-500/50 text-sky-300'
-                }`}
-                title={
-                  densityMode === 'focused'
-                    ? 'Focused View Active (De-cluttered layout with primary voicings above the fold) — Click to switch to Full Studio View'
-                    : 'Full Studio View Active (All 3 Console Bays & Ribbons expanded) — Click to switch to Focused View'
-                }
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{densityMode === 'focused' ? 'View: Focused' : 'View: Full Studio'}</span>
-              </button>
-            )}
 
             {onToggleConsoleCompact && activeMode !== 'quiz' && (
               <button

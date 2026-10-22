@@ -6,9 +6,13 @@ import {
   getPillarForMode,
   getRecommendedLayoutForMode,
   searchStudioCommands,
-  buildHighlightedFretboardGripCandidate
+  buildHighlightedFretboardGripCandidate,
+  extractGripStringsMapFromCandidate,
+  buildChordSlotFromGripCandidate,
+  buildGripCandidateFromTabStep,
+  formatHighlightedSelectionSummary
 } from './workspaceUxEngine';
-import { Chord, PedalSteelGuitar } from './musicTheory';
+import { Chord, PedalSteelGuitar, computeProgressionVoiceLeading } from './musicTheory';
 import { DEFAULT_C6_COPEDENT } from '../constants/copedents';
 
 test('all 8 workstation modes belong to a workflow pillar and retain horizontal links', () => {
@@ -22,17 +26,18 @@ test('all 8 workstation modes belong to a workflow pillar and retain horizontal 
   }
 });
 
-test('getRecommendedLayoutForMode differentiates focused vs studio density', () => {
-  const focusedChord = getRecommendedLayoutForMode('chord', 'focused');
-  assert.equal(focusedChord.consoleMode, 'two_bay');
-  assert.equal(focusedChord.fretboardCollapsed, false);
+test('getRecommendedLayoutForMode defaults Chords and Scales to three_bay console without hiding Bay 3', () => {
+  const chordLayout = getRecommendedLayoutForMode('chord');
+  assert.equal(chordLayout.consoleMode, 'three_bay');
+  assert.equal(chordLayout.fretboardCollapsed, false);
 
-  const studioChord = getRecommendedLayoutForMode('chord', 'studio');
-  assert.equal(studioChord.consoleMode, 'three_bay');
+  const scaleLayout = getRecommendedLayoutForMode('scale');
+  assert.equal(scaleLayout.consoleMode, 'three_bay');
+  assert.equal(scaleLayout.fretboardCollapsed, false);
 
-  const focusedChart = getRecommendedLayoutForMode('nnschart', 'focused');
-  assert.equal(focusedChart.consoleMode, 'compact');
-  assert.equal(focusedChart.fretboardCollapsed, true);
+  const chartLayout = getRecommendedLayoutForMode('nnschart');
+  assert.equal(chartLayout.consoleMode, 'compact');
+  assert.equal(chartLayout.fretboardCollapsed, true);
 });
 
 test('searchStudioCommands parses chords, scales, fret jumps, and modes', () => {
@@ -76,4 +81,107 @@ test('buildHighlightedFretboardGripCandidate stamps only highlighted notes, not 
   assert.equal(candidate.strings[7], 0); // S8 (A2) must not be stamped
   assert.equal(candidate.strings[8], 0); // S9 (F2) must not be stamped
 });
+
+test('extractGripStringsMapFromCandidate extracts exact highlighted strings and frets for Grip Lab transport', () => {
+  const psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT);
+  const fMajor = new Chord('F', 'M', 'any');
+  // At Fret 5 on C6 Open, F Major notes are on strings 2, 3, 5, 6, 7, 10 (indices 1, 2, 4, 5, 6, 9)
+  const candidate = buildHighlightedFretboardGripCandidate({
+    activeMode: 'chord',
+    psg,
+    highlightedFret: 5,
+    activeGripOverride: null,
+    selectedGripStrings: {},
+    mutedStrings: new Set([9]), // Mute string 10
+    musicalObject: fMajor,
+    activeChord: fMajor
+  });
+
+  const gripMap = extractGripStringsMapFromCandidate(candidate);
+  assert.deepEqual(gripMap, {
+    1: 5,
+    2: 5,
+    4: 5,
+    5: 5,
+    6: 5
+  });
+});
+
+test('buildChordSlotFromGripCandidate locks exact voicing and computeProgressionVoiceLeading preserves it', () => {
+  const psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT);
+  psg.pedalToggle('P5');
+  const g7 = new Chord('G', 'dom7', 'any');
+
+  const candidate = buildHighlightedFretboardGripCandidate({
+    activeMode: 'chord',
+    psg,
+    highlightedFret: 7,
+    activeGripOverride: null,
+    selectedGripStrings: {},
+    mutedStrings: new Set(),
+    musicalObject: g7,
+    activeChord: g7
+  });
+
+  const slot = buildChordSlotFromGripCandidate(candidate, 'G', 'dom7', 'R');
+  assert.equal(slot.root, 'G');
+  assert.equal(slot.type, 'dom7');
+  assert.ok(slot.lockedGrip);
+  assert.equal(slot.lockedGrip?.fret, 7);
+  assert.deepEqual(slot.lockedGrip?.mechList, ['P5']);
+
+  const path = computeProgressionVoiceLeading(
+    [{ root: 'C', type: 'M', bass: 'R' }, slot],
+    new PedalSteelGuitar(DEFAULT_C6_COPEDENT),
+    'any',
+    'all',
+    0,
+    {}
+  );
+
+  assert.equal(path.length, 2);
+  assert.equal(path[1].fret, 7);
+  assert.deepEqual(path[1].mechList, ['P5']);
+  assert.deepEqual(
+    path[1].strings.map(Boolean),
+    candidate.strings.map(Boolean)
+  );
+});
+
+test('buildGripCandidateFromTabStep and formatHighlightedSelectionSummary adapt across modes', () => {
+  const psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT);
+  const tabCand = buildGripCandidateFromTabStep({
+    step: {
+      type: 'note',
+      chordLabel: 'F9 Lick',
+      notes: {
+        1: { fret: 3, mechs: ['P6'], art: 'pluck', tie: false, midi: 67 },
+        3: { fret: 3, mechs: [], art: 'pluck', tie: false, midi: 60 },
+        4: { fret: 3, mechs: [], art: 'pluck', tie: false, midi: 58 }
+      }
+    },
+    psg,
+    defaultFret: 0
+  });
+
+  assert.equal(tabCand.fret, 3);
+  assert.deepEqual(tabCand.mechList, ['P6']);
+  assert.deepEqual(extractGripStringsMapFromCandidate(tabCand), {
+    1: 3,
+    3: 3,
+    4: 3
+  });
+
+  const summary = formatHighlightedSelectionSummary({
+    activeMode: 'tabwriter',
+    candidate: tabCand,
+    activeContextLabel: 'C',
+    activeTabStep: { type: 'note', chordLabel: 'F9 Lick', notes: {} },
+    tabCursorIdx: 2
+  });
+  assert.equal(summary.sourceBadge, 'Tab Beat #3');
+  assert.equal(summary.noteCount, 3);
+  assert.ok(summary.stringBadges.includes('S2, S4, S5'));
+});
+
 

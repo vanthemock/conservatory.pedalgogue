@@ -237,60 +237,8 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
 
           {activeTab === 'customize' && (
             <div className="space-y-5">
-              {/* Experience Density Selector */}
-              <div className="space-y-2">
-                <h3 className="text-sm font-console font-bold text-white flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-amber-400" />
-                  <span>Workspace Complexity &amp; Density Preset</span>
-                </h3>
-                <p className="text-xs text-slate-400">
-                  Switch between a calm, de-cluttered layout and the full multi-panel studio view at any time. All functionality remains 100% accessible in both modes.
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => onChangeDensityMode('focused')}
-                    className={`p-3.5 rounded-xl border text-left cursor-pointer transition-colors ${
-                      densityMode === 'focused'
-                        ? 'bg-slate-800 border-amber-400'
-                        : 'bg-slate-950 border-slate-800 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-console font-bold text-amber-400">
-                        Focused Mode (Recommended)
-                      </span>
-                      {densityMode === 'focused' && <Check className="w-4 h-4 text-amber-400" />}
-                    </div>
-                    <p className="text-xs text-slate-300 mt-1">
-                      Keeps the Fretboard and primary results above the fold. Tucks secondary matrices and Bay 3 inspectors into clean collapsible drawers.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onChangeDensityMode('studio')}
-                    className={`p-3.5 rounded-xl border text-left cursor-pointer transition-colors ${
-                      densityMode === 'studio'
-                        ? 'bg-slate-800 border-sky-400'
-                        : 'bg-slate-950 border-slate-800 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-console font-bold text-sky-400">
-                        Full Studio Mode
-                      </span>
-                      {densityMode === 'studio' && <Check className="w-4 h-4 text-sky-400" />}
-                    </div>
-                    <p className="text-xs text-slate-300 mt-1">
-                      Expands all 3 Hardware Console bays (Harmony, Pedals/Levers, String Pulls &amp; Temperament) and secondary harmonic ribbons simultaneously.
-                    </p>
-                  </button>
-                </div>
-              </div>
-
               {/* Hardware Console Layout Mode */}
-              <div className="space-y-2 pt-2 border-t border-slate-800">
+              <div className="space-y-2">
                 <h3 className="text-sm font-console font-bold text-white flex items-center gap-2">
                   <Sliders className="w-4 h-4 text-sky-400" />
                   <span>Hardware Console Ergonomics</span>

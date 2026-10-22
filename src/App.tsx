@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  ChordSlot,
   CopedentData,
   FretboardView,
   GrabFilter,
@@ -62,7 +63,10 @@ import {
   StudioCommandItem,
   WorkspaceDensityMode,
   getRecommendedLayoutForMode,
-  buildHighlightedFretboardGripCandidate
+  buildHighlightedFretboardGripCandidate,
+  extractGripStringsMapFromCandidate,
+  buildChordSlotFromGripCandidate,
+  buildGripCandidateFromTabStep
 } from './utils/workspaceUxEngine';
 
 const STORAGE_KEY_C6 = 'user_copedent_c6';
@@ -216,7 +220,7 @@ export default function App() {
   const [isTabPlaying, setIsTabPlaying] = React.useState<boolean>(false);
 
   // Sequencer State
-  const [progressionSlots, setProgressionSlots] = React.useState<{ root: string; type: string; bass: string }[]>([
+  const [progressionSlots, setProgressionSlots] = React.useState<ChordSlot[]>([
     { root: 'C', type: 'M7', bass: 'R' },
     { root: 'C', type: 'M7', bass: 'note:B' },
     { root: 'A', type: 'm7', bass: 'R' },
@@ -421,8 +425,23 @@ export default function App() {
       selectedGripStrings,
       mutedStrings: mutedStringsMap[currentNeck],
       musicalObject: activeMusicalObj,
-      activeChord
+      activeChord: activeMode === 'gripanalyzer' ? (activeLensChord || activeChord) : activeChord
     });
+
+  const getActiveContextualSelectionCandidate = (): GripCandidate => {
+    if (activeMode === 'tabwriter') {
+      const currStep = tabWriterState.steps[tabWriterState.cursorIdx];
+      if (currStep && currStep.type === 'note' && currStep.notes && Object.keys(currStep.notes).length > 0) {
+        return buildGripCandidateFromTabStep({
+          step: currStep,
+          psg,
+          defaultFret: highlightedFret,
+          activeChord
+        });
+      }
+    }
+    return getCurrentHighlightedFretboardGrip();
+  };
 
   // Stamp grip to tab scratchpad
   const handleStampGripToTab = (entry: GripCandidate, label?: string) => {
@@ -766,17 +785,23 @@ export default function App() {
     if (mode === 'quiz') {
       setLiveAudioText('');
     }
-    setActiveMode(mode);
     if (mode !== 'scale') setHighlightedPocketFrets([]);
-    // Auto-populate Grip Lab with core strings 3,4,5,6 if empty so user immediately sees live voicing anatomy
+    // When switching to Grip Lab, carry over the highlighted notes on the selected fret if Grip Lab has no custom selection yet
     if (mode === 'gripanalyzer' && Object.keys(selectedGripStrings).length === 0) {
-      setSelectedGripStrings({
-        2: highlightedFret,
-        3: highlightedFret,
-        4: highlightedFret,
-        5: highlightedFret
-      });
+      const currentCand = getActiveContextualSelectionCandidate();
+      const gripMap = extractGripStringsMapFromCandidate(currentCand);
+      if (Object.keys(gripMap).length > 0) {
+        setSelectedGripStrings(gripMap);
+      } else {
+        setSelectedGripStrings({
+          2: highlightedFret,
+          3: highlightedFret,
+          4: highlightedFret,
+          5: highlightedFret
+        });
+      }
     }
+    setActiveMode(mode);
     const rec = getRecommendedLayoutForMode(mode, densityMode);
     setConsoleLayoutMode(rec.consoleMode);
     setIsFretboardCollapsed(rec.fretboardCollapsed);
@@ -792,11 +817,6 @@ export default function App() {
     const rec = getRecommendedLayoutForMode(activeMode, resolved);
     setConsoleLayoutMode(rec.consoleMode);
     setIsFretboardCollapsed(rec.fretboardCollapsed);
-    showToast(
-      resolved === 'focused'
-        ? 'Switched to Focused View (de-cluttered workspace)'
-        : 'Switched to Full Studio View (all 3 console bays expanded)'
-    );
   };
 
   const handleSelectQuickStartGoal = (goal: QuickStartGoalPreset) => {
@@ -842,17 +862,105 @@ export default function App() {
     showToast(`Jumped to: ${cmd.label}`);
   };
 
-  const handleSendChordOrGripToProgression = (grip?: GripCandidate, label?: string) => {
-    const nextSlot = grip?.chord
-      ? { root: grip.chord.rootName, type: grip.chord.type, bass: grip.chord.bassFilter || 'R' }
-      : { root: rootNote, type: chordType, bass: bassFilter === 'any' ? 'R' : bassFilter };
+  // Transport exact highlighted notes at the selected fret into Grip Lab
+  const handleTransportToGripLab = (explicitGrip?: GripCandidate) => {
+    const cand = explicitGrip || getActiveContextualSelectionCandidate();
+    const gripMap = extractGripStringsMapFromCandidate(cand);
+    const noteCount = Object.keys(gripMap).length;
+    if (noteCount === 0) {
+      showToast(`No highlighted notes at Fret ${cand.fret} to send to Grip Lab!`);
+      return;
+    }
+
+    const act: Record<string, boolean> = {};
+    (cand.mechList || []).forEach(m => {
+      act[m] = true;
+    });
+    psg.applyActuatedState(act);
+    setPsg(psg.getCopy());
+    setHighlightedFret(cand.fret);
+    setSelectedGripStrings(gripMap);
+    if (cand.chord) {
+      setActiveLensChord(cand.chord);
+    }
+    setActiveMode('gripanalyzer');
+    const rec = getRecommendedLayoutForMode('gripanalyzer', densityMode);
+    setConsoleLayoutMode(rec.consoleMode);
+    setIsFretboardCollapsed(false);
+    showToast(
+      `Moved ${noteCount} highlighted ${noteCount === 1 ? 'note' : 'notes'} @ Fret ${cand.fret} (${cand.mechLabel}) to Grip Lab!`
+    );
+  };
+
+  // Transport active selection into Chords Explorer
+  const handleTransportToChords = (explicitGrip?: GripCandidate) => {
+    const cand = explicitGrip || getActiveContextualSelectionCandidate();
+    const act: Record<string, boolean> = {};
+    (cand.mechList || []).forEach(m => {
+      act[m] = true;
+    });
+    psg.applyActuatedState(act);
+    setPsg(psg.getCopy());
+    setHighlightedFret(cand.fret);
+    if (cand.chord?.rootName) {
+      setRootNote(cand.chord.rootName);
+    }
+    if (cand.chord?.typeName || cand.chord?.type) {
+      setChordType(cand.chord.typeName || cand.chord.type);
+    }
+    setActiveGripOverride(cand);
+    setActiveMode('chord');
+    const rec = getRecommendedLayoutForMode('chord', densityMode);
+    setConsoleLayoutMode(rec.consoleMode);
+    setIsFretboardCollapsed(false);
+    showToast(
+      `Moved ${cand.chord?.name || activeChord.name} @ Fret ${cand.fret} (${cand.mechLabel}) to Chords Explorer!`
+    );
+  };
+
+  // Transport exact voicing of highlighted notes at the selected fret into Progression Lab
+  const handleSendChordOrGripToProgression = (
+    grip?: GripCandidate,
+    label?: string,
+    switchToProgression = false
+  ) => {
+    const cand = grip || getActiveContextualSelectionCandidate();
+    const nextSlot = buildChordSlotFromGripCandidate(
+      cand,
+      rootNote,
+      chordType,
+      bassFilter === 'any' ? 'R' : bassFilter
+    );
+    const nextLen = progressionSlots.length + 1;
     setProgressionSlots(prev => [...prev, nextSlot]);
-    showToast(`Added ${label || activeChord.name} to Progression Lab (${progressionSlots.length + 1} chords)!`);
+    setProgActiveStepIdx(nextLen - 1);
+
+    if (switchToProgression) {
+      const act: Record<string, boolean> = {};
+      (cand.mechList || []).forEach(m => {
+        act[m] = true;
+      });
+      psg.applyActuatedState(act);
+      setPsg(psg.getCopy());
+      setHighlightedFret(cand.fret);
+      setActiveGripOverride(cand);
+      setActiveMode('progression');
+      const rec = getRecommendedLayoutForMode('progression', densityMode);
+      setConsoleLayoutMode(rec.consoleMode);
+      setIsFretboardCollapsed(false);
+    }
+
+    const noteCount = (cand.strings || []).filter(Boolean).length;
+    showToast(
+      `Moved ${label || cand.chord?.name || activeChord.name} (${noteCount} notes @ Fret ${cand.fret} · ${cand.mechLabel}) to Progression Lab (Slot #${nextLen})!`
+    );
   };
 
   const tabNoteStepCount = tabWriterState.steps.filter(
     s => s.type === 'rest' || Object.keys(s.notes || {}).length > 0
   ).length;
+
+  const activeSelectionCandidate = getActiveContextualSelectionCandidate();
 
   return (
     <div id="top" className="min-h-screen text-slate-100 font-sans antialiased pb-28 lg:pb-12">
@@ -904,9 +1012,7 @@ export default function App() {
         liveAudioText={liveAudioText}
         isConsoleCompact={isConsoleCompact}
         onToggleConsoleCompact={() => {
-          setConsoleLayoutMode(prev =>
-            prev === 'compact' ? (densityMode === 'focused' ? 'two_bay' : 'three_bay') : 'compact'
-          );
+          setConsoleLayoutMode(prev => (prev === 'compact' ? 'three_bay' : 'compact'));
         }}
         presetLabel={currentPresetLabel}
         densityMode={densityMode}
@@ -915,15 +1021,22 @@ export default function App() {
       />
 
       <main className="max-w-[1640px] mx-auto px-4 sm:px-6 pt-2.5 space-y-2.5">
-        {/* Unified Orientation, Quick-Start Goals & Horizontal Pipeline Bar */}
+        {/* Contextual Selection Carrier & Cross-Mode Voicing Transport Bar */}
         {showPipelineBar && (
           <WorkflowPipelineBar
             activeMode={activeMode}
             activeContextLabel={
-              activeMode === 'scale' ? `${activeScale.rootName} ${activeScale.type}` : activeChord.name
+              activeMode === 'scale'
+                ? `${activeScale.rootName} ${activeScale.type}`
+                : activeMode === 'gripanalyzer' && activeLensChord
+                  ? activeLensChord.name
+                  : activeChord.name
             }
             highlightedFret={highlightedFret}
             engagedMechsLabel={engagedMechsLabel}
+            activeSelectionCandidate={activeSelectionCandidate}
+            activeTabStep={tabWriterState.steps[tabWriterState.cursorIdx]}
+            tabCursorIdx={tabWriterState.cursorIdx}
             progressionCount={progressionSlots.length}
             tabStepCount={tabNoteStepCount}
             showQuickStartGoals={showTutorialBanner}
@@ -934,12 +1047,15 @@ export default function App() {
             }}
             onModeChange={handleWorkstationModeChange}
             onStrumActive={() => handleStrumActive()}
-            onSendCurrentChordToProgression={() => handleSendChordOrGripToProgression()}
-            onStampCurrentToChart={() => {
-              handleStampGripToChart(getCurrentHighlightedFretboardGrip());
+            onTransportToGripLab={() => handleTransportToGripLab()}
+            onTransportToChords={() => handleTransportToChords()}
+            onTransportToProgression={() => handleSendChordOrGripToProgression(undefined, undefined, true)}
+            onTransportToChart={() => {
+              handleStampGripToChart(getActiveContextualSelectionCandidate());
             }}
-            onStampCurrentToTab={() => {
-              handleStampGripToTab(getCurrentHighlightedFretboardGrip());
+            onTransportToTab={() => {
+              handleStampGripToTab(getActiveContextualSelectionCandidate());
+              handleWorkstationModeChange('tabwriter');
             }}
             onOpenCommandModal={() => setIsCommandModalOpen(true)}
           />
@@ -1210,9 +1326,7 @@ export default function App() {
               activeChordSymbol={activeChord.name}
               isConsoleCompact={isConsoleCompact}
               onToggleConsoleCompact={() => {
-                setConsoleLayoutMode(prev =>
-                  prev === 'compact' ? (densityMode === 'focused' ? 'two_bay' : 'three_bay') : 'compact'
-                );
+                setConsoleLayoutMode(prev => (prev === 'compact' ? 'three_bay' : 'compact'));
               }}
               consoleLayoutMode={consoleLayoutMode}
               onConsoleLayoutModeChange={setConsoleLayoutMode}

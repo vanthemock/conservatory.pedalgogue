@@ -1048,7 +1048,7 @@ export function nnsChordItemToChordSlot(
 }
 
 export function computeProgressionVoiceLeading(
-  slots: { root: string; type: string; bass: string }[],
+  slots: { root: string; type: string; bass: string; lockedGrip?: GripCandidate }[],
   psg: PedalSteelGuitar,
   anchorZone = 'any',
   grabFilter = 'all',
@@ -1074,9 +1074,46 @@ export function computeProgressionVoiceLeading(
     }
     let filtered = allGrips.filter(g => g.fret >= minFret && g.fret <= maxFret);
     if (!filtered.length) filtered = allGrips;
+    let candidates = filtered.slice(0, 18);
+
+    if (slot.lockedGrip && Array.isArray(slot.lockedGrip.strings) && slot.lockedGrip.strings.some(Boolean)) {
+      const tempPsg = psg.getCopy();
+      const act: Record<string, boolean> = {};
+      (slot.lockedGrip.mechList || []).forEach(m => { act[m] = true; });
+      tempPsg.applyActuatedState(act);
+      const ensuredNotesData = slot.lockedGrip.strings.map((role, sIdx) => {
+        if (!role) return null;
+        const f = slot.lockedGrip!.stringFrets?.[sIdx] ?? slot.lockedGrip!.fret;
+        return slot.lockedGrip!.notesData?.[sIdx] || tempPsg.getNoteAt(sIdx, f);
+      });
+      let bassStringIdx = slot.lockedGrip.bassStringIdx ?? 0;
+      slot.lockedGrip.strings.forEach((role, sIdx) => {
+        if (role) bassStringIdx = sIdx;
+      });
+      const bassMidi = ensuredNotesData[bassStringIdx]?.note?.num;
+      const pinnedCandidate: GripCandidate = {
+        ...slot.lockedGrip,
+        notesData: ensuredNotesData,
+        bassStringIdx,
+        bassMidi,
+        chord: c
+      };
+      // Deduplicate if an identical fret+mechList+strings candidate already exists
+      const rest = candidates.filter(
+        cand =>
+          !(
+            cand.fret === pinnedCandidate.fret &&
+            cand.mechLabel === pinnedCandidate.mechLabel &&
+            cand.strings.map(Boolean).join(',') === pinnedCandidate.strings.map(Boolean).join(',')
+          )
+      );
+      candidates = [pinnedCandidate, ...rest].slice(0, 18);
+    }
+
     return {
       chord: c,
-      candidates: filtered.slice(0, 18)
+      candidates,
+      hasLockedGrip: Boolean(slot.lockedGrip && slot.lockedGrip.strings?.some(Boolean))
     };
   });
 
@@ -1087,7 +1124,12 @@ export function computeProgressionVoiceLeading(
   const preferredStartFret = anchorZone === 'locked' ? (highlightedFret || 3) : 3;
 
   stepCandidates[0].candidates.forEach((cand, cIdx) => {
-    const overrideIdx = stepOverrides[0];
+    const overrideIdx =
+      stepOverrides[0] !== undefined
+        ? stepOverrides[0]
+        : stepCandidates[0].hasLockedGrip
+          ? 0
+          : undefined;
     if (overrideIdx !== undefined && overrideIdx !== cIdx) {
       dp[0][cIdx].cost = 99999;
     } else {
@@ -1141,7 +1183,12 @@ export function computeProgressionVoiceLeading(
   for (let step = 1; step < nSteps; step++) {
     const currList = stepCandidates[step].candidates;
     const prevList = stepCandidates[step - 1].candidates;
-    const forcedIdx = stepOverrides[step];
+    const forcedIdx =
+      stepOverrides[step] !== undefined
+        ? stepOverrides[step]
+        : stepCandidates[step].hasLockedGrip
+          ? 0
+          : undefined;
 
     currList.forEach((currGrip, cIdx) => {
       if (forcedIdx !== undefined && forcedIdx !== cIdx) {

@@ -519,7 +519,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                       value={slot.root}
                       onChange={e => {
                         const next = [...slots];
-                        next[idx] = { ...next[idx], root: e.target.value };
+                        next[idx] = { ...next[idx], root: e.target.value, lockedGrip: undefined };
                         onSlotsChange(next);
                         setFocusedSlotIdx(idx);
                       }}
@@ -536,7 +536,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                       value={slot.type}
                       onChange={e => {
                         const next = [...slots];
-                        next[idx] = { ...next[idx], type: e.target.value };
+                        next[idx] = { ...next[idx], type: e.target.value, lockedGrip: undefined };
                         onSlotsChange(next);
                         setFocusedSlotIdx(idx);
                       }}
@@ -556,7 +556,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                       value={slot.bass}
                       onChange={e => {
                         const next = [...slots];
-                        next[idx] = { ...next[idx], bass: e.target.value };
+                        next[idx] = { ...next[idx], bass: e.target.value, lockedGrip: undefined };
                         onSlotsChange(next);
                         setFocusedSlotIdx(idx);
                       }}
@@ -575,6 +575,29 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                       ))}
                     </select>
                   </div>
+                  {slot.lockedGrip && (
+                    <div
+                      onClick={e => e.stopPropagation()}
+                      className="flex items-center justify-between gap-1 px-1.5 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/40 text-[10px] font-mono text-cyan-300"
+                      title="This slot is pinned to the exact voicing transported from the Fretboard / Grip Lab"
+                    >
+                      <span className="truncate font-semibold">
+                        Pinned F{slot.lockedGrip.fret} · {slot.lockedGrip.mechLabel}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = [...slots];
+                          next[idx] = { ...next[idx], lockedGrip: undefined };
+                          onSlotsChange(next);
+                        }}
+                        title="Unpin voicing so solver can explore other frets"
+                        className="text-slate-400 hover:text-white px-1 cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between text-[9.5px] font-mono text-slate-400 pt-0.5 border-t border-slate-900">
                     <span className="text-sky-300 font-bold">{degMeta.romanLabel}</span>
                     <span

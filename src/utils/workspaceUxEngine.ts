@@ -1,4 +1,4 @@
-import { GripCandidate, NeckType, WorkstationMode } from '../types/pedalSteel';
+import { ChordSlot, GripCandidate, NeckType, TabStep, WorkstationMode } from '../types/pedalSteel';
 import { CHROMATIC_SHARP, PedalSteelGuitar } from './musicTheory';
 import { COPEDENT_PRESETS } from '../constants/copedents';
 
@@ -60,7 +60,7 @@ export const MODE_UX_METADATA: Record<WorkstationMode, ModeUxMetadata> = {
     shortcut: 'Alt+1',
     tagline: 'Find open, pedal/lever, and slanted bar voicings across the neck',
     quickStartTip: 'Pick a Root & Quality below, then click any Voicing Card to latch its pedals and hear it on the fretboard.',
-    recommendedConsoleMode: 'two_bay',
+    recommendedConsoleMode: 'three_bay',
     defaultFretboardCollapsed: false,
     horizontalLinks: [
       { targetMode: 'gripanalyzer', actionLabel: 'Inspect in Grip Lab', description: 'Analyze intervals & rootless extensions' },
@@ -77,7 +77,7 @@ export const MODE_UX_METADATA: Record<WorkstationMode, ModeUxMetadata> = {
     shortcut: 'Alt+2',
     tagline: 'Stationary 5-fret pockets & horizontal harmonized string pairs',
     quickStartTip: 'Choose a Scale/Mode and toggle between 5-Fret Stationary Pockets and Harmonized 2-String Pathways.',
-    recommendedConsoleMode: 'two_bay',
+    recommendedConsoleMode: 'three_bay',
     defaultFretboardCollapsed: false,
     horizontalLinks: [
       { targetMode: 'chord', actionLabel: 'Matching Chords', description: 'View chord voicings in the same root key' },
@@ -192,8 +192,8 @@ export const QUICK_START_GOALS: QuickStartGoalPreset[] = [
     subtitle: 'See open, pedal, and knee-lever chord voicings on the neck right away',
     badgeText: 'Explore',
     targetMode: 'chord',
-    density: 'focused',
-    consoleMode: 'two_bay',
+    density: 'studio',
+    consoleMode: 'three_bay',
     fretboardCollapsed: false
   },
   {
@@ -202,8 +202,8 @@ export const QUICK_START_GOALS: QuickStartGoalPreset[] = [
     subtitle: 'Play stationary scale boxes and harmonized 2-string country/swing pairs',
     badgeText: 'Scales',
     targetMode: 'scale',
-    density: 'focused',
-    consoleMode: 'two_bay',
+    density: 'studio',
+    consoleMode: 'three_bay',
     fretboardCollapsed: false
   },
   {
@@ -293,18 +293,12 @@ export function getPillarForMode(mode: WorkstationMode): WorkflowPillarMeta {
 
 export function getRecommendedLayoutForMode(
   mode: WorkstationMode,
-  density: WorkspaceDensityMode
+  _density?: WorkspaceDensityMode
 ): {
   consoleMode: ConsoleLayoutMode;
   fretboardCollapsed: boolean;
 } {
   const meta = MODE_UX_METADATA[mode];
-  if (density === 'studio') {
-    return {
-      consoleMode: mode === 'chord' || mode === 'scale' ? 'three_bay' : 'compact',
-      fretboardCollapsed: mode === 'nnschart' || mode === 'quiz'
-    };
-  }
   return {
     consoleMode: meta.recommendedConsoleMode,
     fretboardCollapsed: meta.defaultFretboardCollapsed
@@ -515,4 +509,236 @@ export function buildHighlightedFretboardGripCandidate(params: {
     chord: activeMode === 'scale' ? undefined : activeChord
   };
 }
+
+/**
+ * Extracts a `{ [stringIdx]: fret }` map for Grip Lab (`selectedGripStrings`)
+ * from any `GripCandidate` (only including strings that are actually highlighted).
+ */
+export function extractGripStringsMapFromCandidate(
+  candidate: GripCandidate
+): Record<number, number> {
+  const map: Record<number, number> = {};
+  if (!candidate || !Array.isArray(candidate.strings)) return map;
+
+  candidate.strings.forEach((role, sIdx) => {
+    if (role !== 0 && role !== '' && role !== null && role !== undefined) {
+      const f =
+        candidate.stringFrets &&
+        candidate.stringFrets[sIdx] !== null &&
+        candidate.stringFrets[sIdx] !== undefined
+          ? candidate.stringFrets[sIdx]!
+          : candidate.fret;
+      map[sIdx] = f;
+    }
+  });
+  return map;
+}
+
+/**
+ * Builds a `ChordSlot` for Progression Lab that locks/pins the exact `GripCandidate`
+ * voicing (fret, pedals/levers, and highlighted strings) at that slot.
+ */
+export function buildChordSlotFromGripCandidate(
+  candidate: GripCandidate,
+  fallbackRoot: string,
+  fallbackType: string,
+  fallbackBass = 'R'
+): ChordSlot {
+  const ch = candidate?.chord;
+  const root = ch?.rootName || fallbackRoot || 'C';
+  const type = ch?.typeName || ch?.type || fallbackType || 'M';
+  const rawBass = ch?.bassSpec || ch?.bassFilter || fallbackBass || 'R';
+  const bass = rawBass === 'any' ? 'R' : rawBass;
+
+  const hasHighlightedStrings =
+    Array.isArray(candidate?.strings) && candidate.strings.some(Boolean);
+
+  return {
+    root,
+    type,
+    bass,
+    lockedGrip: hasHighlightedStrings
+      ? {
+          fret: candidate.fret,
+          maxFret: candidate.maxFret,
+          isSlant: candidate.isSlant,
+          slantSpan: candidate.slantSpan,
+          mechList: [...(candidate.mechList || [])],
+          mechLabel: candidate.mechLabel || 'Open',
+          strings: [...candidate.strings],
+          stringFrets: candidate.stringFrets ? [...candidate.stringFrets] : candidate.strings.map(r => (r ? candidate.fret : null)),
+          bassStringIdx: candidate.bassStringIdx ?? 0,
+          bassMidi: candidate.bassMidi,
+          notesData: candidate.notesData,
+          chord: candidate.chord
+        }
+      : undefined
+  };
+}
+
+/**
+ * Converts a `TabStep` (e.g. the active cursor beat in Tab Writer) into a `GripCandidate`
+ * so it can be transported to Grip Lab, Progression Lab, or Chords Explorer.
+ */
+export function buildGripCandidateFromTabStep(params: {
+  step: TabStep | undefined;
+  psg: PedalSteelGuitar;
+  defaultFret: number;
+  activeChord?: any;
+}): GripCandidate {
+  const { step, psg, defaultFret, activeChord } = params;
+  const numStrings = psg.notes.length;
+  const strings: (string | number)[] = Array(numStrings).fill(0);
+  const stringFrets: (number | null)[] = Array(numStrings).fill(null);
+  const notesData: any[] = Array(numStrings).fill(null);
+  const mechSet = new Set<string>();
+  let bassStringIdx = 0;
+  let minFret: number | null = null;
+
+  if (step && step.type === 'note' && step.notes) {
+    Object.entries(step.notes).forEach(([sKey, noteObj]) => {
+      const sIdx = parseInt(sKey, 10);
+      if (sIdx >= 0 && sIdx < numStrings && noteObj) {
+        strings[sIdx] = 'R';
+        stringFrets[sIdx] = noteObj.fret;
+        if (minFret === null || noteObj.fret < minFret) {
+          minFret = noteObj.fret;
+        }
+        (noteObj.mechs || []).forEach(m => mechSet.add(m));
+        if (sIdx > bassStringIdx) bassStringIdx = sIdx;
+      }
+    });
+  }
+
+  const mechList = Array.from(mechSet);
+  const mechLabel = mechList.join(' + ') || 'Open';
+  const fret = minFret !== null ? minFret : defaultFret;
+
+  const tempPsg = psg.getCopy();
+  const act: Record<string, boolean> = {};
+  mechList.forEach(m => {
+    act[m] = true;
+  });
+  tempPsg.applyActuatedState(act);
+
+  strings.forEach((role, sIdx) => {
+    if (role && stringFrets[sIdx] !== null) {
+      notesData[sIdx] = tempPsg.getNoteAt(sIdx, stringFrets[sIdx]!);
+    }
+  });
+
+  return {
+    fret,
+    mechList,
+    mechLabel,
+    strings,
+    stringFrets,
+    bassStringIdx,
+    notesData,
+    chord: activeChord
+  };
+}
+
+/**
+ * Formats a concise human-readable summary of the currently highlighted element
+ * for display in the `WorkflowPipelineBar` Selection Carrier.
+ */
+export function formatHighlightedSelectionSummary(params: {
+  activeMode: WorkstationMode;
+  candidate: GripCandidate;
+  activeContextLabel: string;
+  activeTabStep?: TabStep;
+  tabCursorIdx?: number;
+  progressionCount?: number;
+  activeProgressionStepLabel?: string;
+}): {
+  sourceBadge: string;
+  summaryText: string;
+  stringBadges: string;
+  noteCount: number;
+} {
+  const {
+    activeMode,
+    candidate,
+    activeContextLabel,
+    activeTabStep,
+    tabCursorIdx = 0,
+    progressionCount = 0,
+    activeProgressionStepLabel
+  } = params;
+
+  const activeStringNumbers: number[] = [];
+  if (candidate && Array.isArray(candidate.strings)) {
+    candidate.strings.forEach((role, sIdx) => {
+      if (role !== 0 && role !== '' && role !== null && role !== undefined) {
+        activeStringNumbers.push(sIdx + 1);
+      }
+    });
+  }
+
+  const noteCount = activeStringNumbers.length;
+  const stringBadges =
+    noteCount > 0
+      ? `S${activeStringNumbers.join(', S')}`
+      : 'No strings highlighted';
+
+  const fretAndMech = `Fret ${candidate?.fret ?? 0} (${candidate?.mechLabel || 'Open'})`;
+
+  if (activeMode === 'gripanalyzer') {
+    const lensName = candidate?.chord?.name || activeContextLabel || 'Custom Grip';
+    return {
+      sourceBadge: 'Grip Lab Selection',
+      summaryText: `${lensName} · ${fretAndMech}`,
+      stringBadges: `${noteCount} ${noteCount === 1 ? 'note' : 'notes'} [${stringBadges}]`,
+      noteCount
+    };
+  }
+
+  if (activeMode === 'tabwriter') {
+    const label = activeTabStep?.chordLabel || activeContextLabel || 'Tab Beat';
+    return {
+      sourceBadge: `Tab Beat #${tabCursorIdx + 1}`,
+      summaryText: `${label} · ${fretAndMech}`,
+      stringBadges: `${noteCount} ${noteCount === 1 ? 'note' : 'notes'} [${stringBadges}]`,
+      noteCount
+    };
+  }
+
+  if (activeMode === 'progression') {
+    return {
+      sourceBadge: 'Progression Voicing',
+      summaryText: activeProgressionStepLabel
+        ? `${activeProgressionStepLabel} · ${fretAndMech}`
+        : `${progressionCount} Chords · ${fretAndMech}`,
+      stringBadges: `${noteCount} ${noteCount === 1 ? 'note' : 'notes'} [${stringBadges}]`,
+      noteCount
+    };
+  }
+
+  if (activeMode === 'nnschart') {
+    return {
+      sourceBadge: 'Chart Selection',
+      summaryText: `${activeContextLabel} · ${fretAndMech}`,
+      stringBadges: `${noteCount} ${noteCount === 1 ? 'note' : 'notes'} [${stringBadges}]`,
+      noteCount
+    };
+  }
+
+  if (activeMode === 'righthand') {
+    return {
+      sourceBadge: 'Picking Voicing',
+      summaryText: `${activeContextLabel} · ${fretAndMech}`,
+      stringBadges: `${noteCount} ${noteCount === 1 ? 'note' : 'notes'} [${stringBadges}]`,
+      noteCount
+    };
+  }
+
+  return {
+    sourceBadge: activeMode === 'scale' ? 'Highlighted Scale Notes' : 'Highlighted Voicing',
+    summaryText: `${activeContextLabel} · ${fretAndMech}`,
+    stringBadges: `${noteCount} ${noteCount === 1 ? 'note' : 'notes'} [${stringBadges}]`,
+    noteCount
+  };
+}
+
 

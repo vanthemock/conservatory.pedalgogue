@@ -125,6 +125,7 @@ export interface ChordSlot {
   root: string;
   type: string;
   bass: string;
+  lockedGrip?: GripCandidate;
 }
 
 export interface VoiceLeadingTransition {
