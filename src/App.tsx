@@ -23,7 +23,8 @@ import {
   Note,
   PedalSteelGuitar,
   exportTabToMidiFile,
-  applyAutoBarlines
+  applyAutoBarlines,
+  computeProgressionVoiceLeading
 } from './utils/musicTheory';
 import { getTabNoteSoundingMidi } from './utils/notationEngravingEngine';
 import {
@@ -66,7 +67,10 @@ import {
   buildHighlightedFretboardGripCandidate,
   extractGripStringsMapFromCandidate,
   buildChordSlotFromGripCandidate,
-  buildGripCandidateFromTabStep
+  buildGripCandidateFromTabStep,
+  toggleProgressionStepVoiceAtCell,
+  applyPedalChangeToProgressionGrip,
+  slideProgressionGripToFret
 } from './utils/workspaceUxEngine';
 
 const STORAGE_KEY_C6 = 'user_copedent_c6';
@@ -236,6 +240,8 @@ export default function App() {
   const [progLoop, setProgLoop] = React.useState<boolean>(false);
   const [progPlaying, setProgPlaying] = React.useState<boolean>(false);
   const [progActiveStepIdx, setProgActiveStepIdx] = React.useState<number>(-1);
+  const [progSelectedSlotIdx, setProgSelectedSlotIdx] = React.useState<number>(0);
+  const [progStepOverrides, setProgStepOverrides] = React.useState<Record<number, number>>({});
 
   // Grip Lab State
   const [selectedGripStrings, setSelectedGripStrings] = React.useState<Record<number, number>>({});
@@ -584,6 +590,58 @@ export default function App() {
     });
   };
 
+  // Shared solved voice-leading path for Progression Lab & Main Fingerboard
+  const computedProgressionPath = React.useMemo(() => {
+    return computeProgressionVoiceLeading(
+      progressionSlots,
+      psg,
+      progAnchorZone,
+      progGrabFilter,
+      progAnchorZone === 'locked' ? highlightedFret : 0,
+      progStepOverrides
+    );
+  }, [
+    progressionSlots,
+    psg.notes.join(','),
+    progAnchorZone,
+    progGrabFilter,
+    progAnchorZone === 'locked' ? highlightedFret : 0,
+    progStepOverrides
+  ]);
+
+  const safeProgSlotIdx = Math.max(
+    0,
+    Math.min(
+      Math.max(0, progressionSlots.length - 1),
+      progPlaying && progActiveStepIdx >= 0 ? progActiveStepIdx : progSelectedSlotIdx
+    )
+  );
+
+  // Sync main fingerboard to the active progression slot when in Progression Lab
+  React.useEffect(() => {
+    if (activeMode !== 'progression' || progPlaying) return;
+    const step = computedProgressionPath[safeProgSlotIdx];
+    if (!step) return;
+    const act: Record<string, boolean> = {};
+    (step.mechList || []).forEach(m => {
+      act[m] = true;
+    });
+    const currentActKeys = Object.keys(psg.actuated)
+      .filter(k => psg.actuated[k])
+      .sort()
+      .join(',');
+    const nextActKeys = (step.mechList || [])
+      .slice()
+      .sort()
+      .join(',');
+    setHighlightedFret(step.fret);
+    setActiveGripOverride(step);
+    if (currentActKeys !== nextActKeys) {
+      psg.applyActuatedState(act);
+      setPsg(psg.getCopy());
+    }
+  }, [activeMode, safeProgSlotIdx, computedProgressionPath, progPlaying]);
+
   // Progression Playback Loop with immediate Step 0 audition & AudioContext startup
   React.useEffect(() => {
     if (!progPlaying) {
@@ -598,6 +656,7 @@ export default function App() {
     soundEngine.ensureRunning().then(() => {
       if (!isMounted) return;
       setProgActiveStepIdx(0);
+      setProgSelectedSlotIdx(0);
       let stepIdx = 1;
 
       timer = setInterval(() => {
@@ -613,6 +672,7 @@ export default function App() {
           }
         }
         setProgActiveStepIdx(stepIdx);
+        setProgSelectedSlotIdx(stepIdx);
         stepIdx++;
       }, intervalMs);
     });
@@ -934,6 +994,7 @@ export default function App() {
     const nextLen = progressionSlots.length + 1;
     setProgressionSlots(prev => [...prev, nextSlot]);
     setProgActiveStepIdx(nextLen - 1);
+    setProgSelectedSlotIdx(nextLen - 1);
 
     if (switchToProgression) {
       const act: Record<string, boolean> = {};
@@ -954,6 +1015,65 @@ export default function App() {
     showToast(
       `Moved ${label || cand.chord?.name || activeChord.name} (${noteCount} notes @ Fret ${cand.fret} · ${cand.mechLabel}) to Progression Lab (Slot #${nextLen})!`
     );
+  };
+
+  // Shared Pedal / Lever handlers that support Frozen Voice/Pedal Editing in Progression Lab
+  const handlePedalToggle = (mech: string) => {
+    psg.pedalToggle(mech);
+    if (activeMode === 'progression') {
+      if (progPlaying) setProgPlaying(false);
+      const currentSlot = progressionSlots[safeProgSlotIdx];
+      const currentGrip = activeGripOverride || computedProgressionPath[safeProgSlotIdx];
+      if (currentSlot && currentGrip) {
+        const nextGrip = applyPedalChangeToProgressionGrip({
+          currentGrip,
+          slot: currentSlot,
+          psg
+        });
+        setProgressionSlots(prev => {
+          const next = [...prev];
+          if (next[safeProgSlotIdx]) {
+            next[safeProgSlotIdx] = { ...next[safeProgSlotIdx], lockedGrip: nextGrip };
+          }
+          return next;
+        });
+        setActiveGripOverride(nextGrip);
+        setPsg(psg.getCopy());
+        handleStrumActive(nextGrip.fret, nextGrip);
+        return;
+      }
+    }
+    setActiveGripOverride(null);
+    setPsg(psg.getCopy());
+  };
+
+  const handleReleaseAllMechs = () => {
+    psg.resetStrings();
+    if (activeMode === 'progression') {
+      if (progPlaying) setProgPlaying(false);
+      const currentSlot = progressionSlots[safeProgSlotIdx];
+      const currentGrip = activeGripOverride || computedProgressionPath[safeProgSlotIdx];
+      if (currentSlot && currentGrip) {
+        const nextGrip = applyPedalChangeToProgressionGrip({
+          currentGrip,
+          slot: currentSlot,
+          psg
+        });
+        setProgressionSlots(prev => {
+          const next = [...prev];
+          if (next[safeProgSlotIdx]) {
+            next[safeProgSlotIdx] = { ...next[safeProgSlotIdx], lockedGrip: nextGrip };
+          }
+          return next;
+        });
+        setActiveGripOverride(nextGrip);
+        setPsg(psg.getCopy());
+        handleStrumActive(nextGrip.fret, nextGrip);
+        return;
+      }
+    }
+    setActiveGripOverride(null);
+    setPsg(psg.getCopy());
   };
 
   const tabNoteStepCount = tabWriterState.steps.filter(
@@ -1126,7 +1246,51 @@ export default function App() {
               isMobileMode={isMobileMode}
               mobileFretboardMode={mobileFretboardMode}
               markerStyle={markerStyle}
+              progressionSteps={computedProgressionPath}
+              selectedProgressionIdx={safeProgSlotIdx}
+              isProgressionPlaying={progPlaying}
+              onSelectProgressionStep={idx => {
+                if (progPlaying) setProgPlaying(false);
+                setProgSelectedSlotIdx(idx);
+                const step = computedProgressionPath[idx];
+                if (step) {
+                  const act: Record<string, boolean> = {};
+                  (step.mechList || []).forEach(m => {
+                    act[m] = true;
+                  });
+                  psg.applyActuatedState(act);
+                  setHighlightedFret(step.fret);
+                  setActiveGripOverride(step);
+                  soundEngine.strumGrip(step.notesData || psg.getNotesAt(step.fret), step.strings);
+                  setPsg(psg.getCopy());
+                }
+              }}
+              onToggleProgressionPlay={() => setProgPlaying(prev => !prev)}
               onFretClick={f => {
+                if (activeMode === 'progression') {
+                  if (progPlaying) setProgPlaying(false);
+                  const currentSlot = progressionSlots[safeProgSlotIdx];
+                  const currentGrip = activeGripOverride || computedProgressionPath[safeProgSlotIdx];
+                  if (currentSlot && currentGrip) {
+                    const nextGrip = slideProgressionGripToFret({
+                      currentGrip,
+                      slot: currentSlot,
+                      targetFret: f,
+                      psg
+                    });
+                    setProgressionSlots(prev => {
+                      const next = [...prev];
+                      if (next[safeProgSlotIdx]) {
+                        next[safeProgSlotIdx] = { ...next[safeProgSlotIdx], lockedGrip: nextGrip };
+                      }
+                      return next;
+                    });
+                    setHighlightedFret(f);
+                    setActiveGripOverride(nextGrip);
+                    handleStrumActive(f, nextGrip);
+                    return;
+                  }
+                }
                 setHighlightedFret(f);
                 setActiveGripOverride(null);
                 if (isReverseLookup) setAnalyzedFret(f);
@@ -1155,7 +1319,29 @@ export default function App() {
                     fret: f
                   });
                 }
-                if (activeMode === 'gripanalyzer') {
+                if (activeMode === 'progression') {
+                  if (progPlaying) setProgPlaying(false);
+                  const currentSlot = progressionSlots[safeProgSlotIdx];
+                  const currentGrip = activeGripOverride || computedProgressionPath[safeProgSlotIdx];
+                  if (currentSlot && currentGrip) {
+                    const { nextGrip } = toggleProgressionStepVoiceAtCell({
+                      currentGrip,
+                      slot: currentSlot,
+                      stringIdx: s,
+                      fret: f,
+                      psg
+                    });
+                    setProgressionSlots(prev => {
+                      const next = [...prev];
+                      if (next[safeProgSlotIdx]) {
+                        next[safeProgSlotIdx] = { ...next[safeProgSlotIdx], lockedGrip: nextGrip };
+                      }
+                      return next;
+                    });
+                    setHighlightedFret(nextGrip.fret);
+                    setActiveGripOverride(nextGrip);
+                  }
+                } else if (activeMode === 'gripanalyzer') {
                   setSelectedGripStrings(prev => {
                     const next = { ...prev };
                     if (next[s] === f) delete next[s];
@@ -1304,17 +1490,8 @@ export default function App() {
                   showToast(`Loaded ${preset.label}`);
                 }
               }}
-              onPedalToggle={mech => {
-                psg.pedalToggle(mech);
-                setActiveGripOverride(null);
-                // force rerender
-                setPsg(psg.getCopy());
-              }}
-              onReleaseAllMechs={() => {
-                psg.resetStrings();
-                setActiveGripOverride(null);
-                setPsg(psg.getCopy());
-              }}
+              onPedalToggle={handlePedalToggle}
+              onReleaseAllMechs={handleReleaseAllMechs}
               bendGlissando={bendGlissando}
               onToggleGlissando={() => setBendGlissando(!bendGlissando)}
               useJustIntonation={useJustIntonation}
@@ -1431,6 +1608,14 @@ export default function App() {
                   activeStepIdx={progActiveStepIdx}
                   isPlaying={progPlaying}
                   markerStyle={markerStyle}
+                  computedPath={computedProgressionPath}
+                  selectedSlotIdx={safeProgSlotIdx}
+                  onSelectSlotIdx={idx => {
+                    if (progPlaying) setProgPlaying(false);
+                    setProgSelectedSlotIdx(idx);
+                  }}
+                  stepOverrides={progStepOverrides}
+                  onStepOverridesChange={setProgStepOverrides}
                   onTogglePlay={() => setProgPlaying(!progPlaying)}
                   onStampGripToTab={handleStampGripToTab}
                   onStampGripToChart={handleStampGripToChart}
@@ -1799,21 +1984,37 @@ export default function App() {
           highlightedFret={highlightedFret}
           onFretNudge={delta => {
             const next = Math.max(0, Math.min(24, highlightedFret + delta));
+            if (activeMode === 'progression') {
+              if (progPlaying) setProgPlaying(false);
+              const currentSlot = progressionSlots[safeProgSlotIdx];
+              const currentGrip = activeGripOverride || computedProgressionPath[safeProgSlotIdx];
+              if (currentSlot && currentGrip) {
+                const nextGrip = slideProgressionGripToFret({
+                  currentGrip,
+                  slot: currentSlot,
+                  targetFret: next,
+                  psg
+                });
+                setProgressionSlots(prev => {
+                  const arr = [...prev];
+                  if (arr[safeProgSlotIdx]) {
+                    arr[safeProgSlotIdx] = { ...arr[safeProgSlotIdx], lockedGrip: nextGrip };
+                  }
+                  return arr;
+                });
+                setHighlightedFret(next);
+                setActiveGripOverride(nextGrip);
+                handleStrumActive(next, nextGrip);
+                return;
+              }
+            }
             setHighlightedFret(next);
             setActiveGripOverride(null);
             if (isReverseLookup) setAnalyzedFret(next);
             handleStrumActive(next, null);
           }}
-          onPedalToggle={m => {
-            psg.pedalToggle(m);
-            setActiveGripOverride(null);
-            setPsg(psg.getCopy());
-          }}
-          onReleaseAllMechs={() => {
-            psg.resetStrings();
-            setActiveGripOverride(null);
-            setPsg(psg.getCopy());
-          }}
+          onPedalToggle={handlePedalToggle}
+          onReleaseAllMechs={handleReleaseAllMechs}
           onStrum={handleStrumActive}
           onStamp={() => {
             handleStampGripToTab(getCurrentHighlightedFretboardGrip());

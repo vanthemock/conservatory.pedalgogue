@@ -51,6 +51,11 @@ interface SequencerViewProps {
   onSelectGrip: (grip: GripCandidate) => void;
   onStampGripToTab?: (grip: GripCandidate, label?: string) => void;
   onStampGripToChart?: (grip: GripCandidate, label?: string) => void;
+  computedPath?: ProgressionPathStep[];
+  selectedSlotIdx?: number;
+  onSelectSlotIdx?: (idx: number) => void;
+  stepOverrides?: Record<number, number>;
+  onStepOverridesChange?: (overrides: Record<number, number>) => void;
 }
 
 export const SequencerView: React.FC<SequencerViewProps> = ({
@@ -77,17 +82,35 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
   onExportToChart,
   onSelectGrip,
   onStampGripToTab,
-  onStampGripToChart
+  onStampGripToChart,
+  computedPath: externalComputedPath,
+  selectedSlotIdx,
+  onSelectSlotIdx,
+  stepOverrides: externalStepOverrides,
+  onStepOverridesChange
 }) => {
   const [chartInput, setChartInput] = React.useState('');
-  const [stepOverrides, setStepOverrides] = React.useState<Record<number, number>>({});
-  const [focusedSlotIdx, setFocusedSlotIdx] = React.useState<number | null>(null);
+  const [internalStepOverrides, setInternalStepOverrides] = React.useState<Record<number, number>>({});
+  const [internalFocusedSlotIdx, setInternalFocusedSlotIdx] = React.useState<number | null>(0);
+
+  const stepOverrides = externalStepOverrides !== undefined ? externalStepOverrides : internalStepOverrides;
+  const setStepOverrides = (next: Record<number, number>) => {
+    if (onStepOverridesChange) onStepOverridesChange(next);
+    else setInternalStepOverrides(next);
+  };
+
+  const focusedSlotIdx = selectedSlotIdx !== undefined ? selectedSlotIdx : internalFocusedSlotIdx;
+  const setFocusedSlotIdx = (idx: number) => {
+    if (onSelectSlotIdx) onSelectSlotIdx(idx);
+    else setInternalFocusedSlotIdx(idx);
+  };
 
   // Only bind highlightedFret when anchorZone is explicitly 'locked' so playback updates
   // to highlightedFret do not re-solve the path mid-playback
   const lockedFretAnchor = anchorZone === 'locked' ? highlightedFret : 0;
 
   const computedPath = React.useMemo(() => {
+    if (externalComputedPath) return externalComputedPath;
     return computeProgressionVoiceLeading(
       slots,
       psg,
@@ -96,7 +119,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
       lockedFretAnchor,
       stepOverrides
     );
-  }, [slots, psg.notes.join(','), anchorZone, grabFilter, lockedFretAnchor, stepOverrides]);
+  }, [externalComputedPath, slots, psg.notes.join(','), anchorZone, grabFilter, lockedFretAnchor, stepOverrides]);
 
   // Synchronize audio playback and fretboard state whenever activeStepIdx advances during playback
   const computedPathRef = React.useRef(computedPath);
@@ -649,8 +672,12 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               return (
                 <div
                   key={stepIdx}
-                  onClick={() => setFocusedSlotIdx(stepIdx)}
-                  className={`flex flex-col gap-1.5 p-2 rounded-xl border transition-colors ${
+                  onClick={() => {
+                    setFocusedSlotIdx(stepIdx);
+                    soundEngine.init();
+                    onSelectGrip(stepGrip);
+                  }}
+                  className={`flex flex-col gap-1.5 p-2 rounded-xl border transition-colors cursor-pointer ${
                     isPlayingCard
                       ? 'bg-emerald-950/35 border-emerald-400 shadow-md shadow-emerald-950/50'
                       : isFocusedCard
@@ -771,7 +798,13 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                 <button
                   key={sIdx}
                   type="button"
-                  onClick={() => setFocusedSlotIdx(sIdx)}
+                  onClick={() => {
+                    setFocusedSlotIdx(sIdx);
+                    if (computedPath[sIdx]) {
+                      soundEngine.init();
+                      onSelectGrip(computedPath[sIdx]);
+                    }
+                  }}
                   className={`px-1.5 py-0.5 rounded border cursor-pointer font-bold ${
                     sIdx === safeFocusIdx
                       ? 'bg-amber-500/20 border-amber-400 text-amber-300'

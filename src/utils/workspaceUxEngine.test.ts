@@ -10,7 +10,10 @@ import {
   extractGripStringsMapFromCandidate,
   buildChordSlotFromGripCandidate,
   buildGripCandidateFromTabStep,
-  formatHighlightedSelectionSummary
+  formatHighlightedSelectionSummary,
+  toggleProgressionStepVoiceAtCell,
+  applyPedalChangeToProgressionGrip,
+  slideProgressionGripToFret
 } from './workspaceUxEngine';
 import { Chord, PedalSteelGuitar, computeProgressionVoiceLeading } from './musicTheory';
 import { DEFAULT_C6_COPEDENT } from '../constants/copedents';
@@ -182,6 +185,67 @@ test('buildGripCandidateFromTabStep and formatHighlightedSelectionSummary adapt 
   assert.equal(summary.sourceBadge, 'Tab Beat #3');
   assert.equal(summary.noteCount, 3);
   assert.ok(summary.stringBadges.includes('S2, S4, S5'));
+});
+
+test('frozen Progression Lab voicing editor activates/deactivates voices on fretboard and alters pedals', () => {
+  const psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT);
+  const slot = { root: 'C', type: 'M7', bass: 'R' };
+  const cMaj7 = new Chord('C', 'M7', 'R');
+
+  const initialGrip = buildHighlightedFretboardGripCandidate({
+    activeMode: 'chord',
+    psg,
+    highlightedFret: 0,
+    activeGripOverride: null,
+    selectedGripStrings: {},
+    mutedStrings: new Set(),
+    musicalObject: cMaj7,
+    activeChord: cMaj7
+  });
+
+  // S2 (index 1, E4) is active at Fret 0; clicking S2 @ Fret 0 deactivates it
+  assert.ok(Boolean(initialGrip.strings[1]));
+  const { nextGrip: afterDeactivate, action: act1 } = toggleProgressionStepVoiceAtCell({
+    currentGrip: initialGrip,
+    slot,
+    stringIdx: 1,
+    fret: 0,
+    psg
+  });
+  assert.equal(act1, 'deactivated');
+  assert.equal(afterDeactivate.strings[1], 0);
+
+  // Clicking S1 (index 0, D4 = M9) at Fret 0 activates it
+  const { nextGrip: afterActivate, action: act2 } = toggleProgressionStepVoiceAtCell({
+    currentGrip: afterDeactivate,
+    slot,
+    stringIdx: 0,
+    fret: 0,
+    psg
+  });
+  assert.equal(act2, 'activated');
+  assert.ok(Boolean(afterActivate.strings[0]));
+  assert.equal(afterActivate.stringFrets[0], 0);
+
+  // Toggling pedal P5 updates the frozen grip's mechList and notesData
+  psg.pedalToggle('P5');
+  const afterPedal = applyPedalChangeToProgressionGrip({
+    currentGrip: afterActivate,
+    slot,
+    psg
+  });
+  assert.deepEqual(afterPedal.mechList, ['P5']);
+  assert.equal(afterPedal.mechLabel, 'P5');
+
+  // Sliding the frozen grip to Fret 3 shifts all active stringFrets to Fret 3
+  const afterSlide = slideProgressionGripToFret({
+    currentGrip: afterPedal,
+    slot,
+    targetFret: 3,
+    psg
+  });
+  assert.equal(afterSlide.fret, 3);
+  assert.equal(afterSlide.stringFrets[0], 3);
 });
 
 

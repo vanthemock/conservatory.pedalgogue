@@ -1,5 +1,5 @@
 import React from 'react';
-import { Volume2, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Volume2, Plus, ChevronLeft, ChevronRight, Play, Square } from 'lucide-react';
 import {
   FretboardView,
   GripCandidate,
@@ -7,6 +7,7 @@ import {
   MobileFretboardMode,
   NeckType,
   NoteCellData,
+  ProgressionPathStep,
   WorkstationMode
 } from '../types/pedalSteel';
 import {
@@ -42,6 +43,11 @@ interface FretboardProps {
   liveAudioText: string;
   isCollapsed?: boolean;
   onToggleCollapsed?: () => void;
+  progressionSteps?: ProgressionPathStep[];
+  selectedProgressionIdx?: number;
+  isProgressionPlaying?: boolean;
+  onSelectProgressionStep?: (idx: number) => void;
+  onToggleProgressionPlay?: () => void;
 }
 
 export const Fretboard: React.FC<FretboardProps> = ({
@@ -69,9 +75,15 @@ export const Fretboard: React.FC<FretboardProps> = ({
   onStampToTab,
   liveAudioText,
   isCollapsed = false,
-  onToggleCollapsed
+  onToggleCollapsed,
+  progressionSteps,
+  selectedProgressionIdx = 0,
+  isProgressionPlaying = false,
+  onSelectProgressionStep,
+  onToggleProgressionPlay
 }) => {
   const isGripAnalyzer = activeMode === 'gripanalyzer';
+  const isProgressionMode = activeMode === 'progression';
   const numStrings = psg.notes.length;
 
   // Track string pitch-shift animations whenever pedals or knee levers are engaged or disengaged
@@ -105,6 +117,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
     }
   }, [psg, numStrings]);
 
+  const effectiveGripOverride: GripCandidate | null =
+    isProgressionMode
+      ? activeGripOverride || progressionSteps?.[selectedProgressionIdx] || null
+      : activeGripOverride;
+
   const resolveCellRoleAndBass = (s: number, f: number, cellD: NoteCellData) => {
     let role: string | number = 0;
     let isBassAnchor = false;
@@ -113,13 +130,23 @@ export const Fretboard: React.FC<FretboardProps> = ({
       if (selectedStrings[s] === f) {
         role = musicalObject ? (musicalObject.contains(cellD) || 'R') : 'R';
       }
-    } else if (activeGripOverride) {
-      const targetFretForStr = activeGripOverride.stringFrets
-        ? activeGripOverride.stringFrets[s]
-        : activeGripOverride.fret;
+    } else if (isProgressionMode) {
+      if (effectiveGripOverride) {
+        const targetFretForStr = effectiveGripOverride.stringFrets
+          ? effectiveGripOverride.stringFrets[s]
+          : effectiveGripOverride.fret;
+        if (targetFretForStr === f) {
+          role = effectiveGripOverride.strings[s] || 0;
+          isBassAnchor = effectiveGripOverride.bassStringIdx === s;
+        }
+      }
+    } else if (effectiveGripOverride) {
+      const targetFretForStr = effectiveGripOverride.stringFrets
+        ? effectiveGripOverride.stringFrets[s]
+        : effectiveGripOverride.fret;
       if (targetFretForStr === f) {
-        role = activeGripOverride.strings[s] || 0;
-        isBassAnchor = activeGripOverride.bassStringIdx === s;
+        role = effectiveGripOverride.strings[s] || 0;
+        isBassAnchor = effectiveGripOverride.bassStringIdx === s;
       }
     } else if (musicalObject) {
       if (activeMode === 'scale' && highlightedPocketFrets.length > 0) {
@@ -348,6 +375,93 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
       {!isCollapsed && (
         <>
+          {/* Real-Time Progression Fingerboard Ribbon & Frozen Voice Editor Bar */}
+          {isProgressionMode && progressionSteps && progressionSteps.length > 0 && (
+            <div
+              className="mb-2.5 p-2 rounded-lg bg-slate-950/90 border border-slate-800 flex flex-wrap items-center justify-between gap-2 font-mono text-xs"
+              data-testid="fretboard-progression-strip"
+            >
+              <div className="flex items-center gap-2 flex-wrap">
+                {onToggleProgressionPlay && (
+                  <button
+                    type="button"
+                    onClick={onToggleProgressionPlay}
+                    data-testid="fretboard-prog-play-freeze-btn"
+                    title={
+                      isProgressionPlaying
+                        ? 'Freeze progression on current step to edit individual string voices and pedal pulls on the fretboard'
+                        : 'Play progression in real time across the fretboard'
+                    }
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-bold text-white cursor-pointer transition-colors ${
+                      isProgressionPlaying
+                        ? 'bg-rose-600 hover:bg-rose-500'
+                        : 'bg-emerald-600 hover:bg-emerald-500'
+                    }`}
+                  >
+                    {isProgressionPlaying ? (
+                      <>
+                        <Square className="w-3 h-3" />
+                        <span>Freeze Step</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3 h-3" />
+                        <span>Play on Neck</span>
+                      </>
+                    )}
+                  </button>
+                )}
+
+                <span
+                  data-testid="fretboard-prog-status-badge"
+                  className={`px-2 py-0.5 rounded border text-[11px] font-bold ${
+                    isProgressionPlaying
+                      ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                      : 'bg-cyan-500/15 border-cyan-400/40 text-cyan-300'
+                  }`}
+                >
+                  {isProgressionPlaying
+                    ? `LIVE STEP #${selectedProgressionIdx + 1}/${progressionSteps.length}`
+                    : `FROZEN STEP #${selectedProgressionIdx + 1}/${progressionSteps.length} · Click fretboard cells or pedals to toggle/alter voices`}
+                </span>
+              </div>
+
+              {/* Interactive Step Pills on Fingerboard */}
+              <div className="flex items-center gap-1 overflow-x-auto studio-scroll py-0.5 max-w-full">
+                {progressionSteps.map((st, idx) => {
+                  const isSelected = idx === selectedProgressionIdx;
+                  const activeNoteCount = (st.strings || []).filter(Boolean).length;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      data-testid={`fretboard-prog-step-pill-${idx}`}
+                      onClick={() => onSelectProgressionStep && onSelectProgressionStep(idx)}
+                      title={`Select Step #${idx + 1}: ${st.chord?.name || 'Chord'} @ Fret ${st.fret} (${st.mechLabel || 'Open'}) · ${activeNoteCount} voices`}
+                      className={`px-2 py-1 rounded-md border text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        isSelected
+                          ? isProgressionPlaying
+                            ? 'bg-emerald-600 border-emerald-300 text-white'
+                            : 'bg-amber-500 border-amber-300 text-slate-950'
+                          : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      <span>
+                        {idx + 1}. {st.chord?.name || 'Chord'}
+                      </span>
+                      <span
+                        className={`ml-1 text-[10px] ${
+                          isSelected && !isProgressionPlaying ? 'text-slate-900' : 'text-sky-300'
+                        }`}
+                      >
+                        F{st.fret}·{st.mechLabel || 'Open'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
       {/* Mobile Neck Control Bar */}
       {isMobileMode && (
@@ -685,6 +799,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           key={f}
                           onClick={() => onCellClick(s, f, cellD)}
                           title={cellTooltip}
+                          data-string-idx={s}
+                          data-fret={f}
+                          data-active-voice={role ? String(role) : undefined}
                           className={`fret-cell ${s >= 5 ? 'wound-string' : ''} py-1 px-0.5 text-center font-mono cursor-pointer ${wireClass} ${
                             isSlantCell
                               ? 'slant-cell-highlight'

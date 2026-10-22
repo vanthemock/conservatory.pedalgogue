@@ -1,5 +1,5 @@
 import { ChordSlot, GripCandidate, NeckType, TabStep, WorkstationMode } from '../types/pedalSteel';
-import { CHROMATIC_SHARP, PedalSteelGuitar } from './musicTheory';
+import { Chord, CHROMATIC_SHARP, PedalSteelGuitar } from './musicTheory';
 import { COPEDENT_PRESETS } from '../constants/copedents';
 
 export type WorkspaceDensityMode = 'focused' | 'studio';
@@ -738,6 +738,198 @@ export function formatHighlightedSelectionSummary(params: {
     summaryText: `${activeContextLabel} · ${fretAndMech}`,
     stringBadges: `${noteCount} ${noteCount === 1 ? 'note' : 'notes'} [${stringBadges}]`,
     noteCount
+  };
+}
+
+/**
+ * When Progression Lab is frozen on a selected slot, clicking a cell `(stringIdx, fret)`
+ * on the main Fretboard activates, deactivates, or alters that string's voice in the slot's grip.
+ */
+export function toggleProgressionStepVoiceAtCell(params: {
+  currentGrip: GripCandidate;
+  slot: ChordSlot;
+  stringIdx: number;
+  fret: number;
+  psg: PedalSteelGuitar;
+}): { nextGrip: GripCandidate; action: 'activated' | 'deactivated' } {
+  const { currentGrip, slot, stringIdx, fret, psg } = params;
+  const numStrings = psg.notes.length;
+  const slotChord = new Chord(slot.root, slot.type, slot.bass);
+
+  const strings: (string | number)[] = Array.from(
+    { length: numStrings },
+    (_, i) => currentGrip.strings?.[i] || 0
+  );
+  const stringFrets: (number | null)[] = Array.from({ length: numStrings }, (_, i) => {
+    if (!strings[i]) return null;
+    return currentGrip.stringFrets?.[i] !== null && currentGrip.stringFrets?.[i] !== undefined
+      ? currentGrip.stringFrets![i]!
+      : currentGrip.fret;
+  });
+  const notesData: any[] = Array.from(
+    { length: numStrings },
+    (_, i) => currentGrip.notesData?.[i] || (strings[i] && stringFrets[i] !== null ? psg.getNoteAt(i, stringFrets[i]!) : null)
+  );
+
+  const wasActiveAtSameFret = Boolean(strings[stringIdx]) && stringFrets[stringIdx] === fret;
+  let action: 'activated' | 'deactivated';
+
+  if (wasActiveAtSameFret) {
+    strings[stringIdx] = 0;
+    stringFrets[stringIdx] = null;
+    notesData[stringIdx] = null;
+    action = 'deactivated';
+  } else {
+    const cellD = psg.getNoteAt(stringIdx, fret);
+    const role = slotChord.contains(cellD) || 'R';
+    strings[stringIdx] = role;
+    stringFrets[stringIdx] = fret;
+    notesData[stringIdx] = cellD;
+    action = 'activated';
+  }
+
+  const activeFrets = stringFrets.filter((f): f is number => f !== null);
+  const minFret = activeFrets.length > 0 ? Math.min(...activeFrets) : fret;
+  const maxFret = activeFrets.length > 0 ? Math.max(...activeFrets) : fret;
+  const isSlant = maxFret > minFret;
+  const slantSpan = maxFret - minFret;
+
+  let bassStringIdx = 0;
+  strings.forEach((r, sIdx) => {
+    if (r) bassStringIdx = sIdx;
+  });
+  const bassMidi = notesData[bassStringIdx]?.note?.num;
+
+  const mechList = Object.keys(psg.actuated).filter(m => psg.actuated[m]);
+  const mechLabel = mechList.join(' + ') || 'Open';
+
+  return {
+    action,
+    nextGrip: {
+      ...currentGrip,
+      fret: minFret,
+      maxFret,
+      isSlant,
+      slantSpan,
+      mechList,
+      mechLabel,
+      strings,
+      stringFrets,
+      notesData,
+      bassStringIdx,
+      bassMidi,
+      chord: slotChord
+    }
+  };
+}
+
+/**
+ * When Progression Lab is frozen on a selected slot and the user toggles a pedal or knee lever,
+ * updates the slot's grip with the new pedal/lever state and re-evaluates all active voices.
+ */
+export function applyPedalChangeToProgressionGrip(params: {
+  currentGrip: GripCandidate;
+  slot: ChordSlot;
+  psg: PedalSteelGuitar;
+}): GripCandidate {
+  const { currentGrip, slot, psg } = params;
+  const numStrings = psg.notes.length;
+  const slotChord = new Chord(slot.root, slot.type, slot.bass);
+  const mechList = Object.keys(psg.actuated).filter(m => psg.actuated[m]);
+  const mechLabel = mechList.join(' + ') || 'Open';
+
+  const strings: (string | number)[] = Array(numStrings).fill(0);
+  const stringFrets: (number | null)[] = Array(numStrings).fill(null);
+  const notesData: any[] = Array(numStrings).fill(null);
+  let bassStringIdx = 0;
+
+  for (let sIdx = 0; sIdx < numStrings; sIdx++) {
+    if (currentGrip.strings?.[sIdx]) {
+      const f =
+        currentGrip.stringFrets?.[sIdx] !== null && currentGrip.stringFrets?.[sIdx] !== undefined
+          ? currentGrip.stringFrets[sIdx]!
+          : currentGrip.fret;
+      const cellD = psg.getNoteAt(sIdx, f);
+      const role = slotChord.contains(cellD) || 'R';
+      strings[sIdx] = role;
+      stringFrets[sIdx] = f;
+      notesData[sIdx] = cellD;
+      bassStringIdx = sIdx;
+    }
+  }
+
+  const bassMidi = notesData[bassStringIdx]?.note?.num;
+
+  return {
+    ...currentGrip,
+    mechList,
+    mechLabel,
+    strings,
+    stringFrets,
+    notesData,
+    bassStringIdx,
+    bassMidi,
+    chord: slotChord
+  };
+}
+
+/**
+ * When Progression Lab is frozen on a selected slot and the user clicks a Fret header on the Fretboard,
+ * slides the active voicing to `targetFret` while preserving the active string mask and pedals.
+ */
+export function slideProgressionGripToFret(params: {
+  currentGrip: GripCandidate;
+  slot: ChordSlot;
+  targetFret: number;
+  psg: PedalSteelGuitar;
+}): GripCandidate {
+  const { currentGrip, slot, targetFret, psg } = params;
+  const numStrings = psg.notes.length;
+  const slotChord = new Chord(slot.root, slot.type, slot.bass);
+  const delta = targetFret - (currentGrip.fret || 0);
+  const mechList = Object.keys(psg.actuated).filter(m => psg.actuated[m]);
+  const mechLabel = mechList.join(' + ') || 'Open';
+
+  const strings: (string | number)[] = Array(numStrings).fill(0);
+  const stringFrets: (number | null)[] = Array(numStrings).fill(null);
+  const notesData: any[] = Array(numStrings).fill(null);
+  let bassStringIdx = 0;
+
+  for (let sIdx = 0; sIdx < numStrings; sIdx++) {
+    if (currentGrip.strings?.[sIdx]) {
+      const origFret =
+        currentGrip.stringFrets?.[sIdx] !== null && currentGrip.stringFrets?.[sIdx] !== undefined
+          ? currentGrip.stringFrets[sIdx]!
+          : currentGrip.fret;
+      const nextF = Math.max(0, Math.min(24, origFret + delta));
+      const cellD = psg.getNoteAt(sIdx, nextF);
+      const role = slotChord.contains(cellD) || 'R';
+      strings[sIdx] = role;
+      stringFrets[sIdx] = nextF;
+      notesData[sIdx] = cellD;
+      bassStringIdx = sIdx;
+    }
+  }
+
+  const activeFrets = stringFrets.filter((f): f is number => f !== null);
+  const minFret = activeFrets.length > 0 ? Math.min(...activeFrets) : targetFret;
+  const maxFret = activeFrets.length > 0 ? Math.max(...activeFrets) : targetFret;
+  const bassMidi = notesData[bassStringIdx]?.note?.num;
+
+  return {
+    ...currentGrip,
+    fret: minFret,
+    maxFret,
+    isSlant: maxFret > minFret,
+    slantSpan: maxFret - minFret,
+    mechList,
+    mechLabel,
+    strings,
+    stringFrets,
+    notesData,
+    bassStringIdx,
+    bassMidi,
+    chord: slotChord
   };
 }
 
