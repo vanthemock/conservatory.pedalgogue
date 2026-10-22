@@ -1,5 +1,5 @@
 import React from 'react';
-import { RotateCcw, Maximize2, Minimize2 } from 'lucide-react';
+import { RotateCcw, Maximize2, Minimize2, Columns2, Columns3 } from 'lucide-react';
 import { NeckType, ScaleView, WorkstationMode } from '../types/pedalSteel';
 import {
   CHROMATIC_SHARP,
@@ -8,6 +8,7 @@ import {
   PedalSteelGuitar
 } from '../utils/musicTheory';
 import { COPEDENT_PRESETS } from '../constants/copedents';
+import { ConsoleLayoutMode } from '../utils/workspaceUxEngine';
 
 const ALL_CHORD_TYPE_OPTIONS = [
   { group: 'Triads & Sixths', options: [
@@ -86,6 +87,8 @@ interface ThreeBayConsoleProps {
   activeChordSymbol: string;
   isConsoleCompact?: boolean;
   onToggleConsoleCompact?: () => void;
+  consoleLayoutMode?: ConsoleLayoutMode;
+  onConsoleLayoutModeChange?: (mode: ConsoleLayoutMode) => void;
   highlightedFret?: number;
 }
 
@@ -126,8 +129,13 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
   activeChordSymbol,
   isConsoleCompact = false,
   onToggleConsoleCompact,
+  consoleLayoutMode,
+  onConsoleLayoutModeChange,
   highlightedFret = 0
 }) => {
+  const effectiveLayoutMode: ConsoleLayoutMode =
+    consoleLayoutMode || (isConsoleCompact ? 'compact' : 'three_bay');
+
   const isScale = activeMode === 'scale';
   const pedals = psg.allMechanisms.filter(m => m.startsWith('P') || ['A', 'B', 'C', 'D'].includes(m));
   const levers = psg.allMechanisms.filter(m => !pedals.includes(m));
@@ -216,8 +224,16 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
 
   const presetsForNeck = Object.entries(COPEDENT_PRESETS).filter(([, p]) => p.neck === currentNeck);
 
+  const handleSetLayoutMode = (nextMode: ConsoleLayoutMode) => {
+    if (onConsoleLayoutModeChange) {
+      onConsoleLayoutModeChange(nextMode);
+    } else if (onToggleConsoleCompact) {
+      onToggleConsoleCompact();
+    }
+  };
+
   // Compact Quick-Control Ribbon Mode
-  if (isConsoleCompact && !isMobileMode) {
+  if (effectiveLayoutMode === 'compact' && !isMobileMode) {
     return (
       <section
         className="console-unit px-4 py-2.5 flex flex-wrap items-center justify-between gap-3"
@@ -336,21 +352,32 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
           )}
         </div>
 
-        {/* Right: Expand Console Button */}
-        {onToggleConsoleCompact && (
+        {/* Right: Expand Console Buttons */}
+        <div className="flex items-center gap-1.5 font-mono text-xs shrink-0">
           <button
             type="button"
-            onClick={onToggleConsoleCompact}
-            title="Expand back to the full 3-Bay Hardware Console (Harmony, Pedals & Levers, Roles & Tuning)"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-sky-300 whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() => handleSetLayoutMode('two_bay')}
+            title="Expand to 2-Bay Split Console (Harmony + Pedals)"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 font-semibold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Columns2 className="w-3.5 h-3.5" />
+            <span>2-Bay Split</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSetLayoutMode('three_bay')}
+            title="Expand to Full 3-Bay Hardware Console (Harmony, Pedals & Levers, Roles & Tuning)"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 font-semibold text-sky-300 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Maximize2 className="w-3.5 h-3.5" />
-            <span>Full 3-Bay Console</span>
+            <span>Full 3-Bay</span>
           </button>
-        )}
+        </div>
       </section>
     );
   }
+
+  const isTwoBay = effectiveLayoutMode === 'two_bay' && !isMobileMode;
 
   return (
     <>
@@ -398,7 +425,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
         </div>
       )}
 
-      {/* 3-Bay Hardware Console */}
+      {/* 2-Bay or 3-Bay Hardware Console */}
       <section
         className={`grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch ${
           isMobileMode && mobileActiveBay === 'none' ? 'hidden' : ''
@@ -408,7 +435,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
         {/* BAY 1: ROOT PITCH & HARMONY MATRIX */}
         <details
           open
-          className={`lg:col-span-5 console-unit ${
+          className={`${isTwoBay ? 'lg:col-span-7' : 'lg:col-span-5'} console-unit ${
             isMobileMode && mobileActiveBay !== '1' ? 'hidden lg:block' : ''
           }`}
         >
@@ -713,7 +740,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
         {/* BAY 2: PHYSICAL FLOOR PEDAL & KNEE LEVER CHANGER RACK */}
         <details
           open
-          className={`lg:col-span-4 console-unit ${
+          className={`${isTwoBay ? 'lg:col-span-5' : 'lg:col-span-4'} console-unit ${
             isMobileMode && mobileActiveBay !== '2' ? 'hidden lg:block' : ''
           }`}
         >
@@ -727,7 +754,40 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 {activeMechsList.length ? activeMechsList.join(' + ') : 'Open'}
               </span>
             </div>
-            <span className="text-slate-500 text-[10px]">▼</span>
+            <div className="flex items-center gap-2">
+              {isTwoBay && (
+                <div className="flex items-center gap-1.5 font-mono text-[11px]">
+                  <button
+                    type="button"
+                    onClick={e => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleSetLayoutMode('three_bay');
+                    }}
+                    className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1 cursor-pointer"
+                    title="Expand Bay 3 (Live String Pulls, Temperament & Role Legend)"
+                  >
+                    <Columns3 className="w-3 h-3" />
+                    <span>+ Bay 3 (Pulls)</span>
+                  </button>
+                  <span aria-hidden="true" className="text-slate-700">|</span>
+                  <button
+                    type="button"
+                    onClick={e => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleSetLayoutMode('compact');
+                    }}
+                    className="text-slate-400 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                    title="Collapse Console to 1-Line Compact Ribbon"
+                  >
+                    <Minimize2 className="w-3 h-3" />
+                    <span>1-Line</span>
+                  </button>
+                </div>
+              )}
+              <span className="text-slate-500 text-[10px]">▼</span>
+            </div>
           </summary>
 
           <div className="p-3.5 space-y-2.5">
@@ -867,127 +927,143 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
           </div>
         </details>
 
-        {/* BAY 3: ROLES, ACTIVE PULLS & TUNING */}
-        <details
-          open
-          className={`lg:col-span-3 console-unit ${
-            isMobileMode && mobileActiveBay !== '3' ? 'hidden lg:block' : ''
-          }`}
-        >
-          <summary className="px-4 py-2.5 cursor-pointer flex items-center justify-between select-none border-b border-slate-800/80">
-            <div className="flex items-center gap-2 text-xs">
-              <span className="font-console font-bold text-slate-200">
-                03. Roles, Pulls &amp; Tuning
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              {onToggleConsoleCompact && (
-                <button
-                  type="button"
-                  onClick={e => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onToggleConsoleCompact();
-                  }}
-                  className="text-[11px] font-mono text-sky-400 hover:text-sky-300 inline-flex items-center gap-1 cursor-pointer"
-                  title="Collapse into 1-line Compact Console Strip"
-                >
-                  <Minimize2 className="w-3 h-3" />
-                  <span>Compact Strip</span>
-                </button>
-              )}
-              <span className="text-slate-500 text-[10px]">▼</span>
-            </div>
-          </summary>
-
-          <div className="p-3.5 space-y-2.5">
-            {/* Top: Audio Glissando & Temperament Controls */}
-            <div className="flex items-center justify-between gap-1.5 font-mono text-xs">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={onToggleGlissando}
-                  className={`px-2.5 py-1 rounded-md border font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    bendGlissando
-                      ? 'bg-sky-600 text-white border-sky-400'
-                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
-                  }`}
-                  title="Toggle audible pedal/lever pitch bend glissando On/Off"
-                >
-                  {bendGlissando ? 'Gliss: On' : 'Gliss: Off'}
-                </button>
-                <button
-                  type="button"
-                  onClick={onToggleJustIntonation}
-                  className={`px-2.5 py-1 rounded-md border font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    useJustIntonation
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                      : 'bg-slate-950 text-slate-300 border-slate-800 hover:text-white'
-                  }`}
-                  title="Switch between 440 Hz Equal Temperament and Sweetened Just Intonation"
-                >
-                  {useJustIntonation ? 'JI Sweetened' : 'ET 440 Hz'}
-                </button>
-              </div>
-              <span className="text-[11px] text-amber-400 font-semibold" title="Gold ring marks lowest sounding chord tone">
-                Gold Ring = Bass
-              </span>
-            </div>
-
-            {/* Middle: Live Changer Pull Inspector */}
-            <div className="p-2.5 console-well space-y-1 text-xs font-mono tabular-nums">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-sans font-semibold text-slate-300">
-                  {livePullDetails.length > 0 ? `Active String Pulls (@ F${highlightedFret})` : 'Changer Status'}
-                </span>
-                <span className="text-amber-400 font-bold">
-                  {activeMechsList.length > 0 ? activeMechsList.join(' + ') : 'Pedals Up (Open)'}
+        {/* BAY 3: ROLES, ACTIVE PULLS & TUNING (Hidden on desktop when in 2-Bay Split mode) */}
+        {!isTwoBay && (
+          <details
+            open
+            className={`lg:col-span-3 console-unit ${
+              isMobileMode && mobileActiveBay !== '3' ? 'hidden lg:block' : ''
+            }`}
+          >
+            <summary className="px-4 py-2.5 cursor-pointer flex items-center justify-between select-none border-b border-slate-800/80">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-console font-bold text-slate-200">
+                  03. Roles, Pulls &amp; Tuning
                 </span>
               </div>
-              {livePullDetails.length > 0 ? (
-                <div className="grid grid-cols-2 gap-1 pt-0.5">
-                  {livePullDetails.map(p => (
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 font-mono text-[11px]">
+                  <button
+                    type="button"
+                    onClick={e => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleSetLayoutMode('two_bay');
+                    }}
+                    className="text-amber-300 hover:text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+                    title="Switch to 2-Bay Split Console (hides Bay 3 for wider Harmony & Pedal controls)"
+                  >
+                    <Columns2 className="w-3 h-3" />
+                    <span>2-Bay</span>
+                  </button>
+                  <span aria-hidden="true" className="text-slate-700">|</span>
+                  <button
+                    type="button"
+                    onClick={e => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleSetLayoutMode('compact');
+                    }}
+                    className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1 cursor-pointer"
+                    title="Collapse into 1-line Compact Console Strip"
+                  >
+                    <Minimize2 className="w-3 h-3" />
+                    <span>1-Line</span>
+                  </button>
+                </div>
+                <span className="text-slate-500 text-[10px]">▼</span>
+              </div>
+            </summary>
+
+            <div className="p-3.5 space-y-2.5">
+              {/* Top: Audio Glissando & Temperament Controls */}
+              <div className="flex items-center justify-between gap-1.5 font-mono text-xs">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onToggleGlissando}
+                    className={`px-2.5 py-1 rounded-md border font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      bendGlissando
+                        ? 'bg-sky-600 text-white border-sky-400'
+                        : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
+                    }`}
+                    title="Toggle audible pedal/lever pitch bend glissando On/Off"
+                  >
+                    {bendGlissando ? 'Gliss: On' : 'Gliss: Off'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onToggleJustIntonation}
+                    className={`px-2.5 py-1 rounded-md border font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      useJustIntonation
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                        : 'bg-slate-950 text-slate-300 border-slate-800 hover:text-white'
+                    }`}
+                    title="Switch between 440 Hz Equal Temperament and Sweetened Just Intonation"
+                  >
+                    {useJustIntonation ? 'JI Sweetened' : 'ET 440 Hz'}
+                  </button>
+                </div>
+                <span className="text-[11px] text-amber-400 font-semibold" title="Gold ring marks lowest sounding chord tone">
+                  Gold Ring = Bass
+                </span>
+              </div>
+
+              {/* Middle: Live Changer Pull Inspector */}
+              <div className="p-2.5 console-well space-y-1 text-xs font-mono tabular-nums">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-sans font-semibold text-slate-300">
+                    {livePullDetails.length > 0 ? `Active String Pulls (@ F${highlightedFret})` : 'Changer Status'}
+                  </span>
+                  <span className="text-amber-400 font-bold">
+                    {activeMechsList.length > 0 ? activeMechsList.join(' + ') : 'Pedals Up (Open)'}
+                  </span>
+                </div>
+                {livePullDetails.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-1 pt-0.5">
+                    {livePullDetails.map(p => (
+                      <div
+                        key={p.sIdx}
+                        className="text-[11px] text-slate-300 flex items-center justify-between bg-slate-900/80 px-2 py-0.5 rounded border border-slate-800"
+                      >
+                        <span className="font-bold text-amber-300">S{p.sIdx + 1}</span>
+                        <span>
+                          {p.fromPitch} → <strong className="text-white">{p.toPitch}</strong>
+                        </span>
+                        <span className="text-sky-400 font-bold">
+                          ({p.delta > 0 ? `+${p.delta}` : p.delta})
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11px] font-sans text-slate-400 leading-snug">
+                    Engage any floor pedal or knee lever in Bay 2 to inspect exact string semitone pulls here.
+                  </p>
+                )}
+              </div>
+
+              {/* Bottom: Harmonic Interval Role Legend */}
+              <div className="p-2.5 console-well space-y-1.5">
+                <div className="text-[11px] font-semibold text-slate-300" title="Color-coded harmonic interval roles for the active chord or scale">
+                  Active Harmonic Degrees
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
+                  {[...new Set(activeToneTypes)].map(t => (
                     <div
-                      key={p.sIdx}
-                      className="text-[11px] text-slate-300 flex items-center justify-between bg-slate-900/80 px-2 py-0.5 rounded border border-slate-800"
+                      key={t}
+                      className="flex items-center gap-1.5"
+                      title={`${t}: ${FUNCTION_NAMES[t] || t} interval degree`}
                     >
-                      <span className="font-bold text-amber-300">S{p.sIdx + 1}</span>
-                      <span>
-                        {p.fromPitch} → <strong className="text-white">{p.toPitch}</strong>
-                      </span>
-                      <span className="text-sky-400 font-bold">
-                        ({p.delta > 0 ? `+${p.delta}` : p.delta})
-                      </span>
+                      <span className={`px-1.5 py-0.5 rounded font-bold text-[10px] shrink-0 ${t}`}>{t}</span>
+                      <span className="text-slate-300 truncate">{FUNCTION_NAMES[t] || t}</span>
                     </div>
                   ))}
                 </div>
-              ) : (
-                <p className="text-[11px] font-sans text-slate-400 leading-snug">
-                  Engage any floor pedal or knee lever in Bay 2 to inspect exact string semitone pulls here.
-                </p>
-              )}
-            </div>
-
-            {/* Bottom: Harmonic Interval Role Legend */}
-            <div className="p-2.5 console-well space-y-1.5">
-              <div className="text-[11px] font-semibold text-slate-300" title="Color-coded harmonic interval roles for the active chord or scale">
-                Active Harmonic Degrees
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
-                {[...new Set(activeToneTypes)].map(t => (
-                  <div
-                    key={t}
-                    className="flex items-center gap-1.5"
-                    title={`${t}: ${FUNCTION_NAMES[t] || t} interval degree`}
-                  >
-                    <span className={`px-1.5 py-0.5 rounded font-bold text-[10px] shrink-0 ${t}`}>{t}</span>
-                    <span className="text-slate-300 truncate">{FUNCTION_NAMES[t] || t}</span>
-                  </div>
-                ))}
               </div>
             </div>
-          </div>
-        </details>
+          </details>
+        )}
       </section>
     </>
   );

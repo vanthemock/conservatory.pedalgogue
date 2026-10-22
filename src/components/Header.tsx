@@ -12,9 +12,12 @@ import {
   Minimize2,
   Maximize2,
   Radio,
-  Palette
+  Palette,
+  Search,
+  Sparkles
 } from 'lucide-react';
 import { MarkerStyle, NeckType, ThemePalette, WorkstationMode } from '../types/pedalSteel';
+import { WorkspaceDensityMode } from '../utils/workspaceUxEngine';
 
 export const PALETTE_OPTIONS: {
   id: ThemePalette;
@@ -108,6 +111,9 @@ interface HeaderProps {
   isConsoleCompact?: boolean;
   onToggleConsoleCompact?: () => void;
   presetLabel?: string;
+  densityMode?: WorkspaceDensityMode;
+  onToggleDensityMode?: () => void;
+  onOpenCommandModal?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -122,8 +128,6 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleTheme,
   palette,
   onPaletteChange,
-  markerStyle,
-  onMarkerStyleChange,
   isMidiOpen,
   onToggleMidi,
   hasMidiDevice,
@@ -139,54 +143,74 @@ export const Header: React.FC<HeaderProps> = ({
   liveAudioText = '',
   isConsoleCompact = false,
   onToggleConsoleCompact,
-  presetLabel = 'Studio Default'
+  densityMode = 'focused',
+  onToggleDensityMode,
+  onOpenCommandModal
 }) => {
   const [mobileToolsOpen, setMobileToolsOpen] = React.useState(false);
   const [isPaletteOpen, setIsPaletteOpen] = React.useState(false);
 
   const activePaletteMeta = PALETTE_OPTIONS.find(p => p.id === palette) || PALETTE_OPTIONS[0];
 
-  const modes: { id: WorkstationMode; label: string; count?: number; tip: string }[] = [
+  const modeGroups: {
+    groupLabel: string;
+    items: { id: WorkstationMode; label: string; count?: number; tip: string }[];
+  }[] = [
     {
-      id: 'chord',
-      label: 'Chords',
-      tip: 'Chord & Voicings Explorer: Find open, pedal/lever, and slanted bar grips for 30 chord types across the neck'
+      groupLabel: 'Explore',
+      items: [
+        {
+          id: 'chord',
+          label: 'Chords',
+          tip: 'Chord & Voicings Explorer: Find open, pedal/lever, and slanted bar grips for 30 chord types across the neck (Alt+1)'
+        },
+        {
+          id: 'scale',
+          label: 'Scales',
+          tip: 'Scales, Pockets & Harmonized Pairs: Explore 25 scales in stationary 5-fret pockets or horizontal harmonized string pairs (Alt+2)'
+        },
+        {
+          id: 'gripanalyzer',
+          label: 'Grip Lab',
+          tip: 'Interactive Grip & Voicing Lab: Click any notes on the fretboard while engaging pedals/levers to identify exact chords, inversions, and rootless voicings (Alt+3)'
+        }
+      ]
     },
     {
-      id: 'scale',
-      label: 'Scales',
-      tip: 'Scales, Pockets & Harmonized Pairs: Explore 25 scales in stationary 5-fret pockets or horizontal harmonized string pairs'
+      groupLabel: 'Arrange',
+      items: [
+        {
+          id: 'progression',
+          label: 'Progression Lab',
+          tip: 'Progression Lab & Voice-Leading: Analyze chord progressions, test Nashville numbers, and compute minimal-bar-movement voice-leading paths (Alt+4)'
+        },
+        {
+          id: 'nnschart',
+          label: 'Chart Writer',
+          tip: 'Nashville Number System Chart Writer: Write, print, and save authentic NNS charts with split bars, diamonds, pushes, and stamped pedal steel grips and tabs (Alt+5)'
+        },
+        {
+          id: 'tabwriter',
+          label: 'Tab Writer',
+          count: tabCount,
+          tip: '10/12-String Tablature Writer: Compose pedal steel arrangements with partial ties, pedal bends, bar slides, ASCII copy, and Standard MIDI (.mid) export (Alt+6)'
+        }
+      ]
     },
     {
-      id: 'gripanalyzer',
-      label: 'Grip Lab',
-      tip: 'Interactive Grip & Voicing Lab: Click any notes on the fretboard while engaging pedals/levers to identify exact chords, inversions, and rootless voicings'
-    },
-    {
-      id: 'progression',
-      label: 'Progression Lab',
-      tip: 'Progression Lab & Voice-Leading: Analyze chord progressions, test Nashville numbers, and compute minimal-bar-movement voice-leading paths with stationary pedal pivots'
-    },
-    {
-      id: 'tabwriter',
-      label: 'Tab Writer',
-      count: tabCount,
-      tip: '10/12-String Tablature Writer: Compose pedal steel arrangements with partial ties, pedal bends, bar slides, ASCII copy, and Standard MIDI (.mid) export'
-    },
-    {
-      id: 'nnschart',
-      label: 'Chart Writer',
-      tip: 'Nashville Number System Chart Writer: Write, print, and save authentic NNS charts with split bars, diamonds, pushes, and stamped pedal steel grips and tabs'
-    },
-    {
-      id: 'righthand',
-      label: 'Picking Drills',
-      tip: 'Right-Hand Picking Permutation Drills: Practice 4- and 5-string T·I·M·R fingerpicking patterns synced to your active fret and engaged pedals'
-    },
-    {
-      id: 'quiz',
-      label: 'Trainer',
-      tip: 'Fretboard, Copedent & Ear Trainer: Test note radar, changer mechanics, grip anatomy, same-fret pedal pivots, and ear dictation'
+      groupLabel: 'Practice',
+      items: [
+        {
+          id: 'righthand',
+          label: 'Picking Drills',
+          tip: 'Right-Hand Picking Permutation Drills: Practice 4- and 5-string T·I·M·R fingerpicking patterns synced to your active fret and engaged pedals (Alt+7)'
+        },
+        {
+          id: 'quiz',
+          label: 'Trainer',
+          tip: 'Fretboard, Copedent & Ear Trainer: Test note radar, changer mechanics, grip anatomy, same-fret pedal pivots, and ear dictation (Alt+8)'
+        }
+      ]
     }
   ];
 
@@ -212,82 +236,142 @@ export const Header: React.FC<HeaderProps> = ({
     <div className="sticky top-0 z-40 no-print">
       {/* Row 1: Primary Navigation Bar with Mid-Century Pinstripe Script & Playing Card Suit Motifs */}
       <header className="hotrod-header no-print">
-        <div className="max-w-[1640px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+        <div className="max-w-[1640px] mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-4">
           {/* Zone 1: Unambiguous Mid-Century Pinstripe Script Headstock Emblem */}
           <div className="flex items-center shrink-0 select-none">
             <div
-              className="headstock-badge inline-flex items-center gap-2 shrink-0"
+              className="headstock-badge inline-flex items-center gap-1.5 sm:gap-2 shrink-0"
               title="Pedalgogue — C6, E9 & U12 Pedal Steel Guitar Workstation"
             >
-              <span className="inline-flex items-center gap-1 text-xs font-serif tracking-tighter" aria-hidden="true">
+              <span className="inline-flex items-center gap-0.5 sm:gap-1 text-[10px] sm:text-xs font-serif tracking-tighter" aria-hidden="true">
                 <span className="text-rose-500 drop-shadow-xs">♦</span>
                 <span className="text-amber-200 drop-shadow-xs">♠</span>
               </span>
-              <span className="text-2xl sm:text-[26px] leading-none pinstripe-wordmark" aria-label="Pedalgogue">
+              <span className="text-xl sm:text-[26px] leading-none pinstripe-wordmark" aria-label="Pedalgogue">
                 Pedal<span className="pinstripe-g">g</span>o<span className="pinstripe-g">g</span>ue
               </span>
-              <span className="inline-flex items-center gap-1 text-xs font-serif tracking-tighter" aria-hidden="true">
+              <span className="inline-flex items-center gap-0.5 sm:gap-1 text-[10px] sm:text-xs font-serif tracking-tighter" aria-hidden="true">
                 <span className="text-emerald-400 drop-shadow-xs">♣</span>
                 <span className="text-rose-500 drop-shadow-xs">♥</span>
               </span>
             </div>
           </div>
 
-          {/* Zone 2: Primary Workstation Mode Links */}
+          {/* Zone 2 (Desktop): Primary Workstation Mode Links Grouped by Workflow Pillar */}
           <nav
-            className="flex items-center gap-4 sm:gap-6 overflow-x-auto studio-scroll py-1"
+            className="hidden lg:flex items-center gap-4 xl:gap-5 overflow-x-auto studio-scroll py-1 min-w-0"
             aria-label="Workstation Modes"
           >
-            {modes.map(m => {
-              const isAct = activeMode === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => onModeChange(m.id)}
-                  title={m.tip}
-                  className={`relative py-1.5 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    isAct
-                      ? 'text-amber-400'
-                      : 'text-slate-400 hover:text-slate-100'
-                  }`}
-                >
-                  <span>{m.label}</span>
-                  {m.count !== undefined && m.count > 0 && (
-                    <span
-                      className="ml-1.5 text-[11px] font-mono text-sky-400 tabular-nums"
-                      title={`${m.count} beat step(s) currently transcribed in Tab Writer`}
-                    >
-                      ({m.count})
-                    </span>
-                  )}
-                  {isAct && (
-                    <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-400 rounded-full" />
-                  )}
-                </button>
-              );
-            })}
+            {modeGroups.map((group, gIdx) => (
+              <React.Fragment key={group.groupLabel}>
+                {gIdx > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="h-4 w-px bg-slate-800 shrink-0 inline-block"
+                  />
+                )}
+                <div className="flex items-center gap-3.5 xl:gap-4 shrink-0">
+                  {group.items.map(m => {
+                    const isAct = activeMode === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => onModeChange(m.id)}
+                        title={m.tip}
+                        className={`relative py-1.5 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          isAct
+                            ? 'text-amber-400'
+                            : 'text-slate-400 hover:text-slate-100'
+                        }`}
+                      >
+                        <span>{m.label}</span>
+                        {m.count !== undefined && m.count > 0 && (
+                          <span
+                            className="ml-1.5 text-[11px] font-mono text-sky-400 tabular-nums"
+                            title={`${m.count} beat step(s) currently transcribed in Tab Writer`}
+                          >
+                            ({m.count})
+                          </span>
+                        )}
+                        {isAct && (
+                          <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-400 rounded-full" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </React.Fragment>
+            ))}
           </nav>
 
-          {/* Zone 3: Single Primary Action */}
-          <div className="flex items-center shrink-0">
+          {/* Zone 3: Quick Find & Copedent Studio Actions */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {onOpenCommandModal && (
+              <button
+                type="button"
+                onClick={onOpenCommandModal}
+                data-testid="open-command-modal-btn"
+                aria-label="Quick Find and Workspace Layout Customizer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 hover:text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title="Open Quick-Start Guide, Chord/Scale Jump Search & Workspace Layout Customizer (Ctrl+K)"
+              >
+                <Search className="w-3.5 h-3.5 text-amber-400" />
+                <span className="hidden xl:inline">Quick Find</span>
+                <kbd className="hidden md:inline-block px-1 py-0.2 rounded bg-slate-950 border border-slate-700 text-[10px] font-mono text-slate-400">
+                  Ctrl+K
+                </kbd>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onOpenCopedentStudio}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
               title="Open Copedent Configuration Studio: Load standard E9th, C6th, and Universal 12-string copedent presets or customize open string tunings and pedal/lever semitone pulls"
             >
               <Sliders className="w-3.5 h-3.5" />
-              <span>Copedent Studio</span>
+              <span className="hidden sm:inline">Copedent Studio</span>
+              <span className="sm:hidden">Copedent</span>
             </button>
           </div>
         </div>
+
+        {/* Tablet/Mobile Horizontal Mode Strip (< lg) */}
+        <nav
+          className="lg:hidden px-3 sm:px-6 py-1.5 border-t border-slate-800/70 flex items-center gap-3 overflow-x-auto studio-scroll"
+          aria-label="Workstation Modes Mobile"
+        >
+          {modeGroups.flatMap(g => g.items).map(m => {
+            const isAct = activeMode === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => onModeChange(m.id)}
+                className={`relative py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isAct ? 'text-amber-400' : 'text-slate-400 hover:text-slate-100'
+                }`}
+              >
+                <span>{m.label}</span>
+                {m.count !== undefined && m.count > 0 && (
+                  <span className="ml-1 text-[10px] font-mono text-sky-400 tabular-nums">
+                    ({m.count})
+                  </span>
+                )}
+                {isAct && (
+                  <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-400 rounded-full" />
+                )}
+              </button>
+            );
+          })}
+        </nav>
       </header>
 
-      {/* Row 2: Instrument Command & Live Harmonic Telemetry */}
+      {/* Row 2: Instrument Command & Live Harmonic Status */}
       <div className="no-print bg-slate-950/90 border-b border-slate-800/90 backdrop-blur-md">
         <div className="max-w-[1640px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2.5">
-          {/* Left: Tri-Neck Segmented Switch & Live Telemetry */}
+          {/* Left: Tri-Neck Segmented Switch & Live Musical Context */}
           <div className="flex items-center gap-2.5 flex-wrap">
             <div
               className="inline-flex items-center p-0.5 rounded-lg bg-slate-900 border border-slate-800"
@@ -314,7 +398,7 @@ export const Header: React.FC<HeaderProps> = ({
               })}
             </div>
 
-            {/* Live Telemetry */}
+            {/* Live Musical Context */}
             <div className="hidden md:flex items-center gap-2 text-xs text-slate-400 font-mono tabular-nums whitespace-nowrap">
               <span
                 className="text-slate-200 font-semibold"
@@ -344,8 +428,29 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </div>
 
-          {/* Right: Studio Utilities & Subtle Collapsible Palette Selector */}
+          {/* Right: Workspace Density, Studio Utilities & Collapsible Palette Selector */}
           <div className="flex items-center gap-1.5 flex-wrap font-mono">
+            {onToggleDensityMode && activeMode !== 'quiz' && (
+              <button
+                type="button"
+                onClick={onToggleDensityMode}
+                data-testid="toggle-density-mode-btn"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  densityMode === 'focused'
+                    ? 'bg-amber-500/15 border-amber-500/50 text-amber-300'
+                    : 'bg-sky-500/15 border-sky-500/50 text-sky-300'
+                }`}
+                title={
+                  densityMode === 'focused'
+                    ? 'Focused View Active (De-cluttered layout with primary voicings above the fold) — Click to switch to Full Studio View'
+                    : 'Full Studio View Active (All 3 Console Bays & Ribbons expanded) — Click to switch to Focused View'
+                }
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{densityMode === 'focused' ? 'View: Focused' : 'View: Full Studio'}</span>
+              </button>
+            )}
+
             {onToggleConsoleCompact && activeMode !== 'quiz' && (
               <button
                 type="button"
@@ -355,7 +460,7 @@ export const Header: React.FC<HeaderProps> = ({
                     ? 'bg-sky-500/15 border-sky-500/50 text-sky-300'
                     : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300'
                 }`}
-                title="Toggle the 3-Bay Hardware Console between the full 3-column rack and a compact 1-line quick-control ribbon"
+                title="Cycle the Hardware Console between 1-Line Compact Ribbon, 2-Bay Split, and Full 3-Bay Rack"
               >
                 {isConsoleCompact ? (
                   <>
@@ -537,6 +642,16 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Mobile Secondary Utility Drawer */}
         {isMobileMode && mobileToolsOpen && (
           <div className="px-4 py-2 border-t border-slate-800/80 bg-slate-950 flex flex-wrap items-center gap-1.5 font-mono">
+            {onOpenCommandModal && (
+              <button
+                type="button"
+                onClick={onOpenCommandModal}
+                title="Open Quick-Start & Layout Customizer"
+                className="px-2.5 py-1 rounded bg-slate-900 border border-amber-500/50 text-[11px] font-bold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Quick Start &amp; Layout
+              </button>
+            )}
             <button
               type="button"
               onClick={onToggleTheme}

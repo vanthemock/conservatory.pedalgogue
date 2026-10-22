@@ -1423,7 +1423,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   onAuditionNote,
   onStrumGrip
 }) => {
-  const [engineVersion, setEngineVersion] = React.useState<'v2' | 'v1'>('v2');
+  const [engineVersion, setEngineVersion] = React.useState<'v2' | 'v1'>('v1');
   const [mode, setMode] = React.useState<'ear_academy' | 'levels' | 'custom' | 'timetrial'>('ear_academy');
   const [earWorld, setEarWorld] = React.useState<number>(1);
   const [level, setLevel] = React.useState<number>(1);
@@ -2060,7 +2060,18 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-3 flex-wrap text-xs font-mono text-slate-400">
+        <div className="text-xs font-mono text-slate-400">
+          <span className="text-emerald-400 font-bold">
+            EAR TRAINER &amp; APPLIED STUDIES (v1.0)
+          </span>{' '}
+          — Cadential Priming • Full-Palette Answer Boards • Copedent Mechanics • Spaced Recall
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <ModuleLayoutToolbar
+            onExpandAll={layout.expandAll}
+            onCollapseAll={layout.collapseAll}
+            onResetLayout={layout.resetLayout}
+          />
           <button
             type="button"
             data-testid="switch-to-v2-cockpit-btn"
@@ -2068,22 +2079,12 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               soundEngine.stopAllVoices();
               setEngineVersion('v2');
             }}
-            className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold shadow cursor-pointer"
+            title="Open experimental v2.0 Woodshed test mode"
+            className="px-2 py-1 rounded bg-slate-900/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-mono text-slate-500 hover:text-slate-300 transition-colors cursor-pointer"
           >
-             Return to Woodshed Cockpit v2.0 (5 Pillars &amp; YIN Mic Engine)
+            v2.0 Shed (Test Mode)
           </button>
-          <div>
-            <span className="text-emerald-400 font-bold">
-              CLASSIC QUICK DRILLS (v1.0)
-            </span>{' '}
-            — Cadential Priming • Full-Palette Answer Boards • Copedent Mechanics • Spaced Recall
-          </div>
         </div>
-        <ModuleLayoutToolbar
-          onExpandAll={layout.expandAll}
-          onCollapseAll={layout.collapseAll}
-          onResetLayout={layout.resetLayout}
-        />
       </div>
 
       {layout.order.map((sectionId, idx) => {

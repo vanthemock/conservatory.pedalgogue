@@ -53,6 +53,17 @@ import { MidiConverterDrawer } from './components/modals/MidiConverterDrawer';
 import { PrintSheetModal } from './components/modals/PrintSheetModal';
 import { HandbookModal } from './components/modals/HandbookModal';
 import { TermsModal } from './components/modals/TermsModal';
+import { StudioCommandModal } from './components/StudioCommandModal';
+import { WorkflowPipelineBar } from './components/WorkflowPipelineBar';
+import {
+  ConsoleLayoutMode,
+  QUICK_START_GOALS,
+  QuickStartGoalPreset,
+  StudioCommandItem,
+  WorkspaceDensityMode,
+  getRecommendedLayoutForMode,
+  buildHighlightedFretboardGripCandidate
+} from './utils/workspaceUxEngine';
 
 const STORAGE_KEY_C6 = 'user_copedent_c6';
 const STORAGE_KEY_E9 = 'user_copedent_e9';
@@ -62,6 +73,7 @@ const STORAGE_KEY_PALETTE = 'pedalgogue_palette_v1';
 const STORAGE_KEY_MARKER = 'pedalgogue_marker_style_v1';
 const STORAGE_KEY_TAB = 'pedalgogue_tabwriter_v1';
 const STORAGE_KEY_TUTORIAL = 'psg_tutorial_dismissed_v1';
+const STORAGE_KEY_DENSITY = 'pedalgogue_density_v1';
 
 function loadStoredCopedent(neck: NeckType, fallback: CopedentData): CopedentData {
   try {
@@ -176,17 +188,28 @@ export default function App() {
   const [isPrintModalOpen, setIsPrintModalOpen] = React.useState<boolean>(false);
   const [isHandbookOpen, setIsHandbookOpen] = React.useState<boolean>(false);
   const [isTermsOpen, setIsTermsOpen] = React.useState<boolean>(false);
+  const [isCommandModalOpen, setIsCommandModalOpen] = React.useState<boolean>(false);
   const [showTutorialBanner, setShowTutorialBanner] = React.useState<boolean>(() => {
     return !localStorage.getItem(STORAGE_KEY_TUTORIAL);
   });
-  const [showTourExpanded, setShowTourExpanded] = React.useState<boolean>(false);
-  const [isConsoleCompact, setIsConsoleCompact] = React.useState<boolean>(false);
+  const [densityMode, setDensityMode] = React.useState<WorkspaceDensityMode>(() => {
+    return (localStorage.getItem(STORAGE_KEY_DENSITY) as WorkspaceDensityMode) || 'focused';
+  });
+  const [consoleLayoutMode, setConsoleLayoutMode] = React.useState<ConsoleLayoutMode>(() => {
+    const initDensity = (localStorage.getItem(STORAGE_KEY_DENSITY) as WorkspaceDensityMode) || 'focused';
+    return getRecommendedLayoutForMode('chord', initDensity).consoleMode;
+  });
+  const [showPipelineBar, setShowPipelineBar] = React.useState<boolean>(true);
   const [isFretboardCollapsed, setIsFretboardCollapsed] = React.useState<boolean>(false);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
 
+  const isConsoleCompact = consoleLayoutMode === 'compact';
+
   React.useEffect(() => {
-    setIsFretboardCollapsed(activeMode === 'nnschart');
-  }, [activeMode]);
+    const rec = getRecommendedLayoutForMode(activeMode, densityMode);
+    setIsFretboardCollapsed(rec.fretboardCollapsed);
+    setConsoleLayoutMode(rec.consoleMode);
+  }, [activeMode, densityMode]);
 
   // Tab Writer State
   const [tabWriterState, setTabWriterState] = React.useState<TabWriterState>(loadStoredTabState);
@@ -275,9 +298,14 @@ export default function App() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Global keyboard shortcuts for Workstation Mode switching (Alt+1..8) and Handbook (?)
+  // Global keyboard shortcuts for Workstation Mode switching (Alt+1..8), Command Search (Ctrl+K), and Handbook (?)
   React.useEffect(() => {
     const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandModalOpen(prev => !prev);
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
         return;
@@ -384,6 +412,18 @@ export default function App() {
     soundEngine.strumGrip(notesAtFret, mask);
   };
 
+  const getCurrentHighlightedFretboardGrip = (): GripCandidate =>
+    buildHighlightedFretboardGripCandidate({
+      activeMode,
+      psg,
+      highlightedFret,
+      activeGripOverride,
+      selectedGripStrings,
+      mutedStrings: mutedStringsMap[currentNeck],
+      musicalObject: activeMusicalObj,
+      activeChord
+    });
+
   // Stamp grip to tab scratchpad
   const handleStampGripToTab = (entry: GripCandidate, label?: string) => {
     const nextSteps = [...tabWriterState.steps];
@@ -405,15 +445,26 @@ export default function App() {
       };
     });
 
+    const noteCount = Object.keys(notesMap).length;
+    if (noteCount === 0) {
+      showToast(`No highlighted notes at Fret ${entry.fret} to stamp!`);
+      return;
+    }
+
+    const resolvedLabel =
+      label ||
+      entry.chord?.name ||
+      (activeMode === 'scale' ? `${activeScale.rootName} ${activeScale.type}` : activeChord.name);
+
     const curr = nextSteps[tabWriterState.cursorIdx];
     if (curr && curr.type === 'note' && Object.keys(curr.notes || {}).length === 0 && !curr.chordLabel) {
-      curr.chordLabel = label || entry.chord?.name || '';
+      curr.chordLabel = resolvedLabel;
       curr.notes = notesMap;
     } else {
       nextSteps.push({
         type: 'note',
         duration: tabWriterState.duration,
-        chordLabel: label || entry.chord?.name || '',
+        chordLabel: resolvedLabel,
         notes: notesMap
       });
     }
@@ -427,7 +478,7 @@ export default function App() {
     try {
       localStorage.setItem(STORAGE_KEY_TAB, JSON.stringify(nextState));
     } catch (e) {}
-    showToast(`Added ${label || 'Grip'} to Tab Writer!`);
+    showToast(`Added ${resolvedLabel} (${noteCount} highlighted ${noteCount === 1 ? 'note' : 'notes'} @ F${entry.fret}) to Tab Writer!`);
   };
 
   // Stamp any grip from Chords, Scales, Grip Lab, or MIDI Converter directly into Chart Writer
@@ -726,48 +777,82 @@ export default function App() {
         5: highlightedFret
       });
     }
-    // Auto-compact 3-Bay Console in Bar Optimizer, NNS Charts, Tab Score, and Picking Drills
-    if (mode === 'progression' || mode === 'nnschart' || mode === 'tabwriter' || mode === 'righthand') {
-      setIsConsoleCompact(true);
-    } else if (mode === 'chord' || mode === 'scale') {
-      setIsConsoleCompact(false);
-    }
+    const rec = getRecommendedLayoutForMode(mode, densityMode);
+    setConsoleLayoutMode(rec.consoleMode);
+    setIsFretboardCollapsed(rec.fretboardCollapsed);
   };
 
-  const modeWorkflowGuides: Record<WorkstationMode, { title: string; guide: string }> = {
-    chord: {
-      title: 'Chords & Voicings Explorer (53 Copedents)',
-      guide: 'Select a Root & Quality in Bay 1 (or use the Nashville 1–7 Explorer Ribbon), engage animated pedals/levers in Bay 2, and click any voicing card to latch and audition.'
-    },
-    scale: {
-      title: 'Scales, 5-Fret Pockets & Harmonized Pairs',
-      guide: 'Choose from 25 Scales/Modes and switch between stationary 5-Fret Scale Pockets and horizontal Harmonized String Pairs with sister-pair roadmaps.'
-    },
-    gripanalyzer: {
-      title: 'Streamlined Grip & Voicing Lab',
-      guide: 'Click notes on the fretboard while engaging pedals/levers to inspect your compact vertical grip slice, exact chord symbol, inversion, and rootless matches.'
-    },
-    progression: {
-      title: 'Progression Lab & Cadence Assistant',
-      guide: 'Click any chord card in the progression slots to focus that step, inspect the Optimal Voice-Leading Path, and expand the Functional Harmony Cadence Assistant directly below.'
-    },
-    nnschart: {
-      title: 'Chart Writer — NNS, Library & Staff Stamping',
-      guide: 'Start a New/Clear Chart, save/import/export JSON charts in your Local Library, stamp Treble/Bass/Grand Staff melodies (F6), and print in high-contrast Paper Mode.'
-    },
-    tabwriter: {
-      title: 'Bi-Directional Grand Staff & Tab Composer',
-      guide: 'Click notes on the Fretboard OR directly on the engraved Treble/Bass/Grand Staff to auto-solve pedal steel tablature, beam rhythms, and export Grand Staff sheet music.'
-    },
-    righthand: {
-      title: 'Right-Hand Picking Permutation Drills',
-      guide: 'Practice 24 4-string and 120 5-string right-hand rolls (T · I · M · R) synced to your active neck, fret, and engaged pedals with metronome auto-advance.'
-    },
-    quiz: {
-      title: 'Complete Ear Trainer & Pedagogical Academy',
-      guide: 'Train across 4 Conservatory Ear Worlds (Intervals, Chords, Melodic Contours, NNS Cadences) and 12 cross-mode pedagogical recall drills including Staff-to-Tab sight-reading.'
-    }
+  const handleToggleDensityMode = (nextDensity?: WorkspaceDensityMode) => {
+    const resolved: WorkspaceDensityMode =
+      nextDensity || (densityMode === 'focused' ? 'studio' : 'focused');
+    setDensityMode(resolved);
+    try {
+      localStorage.setItem(STORAGE_KEY_DENSITY, resolved);
+    } catch (e) {}
+    const rec = getRecommendedLayoutForMode(activeMode, resolved);
+    setConsoleLayoutMode(rec.consoleMode);
+    setIsFretboardCollapsed(rec.fretboardCollapsed);
+    showToast(
+      resolved === 'focused'
+        ? 'Switched to Focused View (de-cluttered workspace)'
+        : 'Switched to Full Studio View (all 3 console bays expanded)'
+    );
   };
+
+  const handleSelectQuickStartGoal = (goal: QuickStartGoalPreset) => {
+    handleWorkstationModeChange(goal.targetMode);
+    setConsoleLayoutMode(goal.consoleMode);
+    setIsFretboardCollapsed(goal.fretboardCollapsed);
+    showToast(`Workspace configured for: ${goal.title}`);
+  };
+
+  const handleExecuteStudioCommand = (cmd: StudioCommandItem) => {
+    const p = cmd.payload || {};
+    if (p.mode) {
+      handleWorkstationModeChange(p.mode);
+    }
+    if (p.rootNote) {
+      setRootNote(p.rootNote);
+      setActiveGripOverride(null);
+    }
+    if (p.chordType) {
+      setChordType(p.chordType);
+      setActiveGripOverride(null);
+    }
+    if (p.scaleType) {
+      setScaleType(p.scaleType);
+      setHighlightedPocketFrets([]);
+    }
+    if (typeof p.fret === 'number') {
+      setHighlightedFret(p.fret);
+      setActiveGripOverride(null);
+      handleStrumActive(p.fret, null);
+    }
+    if (p.presetKey && p.neck) {
+      setCurrentNeck(p.neck);
+      setSelectedPresetKeys(prev => ({ ...prev, [p.neck!]: p.presetKey! }));
+      const preset = COPEDENT_PRESETS[p.presetKey];
+      if (preset) {
+        setCopedentMap(prev => ({
+          ...prev,
+          [p.neck!]: JSON.parse(JSON.stringify(preset.data))
+        }));
+      }
+    }
+    showToast(`Jumped to: ${cmd.label}`);
+  };
+
+  const handleSendChordOrGripToProgression = (grip?: GripCandidate, label?: string) => {
+    const nextSlot = grip?.chord
+      ? { root: grip.chord.rootName, type: grip.chord.type, bass: grip.chord.bassFilter || 'R' }
+      : { root: rootNote, type: chordType, bass: bassFilter === 'any' ? 'R' : bassFilter };
+    setProgressionSlots(prev => [...prev, nextSlot]);
+    showToast(`Added ${label || activeChord.name} to Progression Lab (${progressionSlots.length + 1} chords)!`);
+  };
+
+  const tabNoteStepCount = tabWriterState.steps.filter(
+    s => s.type === 'rest' || Object.keys(s.notes || {}).length > 0
+  ).length;
 
   return (
     <div id="top" className="min-h-screen text-slate-100 font-sans antialiased pb-28 lg:pb-12">
@@ -787,7 +872,7 @@ export default function App() {
         }}
         activeMode={activeMode}
         onModeChange={handleWorkstationModeChange}
-        tabCount={tabWriterState.steps.filter(s => s.type === 'rest' || Object.keys(s.notes || {}).length > 0).length}
+        tabCount={tabNoteStepCount}
         isMobileMode={isMobileMode}
         onToggleMobileMode={() => {
           const next = !isMobileMode;
@@ -818,84 +903,46 @@ export default function App() {
         engagedMechsLabel={engagedMechsLabel}
         liveAudioText={liveAudioText}
         isConsoleCompact={isConsoleCompact}
-        onToggleConsoleCompact={() => setIsConsoleCompact(!isConsoleCompact)}
+        onToggleConsoleCompact={() => {
+          setConsoleLayoutMode(prev =>
+            prev === 'compact' ? (densityMode === 'focused' ? 'two_bay' : 'three_bay') : 'compact'
+          );
+        }}
         presetLabel={currentPresetLabel}
+        densityMode={densityMode}
+        onToggleDensityMode={() => handleToggleDensityMode()}
+        onOpenCommandModal={() => setIsCommandModalOpen(true)}
       />
 
-      <main className="max-w-[1640px] mx-auto px-4 sm:px-6 pt-3 space-y-3">
-        {/* Contextual Studio Walkthrough & 8-Mode Tutorial Splash Bar */}
-        {showTutorialBanner && (
-          <div className="console-unit px-4 py-2.5 no-print">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-xs min-w-0 flex-1">
-                <span className="font-console font-bold text-amber-400 whitespace-nowrap shrink-0">
-                  {modeWorkflowGuides[activeMode].title}
-                </span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
-                <p className="text-slate-300 truncate sm:whitespace-normal">
-                  {modeWorkflowGuides[activeMode].guide}
-                </p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0 font-mono text-xs">
-                <button
-                  type="button"
-                  onClick={() => setShowTourExpanded(!showTourExpanded)}
-                  title="Expand or collapse the complete 8-module interactive workstation walkthrough"
-                  className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white font-semibold whitespace-nowrap cursor-pointer"
-                >
-                  {showTourExpanded ? 'Hide Walkthrough ▲' : '8-Module Walkthrough ▼'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsHandbookOpen(true)}
-                  title="Open the full 7-chapter Studio Handbook & Keyboard Shortcuts reference"
-                  className="px-2.5 py-1 rounded-md bg-sky-950/70 hover:bg-sky-900 border border-sky-500/40 text-sky-300 hover:text-white font-semibold whitespace-nowrap cursor-pointer"
-                >
-                  📖 Full Manual
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowTutorialBanner(false);
-                    localStorage.setItem(STORAGE_KEY_TUTORIAL, '1');
-                  }}
-                  title="Hide this tutorial splash bar (can be restored anytime from the Manual)"
-                  className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 font-semibold whitespace-nowrap cursor-pointer"
-                >
-                  Dismiss
-                </button>
-              </div>
-            </div>
-
-            {showTourExpanded && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-3 mt-2.5 border-t border-slate-800 text-xs text-slate-300">
-                <div className="p-2.5 console-well">
-                  <strong className="text-sky-400 font-console">01. Chords, Scales &amp; 53 Copedents:</strong> Switch between 53 E9, C6 &amp; U12 artist copedents with animated pedal/lever pitch-bend indicators, 5-Fret Scale Pockets, and Harmonized String Pairs.
-                </div>
-                <div className="p-2.5 console-well">
-                  <strong className="text-emerald-400 font-console">02. Streamlined Grip Lab:</strong> Click notes on the fretboard to inspect a clean vertical grip slice, exact chord symbol, inversion, and rootless matches in any Song Key.
-                </div>
-                <div className="p-2.5 console-well">
-                  <strong className="text-cyan-400 font-console">03. Clickable Progression Lab:</strong> Click any chord slot card to focus that step, compute minimal-bar-travel voice leading, and expand the Functional Harmony Cadence Assistant below.
-                </div>
-                <div className="p-2.5 console-well">
-                  <strong className="text-indigo-400 font-console">04. Chart Writer &amp; Library:</strong> Create New/Blank charts, save/load in Local Library, Import/Export JSON, stamp Treble/Bass/Grand Staff melodies, and print in crisp Paper Mode.
-                </div>
-                <div className="p-2.5 console-well">
-                  <strong className="text-amber-400 font-console">05. Bi-Directional Staff &amp; Tab:</strong> Click notes directly on the Standard/Grand Staff to auto-convert into Pedal Steel Tablature, beam rhythms, and export Grand Staff scores.
-                </div>
-                <div className="p-2.5 console-well">
-                  <strong className="text-orange-400 font-console">06. Right-Hand Picking Drills:</strong> Master 24 4-string and 120 5-string T·I·M·R picking permutations synced to your active fret and engaged pedals.
-                </div>
-                <div className="p-2.5 console-well">
-                  <strong className="text-purple-400 font-console">07. Complete Ear Trainer Academy:</strong> Practice 4 Conservatory Ear Worlds (Intervals, Chords, Melodies, NNS Cadences) plus 12 cross-mode pedagogical recall modules.
-                </div>
-                <div className="p-2.5 console-well">
-                  <strong className="text-rose-400 font-console">08. Modular Drag-Reorderable UI:</strong> Collapse (<code className="text-sky-300">▼/▶</code>) or reorder (<code className="text-sky-300">↑/↓</code> or drag <code className="text-sky-300">⋮⋮</code>) any module across every view to customize your studio layout.
-                </div>
-              </div>
-            )}
-          </div>
+      <main className="max-w-[1640px] mx-auto px-4 sm:px-6 pt-2.5 space-y-2.5">
+        {/* Unified Orientation, Quick-Start Goals & Horizontal Pipeline Bar */}
+        {showPipelineBar && (
+          <WorkflowPipelineBar
+            activeMode={activeMode}
+            activeContextLabel={
+              activeMode === 'scale' ? `${activeScale.rootName} ${activeScale.type}` : activeChord.name
+            }
+            highlightedFret={highlightedFret}
+            engagedMechsLabel={engagedMechsLabel}
+            progressionCount={progressionSlots.length}
+            tabStepCount={tabNoteStepCount}
+            showQuickStartGoals={showTutorialBanner}
+            onSelectGoal={handleSelectQuickStartGoal}
+            onDismissQuickStartGoals={() => {
+              setShowTutorialBanner(false);
+              localStorage.setItem(STORAGE_KEY_TUTORIAL, '1');
+            }}
+            onModeChange={handleWorkstationModeChange}
+            onStrumActive={() => handleStrumActive()}
+            onSendCurrentChordToProgression={() => handleSendChordOrGripToProgression()}
+            onStampCurrentToChart={() => {
+              handleStampGripToChart(getCurrentHighlightedFretboardGrip());
+            }}
+            onStampCurrentToTab={() => {
+              handleStampGripToTab(getCurrentHighlightedFretboardGrip());
+            }}
+            onOpenCommandModal={() => setIsCommandModalOpen(true)}
+          />
         )}
 
         {/* MIDI Converter Drawer */}
@@ -1084,20 +1131,7 @@ export default function App() {
               onMobileFretboardModeChange={setMobileFretboardMode}
               onStrumGrip={handleStrumActive}
               onStampToTab={() => {
-                if (activeGripOverride) {
-                  handleStampGripToTab(activeGripOverride);
-                } else {
-                  const notesData = psg.getNotesAt(highlightedFret);
-                  handleStampGripToTab({
-                    fret: highlightedFret,
-                    mechList: Object.keys(psg.actuated).filter(m => psg.actuated[m]),
-                    mechLabel: Object.keys(psg.actuated).filter(m => psg.actuated[m]).join(' + ') || 'Open',
-                    strings: notesData.map((d, i) => (!mutedStringsMap[currentNeck].has(i) && d?.note) ? (activeChord.contains(d) || 'R') : 0),
-                    stringFrets: Array(psg.notes.length).fill(highlightedFret),
-                    bassStringIdx: 0,
-                    notesData
-                  });
-                }
+                handleStampGripToTab(getCurrentHighlightedFretboardGrip());
               }}
               liveAudioText={liveAudioText}
               isCollapsed={isFretboardCollapsed}
@@ -1175,7 +1209,13 @@ export default function App() {
               activeToneTypes={activeMusicalObj.getAllToneTypes()}
               activeChordSymbol={activeChord.name}
               isConsoleCompact={isConsoleCompact}
-              onToggleConsoleCompact={() => setIsConsoleCompact(!isConsoleCompact)}
+              onToggleConsoleCompact={() => {
+                setConsoleLayoutMode(prev =>
+                  prev === 'compact' ? (densityMode === 'focused' ? 'two_bay' : 'three_bay') : 'compact'
+                );
+              }}
+              consoleLayoutMode={consoleLayoutMode}
+              onConsoleLayoutModeChange={setConsoleLayoutMode}
               highlightedFret={highlightedFret}
             />
 
@@ -1242,6 +1282,7 @@ export default function App() {
                   }}
                   onStampGripToTab={handleStampGripToTab}
                   onStampGripToChart={handleStampGripToChart}
+                  onSendGripToProgression={handleSendChordOrGripToProgression}
                   onPlayHarmonizedPathway={handlePlayHarmonizedPathway}
                 />
               ) : activeMode === 'gripanalyzer' ? (
@@ -1661,8 +1702,7 @@ export default function App() {
           }}
           onStrum={handleStrumActive}
           onStamp={() => {
-            if (activeGripOverride) handleStampGripToTab(activeGripOverride);
-            else handleStrumActive();
+            handleStampGripToTab(getCurrentHighlightedFretboardGrip());
           }}
           activeMode={activeMode}
           onModeChange={setActiveMode}
@@ -1714,6 +1754,34 @@ export default function App() {
       <TermsModal
         isOpen={isTermsOpen}
         onClose={() => setIsTermsOpen(false)}
+      />
+
+      <StudioCommandModal
+        isOpen={isCommandModalOpen}
+        onClose={() => setIsCommandModalOpen(false)}
+        currentNeck={currentNeck}
+        activeMode={activeMode}
+        densityMode={densityMode}
+        consoleLayoutMode={consoleLayoutMode}
+        isFretboardCollapsed={isFretboardCollapsed}
+        showPipelineBar={showPipelineBar}
+        pedalDockVisible={pedalDockVisible}
+        showQuickStartBanner={showTutorialBanner}
+        onSelectGoal={handleSelectQuickStartGoal}
+        onExecuteCommand={handleExecuteStudioCommand}
+        onChangeDensityMode={d => handleToggleDensityMode(d)}
+        onChangeConsoleLayoutMode={setConsoleLayoutMode}
+        onToggleFretboardCollapsed={() => setIsFretboardCollapsed(prev => !prev)}
+        onTogglePipelineBar={() => setShowPipelineBar(prev => !prev)}
+        onTogglePedalDock={() => setPedalDockVisible(prev => !prev)}
+        onToggleQuickStartBanner={() => {
+          setShowTutorialBanner(prev => {
+            const next = !prev;
+            if (!next) localStorage.setItem(STORAGE_KEY_TUTORIAL, '1');
+            else localStorage.removeItem(STORAGE_KEY_TUTORIAL);
+            return next;
+          });
+        }}
       />
     </div>
   );

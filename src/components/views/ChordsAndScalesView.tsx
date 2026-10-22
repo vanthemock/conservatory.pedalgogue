@@ -30,7 +30,7 @@ import {
 } from '../ModularSection';
 
 const DEFAULT_CHORDS_SCALES_LAYOUT: ModuleLayoutConfig[] = [
-  { id: 'nns_key_ribbon', title: 'Song Key Chord Family & Nashville 1–7 Explorer Ribbon', defaultCollapsed: false },
+  { id: 'nns_key_ribbon', title: 'Song Key Chord Family & Nashville 1–7 Explorer Ribbon', defaultCollapsed: true },
   { id: 'primary_voicings', title: 'Available Fretboard Grips, Pockets & Harmonized Pathways', defaultCollapsed: false }
 ];
 
@@ -58,6 +58,7 @@ interface ChordsAndScalesViewProps {
   onSelectScalePocket: (fret: number, validFrets: number[], mechList: string[], scaleObj: Scale) => void;
   onStampGripToTab: (grip: GripCandidate, label?: string) => void;
   onStampGripToChart?: (grip: GripCandidate, label?: string) => void;
+  onSendGripToProgression?: (grip: GripCandidate, label?: string) => void;
   onPlayHarmonizedPathway: (steps: any[], scaleObj: Scale) => void;
   onSelectRootAndQuality?: (root: string, quality: string) => void;
 }
@@ -86,6 +87,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   onSelectScalePocket,
   onStampGripToTab,
   onStampGripToChart,
+  onSendGripToProgression,
   onPlayHarmonizedPathway,
   onSelectRootAndQuality
 }) => {
@@ -93,7 +95,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   const [fretZoneFilter, setFretZoneFilter] = React.useState<'all' | 'low' | 'mid' | 'high'>('all');
   const [pinnedSongKey, setPinnedSongKey] = React.useState<string | null>(null);
   const refKeyCenter = pinnedSongKey || rootNote || 'C';
-  const layout = useModuleLayout('pedalgogue_layout_chords_scales_v1', DEFAULT_CHORDS_SCALES_LAYOUT);
+  const layout = useModuleLayout('pedalgogue_layout_chords_scales_v2', DEFAULT_CHORDS_SCALES_LAYOUT);
 
   const isScale = activeMode === 'scale';
   const targetFret = analyzedFret >= 0 ? analyzedFret : highlightedFret;
@@ -161,6 +163,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                 onSelectGrip={onSelectGrip}
                 onStampGripToTab={onStampGripToTab}
                 onStampGripToChart={onStampGripToChart}
+                onSendGripToProgression={onSendGripToProgression}
               />
             ))}
           </div>
@@ -473,6 +476,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                         onSelectGrip={onSelectGrip}
                         onStampGripToTab={onStampGripToTab}
                         onStampGripToChart={onStampGripToChart}
+                        onSendGripToProgression={onSendGripToProgression}
                       />
                     ))}
                   </div>
@@ -703,7 +707,8 @@ const GripCard: React.FC<{
   onSelectGrip: (grip: GripCandidate) => void;
   onStampGripToTab: (grip: GripCandidate, label?: string) => void;
   onStampGripToChart?: (grip: GripCandidate, label?: string) => void;
-}> = ({ grip, psg, chord, customTitle, markerStyle = 'suits', isSelected, onSelectGrip, onStampGripToTab, onStampGripToChart }) => {
+  onSendGripToProgression?: (grip: GripCandidate, label?: string) => void;
+}> = ({ grip, psg, chord, customTitle, markerStyle = 'suits', isSelected, onSelectGrip, onStampGripToTab, onStampGripToChart, onSendGripToProgression }) => {
   const minFret = grip.fret;
   const maxFret = grip.isSlant && grip.maxFret !== undefined ? grip.maxFret : grip.fret;
   const fretCols: number[] = [];
@@ -898,6 +903,19 @@ const GripCard: React.FC<{
           {activeVoices.length}v · Bass S{(grip.bassStringIdx ?? 0) + 1}
         </span>
         <div className="flex items-center gap-1 shrink-0">
+          {onSendGripToProgression && (
+            <button
+              type="button"
+              onClick={e => {
+                e.stopPropagation();
+                onSendGripToProgression(grip, chordTitle);
+              }}
+              className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 font-bold text-cyan-300 shrink-0 cursor-pointer"
+              title="Append this chord to Progression Lab"
+            >
+              + Prog
+            </button>
+          )}
           <button
             type="button"
             onClick={e => {

@@ -262,8 +262,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
           <button
             type="button"
             onClick={onStampToTab}
+            data-testid="fretboard-stamp-to-tab-btn"
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-bold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            title="Stamp the currently highlighted grip or fret into the Tab Writer"
+            title="Stamp the currently highlighted notes on the fretboard into the Tab Writer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>STAMP TO TAB</span>
