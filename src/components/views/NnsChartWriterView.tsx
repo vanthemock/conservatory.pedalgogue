@@ -31,7 +31,8 @@ import {
   TabStep,
   GripCandidate,
   NeckType,
-  ChordSlot
+  ChordSlot,
+  ProgressionPathStep
 } from '../../types/pedalSteel';
 import {
   PedalSteelGuitar,
@@ -40,9 +41,16 @@ import {
   CHROMATIC_SHARP,
   parseChordSymbolToken,
   nnsChordItemToChordSlot,
+  chordSlotToNnsItem,
   findChordPositions,
   formatTabNoteCell
 } from '../../utils/musicTheory';
+import {
+  toggleProgressionStepVoiceAtCell,
+  applyPedalChangeToProgressionGrip,
+  slideProgressionGripToFret,
+  syncSlotChordFromAlteredGrip
+} from '../../utils/workspaceUxEngine';
 import {
   getChromaticDegreeMeta,
   computeMeasureBeatLayout,
@@ -68,6 +76,14 @@ import { ChartStudioInspector, StudioKeypadTab } from './ChartStudioInspector';
 const STORAGE_KEY_NNS_LIBRARY = 'pedalgogue_nns_chart_library_v2';
 const DEFAULT_CHART_WRITER_MODULES = ['chart_canvas', 'studio_inspector'];
 
+export interface ChartFretboardExternalCommands {
+  selectMeasureIdx: (idx: number) => void;
+  togglePlay: () => void;
+  toggleVoiceAtCell: (stringIdx: number, fret: number) => void;
+  applyPedalChange: () => void;
+  slideToFret: (targetFret: number) => void;
+}
+
 interface NnsChartWriterViewProps {
   psg: PedalSteelGuitar;
   currentNeck: NeckType;
@@ -78,6 +94,12 @@ interface NnsChartWriterViewProps {
   onSendToTabWriter?: (steps: TabStep[], title?: string, bpm?: number) => void;
   onSendToProgressionLab?: (slots: ChordSlot[], keyRoot: string, bpm: number) => void;
   onSelectGripOnNeck?: (grip: GripCandidate) => void;
+  externalCommandRef?: React.MutableRefObject<ChartFretboardExternalCommands | null>;
+  onSyncChartFretboardState?: (state: {
+    steps: ProgressionPathStep[];
+    selectedIdx: number;
+    isPlaying: boolean;
+  }) => void;
 }
 
 const STORAGE_KEY_NNS = 'pedalgogue_nns_chart_v2';
@@ -266,7 +288,9 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
   onStampGripToChart,
   onSendToTabWriter,
   onSendToProgressionLab,
-  onSelectGripOnNeck
+  onSelectGripOnNeck,
+  externalCommandRef,
+  onSyncChartFretboardState
 }) => {
   const [doc, setDoc] = React.useState<NnsChartDocument>(() => {
     try {
@@ -683,16 +707,132 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
     return sorted[0];
   };
 
-  // Audition single chord (or stamped grip if measure has one)
-  const handleAuditionChord = (item: NnsChordItem, measure?: NnsMeasure) => {
-    soundEngine.init();
-    if (measure?.stampedGrip) {
+  // Reconstruct a full GripCandidate for a measure (using stampedGrip if present, otherwise solving voice-led grip)
+  const resolveGripForMeasure = (measure: NnsMeasure, anchorFret: number): GripCandidate => {
+    const ch0 = measure.chords[0] || { id: 'c_fallback', degree: '1', quality: '' };
+    const slot = nnsChordItemToChordSlot(ch0, doc.keyRoot);
+    const ch = new Chord(slot.root, slot.type, slot.bass);
+    const defaultLabel = `${ch0.degree}${ch0.quality}${ch0.bassDegree ? `/${ch0.bassDegree}` : ''} (${formatConcertChordSlot(slot)})`;
+
+    if (measure.stampedGrip) {
       const g = measure.stampedGrip;
       const tempPsg = psg.getCopy();
       const act: Record<string, boolean> = {};
-      (g.mechList || []).forEach(m => { act[m] = true; });
+      (g.mechList || []).forEach(m => {
+        act[m] = true;
+      });
       tempPsg.applyActuatedState(act);
-      soundEngine.strumGrip(tempPsg.getNotesAt(g.fret), g.strings);
+      const numStrings = tempPsg.notes.length;
+      const stringFrets = Array.isArray(g.stringFrets) && g.stringFrets.length === numStrings
+        ? [...g.stringFrets]
+        : Array.from({ length: numStrings }, (_, sIdx) => (g.strings?.[sIdx] ? g.fret : null));
+      const notesData = Array.from({ length: numStrings }, (_, sIdx) => {
+        if (!g.strings?.[sIdx]) return null;
+        const f = stringFrets[sIdx] !== null && stringFrets[sIdx] !== undefined ? stringFrets[sIdx]! : g.fret;
+        return tempPsg.getNoteAt(sIdx, f);
+      });
+      let bassStringIdx = -1;
+      let lowestMidi = 999;
+      notesData.forEach((d, sIdx) => {
+        if (g.strings?.[sIdx] && d?.note && d.note.num < lowestMidi) {
+          lowestMidi = d.note.num;
+          bassStringIdx = sIdx;
+        }
+      });
+      ch.name = g.customLabel || defaultLabel;
+      return {
+        fret: g.fret,
+        isSlant: Boolean(g.isSlant),
+        mechList: g.mechList || [],
+        mechLabel: g.mechLabel || 'Open',
+        strings: g.strings || [],
+        stringFrets,
+        notesData,
+        bassStringIdx,
+        chord: ch
+      };
+    }
+
+    const solved = solveBestGripForChordItem(ch0, anchorFret);
+    if (solved) {
+      const copyCh = new Chord(slot.root, slot.type, slot.bass);
+      copyCh.name = defaultLabel;
+      return {
+        ...solved,
+        chord: copyCh
+      };
+    }
+
+    const notesAtFret = psg.getNotesAt(anchorFret);
+    const ev = ch.evaluateVoicingAtFret(notesAtFret);
+    ch.name = defaultLabel;
+    return {
+      fret: anchorFret,
+      isSlant: false,
+      mechList: [],
+      mechLabel: 'Open',
+      strings: ev ? ev.strings : notesAtFret.map((d, idx) => (idx >= 2 && idx <= 5 && d?.note ? (ch.contains(d) || 'R') : 0)),
+      stringFrets: Array(psg.notes.length).fill(anchorFret),
+      notesData: notesAtFret,
+      bassStringIdx: ev ? ev.bassStringIdx : 5,
+      chord: ch
+    };
+  };
+
+  // Compute flatMeasures and voice-led chartFretboardSteps across all measures in the chart
+  const { flatMeasures, chartFretboardSteps } = React.useMemo(() => {
+    const measures: NnsMeasure[] = [];
+    doc.rows.forEach(r => r.measures.forEach(m => measures.push(m)));
+    let runningAnchor = 3;
+    const steps: ProgressionPathStep[] = measures.map((m, idx) => {
+      const g = resolveGripForMeasure(m, runningAnchor);
+      const prevFret = idx > 0 ? runningAnchor : g.fret;
+      runningAnchor = g.fret;
+      return {
+        ...g,
+        stepIndex: idx,
+        fretJump: idx === 0 ? 0 : Math.abs(g.fret - prevFret),
+        commonToneCount: 0
+      };
+    });
+    return { flatMeasures: measures, chartFretboardSteps: steps };
+  }, [doc.rows, doc.keyRoot, psg.notes.join(',')]);
+
+  const activeMeasureIdx = React.useMemo(() => {
+    const targetId = isPlayingChart && activePlayMeasureId ? activePlayMeasureId : (selMeasure?.id || selectedMeasureId);
+    const idx = flatMeasures.findIndex(m => m.id === targetId);
+    return idx >= 0 ? idx : 0;
+  }, [flatMeasures, isPlayingChart, activePlayMeasureId, selMeasure?.id, selectedMeasureId]);
+
+  // Sync chart fretboard ribbon state up to App
+  React.useEffect(() => {
+    if (onSyncChartFretboardState) {
+      onSyncChartFretboardState({
+        steps: chartFretboardSteps,
+        selectedIdx: activeMeasureIdx,
+        isPlaying: isPlayingChart
+      });
+    }
+  }, [chartFretboardSteps, activeMeasureIdx, isPlayingChart]);
+
+  // Sync main fingerboard when selecting a measure in Chart Writer (while frozen)
+  React.useEffect(() => {
+    if (isPlayingChart) return;
+    const step = chartFretboardSteps[activeMeasureIdx];
+    if (step && onSelectGripOnNeck) {
+      onSelectGripOnNeck(step);
+    }
+  }, [activeMeasureIdx, chartFretboardSteps, isPlayingChart]);
+
+  // Audition single chord (or stamped grip if measure has one) and animate on neck
+  const handleAuditionChord = (item: NnsChordItem, measure?: NnsMeasure) => {
+    soundEngine.init();
+    if (measure) {
+      const resolvedGrip = resolveGripForMeasure(measure, highlightedFret);
+      soundEngine.strumGrip(resolvedGrip.notesData || psg.getNotesAt(resolvedGrip.fret), resolvedGrip.strings);
+      if (onSelectGripOnNeck) {
+        onSelectGripOnNeck(resolvedGrip);
+      }
       return;
     }
 
@@ -739,8 +879,10 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
       }
       const meas = allMeasures[mIdx];
       setActivePlayMeasureId(meas.id);
+      setSelectedMeasureId(meas.id);
+      setSelectedChordId(meas.chords[0]?.id || null);
 
-      if (meas.chords.length === 1) {
+      if (meas.chords.length === 1 || meas.stampedGrip) {
         handleAuditionChord(meas.chords[0], meas);
       } else if (meas.chords.length > 1) {
         meas.chords.forEach((ch, cIdx) => {
@@ -1118,6 +1260,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
     });
     return {
       fret: grip.fret,
+      isSlant: Boolean(grip.isSlant),
       mechList: grip.mechList || [],
       mechLabel: grip.mechLabel || 'Open',
       strings: grip.strings || [],
@@ -1126,6 +1269,149 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
       customLabel: label || (grip.chord ? grip.chord.name : undefined)
     };
   };
+
+  // Expose chart fretboard commands to App for On-Neck Ribbon & Frozen Fretboard/Pedal Editing
+  if (externalCommandRef) {
+    const applyFrozenChartVoicingMutation = (
+      mutate: (
+        currentGrip: GripCandidate,
+        currentSlot: ChordSlot,
+        prevSlot: ChordSlot | null,
+        nextSlot: ChordSlot | null
+      ) => { nextGrip: GripCandidate; nextSlot: ChordSlot }
+    ) => {
+      if (isPlayingChart) setIsPlayingChart(false);
+      const currentMeas = flatMeasures[activeMeasureIdx] || selMeasure;
+      const currentGrip = activeGripOverride || chartFretboardSteps[activeMeasureIdx];
+      if (!currentMeas || !currentGrip) return;
+
+      const ch0 = currentMeas.chords[0] || { id: `c_${Date.now()}`, degree: '1', quality: '' };
+      const currentSlot = nnsChordItemToChordSlot(ch0, doc.keyRoot);
+      const prevMeas = flatMeasures[activeMeasureIdx - 1];
+      const nextMeas = flatMeasures[activeMeasureIdx + 1];
+      const prevSlot = prevMeas?.chords[0] ? nnsChordItemToChordSlot(prevMeas.chords[0], doc.keyRoot) : null;
+      const nextSlotAdj = nextMeas?.chords[0] ? nnsChordItemToChordSlot(nextMeas.chords[0], doc.keyRoot) : null;
+
+      const { nextGrip, nextSlot } = mutate(currentGrip, currentSlot, prevSlot, nextSlotAdj);
+      const nnsItem = chordSlotToNnsItem(nextSlot, doc.keyRoot);
+      const concertName = nextSlot.customChordLabel || formatConcertChordSlot(nextSlot);
+      const label = `${nnsItem.degree}${nnsItem.quality}${nnsItem.bassDegree ? `/${nnsItem.bassDegree}` : ''} (${concertName})`;
+      if (nextGrip.chord) {
+        nextGrip.chord.name = label;
+      }
+
+      const updatedRows = doc.rows.map(r => ({
+        ...r,
+        measures: r.measures.map(m => {
+          if (m.id !== currentMeas.id) return m;
+          const nextChords = m.chords.length > 0
+            ? m.chords.map((c, idx) =>
+                idx === 0
+                  ? {
+                      ...c,
+                      degree: nnsItem.degree,
+                      quality: nnsItem.quality,
+                      bassDegree: nnsItem.bassDegree
+                    }
+                  : c
+              )
+            : [
+                {
+                  id: ch0.id,
+                  degree: nnsItem.degree,
+                  quality: nnsItem.quality,
+                  bassDegree: nnsItem.bassDegree
+                }
+              ];
+          return {
+            ...m,
+            chords: nextChords,
+            stampedGrip: buildStampedGrip(nextGrip, label)
+          };
+        })
+      }));
+      updateDoc({ ...doc, rows: updatedRows });
+      if (onSelectGripOnNeck) {
+        onSelectGripOnNeck(nextGrip);
+      }
+    };
+
+    externalCommandRef.current = {
+      selectMeasureIdx: idx => {
+        if (isPlayingChart) setIsPlayingChart(false);
+        const meas = flatMeasures[idx];
+        const step = chartFretboardSteps[idx];
+        if (!meas) return;
+        setSelectedMeasureId(meas.id);
+        setSelectedChordId(meas.chords[0]?.id || null);
+        if (step) {
+          soundEngine.init();
+          soundEngine.strumGrip(step.notesData || psg.getNotesAt(step.fret), step.strings);
+          if (onSelectGripOnNeck) {
+            onSelectGripOnNeck(step);
+          }
+        }
+      },
+      togglePlay: () => {
+        setIsPlayingChart(prev => !prev);
+      },
+      toggleVoiceAtCell: (stringIdx, fret) => {
+        applyFrozenChartVoicingMutation((currentGrip, currentSlot, prevSlot, nextSlot) =>
+          toggleProgressionStepVoiceAtCell({
+            currentGrip,
+            slot: currentSlot,
+            stringIdx,
+            fret,
+            psg,
+            keyRoot: doc.keyRoot,
+            prevSlot,
+            nextSlot
+          })
+        );
+      },
+      applyPedalChange: () => {
+        applyFrozenChartVoicingMutation((currentGrip, currentSlot, prevSlot, nextSlot) => {
+          const rawGrip = applyPedalChangeToProgressionGrip({
+            currentGrip,
+            slot: currentSlot,
+            psg,
+            keyRoot: doc.keyRoot,
+            prevSlot,
+            nextSlot
+          });
+          return syncSlotChordFromAlteredGrip({
+            grip: rawGrip,
+            currentSlot,
+            psg,
+            keyRoot: doc.keyRoot,
+            prevSlot,
+            nextSlot
+          });
+        });
+      },
+      slideToFret: targetFret => {
+        applyFrozenChartVoicingMutation((currentGrip, currentSlot, prevSlot, nextSlot) => {
+          const rawGrip = slideProgressionGripToFret({
+            currentGrip,
+            slot: currentSlot,
+            targetFret,
+            psg,
+            keyRoot: doc.keyRoot,
+            prevSlot,
+            nextSlot
+          });
+          return syncSlotChordFromAlteredGrip({
+            grip: rawGrip,
+            currentSlot,
+            psg,
+            keyRoot: doc.keyRoot,
+            prevSlot,
+            nextSlot
+          });
+        });
+      }
+    };
+  }
 
   // Stamp current fretboard grip onto selected measure frame
   const handleStampCurrentGripToMeasure = () => {

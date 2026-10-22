@@ -84,6 +84,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
 }) => {
   const isGripAnalyzer = activeMode === 'gripanalyzer';
   const isProgressionMode = activeMode === 'progression';
+  const isChartMode = activeMode === 'nnschart';
+  const isTabMode = activeMode === 'tabwriter';
+  const isSequenceMode = isProgressionMode || isChartMode || isTabMode;
   const numStrings = psg.notes.length;
 
   // Track string pitch-shift animations whenever pedals or knee levers are engaged or disengaged
@@ -118,7 +121,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
   }, [psg, numStrings]);
 
   const effectiveGripOverride: GripCandidate | null =
-    isProgressionMode
+    isSequenceMode
       ? activeGripOverride || progressionSteps?.[selectedProgressionIdx] || null
       : activeGripOverride;
 
@@ -130,7 +133,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
       if (selectedStrings[s] === f) {
         role = musicalObject ? (musicalObject.contains(cellD) || 'R') : 'R';
       }
-    } else if (isProgressionMode) {
+    } else if (isSequenceMode) {
       if (effectiveGripOverride) {
         const targetFretForStr = effectiveGripOverride.stringFrets
           ? effectiveGripOverride.stringFrets[s]
@@ -375,11 +378,17 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
       {!isCollapsed && (
         <>
-          {/* Real-Time Progression Fingerboard Ribbon & Frozen Voice Editor Bar */}
-          {isProgressionMode && progressionSteps && progressionSteps.length > 0 && (
+          {/* Real-Time Sequence Fingerboard Ribbon & Frozen Voice Editor Bar (Progression Lab, Chart Writer, Tab Writer) */}
+          {isSequenceMode && progressionSteps && progressionSteps.length > 0 && (
             <div
               className="mb-2.5 p-2 rounded-lg bg-slate-950/90 border border-slate-800 flex flex-wrap items-center justify-between gap-2 font-mono text-xs"
-              data-testid="fretboard-progression-strip"
+              data-testid={
+                isChartMode
+                  ? 'fretboard-chart-strip'
+                  : isTabMode
+                  ? 'fretboard-tab-strip'
+                  : 'fretboard-progression-strip'
+              }
             >
               <div className="flex items-center gap-2 flex-wrap">
                 {onToggleProgressionPlay && (
@@ -389,8 +398,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     data-testid="fretboard-prog-play-freeze-btn"
                     title={
                       isProgressionPlaying
-                        ? 'Freeze progression on current step to edit individual string voices and pedal pulls on the fretboard'
-                        : 'Play progression in real time across the fretboard'
+                        ? `Freeze ${isChartMode ? 'chart measure' : isTabMode ? 'tab beat' : 'progression step'} to edit individual string voices and pedal pulls on the fretboard`
+                        : `Play ${isChartMode ? 'chart' : isTabMode ? 'tab score' : 'progression'} in real time across the fretboard`
                     }
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-bold text-white cursor-pointer transition-colors ${
                       isProgressionPlaying
@@ -401,7 +410,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     {isProgressionPlaying ? (
                       <>
                         <Square className="w-3 h-3" />
-                        <span>Freeze Step</span>
+                        <span>{isChartMode ? 'Freeze Bar' : isTabMode ? 'Freeze Beat' : 'Freeze Step'}</span>
                       </>
                     ) : (
                       <>
@@ -421,23 +430,24 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   }`}
                 >
                   {isProgressionPlaying
-                    ? `LIVE STEP #${selectedProgressionIdx + 1}/${progressionSteps.length}`
-                    : `FROZEN STEP #${selectedProgressionIdx + 1}/${progressionSteps.length} · Click fretboard cells or pedals to toggle/alter voices`}
+                    ? `LIVE ${isChartMode ? 'BAR' : isTabMode ? 'BEAT' : 'STEP'} #${selectedProgressionIdx + 1}/${progressionSteps.length}`
+                    : `FROZEN ${isChartMode ? 'BAR' : isTabMode ? 'BEAT' : 'STEP'} #${selectedProgressionIdx + 1}/${progressionSteps.length} · Click fretboard cells or pedals to toggle/alter voices`}
                 </span>
               </div>
 
-              {/* Interactive Step Pills on Fingerboard */}
+              {/* Interactive Step/Bar/Beat Pills on Fingerboard */}
               <div className="flex items-center gap-1 overflow-x-auto studio-scroll py-0.5 max-w-full">
                 {progressionSteps.map((st, idx) => {
                   const isSelected = idx === selectedProgressionIdx;
                   const activeNoteCount = (st.strings || []).filter(Boolean).length;
+                  const unitLabel = isChartMode ? 'Bar' : isTabMode ? 'Beat' : 'Step';
                   return (
                     <button
                       key={idx}
                       type="button"
                       data-testid={`fretboard-prog-step-pill-${idx}`}
                       onClick={() => onSelectProgressionStep && onSelectProgressionStep(idx)}
-                      title={`Select Step #${idx + 1}: ${st.chord?.name || 'Chord'} @ Fret ${st.fret} (${st.mechLabel || 'Open'}) · ${activeNoteCount} voices`}
+                      title={`Select ${unitLabel} #${idx + 1}: ${st.chord?.name || 'Voicing'} @ Fret ${st.fret} (${st.mechLabel || 'Open'}) · ${activeNoteCount} voices`}
                       className={`px-2 py-1 rounded-md border text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                         isSelected
                           ? isProgressionPlaying
@@ -447,7 +457,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       }`}
                     >
                       <span>
-                        {idx + 1}. {st.chord?.name || 'Chord'}
+                        {idx + 1}. {st.chord?.name || 'Voicing'}
                       </span>
                       <span
                         className={`ml-1 text-[10px] ${

@@ -938,22 +938,22 @@ export function parseChordSymbolToken(rawToken: string, activeRoot = 'C'): { roo
     'aug': 'aug', '+': 'aug',
     'dim': 'dim', '°': 'dim', 'o': 'dim', '0': 'dim',
     '7': 'dom7', 'dom7': 'dom7',
-    'maj7': 'M7', 'M7': 'M7', 'Δ7': 'M7', 'Δ': 'M7', '^': 'M7', '^7': 'M7',
+    'maj7': 'M7', 'Maj7': 'M7', 'M7': 'M7', 'Δ7': 'M7', 'Δ': 'M7', '^': 'M7', '^7': 'M7',
     'm7': 'm7', 'min7': 'm7', '-7': 'm7',
     'm7b5': 'm7b5', '-7b5': 'm7b5', 'ø': 'm7b5', 'ø7': 'm7b5',
     'dim7': 'dim7', '°7': 'dim7', 'o7': 'dim7', '07': 'dim7',
-    'm(maj7)': 'm(maj7)', 'mM7': 'm(maj7)', 'mΔ7': 'm(maj7)', '-Δ7': 'm(maj7)', '-Δ': 'm(maj7)',
+    'm(maj7)': 'm(maj7)', 'mMaj7': 'm(maj7)', 'mM7': 'm(maj7)', 'mΔ7': 'm(maj7)', '-Δ7': 'm(maj7)', '-Δ': 'm(maj7)',
     '7sus4': '7sus4', '7sus': '7sus4', 'sus4': '7sus4', 'sus': '7sus4',
     '9': 'dom9', 'dom9': 'dom9',
-    'maj9': 'maj9', 'M9': 'maj9', 'Δ9': 'maj9', '^9': 'maj9',
+    'maj9': 'maj9', 'Maj9': 'maj9', 'M9': 'maj9', 'Δ9': 'maj9', '^9': 'maj9',
     'm9': 'm9', 'min9': 'm9', '-9': 'm9',
     'm11': 'm11', 'min11': 'm11', '-11': 'm11',
     '13': 'dom13', 'dom13': 'dom13',
-    'maj13': 'maj13', 'M13': 'maj13', 'Δ13': 'maj13',
+    'maj13': 'maj13', 'Maj13': 'maj13', 'M13': 'maj13', 'Δ13': 'maj13',
     'm13': 'm13', 'min13': 'm13',
     '13sus4': '13sus4', '13sus': '13sus4',
-    'maj7#11': 'maj7s11', 'maj7s11': 'maj7s11', 'Δ7#11': 'maj7s11',
-    'maj7#5': 'maj7s5', 'maj7s5': 'maj7s5',
+    'maj7#11': 'maj7s11', 'Maj7#11': 'maj7s11', 'maj7s11': 'maj7s11', 'Δ7#11': 'maj7s11',
+    'maj7#5': 'maj7s5', 'Maj7#5': 'maj7s5', 'maj7s5': 'maj7s5',
     '7b5': '7b5', '7#5': '7s5', '7s5': '7s5', '+7': '7s5', 'aug7': '7s5',
     '7b9': '7b9', '7#9': '7s9', '7s9': '7s9',
     '7#11': '7s11', '7s11': '7s11',
@@ -962,7 +962,7 @@ export function parseChordSymbolToken(rawToken: string, activeRoot = 'C'): { roo
 
   return {
     root: rootName,
-    type: qualMap[qualRaw] || 'M',
+    type: qualMap[qualRaw] || qualMap[qualRaw.toLowerCase()] || 'M',
     bass: slashBassSpec
   };
 }
@@ -1068,6 +1068,9 @@ export function computeProgressionVoiceLeading(
 
   const stepCandidates = slots.map(slot => {
     const c = new Chord(slot.root, slot.type, slot.bass);
+    if ((slot as any).customChordLabel) {
+      c.name = (slot as any).customChordLabel;
+    }
     let allGrips = findChordPositions(c, psg, false, grabFilter);
     if (!allGrips.length) {
       allGrips = findChordPositions(new Chord(slot.root, slot.type, 'any'), psg, false, grabFilter);
@@ -1084,11 +1087,16 @@ export function computeProgressionVoiceLeading(
       const ensuredNotesData = slot.lockedGrip.strings.map((role, sIdx) => {
         if (!role) return null;
         const f = slot.lockedGrip!.stringFrets?.[sIdx] ?? slot.lockedGrip!.fret;
-        return slot.lockedGrip!.notesData?.[sIdx] || tempPsg.getNoteAt(sIdx, f);
+        return tempPsg.getNoteAt(sIdx, f);
       });
       let bassStringIdx = slot.lockedGrip.bassStringIdx ?? 0;
+      let lowestMidi = Infinity;
       slot.lockedGrip.strings.forEach((role, sIdx) => {
-        if (role) bassStringIdx = sIdx;
+        const nd = ensuredNotesData[sIdx];
+        if (role && nd?.note && nd.note.num < lowestMidi) {
+          lowestMidi = nd.note.num;
+          bassStringIdx = sIdx;
+        }
       });
       const bassMidi = ensuredNotesData[bassStringIdx]?.note?.num;
       const pinnedCandidate: GripCandidate = {

@@ -18,6 +18,10 @@ import {
 import { soundEngine } from '../../services/soundEngine';
 import { VerticalGripSlice } from '../VerticalGripSlice';
 import { ModularSection, ModuleLayoutToolbar, useModuleLayout } from '../ModularSection';
+import {
+  analyzeGripChordCandidates,
+  applyGripChordOptionToSlotAndGrip
+} from '../../utils/workspaceUxEngine';
 
 const DEFAULT_SEQ_MODULES = [
   'presets_and_parser',
@@ -445,10 +449,36 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2">
             {slots.map((slot, idx) => {
               const c = new Chord(slot.root, slot.type, slot.bass);
+              const displayChordName = slot.customChordLabel || c.name;
               const isPlayingSlot = activeStepIdx === idx;
               const isFocusedSlot = safeFocusIdx === idx;
               const nns = chordSlotToNnsItem(slot, rootKey || 'C');
               const degMeta = getChromaticDegreeMeta(nns.degree, nns.quality);
+              const activeStepGrip = slot.lockedGrip || computedPath[idx];
+              const gripCandidates = activeStepGrip
+                ? analyzeGripChordCandidates({
+                    grip: activeStepGrip,
+                    psg,
+                    keyRoot: rootKey || 'C',
+                    currentSlot: slot,
+                    prevSlot: slots[idx - 1],
+                    nextSlot: slots[idx + 1]
+                  })
+                : [];
+              const selectedCandId =
+                gripCandidates.find(
+                  opt =>
+                    (slot.customChordLabel && opt.chordSymbol === slot.customChordLabel) ||
+                    (!slot.customChordLabel &&
+                      opt.kind === 'direct' &&
+                      opt.root === slot.root &&
+                      opt.type === slot.type &&
+                      (opt.bass === slot.bass || (slot.bass === 'any' && opt.bass === 'R')))
+                )?.id ||
+                gripCandidates.find(opt => opt.root === slot.root && opt.type === slot.type)?.id ||
+                gripCandidates[0]?.id ||
+                '';
+
               return (
                 <div
                   key={idx}
@@ -461,7 +491,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                       onSelectGrip(st);
                     }
                   }}
-                  title={`Click card to focus Step #${idx + 1} (${c.name}) in Cadence Assistant & audition grip`}
+                  title={`Click card to focus Step #${idx + 1} (${displayChordName}) in Cadence Assistant & audition grip`}
                   className={`p-2.5 rounded-lg border transition-all space-y-1.5 cursor-pointer ${
                     isPlayingSlot
                       ? 'bg-emerald-950/40 border-emerald-400 ring-1 ring-emerald-400'
@@ -480,9 +510,10 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                         {nns.degree}{nns.quality}
                       </span>
                       <span
+                        data-testid={`slot-chord-title-${idx}`}
                         className="text-xs font-bold font-mono text-amber-400 hover:underline truncate"
                       >
-                        {idx + 1}. {c.name}
+                        {idx + 1}. {displayChordName}
                       </span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
@@ -537,12 +568,68 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                     </div>
                   </div>
 
+                  {/* Grip Lab Chord & Implied Function Selector */}
+                  {gripCandidates.length > 0 && activeStepGrip && (
+                    <div onClick={e => e.stopPropagation()}>
+                      <label className="block text-[9.5px] font-mono uppercase tracking-wider text-cyan-400/90 mb-0.5">
+                        Voicing Chord / Implied Function
+                      </label>
+                      <select
+                        data-testid={`slot-chord-function-select-${idx}`}
+                        value={selectedCandId}
+                        onChange={e => {
+                          const chosen = gripCandidates.find(opt => opt.id === e.target.value);
+                          if (!chosen) return;
+                          const { nextSlot, nextGrip } = applyGripChordOptionToSlotAndGrip({
+                            slot,
+                            grip: activeStepGrip,
+                            option: chosen,
+                            psg
+                          });
+                          const next = [...slots];
+                          next[idx] = nextSlot;
+                          onSlotsChange(next);
+                          setFocusedSlotIdx(idx);
+                          onSelectGrip(nextGrip);
+                        }}
+                        title="Select the direct chord or implied rootless harmonic function for this slot's voicing (powered by the Grip Lab harmonic analyzer)"
+                        className="w-full p-1 rounded bg-slate-900/95 border border-cyan-500/40 text-[10.5px] text-cyan-200 font-mono"
+                      >
+                        <optgroup label="Direct Chord & Inversion Matches">
+                          {gripCandidates
+                            .filter(opt => opt.kind === 'direct')
+                            .map(opt => (
+                              <option key={opt.id} value={opt.id}>
+                                {opt.dropdownLabel}
+                              </option>
+                            ))}
+                        </optgroup>
+                        {gripCandidates.some(opt => opt.kind === 'implied') && (
+                          <optgroup label="Implied / Rootless Matches (Grip Lab)">
+                            {gripCandidates
+                              .filter(opt => opt.kind === 'implied')
+                              .map(opt => (
+                                <option key={opt.id} value={opt.id}>
+                                  {opt.dropdownLabel}
+                                </option>
+                              ))}
+                          </optgroup>
+                        )}
+                      </select>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 gap-1" onClick={e => e.stopPropagation()}>
                     <select
                       value={slot.root}
                       onChange={e => {
                         const next = [...slots];
-                        next[idx] = { ...next[idx], root: e.target.value, lockedGrip: undefined };
+                        next[idx] = {
+                          ...next[idx],
+                          root: e.target.value,
+                          customChordLabel: undefined,
+                          lockedGrip: undefined
+                        };
                         onSlotsChange(next);
                         setFocusedSlotIdx(idx);
                       }}
@@ -559,14 +646,23 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                       value={slot.type}
                       onChange={e => {
                         const next = [...slots];
-                        next[idx] = { ...next[idx], type: e.target.value, lockedGrip: undefined };
+                        next[idx] = {
+                          ...next[idx],
+                          type: e.target.value,
+                          customChordLabel: undefined,
+                          lockedGrip: undefined
+                        };
                         onSlotsChange(next);
                         setFocusedSlotIdx(idx);
                       }}
                       title={`Change Chord Quality for Step ${idx + 1}`}
                       className="p-1 rounded bg-slate-900 border border-slate-700 text-xs text-white font-mono"
                     >
-                      {['M', 'm', '6', 'm6', 'dom7', 'M7', 'm7', 'm7b5', 'dim7', 'dom9', 'maj9', 'm9', 'dom13', 'maj13', '7alt'].map(q => (
+                      {[
+                        'M', 'm', '6', 'm6', '6/9', 'm6/9', 'aug', 'dim', 'dom7', 'M7', 'm7',
+                        'm7b5', 'dim7', 'm(maj7)', '7sus4', 'dom9', 'maj9', 'm9', 'm11', 'dom13',
+                        'maj13', 'm13', '13sus4', 'maj7s11', 'maj7s5', '7b5', '7s5', '7b9', '7s9', '7s11', '7alt'
+                      ].map(q => (
                         <option key={q} value={q}>
                           {q}
                         </option>
@@ -579,7 +675,12 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                       value={slot.bass}
                       onChange={e => {
                         const next = [...slots];
-                        next[idx] = { ...next[idx], bass: e.target.value, lockedGrip: undefined };
+                        next[idx] = {
+                          ...next[idx],
+                          bass: e.target.value,
+                          customChordLabel: undefined,
+                          lockedGrip: undefined
+                        };
                         onSlotsChange(next);
                         setFocusedSlotIdx(idx);
                       }}
@@ -602,7 +703,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                     <div
                       onClick={e => e.stopPropagation()}
                       className="flex items-center justify-between gap-1 px-1.5 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/40 text-[10px] font-mono text-cyan-300"
-                      title="This slot is pinned to the exact voicing transported from the Fretboard / Grip Lab"
+                      title="This slot is pinned to the exact voicing transported or edited on the Fretboard"
                     >
                       <span className="truncate font-semibold">
                         Pinned F{slot.lockedGrip.fret} · {slot.lockedGrip.mechLabel}
@@ -611,7 +712,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                         type="button"
                         onClick={() => {
                           const next = [...slots];
-                          next[idx] = { ...next[idx], lockedGrip: undefined };
+                          next[idx] = { ...next[idx], lockedGrip: undefined, customChordLabel: undefined };
                           onSlotsChange(next);
                         }}
                         title="Unpin voicing so solver can explore other frets"

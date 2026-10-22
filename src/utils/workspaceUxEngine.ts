@@ -1,5 +1,6 @@
 import { ChordSlot, GripCandidate, NeckType, TabStep, WorkstationMode } from '../types/pedalSteel';
-import { Chord, CHROMATIC_SHARP, PedalSteelGuitar } from './musicTheory';
+import { Chord, CHROMATIC_SHARP, Note, PedalSteelGuitar, chordSlotToNnsItem, parseChordSymbolToken } from './musicTheory';
+import { getChromaticDegreeMeta } from './chartStudioEngine';
 import { COPEDENT_PRESETS } from '../constants/copedents';
 
 export type WorkspaceDensityMode = 'focused' | 'studio';
@@ -121,9 +122,9 @@ export const MODE_UX_METADATA: Record<WorkstationMode, ModeUxMetadata> = {
     pillar: 'arrange',
     shortcut: 'Alt+5',
     tagline: 'Nashville Number System lead sheets with staff melody & grip stamps',
-    quickStartTip: 'Click any measure to edit chords, toggle Paper Mode for print preview, or expand the Studio Keypad below for rhythms & dynamics.',
+    quickStartTip: 'Click any measure to see & edit its voicing on the fretboard, play the chart in real time on the neck, or use the Studio Keypad.',
     recommendedConsoleMode: 'compact',
-    defaultFretboardCollapsed: true,
+    defaultFretboardCollapsed: false,
     horizontalLinks: [
       { targetMode: 'progression', actionLabel: 'Send to Progression Lab', description: 'Optimize voice leading for this chart' },
       { targetMode: 'tabwriter', actionLabel: 'Convert to Tab Writer', description: 'Generate playable pedal steel tab from chart' }
@@ -214,7 +215,7 @@ export const QUICK_START_GOALS: QuickStartGoalPreset[] = [
     targetMode: 'nnschart',
     density: 'focused',
     consoleMode: 'compact',
-    fretboardCollapsed: true
+    fretboardCollapsed: false
   },
   {
     id: 'practice_ear_picking',
@@ -592,7 +593,8 @@ export function buildGripCandidateFromTabStep(params: {
   const stringFrets: (number | null)[] = Array(numStrings).fill(null);
   const notesData: any[] = Array(numStrings).fill(null);
   const mechSet = new Set<string>();
-  let bassStringIdx = 0;
+  let bassStringIdx = -1;
+  let lowestMidi = Infinity;
   let minFret: number | null = null;
 
   if (step && step.type === 'note' && step.notes) {
@@ -605,7 +607,6 @@ export function buildGripCandidateFromTabStep(params: {
           minFret = noteObj.fret;
         }
         (noteObj.mechs || []).forEach(m => mechSet.add(m));
-        if (sIdx > bassStringIdx) bassStringIdx = sIdx;
       }
     });
   }
@@ -623,19 +624,62 @@ export function buildGripCandidateFromTabStep(params: {
 
   strings.forEach((role, sIdx) => {
     if (role && stringFrets[sIdx] !== null) {
-      notesData[sIdx] = tempPsg.getNoteAt(sIdx, stringFrets[sIdx]!);
+      const cellD = tempPsg.getNoteAt(sIdx, stringFrets[sIdx]!);
+      notesData[sIdx] = cellD;
+      if (cellD?.note && cellD.note.num < lowestMidi) {
+        lowestMidi = cellD.note.num;
+        bassStringIdx = sIdx;
+      }
     }
   });
 
-  return {
+  // Resolve chord lens from step.chordLabel or analyzed voicing so interval roles (R, M3, P5, m7) render on neck
+  let resolvedChord = activeChord;
+  if (step?.chordLabel) {
+    const cleanToken = step.chordLabel
+      .replace(/^.*\(([^)]+)\)\s*$/, '$1')
+      .trim()
+      .split(/\s+/)[0];
+    const parsed = parseChordSymbolToken(cleanToken, activeChord?.rootName || 'C');
+    if (parsed) {
+      resolvedChord = new Chord(parsed.root, parsed.type, parsed.bass);
+    }
+  }
+
+  const preliminaryGrip: GripCandidate = {
     fret,
     mechList,
     mechLabel,
     strings,
     stringFrets,
-    bassStringIdx,
+    bassStringIdx: bassStringIdx >= 0 ? bassStringIdx : 0,
     notesData,
-    chord: activeChord
+    chord: resolvedChord
+  };
+
+  if (!step?.chordLabel && Object.keys(step?.notes || {}).length >= 2) {
+    const matches = analyzeGripChordCandidates({
+      grip: preliminaryGrip,
+      psg,
+      keyRoot: activeChord?.rootName || 'C'
+    });
+    if (matches[0]) {
+      resolvedChord = matches[0].chord;
+    }
+  }
+
+  if (resolvedChord && typeof resolvedChord.contains === 'function') {
+    strings.forEach((role, sIdx) => {
+      if (role && notesData[sIdx]) {
+        strings[sIdx] = resolvedChord.contains(notesData[sIdx]) || 'R';
+      }
+    });
+  }
+
+  return {
+    ...preliminaryGrip,
+    strings,
+    chord: resolvedChord
   };
 }
 
@@ -741,9 +785,399 @@ export function formatHighlightedSelectionSummary(params: {
   };
 }
 
+export interface GripChordMatchOption {
+  id: string;
+  kind: 'direct' | 'implied';
+  root: string;
+  type: string;
+  bass: string;
+  chordSymbol: string;
+  nnsLabel: string;
+  romanLabel: string;
+  functionalRole: string;
+  invLabel: string;
+  dropdownLabel: string;
+  score: number;
+  chord: Chord;
+}
+
+const GRIP_MATCH_QUALITIES = [
+  'M', 'm', '6', 'm6', '6/9', 'm6/9', 'aug', 'dim', 'dom7', 'M7', 'm7',
+  'm7b5', 'dim7', 'm(maj7)', '7sus4', 'dom9', 'maj9', 'm9', 'm11', 'dom13',
+  'maj13', 'm13', '13sus4', 'maj7s11', 'maj7s5', '7b5', '7s5', '7b9', '7s9', '7s11', '7alt'
+];
+
+const DIATONIC_DEGREE_QUALITIES: Record<string, string[]> = {
+  '1': ['M', 'M7', '6', '6/9', 'maj9', 'maj13'],
+  '2': ['m', 'm7', 'm6', 'm9', 'm11'],
+  '3': ['m', 'm7'],
+  '4': ['M', 'M7', '6', '6/9', 'maj9', 'maj7s11'],
+  '5': ['M', 'dom7', 'dom9', 'dom13', '7sus4', '13sus4'],
+  '6': ['m', 'm7', 'm9'],
+  '7': ['dim', 'm7b5', 'dim7']
+};
+
+/**
+ * Analyzes an active GripCandidate using the same Direct + Rootless/Implied chord engine
+ * as Grip Lab, enhanced with contextual harmonic scoring in the key and progression context.
+ */
+export function analyzeGripChordCandidates(params: {
+  grip: GripCandidate;
+  psg: PedalSteelGuitar;
+  keyRoot?: string;
+  currentSlot?: ChordSlot;
+  prevSlot?: ChordSlot;
+  nextSlot?: ChordSlot;
+}): GripChordMatchOption[] {
+  const { grip, psg, keyRoot = 'C', currentSlot, prevSlot, nextSlot } = params;
+  const tempPsg = psg.getCopy();
+  const act: Record<string, boolean> = {};
+  (grip.mechList || []).forEach(m => {
+    act[m] = true;
+  });
+  tempPsg.applyActuatedState(act);
+
+  const numStrings = tempPsg.notes.length;
+  const activeEntries: { stringIdx: number; fret: number; note: Note; cellData: any }[] = [];
+
+  for (let sIdx = 0; sIdx < numStrings; sIdx++) {
+    if (grip.strings?.[sIdx]) {
+      const f =
+        grip.stringFrets?.[sIdx] !== null && grip.stringFrets?.[sIdx] !== undefined
+          ? grip.stringFrets[sIdx]!
+          : grip.fret;
+      const cellD = tempPsg.getNoteAt(sIdx, f);
+      if (cellD?.note) {
+        activeEntries.push({
+          stringIdx: sIdx,
+          fret: f,
+          note: cellD.note as Note,
+          cellData: cellD
+        });
+      }
+    }
+  }
+
+  if (activeEntries.length === 0) return [];
+
+  let bassEntry = activeEntries[0];
+  activeEntries.forEach(e => {
+    if (e.note.num < bassEntry.note.num) {
+      bassEntry = e;
+    }
+  });
+
+  // Single-note fallback
+  if (activeEntries.length === 1) {
+    const rName = activeEntries[0].note.getName();
+    const c = new Chord(rName, 'M', 'R');
+    const nns = chordSlotToNnsItem({ root: rName, type: 'M', bass: 'R' }, keyRoot);
+    const degMeta = getChromaticDegreeMeta(nns.degree, nns.quality);
+    const nnsLabel = `${nns.degree}${nns.quality}`;
+    return [
+      {
+        id: `direct:${rName}:M:R`,
+        kind: 'direct',
+        root: rName,
+        type: 'M',
+        bass: 'R',
+        chordSymbol: c.name,
+        nnsLabel,
+        romanLabel: degMeta.romanLabel,
+        functionalRole: degMeta.functionalRole,
+        invLabel: 'Root Note',
+        dropdownLabel: `${c.name} — ${nnsLabel} (${degMeta.romanLabel} · ${degMeta.functionalRole})`,
+        score: 50,
+        chord: c
+      }
+    ];
+  }
+
+  const uniquePCs = [...new Set(activeEntries.map(e => e.note.getPitchClass()))];
+  const directOptions: GripChordMatchOption[] = [];
+  const impliedOptions: GripChordMatchOption[] = [];
+
+  const prevRootPC = prevSlot ? Note.pitchClassFromName(prevSlot.root) : null;
+  const nextRootPC = nextSlot ? Note.pitchClassFromName(nextSlot.root) : null;
+  const currRootPC = currentSlot ? Note.pitchClassFromName(currentSlot.root) : null;
+
+  const computeContextualBonus = (
+    rootName: string,
+    qual: string,
+    bassSpec: string,
+    isRootInBass: boolean
+  ): { bonus: number; nnsLabel: string; romanLabel: string; functionalRole: string } => {
+    const nns = chordSlotToNnsItem({ root: rootName, type: qual, bass: bassSpec }, keyRoot);
+    const degMeta = getChromaticDegreeMeta(nns.degree, nns.quality);
+    const nnsLabel = `${nns.degree}${nns.quality}${nns.bassDegree ? `/${nns.bassDegree}` : ''}`;
+    let bonus = 0;
+
+    // 1. Diatonic degree & quality in progression key
+    if (DIATONIC_DEGREE_QUALITIES[nns.degree]) {
+      bonus += 8;
+      if (DIATONIC_DEGREE_QUALITIES[nns.degree].includes(qual)) {
+        bonus += 12;
+      }
+    } else if (['dom7', 'dom9', '7b9', '7alt'].includes(qual)) {
+      // Secondary dominant bonus
+      bonus += 6;
+    }
+
+    // 2. Root in bass is strongly preferred for unambiguous naming
+    if (isRootInBass) {
+      bonus += 14;
+    }
+
+    const candRootPC = Note.pitchClassFromName(rootName);
+
+    // 3. Continuity with current slot's root when valid
+    if (currRootPC !== null && candRootPC === currRootPC) {
+      bonus += 7;
+    }
+
+    // 4. Functional voice-leading with adjacent progression slots (circle of 5ths or stepwise)
+    if (prevRootPC !== null) {
+      const intervalFromPrev = ((prevRootPC - candRootPC) % 12 + 12) % 12;
+      if (intervalFromPrev === 7 || intervalFromPrev === 5) bonus += 6;
+      else if (intervalFromPrev === 1 || intervalFromPrev === 2 || intervalFromPrev === 10 || intervalFromPrev === 11) bonus += 3;
+    }
+    if (nextRootPC !== null) {
+      const intervalToNext = ((candRootPC - nextRootPC) % 12 + 12) % 12;
+      if (intervalToNext === 7) bonus += 8; // V -> I resolution into next chord
+      else if (intervalToNext === 5) bonus += 4;
+    }
+
+    return {
+      bonus,
+      nnsLabel,
+      romanLabel: degMeta.romanLabel,
+      functionalRole: degMeta.functionalRole
+    };
+  };
+
+  CHROMATIC_SHARP.forEach(rName => {
+    const rootPCVal = Note.pitchClassFromName(rName);
+    const rootPresent = uniquePCs.includes(rootPCVal);
+
+    GRIP_MATCH_QUALITIES.forEach(q => {
+      const c = new Chord(rName, q, 'any');
+      const rolesForEntries = activeEntries.map(e => c.contains(e.note));
+      if (rolesForEntries.some(r => !r)) return;
+
+      const presentRoleSet = new Set(rolesForEntries);
+      const hitEssentials = c.essentialTones.filter(req => presentRoleSet.has(req));
+      const totalTonesInDef = c.tones.length;
+
+      const isDirectMatch =
+        rootPresent &&
+        (hitEssentials.length === c.essentialTones.length ||
+          (uniquePCs.length === 2 && presentRoleSet.size === 2 && hitEssentials.length >= 2));
+
+      if (isDirectMatch) {
+        const bassRole = c.contains(bassEntry.note);
+        const bassNoteName = bassEntry.note.getName();
+        const isRootInBass = bassRole === 'R';
+        const bassSpec = isRootInBass ? 'R' : `note:${bassNoteName}`;
+
+        let invLabel = 'Root Pos';
+        if (bassRole === 'M3' || bassRole === 'm3' || bassRole === 'P4') invLabel = `1st Inv (/${bassNoteName})`;
+        else if (bassRole === 'P5' || bassRole === 'd5' || bassRole === 'A5') invLabel = `2nd Inv (/${bassNoteName})`;
+        else if (bassRole === 'm7' || bassRole === 'M7' || bassRole === 'd7' || bassRole === 'M6') invLabel = `3rd Inv (/${bassNoteName})`;
+        else if (!isRootInBass) invLabel = `/${bassNoteName} Bass`;
+
+        const exactCompletenessBonus = presentRoleSet.size === totalTonesInDef ? 18 : 0;
+        const baseScore =
+          presentRoleSet.size * 24 -
+          (totalTonesInDef - presentRoleSet.size) * 10 +
+          exactCompletenessBonus;
+
+        const ctx = computeContextualBonus(rName, q, bassSpec, isRootInBass);
+        const fullChord = new Chord(rName, q, bassSpec);
+        const score = baseScore + ctx.bonus;
+
+        directOptions.push({
+          id: `direct:${rName}:${q}:${bassSpec}`,
+          kind: 'direct',
+          root: rName,
+          type: q,
+          bass: bassSpec,
+          chordSymbol: fullChord.name,
+          nnsLabel: ctx.nnsLabel,
+          romanLabel: ctx.romanLabel,
+          functionalRole: ctx.functionalRole,
+          invLabel,
+          dropdownLabel: `${fullChord.name} — ${ctx.nnsLabel} (${ctx.romanLabel} · ${ctx.functionalRole} · ${invLabel})`,
+          score,
+          chord: fullChord
+        });
+      } else if (!rootPresent && uniquePCs.length >= 3) {
+        const nonRootEssentials = c.essentialTones.filter(t => t !== 'R');
+        const hitNonRoot = nonRootEssentials.filter(req => presentRoleSet.has(req));
+        if (hitNonRoot.length === nonRootEssentials.length && presentRoleSet.size >= 3) {
+          const bassNoteName = bassEntry.note.getName();
+          const bassSpec = `note:${bassNoteName}`;
+          const baseChord = new Chord(rName, q, 'any');
+          const chordSymbol = `${baseChord.name} (no R)/${bassNoteName}`;
+          const invLabel = `Implied Rootless (/${bassNoteName})`;
+          const exactRootlessBonus = presentRoleSet.size === totalTonesInDef - 1 ? 12 : 0;
+          const baseScore =
+            presentRoleSet.size * 18 -
+            (totalTonesInDef - presentRoleSet.size) * 8 +
+            exactRootlessBonus -
+            22;
+          const ctx = computeContextualBonus(rName, q, bassSpec, false);
+          const score = baseScore + ctx.bonus;
+
+          impliedOptions.push({
+            id: `implied:${rName}:${q}:${bassSpec}`,
+            kind: 'implied',
+            root: rName,
+            type: q,
+            bass: bassSpec,
+            chordSymbol,
+            nnsLabel: ctx.nnsLabel,
+            romanLabel: ctx.romanLabel,
+            functionalRole: ctx.functionalRole,
+            invLabel,
+            dropdownLabel: `${chordSymbol} — ${ctx.nnsLabel} (${ctx.romanLabel} · ${ctx.functionalRole} · Implied)`,
+            score,
+            chord: baseChord
+          });
+        }
+      }
+    });
+  });
+
+  directOptions.sort((a, b) => b.score - a.score);
+  impliedOptions.sort((a, b) => b.score - a.score);
+
+  return [...directOptions.slice(0, 12), ...impliedOptions.slice(0, 8)];
+}
+
+/**
+ * Applies a chosen GripChordMatchOption (from either automatic context naming or the user's dropdown)
+ * to a ChordSlot and its locked GripCandidate, updating the slot's root/type/bass/customChordLabel
+ * and re-evaluating each active string's harmonic interval role (`R`, `M3`, `P5`, `m7`, etc.).
+ */
+export function applyGripChordOptionToSlotAndGrip(params: {
+  slot: ChordSlot;
+  grip: GripCandidate;
+  option: GripChordMatchOption;
+  psg: PedalSteelGuitar;
+}): { nextSlot: ChordSlot; nextGrip: GripCandidate } {
+  const { slot, grip, option, psg } = params;
+  const tempPsg = psg.getCopy();
+  const act: Record<string, boolean> = {};
+  (grip.mechList || []).forEach(m => {
+    act[m] = true;
+  });
+  tempPsg.applyActuatedState(act);
+
+  const lensChord = new Chord(option.root, option.type, 'any');
+  const displayChord =
+    option.kind === 'implied'
+      ? lensChord
+      : new Chord(option.root, option.type, option.bass);
+
+  const numStrings = tempPsg.notes.length;
+  const strings: (string | number)[] = Array(numStrings).fill(0);
+  const stringFrets: (number | null)[] = Array(numStrings).fill(null);
+  const notesData: any[] = Array(numStrings).fill(null);
+  let bassStringIdx = 0;
+  let lowestMidi = Infinity;
+
+  for (let sIdx = 0; sIdx < numStrings; sIdx++) {
+    if (grip.strings?.[sIdx]) {
+      const f =
+        grip.stringFrets?.[sIdx] !== null && grip.stringFrets?.[sIdx] !== undefined
+          ? grip.stringFrets[sIdx]!
+          : grip.fret;
+      const cellD = tempPsg.getNoteAt(sIdx, f);
+      const role = lensChord.contains(cellD) || 'R';
+      strings[sIdx] = role;
+      stringFrets[sIdx] = f;
+      notesData[sIdx] = cellD;
+      if (cellD?.note && cellD.note.num < lowestMidi) {
+        lowestMidi = cellD.note.num;
+        bassStringIdx = sIdx;
+      }
+    }
+  }
+
+  const nextGrip: GripCandidate = {
+    ...grip,
+    strings,
+    stringFrets,
+    notesData,
+    bassStringIdx,
+    bassMidi: notesData[bassStringIdx]?.note?.num,
+    chord: displayChord
+  };
+
+  const nextSlot: ChordSlot = {
+    ...slot,
+    root: option.root,
+    type: option.type,
+    bass: option.bass,
+    customChordLabel: option.kind === 'implied' ? option.chordSymbol : undefined,
+    lockedGrip: nextGrip
+  };
+
+  return { nextSlot, nextGrip };
+}
+
+/**
+ * Evaluates an altered GripCandidate in the context of the progression and automatically
+ * updates the ChordSlot's chord name/function to the highest-scoring logical match.
+ */
+export function syncSlotChordFromAlteredGrip(params: {
+  grip: GripCandidate;
+  slot: ChordSlot;
+  psg: PedalSteelGuitar;
+  keyRoot?: string;
+  prevSlot?: ChordSlot;
+  nextSlot?: ChordSlot;
+}): {
+  nextSlot: ChordSlot;
+  nextGrip: GripCandidate;
+  candidates: GripChordMatchOption[];
+} {
+  const { grip, slot, psg, keyRoot = 'C', prevSlot, nextSlot } = params;
+  const candidates = analyzeGripChordCandidates({
+    grip,
+    psg,
+    keyRoot,
+    currentSlot: slot,
+    prevSlot,
+    nextSlot
+  });
+
+  if (candidates.length > 0) {
+    const best = candidates[0];
+    const applied = applyGripChordOptionToSlotAndGrip({
+      slot,
+      grip,
+      option: best,
+      psg
+    });
+    return {
+      nextSlot: applied.nextSlot,
+      nextGrip: applied.nextGrip,
+      candidates
+    };
+  }
+
+  return {
+    nextSlot: { ...slot, lockedGrip: grip },
+    nextGrip: grip,
+    candidates: []
+  };
+}
+
 /**
  * When Progression Lab is frozen on a selected slot, clicking a cell `(stringIdx, fret)`
- * on the main Fretboard activates, deactivates, or alters that string's voice in the slot's grip.
+ * on the main Fretboard activates, deactivates, or alters that string's voice in the slot's grip
+ * and re-identifies the slot's chord name/function in the progression context.
  */
 export function toggleProgressionStepVoiceAtCell(params: {
   currentGrip: GripCandidate;
@@ -751,8 +1185,16 @@ export function toggleProgressionStepVoiceAtCell(params: {
   stringIdx: number;
   fret: number;
   psg: PedalSteelGuitar;
-}): { nextGrip: GripCandidate; action: 'activated' | 'deactivated' } {
-  const { currentGrip, slot, stringIdx, fret, psg } = params;
+  keyRoot?: string;
+  prevSlot?: ChordSlot;
+  nextSlot?: ChordSlot;
+}): {
+  nextGrip: GripCandidate;
+  nextSlot: ChordSlot;
+  candidates: GripChordMatchOption[];
+  action: 'activated' | 'deactivated';
+} {
+  const { currentGrip, slot, stringIdx, fret, psg, keyRoot = 'C', prevSlot, nextSlot } = params;
   const numStrings = psg.notes.length;
   const slotChord = new Chord(slot.root, slot.type, slot.bass);
 
@@ -768,7 +1210,9 @@ export function toggleProgressionStepVoiceAtCell(params: {
   });
   const notesData: any[] = Array.from(
     { length: numStrings },
-    (_, i) => currentGrip.notesData?.[i] || (strings[i] && stringFrets[i] !== null ? psg.getNoteAt(i, stringFrets[i]!) : null)
+    (_, i) =>
+      currentGrip.notesData?.[i] ||
+      (strings[i] && stringFrets[i] !== null ? psg.getNoteAt(i, stringFrets[i]!) : null)
   );
 
   const wasActiveAtSameFret = Boolean(strings[stringIdx]) && stringFrets[stringIdx] === fret;
@@ -803,23 +1247,36 @@ export function toggleProgressionStepVoiceAtCell(params: {
   const mechList = Object.keys(psg.actuated).filter(m => psg.actuated[m]);
   const mechLabel = mechList.join(' + ') || 'Open';
 
+  const rawGrip: GripCandidate = {
+    ...currentGrip,
+    fret: minFret,
+    maxFret,
+    isSlant,
+    slantSpan,
+    mechList,
+    mechLabel,
+    strings,
+    stringFrets,
+    notesData,
+    bassStringIdx,
+    bassMidi,
+    chord: slotChord
+  };
+
+  const synced = syncSlotChordFromAlteredGrip({
+    grip: rawGrip,
+    slot,
+    psg,
+    keyRoot,
+    prevSlot,
+    nextSlot
+  });
+
   return {
     action,
-    nextGrip: {
-      ...currentGrip,
-      fret: minFret,
-      maxFret,
-      isSlant,
-      slantSpan,
-      mechList,
-      mechLabel,
-      strings,
-      stringFrets,
-      notesData,
-      bassStringIdx,
-      bassMidi,
-      chord: slotChord
-    }
+    nextGrip: synced.nextGrip,
+    nextSlot: synced.nextSlot,
+    candidates: synced.candidates
   };
 }
 
@@ -831,8 +1288,11 @@ export function applyPedalChangeToProgressionGrip(params: {
   currentGrip: GripCandidate;
   slot: ChordSlot;
   psg: PedalSteelGuitar;
+  keyRoot?: string;
+  prevSlot?: ChordSlot;
+  nextSlot?: ChordSlot;
 }): GripCandidate {
-  const { currentGrip, slot, psg } = params;
+  const { currentGrip, slot, psg, keyRoot = 'C', prevSlot, nextSlot } = params;
   const numStrings = psg.notes.length;
   const slotChord = new Chord(slot.root, slot.type, slot.bass);
   const mechList = Object.keys(psg.actuated).filter(m => psg.actuated[m]);
@@ -860,7 +1320,7 @@ export function applyPedalChangeToProgressionGrip(params: {
 
   const bassMidi = notesData[bassStringIdx]?.note?.num;
 
-  return {
+  const rawGrip: GripCandidate = {
     ...currentGrip,
     mechList,
     mechLabel,
@@ -871,6 +1331,15 @@ export function applyPedalChangeToProgressionGrip(params: {
     bassMidi,
     chord: slotChord
   };
+
+  return syncSlotChordFromAlteredGrip({
+    grip: rawGrip,
+    slot,
+    psg,
+    keyRoot,
+    prevSlot,
+    nextSlot
+  }).nextGrip;
 }
 
 /**
@@ -882,8 +1351,11 @@ export function slideProgressionGripToFret(params: {
   slot: ChordSlot;
   targetFret: number;
   psg: PedalSteelGuitar;
+  keyRoot?: string;
+  prevSlot?: ChordSlot;
+  nextSlot?: ChordSlot;
 }): GripCandidate {
-  const { currentGrip, slot, targetFret, psg } = params;
+  const { currentGrip, slot, targetFret, psg, keyRoot = 'C', prevSlot, nextSlot } = params;
   const numStrings = psg.notes.length;
   const slotChord = new Chord(slot.root, slot.type, slot.bass);
   const delta = targetFret - (currentGrip.fret || 0);
@@ -916,7 +1388,7 @@ export function slideProgressionGripToFret(params: {
   const maxFret = activeFrets.length > 0 ? Math.max(...activeFrets) : targetFret;
   const bassMidi = notesData[bassStringIdx]?.note?.num;
 
-  return {
+  const rawGrip: GripCandidate = {
     ...currentGrip,
     fret: minFret,
     maxFret,
@@ -931,6 +1403,15 @@ export function slideProgressionGripToFret(params: {
     bassMidi,
     chord: slotChord
   };
+
+  return syncSlotChordFromAlteredGrip({
+    grip: rawGrip,
+    slot,
+    psg,
+    keyRoot,
+    prevSlot,
+    nextSlot
+  }).nextGrip;
 }
 
 

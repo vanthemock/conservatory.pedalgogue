@@ -13,7 +13,10 @@ import {
   formatHighlightedSelectionSummary,
   toggleProgressionStepVoiceAtCell,
   applyPedalChangeToProgressionGrip,
-  slideProgressionGripToFret
+  slideProgressionGripToFret,
+  analyzeGripChordCandidates,
+  applyGripChordOptionToSlotAndGrip,
+  syncSlotChordFromAlteredGrip
 } from './workspaceUxEngine';
 import { Chord, PedalSteelGuitar, computeProgressionVoiceLeading } from './musicTheory';
 import { DEFAULT_C6_COPEDENT } from '../constants/copedents';
@@ -29,7 +32,7 @@ test('all 8 workstation modes belong to a workflow pillar and retain horizontal 
   }
 });
 
-test('getRecommendedLayoutForMode defaults Chords and Scales to three_bay console without hiding Bay 3', () => {
+test('getRecommendedLayoutForMode defaults Chords, Scales, and Chart Writer to visible fretboard', () => {
   const chordLayout = getRecommendedLayoutForMode('chord');
   assert.equal(chordLayout.consoleMode, 'three_bay');
   assert.equal(chordLayout.fretboardCollapsed, false);
@@ -40,7 +43,7 @@ test('getRecommendedLayoutForMode defaults Chords and Scales to three_bay consol
 
   const chartLayout = getRecommendedLayoutForMode('nnschart');
   assert.equal(chartLayout.consoleMode, 'compact');
-  assert.equal(chartLayout.fretboardCollapsed, true);
+  assert.equal(chartLayout.fretboardCollapsed, false);
 });
 
 test('searchStudioCommands parses chords, scales, fret jumps, and modes', () => {
@@ -187,65 +190,85 @@ test('buildGripCandidateFromTabStep and formatHighlightedSelectionSummary adapt 
   assert.ok(summary.stringBadges.includes('S2, S4, S5'));
 });
 
-test('frozen Progression Lab voicing editor activates/deactivates voices on fretboard and alters pedals', () => {
+test('frozen Progression Lab voicing editor activates/deactivates voices, alters pedals, and dynamically updates slot chord name + Grip Lab candidates', () => {
   const psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT);
-  const slot = { root: 'C', type: 'M7', bass: 'R' };
-  const cMaj7 = new Chord('C', 'M7', 'R');
+  const slot = { root: 'C', type: 'M', bass: 'R' };
+  const cMaj = new Chord('C', 'M', 'R');
 
-  const initialGrip = buildHighlightedFretboardGripCandidate({
-    activeMode: 'chord',
-    psg,
-    highlightedFret: 0,
-    activeGripOverride: null,
-    selectedGripStrings: {},
-    mutedStrings: new Set(),
-    musicalObject: cMaj7,
-    activeChord: cMaj7
-  });
+  // Start with a 3-note C Major triad on C6 Fret 0: S3 (C4, idx 2), S5 (G3, idx 4), S6 (E3, idx 5)
+  const initialGrip = {
+    fret: 0,
+    isSlant: false,
+    mechList: [] as string[],
+    mechLabel: 'Open',
+    strings: [0, 0, 'R', 0, 'P5', 'M3', 0, 0, 0, 0] as (string | number)[],
+    stringFrets: [null, null, 0, null, 0, 0, null, null, null, null] as (number | null)[],
+    notesData: psg.getNotesAt(0),
+    bassStringIdx: 5,
+    chord: cMaj
+  };
 
-  // S2 (index 1, E4) is active at Fret 0; clicking S2 @ Fret 0 deactivates it
-  assert.ok(Boolean(initialGrip.strings[1]));
-  const { nextGrip: afterDeactivate, action: act1 } = toggleProgressionStepVoiceAtCell({
+  // Clicking S4 (idx 3, A3) at Fret 0 adds A to C-E-G -> C6 or Am7!
+  const { nextGrip: afterAddA, nextSlot: slotWithA, action: actAdd } = toggleProgressionStepVoiceAtCell({
     currentGrip: initialGrip,
     slot,
-    stringIdx: 1,
+    stringIdx: 3,
     fret: 0,
-    psg
+    psg,
+    keyRoot: 'C',
+    prevSlot: { root: 'F', type: 'M', bass: 'R' },
+    nextSlot: { root: 'D', type: 'm7', bass: 'R' }
   });
-  assert.equal(act1, 'deactivated');
-  assert.equal(afterDeactivate.strings[1], 0);
+  assert.equal(actAdd, 'activated');
+  assert.ok(Boolean(afterAddA.strings[3]));
+  // Slot chord should automatically update from C Major triad ('M') to a 4-note chord containing C, E, G, A ('6' or 'm7')
+  assert.ok(
+    (slotWithA.root === 'C' && slotWithA.type === '6') ||
+      (slotWithA.root === 'A' && slotWithA.type === 'm7'),
+    `Expected C6 or Am7/E, got ${slotWithA.root} ${slotWithA.type}`
+  );
 
-  // Clicking S1 (index 0, D4 = M9) at Fret 0 activates it
-  const { nextGrip: afterActivate, action: act2 } = toggleProgressionStepVoiceAtCell({
-    currentGrip: afterDeactivate,
-    slot,
-    stringIdx: 0,
-    fret: 0,
-    psg
+  // Check analyzeGripChordCandidates returns both Direct and Implied/Rootless matches from Grip Lab logic
+  const candidates = analyzeGripChordCandidates({
+    grip: afterAddA,
+    psg,
+    keyRoot: 'C',
+    currentSlot: slotWithA
   });
-  assert.equal(act2, 'activated');
-  assert.ok(Boolean(afterActivate.strings[0]));
-  assert.equal(afterActivate.stringFrets[0], 0);
+  assert.ok(candidates.some(c => c.kind === 'direct' && c.root === 'C' && c.type === '6'));
+  assert.ok(candidates.some(c => c.kind === 'direct' && c.root === 'A' && c.type === 'm7'));
+  assert.ok(candidates.some(c => c.kind === 'implied'));
 
-  // Toggling pedal P5 updates the frozen grip's mechList and notesData
-  psg.pedalToggle('P5');
-  const afterPedal = applyPedalChangeToProgressionGrip({
-    currentGrip: afterActivate,
-    slot,
+  // Selecting an alternative candidate (e.g. Am7 or an implied rootless chord) from the dropdown updates slot and re-labels intervals
+  const am7Opt = candidates.find(c => c.root === 'A' && c.type === 'm7')!;
+  const applied = applyGripChordOptionToSlotAndGrip({
+    option: am7Opt,
+    slot: slotWithA,
+    grip: afterAddA,
     psg
   });
-  assert.deepEqual(afterPedal.mechList, ['P5']);
-  assert.equal(afterPedal.mechLabel, 'P5');
+  assert.equal(applied.nextSlot.root, 'A');
+  assert.equal(applied.nextSlot.type, 'm7');
+  // S4 (A3) is now labeled 'R' under Am7
+  assert.equal(applied.nextGrip.strings[3], 'R');
 
-  // Sliding the frozen grip to Fret 3 shifts all active stringFrets to Fret 3
-  const afterSlide = slideProgressionGripToFret({
-    currentGrip: afterPedal,
+  // Toggling pedal P6 (lowers S6 E->Eb on C6!) while frozen automatically updates the chord name to minor/altered
+  psg.pedalToggle('P6');
+  const rawPedalGrip = applyPedalChangeToProgressionGrip({
+    currentGrip: initialGrip,
     slot,
-    targetFret: 3,
-    psg
+    psg,
+    keyRoot: 'C'
   });
-  assert.equal(afterSlide.fret, 3);
-  assert.equal(afterSlide.stringFrets[0], 3);
+  const syncedPedal = syncSlotChordFromAlteredGrip({
+    grip: rawPedalGrip,
+    currentSlot: slot,
+    psg,
+    keyRoot: 'C'
+  });
+  assert.equal(syncedPedal.nextSlot.root, 'C');
+  assert.equal(syncedPedal.nextSlot.type, 'm');
 });
+
 
 
