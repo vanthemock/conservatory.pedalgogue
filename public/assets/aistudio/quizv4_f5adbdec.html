@@ -1,0 +1,1838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pedal Steel Quiz</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .modal-tab-button:not(.active) { background-color: #334155; color: #94a3b8; }
+        .modal-tab-button:not(.active):hover { background-color: #475569; }
+        .modal-tab-button.active { background-color: #0ea5e9; color: white; }
+        .modal-tab-pane { display: none; }
+        .modal-tab-pane.active { display: block; }
+        .modal-text-input { width: 100%; padding: 0.5rem 0.75rem; border-radius: 0.375rem; background-color: #475569; border: 1px solid #64748b; color: white; font-family: monospace; font-size: 0.875rem; }
+        .modal-text-input:focus { outline: none; border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.4); }
+        .modal-text-input.border-red-500 { border-color: #ef4444; }
+        .modal-number-input { padding: 0.5rem 0.25rem; border-radius: 0.375rem; background-color: #475569; border: 1px solid #64748b; color: white; font-family: monospace; font-size: 0.875rem; text-align: center; -moz-appearance: textfield; }
+        .modal-number-input::-webkit-outer-spin-button, .modal-number-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .modal-number-input:focus { outline: none; border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.4); }
+        .modal-number-input.border-red-500 { border-color: #ef4444; }
+        .quiz-cell { transition: background-color 0.15s ease-in-out; position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 0.25rem; padding-right: 0.25rem; }
+        .quiz-cell.clickable:hover, .quiz-cell.clickable:focus { overflow: visible; white-space: normal; z-index: 10; min-width: 3.5rem; box-shadow: 0 0 5px rgba(56, 189, 248, 0.5); background-color: #334155; }
+        .quiz-cell.revealed-text { overflow: visible; white-space: normal; z-index: 5; min-width: 3.5rem; }
+        .quiz-cell.clickable { cursor: pointer; }
+        .quiz-cell.highlighted { background-color: #facc15; color: #1e293b; font-weight: bold; }
+        .quiz-cell.correct { background-color: #22c55e; color: white; font-weight: bold; }
+        .quiz-cell.incorrect { background-color: #ef4444; color: white; }
+        .quiz-cell.disabled { opacity: 0.7; cursor: not-allowed; }
+        .quiz-cell.root-highlight { border: 2px solid #dc2626; box-shadow: 0 0 4px #dc2626; }
+        #quizTimerBar { height: 100%; background-color: #0ea5e9; width: 100%; border-radius: 0.25rem; transform-origin: left; animation-play-state: running; }
+        #quizTimerBar.paused { animation-play-state: paused; }
+        @keyframes quizTimerShrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+        .quiz-visual-scroll { overflow-x: auto; max-width: 100%; }
+        th.fret-marker-dot::after { content: ''; display: block; width: 6px; height: 6px; background-color: #ef4444; border-radius: 50%; position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); opacity: 0.6; z-index: 5; }
+        th.fret-marker-double-dot::before, th.fret-marker-double-dot::after { content: ''; display: block; width: 6px; height: 6px; background-color: #ef4444; border-radius: 50%; position: absolute; left: 50%; transform: translateX(-50%); opacity: 0.6; z-index: 5; }
+        th.fret-marker-double-dot::before { bottom: 10px; }
+        th.fret-marker-double-dot::after { bottom: 2px; }
+        .nut-line { border-left-width: 3px !important; border-left-color: #cbd5e1 !important; }
+        .fret-bar-highlighted { border-left-color: #f87171 !important; border-left-width: 2px !important; }
+        .fret-bar-octave { border-left-color: #60a5fa !important; border-left-width: 2px !important; }
+        #help-modal .modal-content { max-height: 80vh; }
+        #help-modal h3 { font-size: 1.25rem; font-weight: 600; color: #7dd3fc; margin-top: 1rem; margin-bottom: 0.5rem; padding-bottom: 0.25rem; border-bottom: 1px solid #475569; }
+        #help-modal h3:first-of-type { margin-top: 0; }
+        #help-modal p, #help-modal li { margin-bottom: 0.75rem; line-height: 1.6; color: #cbd5e1; }
+        #help-modal ul { list-style: disc; margin-left: 1.5rem; }
+        #help-modal code { background-color: #475569; padding: 0.1rem 0.3rem; border-radius: 0.25rem; font-size: 0.9em; }
+        #help-modal strong { color: #facc15; }
+
+        /* Function/Tone Colors */
+        .R { background-color: #dc2626; color: white; }
+        .m3 { background-color: #ea580c; color: white; }
+        .M3 { background-color: #fde047; color: #1e293b; }
+        .P4 { background-color: #84cc16; color: #1e293b; }
+        .d5 { background-color: #16a34a; color: white; }
+        .P5 { background-color: #14b8a6; color: white; }
+        .A5, .m6 { background-color: #06b6d4; color: white; }
+        .M6 { background-color: #0ea5e9; color: white; }
+        .d7 { background-color: #2563eb; color: white; }
+        .m7 { background-color: #4f46e5; color: white; }
+        .M7 { background-color: #7c3aed; color: white; }
+        .b9, .m2 { background-color: #a21caf; color: white; }
+        .M9, .M2 { background-color: #d946ef; color: white; }
+        .s9 { background-color: #ec4899; color: white; }
+        .P11 { background-color: #e11d48; color: white; }
+        .s11 { background-color: #f43f5e; color: white; }
+        .M13 { background-color: #f97316; color: white; }
+        .unknown { background-color: #facc15; color: #1e293b; }
+    </style>
+<link rel="stylesheet" href="/index.css">
+</head>
+<body class="bg-slate-900 text-slate-200 font-sans p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto p-4">
+        <header class="mb-6">
+            <div class="flex justify-between items-center gap-4 flex-wrap">
+                <h1 class="text-3xl sm:text-4xl font-bold text-sky-400 mb-2 flex-shrink-0 mr-auto">Pedal Steel Quiz</h1>
+                <div class="flex space-x-2 flex-shrink-0">
+                     <button id="help-button" class="px-4 py-2 rounded-md bg-slate-700 text-slate-300 font-semibold hover:bg-slate-600 transition-colors" title="Show help and explanations">
+                        Help
+                    </button>
+                    <button id="settings-button" class="px-4 py-2 rounded-md bg-slate-700 text-slate-300 font-semibold hover:bg-slate-600 transition-colors" title="Configure custom tunings and mechanisms (copedents)">
+                        Settings
+                    </button>
+                </div>
+            </div>
+            <div class="flex space-x-2 my-4">
+                <button id="select-c6" class="px-4 py-2 rounded-md bg-sky-600 text-white font-semibold" title="Switch to C6 neck">C6 Neck</button>
+                <button id="select-e9" class="px-4 py-2 rounded-md bg-slate-800 text-slate-300 font-semibold hover:bg-slate-700" title="Switch to E9 neck">E9 Neck</button>
+            </div>
+        </header>
+
+        <main class="mt-6">
+            
+            <div id="quiz-setup-wrapper" class="bg-slate-800 p-6 rounded-lg shadow-lg">
+                <h2 id="quiz-setup-header" class="text-2xl font-semibold text-white mb-6 border-b border-slate-700 pb-3">C6 Quiz Setup</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                     <div>
+                        <label for="quizModeSelect" class="block text-sm font-medium text-slate-300 mb-2">Mode</label>
+                        <select id="quizModeSelect" class="w-full p-2 rounded-md bg-slate-700 border border-slate-600 text-white focus:outline-none focus:ring-2 focus:ring-sky-500" title="Choose 'Mixed Bag' for random questions based on Difficulty, or 'Practice' to select specific categories and fret range">
+                            <option value="mixed">Mixed Bag</option>
+                            <option value="practice">Practice Mode</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="quizDifficultySelect" class="block text-sm font-medium text-slate-300 mb-2">Difficulty (Mixed Bag Only)</label>
+                        <select id="quizDifficultySelect" class="w-full p-2 rounded-md bg-slate-700 border border-slate-600 text-white focus:outline-none focus:ring-2 focus:ring-sky-500 transition-opacity duration-200" title="Select difficulty level for 'Mixed Bag' mode (determines fret range and mechanism complexity)">
+                            <option value="1">Level 1: Basic (Frets 0-12, No Mechs)</option>
+                            <option value="2">Level 2: Intermediate (Frets 0-12, Single Mechs)</option>
+                            <option value="3">Level 3: Advanced (Frets 0-24, Single Mechs)</option>
+                            <option value="4">Level 4: Expert (Frets 0-24, Combos & Theory)</option>
+                        </select>
+                    </div>
+                    
+                    <div id="fret-range-select-wrapper" class="hidden">
+                        <label for="quizFretRangeSelect" class="block text-sm font-medium text-slate-300 mb-2">Fret Range (Practice Only)</label>
+                        <select id="quizFretRangeSelect" class="w-full p-2 rounded-md bg-slate-700 border border-slate-600 text-white focus:outline-none focus:ring-2 focus:ring-sky-500" title="Select the maximum fret to include in Practice Mode questions">
+                            <option value="12">0 - 12 Frets</option>
+                            <option value="24">0 - 24 Frets</option>
+                        </select>
+                    </div>
+                </div>
+
+                <fieldset id="quiz-categories-fieldset" class="mt-6 hidden">
+                    <legend class="block text-sm font-medium text-slate-300 mb-3">Practice Categories</legend>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+                        <label class="flex items-center space-x-2 p-2 bg-slate-700 rounded-md hover:bg-slate-600 cursor-pointer" title="Identify notes on specific strings/frets with no pedals or levers engaged.">
+                            <input type="checkbox" name="quizCategory" value="note-id-no-pedals" class="form-checkbox h-4 w-4 text-sky-500 bg-slate-600 border-slate-500 rounded focus:ring-sky-500">
+                            <span>Note ID (Pedals Up)</span>
+                        </label>
+                        <label class="flex items-center space-x-2 p-2 bg-slate-700 rounded-md hover:bg-slate-600 cursor-pointer" title="Identify notes on specific strings/frets with pedals or levers engaged.">
+                            <input type="checkbox" name="quizCategory" value="note-id-pedals" class="form-checkbox h-4 w-4 text-sky-500 bg-slate-600 border-slate-500 rounded focus:ring-sky-500">
+                            <span>Note ID (With Pedals)</span>
+                        </label>
+                        <label class="flex items-center space-x-2 p-2 bg-slate-700 rounded-md hover:bg-slate-600 cursor-pointer" title="Identify a highlighted note on the visual fretboard diagram.">
+                            <input type="checkbox" name="quizCategory" value="visual-note-identification" class="form-checkbox h-4 w-4 text-sky-500 bg-slate-600 border-slate-500 rounded focus:ring-sky-500">
+                            <span>Visual Note ID</span>
+                        </label>
+                        <label class="flex items-center space-x-2 p-2 bg-slate-700 rounded-md hover:bg-slate-600 cursor-pointer" title="Find a specific note on a specific string on the visual fretboard.">
+                            <input type="checkbox" name="quizCategory" value="visual-note-location" class="form-checkbox h-4 w-4 text-sky-500 bg-slate-600 border-slate-500 rounded focus:ring-sky-500">
+                            <span>Visual Note Location</span>
+                        </label>
+                        <label class="flex items-center space-x-2 p-2 bg-slate-700 rounded-md hover:bg-slate-600 cursor-pointer" title="Identify the function of a note within a common chord grip.">
+                            <input type="checkbox" name="quizCategory" value="dynamic-grip" class="form-checkbox h-4 w-4 text-sky-500 bg-slate-600 border-slate-500 rounded focus:ring-sky-500">
+                            <span>Dynamic Grips</span>
+                        </label>
+                        <label class="flex items-center space-x-2 p-2 bg-slate-700 rounded-md hover:bg-slate-600 cursor-pointer" title="Identify the musical function (interval) of a note relative to a given root.">
+                            <input type="checkbox" name="quizCategory" value="function-id" class="form-checkbox h-4 w-4 text-sky-500 bg-slate-600 border-slate-500 rounded focus:ring-sky-500">
+                            <span>Function ID</span>
+                        </label>
+                    </div>
+                </fieldset>
+                
+                <div class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label for="fluencyModeSelect" class="block text-sm font-medium text-slate-300 mb-2">Fluency Mode</label>
+                        <select id="fluencyModeSelect" class="w-full p-2 rounded-md bg-slate-700 border border-slate-600 text-white focus:outline-none focus:ring-2 focus:ring-sky-500" title="Add a timer to each question to test quick recall.">
+                            <option value="off">Off</option>
+                            <option value="easy">Easy (15s)</option>
+                            <option value="medium">Medium (10s)</option>
+                            <option value="hard">Hard (7s)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="quiz-num-questions" class="block text-sm font-medium text-slate-300 mb-2">Number of Questions</label>
+                        <input type="number" id="quiz-num-questions" value="10" min="1" max="50" class="w-full p-2 rounded-md bg-slate-700 border border-slate-600 text-white focus:outline-none focus:ring-2 focus:ring-sky-500" title="Set how many questions to include in the quiz (1-50)">
+                    </div>
+                </div>
+
+                <div class="mt-8 border-t border-slate-700 pt-6">
+                    <button id="quiz-start-btn" class="w-full p-3 rounded-md bg-sky-600 text-white text-lg font-bold hover:bg-sky-500 transition-colors duration-200" title="Begin the quiz with the selected settings">
+                        Start Quiz
+                    </button>
+                    <p id="quiz-start-error" class="text-red-500 text-sm text-center mt-2" style="display: none;"></p>
+                </div>
+            </div>
+
+            <div id="quiz-interface-wrapper" class="bg-slate-800 p-5 rounded-lg shadow-lg" style="display: none;">
+                <div id="quiz-header" class="flex justify-between items-center mb-4 pb-3 border-b border-slate-700 flex-wrap gap-2">
+                    <h2 id="quiz-interface-header" class="text-2xl font-semibold text-white">C6 Quiz</h2>
+                    <div class="flex items-center gap-4">
+                        <span id="quiz-question-count" class="text-lg font-medium text-slate-400" title="Current question number / Total questions">Question: 1 / 10</span>
+                        <span id="quiz-score" class="text-lg font-medium text-sky-400" title="Your current score">Score: 0</span>
+                        <button id="quiz-quit-btn" class="px-3 py-1 rounded-md bg-red-600 text-white text-sm font-semibold hover:bg-red-500 transition-colors" title="Stop the current quiz and return to the setup screen">Quit</button>
+                    </div>
+                </div>
+                
+                <div id="quizTimerBarWrapper" class="w-full h-2 bg-slate-700 rounded-full mb-4" style="display: none;" title="Time remaining for this question">
+                    <div id="quizTimerBar"></div>
+                </div>
+
+                <div id="quizMechIndicator" class="mb-4 text-center text-lg font-semibold text-sky-300 bg-slate-700 p-2 rounded-md" style="display: none;" title="Pedals or levers currently engaged for this question"></div>
+                
+                <div id="quiz-question-area">
+                    <p id="quiz-question-text" class="text-xl text-slate-200 mb-6 min-h-[3em]">Loading question...</p>
+                    
+                    <div id="quiz-grip-diagram-wrapper" class="mb-6 flex justify-center" style="display: none;"></div>
+                    
+                    <div id="quiz-visual-wrapper" class="mb-6 quiz-visual-scroll" style="display: none;">
+                         <div id="quiz-fretboard-container"></div>
+                    </div>
+                    
+                    <div id="quiz-answers-container" class="grid grid-cols-1 md:grid-cols-2 gap-3" title="Select your answer">
+                    </div>
+
+                    <div id="quiz-chromatic-container" class="grid grid-cols-4 sm:grid-cols-6 gap-2 mt-4 text-sm sm:text-base" style="display: none;" title="Select the correct note">
+                        <button data-answer="C"  class="p-2 sm:p-3 rounded-md bg-slate-700 font-bold hover:bg-slate-600 transition-colors">C</button>
+                        <button data-answer="C#" class="p-2 sm:p-3 rounded-md bg-slate-700 font-bold hover:bg-slate-600 transition-colors">C#/Db</button>
+                        <button data-answer="D"  class="p-2 sm:p-3 rounded-md bg-slate-700 font-bold hover:bg-slate-600 transition-colors">D</button>
+                        <button data-answer="D#" class="p-2 sm:p-3 rounded-md bg-slate-700 font-bold hover:bg-slate-600 transition-colors">D#/Eb</button>
+                        <button data-answer="E"  class="p-2 sm:p-3 rounded-md bg-slate-700 font-bold hover:bg-slate-600 transition-colors">E</button>
+                        <button data-answer="F"  class="p-2 sm:p-3 rounded-md bg-slate-700 font-bold hover:bg-slate-600 transition-colors">F</button>
+                        <button data-answer="F#" class="p-2 sm:p-3 rounded-md bg-slate-700 font-bold hover:bg-slate-600 transition-colors">F#/Gb</button>
+                        <button data-answer="G"  class="p-2 sm:p-3 rounded-md bg-slate-700 font-bold hover:bg-slate-600 transition-colors">G</button>
+                        <button data-answer="G#" class="p-2 sm:p-3 rounded-md bg-slate-700 font-bold hover:bg-slate-600 transition-colors">G#/Ab</button>
+                        <button data-answer="A"  class="p-2 sm:p-3 rounded-md bg-slate-700 font-bold hover:bg-slate-600 transition-colors">A</button>
+                        <button data-answer="A#" class="p-2 sm:p-3 rounded-md bg-slate-700 font-bold hover:bg-slate-600 transition-colors">A#/Bb</button>
+                        <button data-answer="B"  class="p-2 sm:p-3 rounded-md bg-slate-700 font-bold hover:bg-slate-600 transition-colors">B</button>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="quiz-results-wrapper" class="text-center bg-slate-800 p-8 rounded-lg shadow-lg" style="display: none;">
+                <h3 class="text-3xl font-bold text-sky-400 mb-4">Quiz Complete</h3>
+                <p id="quiz-final-score" class="text-2xl text-white mb-6">Final Score: 0 / 0</p>
+                <p id="quiz-results-comment" class="text-lg text-slate-300 mb-8 max-w-lg mx-auto"></p>
+                <div class="flex flex-col sm:flex-row justify-center gap-4">
+                    <button id="quiz-restart-btn" class="p-3 px-6 rounded-md bg-sky-600 text-white font-bold hover:bg-sky-500 transition-colors duration-200" title="Return to the setup screen with the same settings">Restart Quiz</button>
+                    <button id="quiz-review-missed-btn" class="p-3 px-6 rounded-md bg-yellow-600 text-white font-bold hover:bg-yellow-500 transition-colors duration-200" style="display: none;" title="Retry only the questions you answered incorrectly">Review Missed</button>
+                    <button id="quiz-exit-btn" class="p-3 px-6 rounded-md bg-slate-600 text-white font-bold hover:bg-slate-500 transition-colors duration-200" title="Return to the setup screen and clear settings">Exit Quiz</button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div id="settings-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-60" style="display: none;">
+        <div class="modal-content bg-slate-800 text-slate-200 rounded-lg shadow-2xl w-full max-w-4xl p-6 overflow-y-auto max-h-[90vh]">
+            
+            <div class="flex justify-between items-center mb-4 pb-2 border-b border-slate-700">
+                <h2 id="settings-modal-title" class="text-2xl font-semibold text-white">Copedent Settings</h2>
+                <button id="modal-close-button" class="text-3xl text-slate-400 hover:text-white" title="Close settings window">&times;</button>
+            </div>
+
+            <div class="flex space-x-2 border-b border-slate-700 mb-4">
+                <button id="modal-tab-c6" class="modal-tab-button px-4 py-2 rounded-t-md bg-slate-700 font-semibold active" title="Edit C6 copedent">C6 Editor</button>
+                <button id="modal-tab-e9" class="modal-tab-button px-4 py-2 rounded-t-md bg-slate-700 font-semibold" title="Edit E9 copedent">E9 Editor</button>
+            </div>
+
+            <div id="c6-editor-pane" class="modal-tab-pane active">
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div>
+                        <h3 class="text-xl font-semibold text-sky-300 mb-3">Open Strings</h3>
+                        <div id="c6-open-strings-wrapper" class="grid grid-cols-5 gap-3" title="Enter open string tuning (Note + Octave, e.g., E4)">
+                        </div>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-semibold text-sky-300 mb-3">Mechanisms</h3>
+                        <div id="c6-mechanisms-wrapper" class="flex flex-col gap-3" title="Define pedals/levers: Name and half-step change per string (+1, -2, etc.)">
+                        </div>
+                        <button id="c6-add-mech" class="mt-4 px-3 py-1.5 rounded-md bg-sky-600 text-white text-sm font-semibold hover:bg-sky-500 transition-colors" title="Add a new blank pedal/lever row">
+                            + Add Mechanism
+                        </button>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-semibold text-sky-300 mb-3">Intonation Splits</h3>
+                        <div id="c6-splits-wrapper" class="flex flex-col gap-3" title="Define string/mechanism pairs that sound in tune when engaged together (correcting opposite-direction intonation)">
+                        </div>
+                        <button id="c6-add-split" class="mt-4 px-3 py-1.5 rounded-md bg-sky-600 text-white text-sm font-semibold hover:bg-sky-500 transition-colors" title="Add a new split rule">
+                            + Add Split Rule
+                        </button>
+                    </div>
+                </div>
+                <div class="mt-6 pt-4 border-t border-slate-700 flex justify-end gap-3">
+                    <button id="c6-reset-copedent" class="px-4 py-2 rounded-md bg-slate-600 text-white font-semibold hover:bg-slate-500" title="Reset C6 settings to the application default">Reset to Default</button>
+                    <button id="c6-save-copedent" class="px-4 py-2 rounded-md bg-green-600 text-white font-semibold hover:bg-green-500" title="Save current C6 settings and reload the application">Save C6 Copedent & Reload</button>
+                </div>
+            </div>
+
+            <div id="e9-editor-pane" class="modal-tab-pane">
+                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div>
+                        <h3 class="text-xl font-semibold text-sky-300 mb-3">E9 Open Strings</h3>
+                        <div id="e9-open-strings-wrapper" class_name="grid grid-cols-5 gap-3" title="Enter open string tuning (Note + Octave, e.g., E4)">
+                        </div>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-semibold text-sky-300 mb-3">E9 Mechanisms</h3>
+                        <div id="e9-mechanisms-wrapper" class="flex flex-col gap-3" title="Define pedals/levers: Name and half-step change per string (+1, -2, etc.)">
+                        </div>
+                         <button id="e9-add-mech" class="mt-4 px-3 py-1.5 rounded-md bg-sky-600 text-white text-sm font-semibold hover:bg-sky-500 transition-colors" title="Add a new blank pedal/lever row">
+                            + Add Mechanism
+                        </button>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-semibold text-sky-300 mb-3">Intonation Splits</h3>
+                        <div id="e9-splits-wrapper" class="flex flex-col gap-3" title="Define string/mechanism pairs that sound in tune when engaged together (correcting opposite-direction intonation)">
+                        </div>
+                        <button id="e9-add-split" class="mt-4 px-3 py-1.5 rounded-md bg-sky-600 text-white text-sm font-semibold hover:bg-sky-500 transition-colors" title="Add a new split rule">
+                            + Add Split Rule
+                        </button>
+                    </div>
+                </div>
+                <div class="mt-6 pt-4 border-t border-slate-700 flex justify-end gap-3">
+                    <button id="e9-reset-copedent" class="px-4 py-2 rounded-md bg-slate-600 text-white font-semibold hover:bg-slate-500" title="Reset E9 settings to the application default">Reset to Default</button>
+                    <button id="e9-save-copedent" class="px-4 py-2 rounded-md bg-green-600 text-white font-semibold hover:bg-green-500" title="Save current E9 settings and reload the application">Save E9 Copedent & Reload</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+    
+    <div id="confirmation-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-60" style="display: none;">
+        <div class="modal-content bg-slate-800 text-slate-200 rounded-lg shadow-2xl w-full max-w-md p-6">
+            <h3 id="confirmation-modal-title" class="text-xl font-semibold text-white mb-4">Are you sure?</h3>
+            <p id="confirmation-modal-message" class="text-slate-300 mb-6">This action cannot be undone.</p>
+            <div class="flex justify-end gap-3">
+                <button id="confirmation-modal-cancel" class="px-4 py-2 rounded-md bg-slate-600 text-white font-semibold hover:bg-slate-500">Cancel</button>
+                <button id="confirmation-modal-confirm" class="px-4 py-2 rounded-md bg-red-600 text-white font-semibold hover:bg-red-500">Confirm</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="help-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-60" style="display: none;">
+        <div class="bg-slate-800 text-slate-200 rounded-lg shadow-2xl w-full max-w-3xl p-6 flex flex-col max-h-[90vh]">
+            <div class="flex justify-between items-center mb-4 pb-2 border-b border-slate-700 flex-shrink-0">
+                <h2 class="text-2xl font-semibold text-white">Help & Feature Guide</h2>
+                <button id="help-modal-close-button" class="text-3xl text-slate-400 hover:text-white" title="Close help window">&times;</button>
+            </div>
+            <div class="modal-content overflow-y-auto pr-2">
+                <h3>Overview</h3>
+                <p>Welcome to the Pedal Steel Quiz! This tool is designed to help you learn and test your knowledge of the C6 and E9 pedal steel guitar necks, including note locations and the effects of common pedals and levers.</p>
+
+                <h3>Getting Started</h3>
+                <ul>
+                    <li><strong>Neck Selector:</strong> Use the "C6 Neck" and "E9 Neck" buttons at the top to choose the tuning you want to practice. The quiz questions will adapt to the selected neck.</li>
+                    <li><strong>Settings:</strong> Click the "Settings" button to customize the tuning (open strings), pedals/levers (mechanisms), and intonation rules (splits) for each neck to match your own instrument. See the "Settings" section below for details.</li>
+                </ul>
+
+                <h3>Quiz Setup</h3>
+                <p>Before starting, configure your quiz:</p>
+                <ul>
+                    <li><strong>Mode:</strong>
+                        <ul>
+                            <li><strong>Mixed Bag:</strong> Get a random mix of question types based on the selected Difficulty level.</li>
+                            <li><strong>Practice Mode:</strong> Focus on specific areas by choosing Categories and Fret Range. Difficulty is ignored in this mode.</li>
+                        </ul>
+                    </li>
+                    <li><strong>Difficulty (Mixed Bag Only):</strong> Controls the complexity and fret range for Mixed Bag quizzes:
+                        <ul>
+                            <li><strong>Level 1:</strong> Basic note identification (pedals up) within frets 0-12.</li>
+                            <li><strong>Level 2:</strong> Adds questions involving single pedals/levers within frets 0-12.</li>
+                            <li><strong>Level 3:</strong> Extends the fret range to 0-24 for single mechanism questions.</li>
+                            <li><strong>Level 4:</strong> Includes questions with combined pedals/levers (combos), dynamic grips, and function identification up to fret 24.</li>
+                        </ul>
+                    </li>
+                     <li><strong>Fret Range (Practice Only):</strong> Choose whether practice questions cover frets 0-12 or the full 0-24 range.</li>
+                    <li><strong>Practice Categories (Practice Only):</strong> Check the boxes for the types of questions you want to include:
+                        <ul>
+                            <li><strong>Note ID (Pedals Up):</strong> Identify notes without any pedals/levers engaged.</li>
+                            <li><strong>Note ID (With Pedals):</strong> Identify notes with single or combined pedals/levers engaged.</li>
+                            <li><strong>Visual Note Identification:</strong> Identify a highlighted note ('?') on a visual fretboard diagram.</li>
+                            <li><strong>Visual Note Location:</strong> Click the correct location for a given note on a specific string on the visual fretboard.</li>
+                            <li><strong>Dynamic Grips:</strong> Identify the function of a highlighted note ('?') within a visual chord grip diagram. This is dynamically generated for both C6 and E9 necks.</li>
+                            <li><strong>Function ID:</strong> Identify the musical interval (e.g., Major 3rd, Perfect 5th) of a highlighted note relative to a specified root note.</li>
+                        </ul>
+                    </li>
+                    <li><strong>Fluency Mode (Timed):</strong> Add a timer to each question. Great for testing quick recall! Options for Easy (15s), Medium (10s), and Hard (7s).</li>
+                    <li><strong>Number of Questions:</strong> Set how many questions you want in the quiz (1-50).</li>
+                </ul>
+                <p>Click "Start Quiz" to begin!</p>
+
+                <h3>Taking the Quiz</h3>
+                <ul>
+                    <li>Read the question text carefully.</li>
+                    <li>If pedals/levers are involved, the "Mechanisms Engaged" indicator will show which ones.</li>
+                    <li>For multiple-choice questions, click the button with the correct answer.</li>
+                    <li>For visual questions, interact with the fretboard diagram or chord grip as prompted.</li>
+                    <li>In Fluency Mode, answer before the timer bar runs out!</li>
+                    <li>Click "Quit" at any time to stop the quiz.</li>
+                </ul>
+
+                <h3>Quiz Results</h3>
+                <p>At the end of the quiz, you'll see your final score and a comment on your performance.</p>
+                <ul>
+                    <li><strong>Restart Quiz:</strong> Go back to the setup screen with the same settings.</li>
+                    <li><strong>Review Missed:</strong> If you missed any questions, this button appears. Click it to start a new quiz session containing only the questions you got wrong.</li>
+                    <li><strong>Exit Quiz:</strong> Go back to the setup screen and clear all settings to their defaults.</li>
+                </ul>
+
+                <h3>Settings (Copedent Editor)</h3>
+                <p>This powerful feature lets you match the quiz to your specific guitar setup.</p>
+                <ul>
+                    <li><strong>Tabs:</strong> Switch between C6 and E9 editors.</li>
+                    <li><strong>Open Strings:</strong> Enter the tuning for each string using standard notation (e.g., <code>E4</code>, <code>G#3</code>).</li>
+                    <li><strong>Mechanisms:</strong> Define your pedals and levers. Enter a unique <strong>Name</strong> and the pitch change in <strong>half-steps</strong> for each string (e.g., <code>+1</code>, <code>-2</code>).</li>
+                    <li><strong>Intonation Splits:</strong> Define combinations of opposing mechanisms that are *in tune* on your guitar.</li>
+                    <li><strong>Save & Reload:</strong> Saves your custom configuration to your browser's local storage and reloads the app.</li>
+                </ul>
+                 <p><strong>Note:</strong> Custom settings are saved only in your current browser.</p>
+
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // --- DATA & CONFIG ---
+        function loadCopedent(neckId) {
+            const key = `user_copedent_${neckId}`;
+            try {
+                const stored = localStorage.getItem(key);
+                if (stored) {
+                    const data = JSON.parse(stored);
+                    if (data && Array.isArray(data.openStrings) &&
+                        typeof data.mechanisms === 'object' && data.mechanisms !== null &&
+                        (data.splits === undefined || Array.isArray(data.splits)))
+                    {
+                         data.splits = data.splits || [];
+                         return data;
+                    }
+                }
+            } catch (e) {
+                console.error(`Failed to parse stored copedent for ${neckId}:`, e);
+            }
+            const defaultData = neckId === 'c6'
+                ? JSON.parse(JSON.stringify(DEFAULT_C6_COPEDENT))
+                : JSON.parse(JSON.stringify(DEFAULT_E9_COPEDENT));
+            defaultData.splits = defaultData.splits || [];
+            return defaultData;
+        }
+
+        function saveCopedent(neckId, data) {
+            const key = `user_copedent_${neckId}`;
+            try {
+                data.splits = data.splits || [];
+                localStorage.setItem(key, JSON.stringify(data));
+            } catch (e) {
+                console.error(`Failed to save copedent for ${neckId}:`, e);
+            }
+        }
+
+        function resetCopedent(neckId) {
+            const key = `user_copedent_${neckId}`;
+            localStorage.removeItem(key);
+        }
+
+        const DEFAULT_C6_COPEDENT = {
+          openStrings: ["D4","E4","C4","A3","G3","E3","C3","A2","F2","C2"],
+          mechanisms: {
+            "P5": [0, 0, 0, 0, -1, 0, 0, 0, 1, 2],
+            "P6": [0, 1, 0, 0, 0, -1, 0, 0, 0, 0],
+            "P7": [0, 0, 2, 2, 0, 0, 0, 0, 0, 0],
+            "P8": [0, 0, 0, 0, 0, 0, 1, 0, -1, -3],
+            "RKL": [0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
+            "RKR": [0, 0, -1, 0, 0, 0, 0, 0, 0, 0]
+          },
+          splits: []
+        };
+
+        const C6_EXCLUSIVITY_RULES = { 'RKL': ['RKR'], 'RKR': ['RKL'] };
+
+        const DEFAULT_E9_COPEDENT = {
+            openStrings: [ "F#5", "D#5", "G#4", "E4", "B3", "G#3", "F#3", "E3", "D3", "B2" ],
+            mechanisms: { "A": [0,0,0,0,2,0,0,0,0,2], "B": [0,0,1,0,0,1,0,0,0,0], "C": [0,0,0,2,2,0,0,0,0,0], "D": [0,0,0,0,-2,-2,0,0,0,-2], "LKL": [0,0,0,1,0,0,0,1,0,0], "LKV": [0,0,0,0,-1,0,0,0,0,0], "LKR": [0,0,0,-1,0,0,0,-1,0,0], "RKL": [2,1,0,0,0,-2,0,0,0,0], "RKR_Half": [0,-1,0,0,0,0,0,0,0,0], "RKR_Full": [0,-2,0,0,0,0,0,0,-1,0] },
+            splits: [ { stringIndex: 5, mech1: 'B', mech2: 'RKL' } ]
+        };
+
+        const E9_EXCLUSIVITY_RULES = { 'RKL': ['RKR_Half', 'RKR_Full'], 'RKR_Half': ['RKL', 'RKR_Full'], 'RKR_Full': ['RKL', 'RKR_Half'], 'LKL': ['LKR'], 'LKR': ['LKL'] };
+
+        const allNoteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+        const sharpToFlat = { "C#": "Db", "D#": "Eb", "F#": "Gb", "G#": "Ab", "A#": "Bb" };
+        const intervalMap = { 0: 'R', 1: 'm2', 2: 'M2', 3: 'm3', 4: 'M3', 5: 'P4', 6: 'd5', 7: 'P5', 8: 'm6', 9: 'M6', 10: 'm7', 11: 'M7'};
+        const functionNameMap = {'R': 'Root', 'm2': 'Minor 2nd', 'M2': 'Major 2nd', 'm3': 'Minor 3rd', 'M3': 'Major 3rd', 'P4': 'Perfect 4th', 'd5': 'Diminished 5th', 'P5': 'Perfect 5th', 'm6': 'Minor 6th', 'M6': 'Major 6th', 'm7': 'Minor 7th', 'M7': 'Major 7th'};
+        const fretMarkerPositions = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
+        const doubleDotFrets = [12, 24];
+        const FRET_RATIO = 17.817;
+
+        let psg_c6;
+        let psg_e9;
+
+        const appState = {
+            currentNeck: 'c6',
+            quiz: {
+                difficultyLevel: 1,
+                quizMode: 'mixed',
+                fretRange: 12,
+                categories: [],
+                totalQuestions: 10,
+                questions: [],
+                currentQuestionIndex: 0,
+                score: 0,
+                missedQuestions: [],
+                isReviewingMissed: false,
+                isTimed: false,
+                timerDuration: 7000,
+                timerId: null,
+                inProgress: false
+            }
+        };
+
+        let confirmationModalCallback = null;
+
+        class Note {
+             constructor(name_or_num) {
+                 if (typeof name_or_num === 'string') {
+                     if (/^[A-G][#b]?[0-9]$/.test(name_or_num)) {
+                         this.name = name_or_num;
+                         this.num = this.mapNoteToNumber(name_or_num);
+                     } else {
+                         this.name = "C3"; this.num = this.mapNoteToNumber("C3");
+                     }
+                 } else if (typeof name_or_num === 'number' && Number.isInteger(name_or_num)) {
+                     this.num = name_or_num;
+                     this.name = this.mapNoteToName(this.num);
+                 } else {
+                    this.name = "C3"; this.num = this.mapNoteToNumber("C3");
+                 }
+             }
+             mapNoteToNumber(note) {
+                 const base_nums = {"A": 21, "B": 23, "C": 12, "D": 14, "E": 16, "F": 17, "G": 19};
+                 const num_sharps = (note.match(/#/g) || []).length;
+                 const num_flats = (note.match(/b/g) || []).length;
+                 const note_mod = num_sharps - num_flats;
+                 const base_note = note[0];
+                 const octave_str = note.replace(/[A-G#b]/g, '');
+                 let octave = parseInt(octave_str);
+                 if (isNaN(octave)) octave = 3;
+                 if (!base_nums[base_note]) return base_nums["C"] + 3 * 12;
+                 return base_nums[base_note] + octave * 12 + note_mod;
+             }
+             mapNoteToName(num) {
+                 const octave = Math.floor(num / 12) - 1; let step = num % 12;
+                 const names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+                 if (step < 0) step += 12; const base = names[step]; return base + octave;
+             }
+             equalIgnoreOctave(other_note) { return other_note ? (this.num - other_note.num) % 12 == 0 : false; }
+             addHalfSteps(num) { return new Note(this.num + num); }
+             getName() { return this.name.replace(/[0-9]/g, '') || this.name; }
+             getNameWithOctave() { return this.name; }
+             getInterval(rootNote) { let diff = (this.num - rootNote.num) % 12; return intervalMap[diff < 0 ? diff + 12 : diff] || '?'; }
+        }
+
+        class PedalSteelGuitar {
+            constructor(copedentData, pedalExclusivityRules) {
+                this.copedentData = JSON.parse(JSON.stringify(copedentData));
+                this.exclusivityRules = JSON.parse(JSON.stringify(pedalExclusivityRules || {}));
+                this.notes = this.copedentData.openStrings;
+                this.pedals = this.copedentData.mechanisms || {};
+                this.allMechanisms = Object.keys(this.pedals);
+                this.stringNames = Array.from({length: this.notes.length}, (_, i) => String(i + 1));
+                this.rules = { exclusivity: this.exclusivityRules, splits: this.copedentData.splits || [] };
+                this.actuated = {}; this.actuatedStringData = []; this.resetStrings();
+             }
+             resetStrings() { this.actuated = {}; this.actuatedStringData = this.notes.map(n => n ? { note: new Note(n), isOutOfTune: false } : null); }
+             applyActuatedState(actuatedObj) {
+                this.actuated = actuatedObj;
+                this.actuatedStringData = this.notes.map((openNoteName, i) => {
+                    if (!openNoteName) return null;
+                    let maxRaise = 0, maxLower = 0, maxRaiseMech = null, maxLowerMech = null;
+                    for (const mechName in this.actuated) {
+                        if (this.actuated[mechName] && this.pedals[mechName]) {
+                            const change = this.pedals[mechName][i] || 0;
+                            if (change > maxRaise) { maxRaise = change; maxRaiseMech = mechName; } 
+                            else if (change < maxLower) { maxLower = change; maxLowerMech = mechName; }
+                        }
+                    }
+                    const isOutOfTune = maxRaise > 0 && maxLower < 0 && !this.rules.splits.some(s => s.stringIndex === i && ((s.mech1 === maxRaiseMech && s.mech2 === maxLowerMech) || (s.mech1 === maxLowerMech && s.mech2 === maxRaiseMech)));
+                    return { note: new Note(openNoteName).addHalfSteps(maxRaise + maxLower), isOutOfTune };
+                });
+            }
+             getNoteAt(stringIndex, fret) {
+                 if (stringIndex < 0 || stringIndex >= this.actuatedStringData.length) {
+                    return { note: null, isOutOfTune: false };
+                 }
+                 const data = this.actuatedStringData[stringIndex];
+                 if (!data || !data.note) return { note: null, isOutOfTune: false };
+                 return { note: data.note.addHalfSteps(fret), isOutOfTune: data.isOutOfTune };
+             }
+             getNotesAt(fret) { return this.actuatedStringData.map((_data, index) => this.getNoteAt(index, fret)); }
+             pedalToggle(mech) {
+                 if (!(mech in this.pedals)) return;
+                 let tempActuated = { ...this.actuated };
+                 (this.rules.exclusivity[mech] || []).forEach(c => { tempActuated[c] = false; });
+                 tempActuated[mech] = !tempActuated[mech];
+                 this.actuated = tempActuated;
+             }
+             getCopy() { return new PedalSteelGuitar(this.copedentData, this.exclusivityRules); }
+        }
+
+        class Chord {
+             constructor(root, type) {
+                 this.rootName = root; this.typeName = type; this.name = root + this.getDisplayTypeName(type); this.rootNote = new Note(root + "3"); this.tones = []; this.toneMap = {}; this.essentialTones = [];
+                 const R=this.rootNote, m3=R.addHalfSteps(3), M3=R.addHalfSteps(4), P4=R.addHalfSteps(5), d5=R.addHalfSteps(6), P5=R.addHalfSteps(7), A5=R.addHalfSteps(8), M6=R.addHalfSteps(9), d7=R.addHalfSteps(9), m7=R.addHalfSteps(10), M7=R.addHalfSteps(11), b9=R.addHalfSteps(13), M9=R.addHalfSteps(14), s9=R.addHalfSteps(15), P11=R.addHalfSteps(17), s11=R.addHalfSteps(18), M13=R.addHalfSteps(21);
+                 const add = (note, type) => { this.tones.push({ note, type }); this.toneMap[type] = note; }; add(R, 'R');
+                 switch (type) {
+                    case "M": add(M3,'M3'); add(P5,'P5'); this.essentialTones=['R','M3','P5']; break;
+                    case "m": add(m3,'m3'); add(P5,'P5'); this.essentialTones=['R','m3','P5']; break;
+                    case "aug": add(M3, 'M3'); add(A5, 'A5'); this.essentialTones = ['R', 'M3', 'A5']; break;
+                    case "dim": add(m3, 'm3'); add(d5, 'd5'); this.essentialTones = ['R', 'm3', 'd5']; break;
+                    case "M7": add(M3,'M3'); add(P5,'P5'); add(M7,'M7'); this.essentialTones=['R','M3','M7']; break;
+                    case "dom7": add(M3,'M3'); add(P5,'P5'); add(m7,'m7'); this.essentialTones=['R','M3','m7']; break;
+                    case "m7": add(m3,'m3'); add(P5,'P5'); add(m7,'m7'); this.essentialTones=['R','m3','m7']; break;
+                    case "dim7": add(m3, 'm3'); add(d5, 'd5'); add(d7, 'd7'); this.essentialTones = ['R', 'm3', 'd5', 'd7']; break;
+                    case "m7b5": add(m3, 'm3'); add(d5, 'd5'); add(m7, 'm7'); this.essentialTones = ['R', 'm3', 'd5', 'm7']; break;
+                    case "maj9": add(M3,'M3'); add(P5,'P5'); add(M7,'M7'); add(M9, 'M9'); this.essentialTones=['R','M3','M7', 'M9']; break;
+                    case "maj13": add(M3,'M3');add(P5,'P5');add(M7,'M7');add(M9,'M9');add(M13,'M13'); this.essentialTones=['R','M3','M7','M13']; break;
+                    case "maj7s11": add(M3,'M3');add(P5,'P5');add(M7,'M7');add(s11,'s11'); this.essentialTones=['R','M3','M7','s11']; break;
+                    case "6/9": add(M3,'M3');add(P5,'P5');add(M6,'M6');add(M9,'M9'); this.essentialTones=['R','M3','M6','M9']; break;
+                    case "maj7s5": add(M3,'M3');add(A5,'A5');add(M7,'M7'); this.essentialTones=['R','M3','A5','M7']; break;
+                    case "m9": add(m3,'m3');add(P5,'P5');add(m7,'m7');add(M9,'M9'); this.essentialTones=['R','m3','m7','M9']; break;
+                    case "m11": add(m3,'m3');add(P5,'P5');add(m7,'m7');add(M9,'M9');add(P11,'P11'); this.essentialTones=['R','m3','m7','P11']; break;
+                    case "m13": add(m3,'m3');add(P5,'P5');add(m7,'m7');add(M9,'M9');add(M13,'M13'); this.essentialTones=['R','m3','m7','M13']; break;
+                    case "m6": add(m3,'m3');add(P5,'P5');add(M6,'M6'); this.essentialTones=['R','m3','P5','M6']; break;
+                    case "m6/9": add(m3,'m3');add(P5,'P5');add(M6,'M6');add(M9,'M9'); this.essentialTones=['R','m3','M6','M9']; break;
+                    case "m(maj7)": add(m3,'m3');add(P5,'P5');add(M7,'M7'); this.essentialTones=['R','m3','M7']; break;
+                    case "dom9": add(M3,'M3');add(P5,'P5');add(m7,'m7');add(M9,'M9'); this.essentialTones=['R','M3','m7','M9']; break;
+                    case "dom13": add(M3,'M3');add(P5,'P5');add(m7,'m7');add(M9,'M9');add(M13,'M13'); this.essentialTones=['R','M3','m7','M13']; break;
+                    case "7sus4": add(P4,'P4');add(P5,'P5');add(m7,'m7'); this.essentialTones=['R','P4','P5','m7']; break;
+                    case "13sus4": add(P4,'P4');add(P5,'P5');add(m7,'m7');add(M9,'M9');add(M13,'M13'); this.essentialTones=['R','P4','m7','M13']; break;
+                    case "7b5": add(M3,'M3');add(d5,'d5');add(m7,'m7'); this.essentialTones=['R','M3','d5','m7']; break;
+                    case "7s5": add(M3,'M3');add(A5,'A5');add(m7,'m7'); this.essentialTones=['R','M3','A5','m7']; break;
+                    case "7b9": add(M3,'M3');add(P5,'P5');add(m7,'m7');add(b9,'b9'); this.essentialTones=['R','M3','m7','b9']; break;
+                    case "7s9": add(M3,'M3');add(P5,'P5');add(m7,'m7');add(s9,'s9'); this.essentialTones=['R','M3','m7','s9']; break;
+                    case "7s11": add(M3,'M3');add(P5,'P5');add(m7,'m7');add(s11,'s11'); this.essentialTones=['R','M3','m7','s11']; break;
+                    case "7alt": add(M3,'M3');add(m7,'m7');add(b9,'b9');add(s9,'s9');add(d5,'d5');add(A5,'A5'); this.essentialTones=['R','M3','m7'];  break;
+                    default: add(M3,'M3'); add(P5,'P5'); this.essentialTones=['R','M3','P5'];
+                 }
+             }
+             getDisplayTypeName(type) { const map = {'M':'Δ','M7':'Δ7','maj9':'Δ9','maj13':'Δ13','maj7s11':'Δ7#11','maj7s5':'Δ7#5','m(maj7)':'m(Δ7)'}; return map[type] || type; }
+             contains(d) { if (!d || !d.note || d.isOutOfTune) return 0; for(const t of this.tones) if(t.note.equalIgnoreOctave(d.note)) return t.type; return 0; }
+             canBeMadeWith(notes) { const present = new Set(notes.map(n => { for (const t of this.tones) if (t.note.equalIgnoreOctave(n)) return t.type; return null; }).filter(Boolean)); return this.essentialTones.every(t => present.has(t)); }
+             calculateScore(notesData) { const tones = new Set(); let total = 0; notesData.forEach(d => { const t = this.contains(d); if (t) { tones.add(t); total++; } }); return (tones.size * 10) + total; }
+             getStringMapping(notesData) { return notesData.map(d => this.contains(d)); }
+             getAllToneTypes() { return this.tones.map(t => t.type); }
+        }
+
+        function showConfirmationModal(message, onConfirm) {
+            const modal = document.getElementById('confirmation-modal');
+            document.getElementById('confirmation-modal-message').textContent = message;
+            confirmationModalCallback = onConfirm;
+            modal.style.display = 'flex';
+        }
+
+        function hideConfirmationModal() {
+            document.getElementById('confirmation-modal').style.display = 'none';
+            confirmationModalCallback = null;
+        }
+
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function getRandomElement(arr) {
+            if (!arr || arr.length === 0) return undefined;
+            return arr[Math.floor(Math.random() * arr.length)];
+        }
+
+        function getNoteDistractors(correctNote, psg, strIdx = null, fret = null, mechCombo = null) {
+            const distractors = new Set();
+            const correctName = correctNote.getName();
+            let attempts = 0;
+            const maxAttempts = 30;
+
+            const addDistractor = (note) => {
+                if (!note) return false;
+                const name = note.getName();
+                if (name !== correctName && distractors.size < 3) {
+                    distractors.add(name);
+                    return true;
+                }
+                return false;
+            };
+
+            if (strIdx !== null && fret !== null && psg && strIdx < psg.notes.length && psg.notes[strIdx]) {
+                const openNote = new Note(psg.notes[strIdx]);
+                if (mechCombo) addDistractor(openNote.addHalfSteps(fret));
+                let adjStrIdx = -1;
+                if (strIdx > 0 && psg.notes[strIdx - 1]) adjStrIdx = strIdx - 1;
+                else if (strIdx < psg.stringNames.length - 1 && psg.notes[strIdx + 1]) adjStrIdx = strIdx + 1;
+                if (adjStrIdx !== -1) {
+                    const tempPsg = psg.getCopy();
+                    if (mechCombo) {
+                        const mechs = mechCombo.split('+');
+                        const actuated = {};
+                        mechs.forEach(m => { if (tempPsg.pedals[m]) actuated[m] = true; });
+                        tempPsg.applyActuatedState(actuated);
+                    }
+                    addDistractor(tempPsg.getNoteAt(adjStrIdx, fret)?.note);
+                }
+            }
+
+            while (distractors.size < 3 && attempts < maxAttempts) {
+                const randomShift = getRandomElement([-5, -4, -3, -2, -1, 1, 2, 3, 4, 5]);
+                if (randomShift) addDistractor(correctNote.addHalfSteps(randomShift));
+                attempts++;
+            }
+
+            if (distractors.size < 3) {
+                const availableNotes = allNoteNames.filter(n => n !== correctName);
+                shuffle(availableNotes);
+                for (let i = 0; distractors.size < 3 && i < availableNotes.length; i++) {
+                    if (!distractors.has(availableNotes[i])) distractors.add(availableNotes[i]);
+                }
+            }
+            return Array.from(distractors);
+        }
+
+        function getFunctionDistractors(correctFunction) {
+            const distractors = new Set();
+            const allFunctions = Object.values(functionNameMap);
+            const functionMap = { 'Root': ['Major 3rd', 'Perfect 5th', 'Minor 7th'], 'Minor 2nd': ['Major 2nd', 'Root', 'Minor 3rd'], 'Major 2nd': ['Minor 2nd', 'Major 3rd', 'Root'], 'Minor 3rd': ['Major 3rd', 'Perfect 4th', 'Major 2nd'], 'Major 3rd': ['Minor 3rd', 'Perfect 4th', 'Perfect 5th'], 'Perfect 4th': ['Major 3rd', 'Diminished 5th', 'Perfect 5th'], 'Diminished 5th': ['Perfect 4th', 'Perfect 5th', 'Minor 6th'], 'Perfect 5th': ['Diminished 5th', 'Minor 6th', 'Major 6th'], 'Minor 6th': ['Perfect 5th', 'Major 6th', 'Minor 7th'], 'Major 6th': ['Minor 6th', 'Minor 7th', 'Major 7th'], 'Minor 7th': ['Major 6th', 'Major 7th', 'Root'], 'Major 7th': ['Minor 7th', 'Root', 'Major 6th'] };
+            if (functionMap[correctFunction]) {
+                 functionMap[correctFunction].forEach(f => { if (distractors.size < 3 && f !== correctFunction) distractors.add(f); });
+            }
+            while (distractors.size < 3) {
+                const randomFunc = getRandomElement(allFunctions);
+                if (randomFunc && randomFunc !== correctFunction && !distractors.has(randomFunc)) distractors.add(randomFunc);
+            }
+            return Array.from(distractors);
+        }
+
+        const GENERATOR_MAP = {
+            1: { 'note-id-no-pedals': generateFretboardQuestion_L1, 'visual-note-identification': generateVisualNoteID_L1, 'visual-note-location': generateVisualNoteLoc_L1 },
+            2: { 'note-id-no-pedals': generateFretboardQuestion_L1, 'note-id-pedals': generateCopedentQuestion_L2, 'visual-note-identification': generateVisualNoteID_L2, 'visual-note-location': generateVisualNoteLoc_L2 },
+            3: { 'note-id-no-pedals': generateFretboardQuestion_L3, 'note-id-pedals': generateCopedentQuestion_L3, 'visual-note-identification': generateVisualNoteID_L3, 'visual-note-location': generateVisualNoteLoc_L3 },
+            4: { 'note-id-no-pedals': generateFretboardQuestion_L3, 'note-id-pedals': generateCopedentQuestion_L4, 'dynamic-grip': generateDynamicGripQuestion_L4, 'function-id': generateFunctionID_L4, 'visual-note-identification': generateVisualNoteID_L3, 'visual-note-location': generateVisualNoteLoc_L3 }
+        };
+
+        function generateQuestions() {
+            const questions = [];
+            const { difficultyLevel, quizMode, categories, totalQuestions, fretRange } = appState.quiz;
+            const activePsg = appState.currentNeck === 'c6' ? psg_c6 : psg_e9;
+            
+            let maxFret = (quizMode === 'practice') ? (fretRange === 24 ? 24 : 12) : (difficultyLevel >= 3 ? 24 : 12);
+
+            let generatorPool = [];
+            if (quizMode === 'practice') {
+                 categories.forEach(cat => {
+                    for (let level = 4; level >= 1; level--) {
+                        const generator = GENERATOR_MAP[level]?.[cat];
+                        if (generator) {
+                            generatorPool.push(generator);
+                            break;
+                        }
+                    }
+                 });
+            } else {
+                const levelGenerators = GENERATOR_MAP[difficultyLevel];
+                if (levelGenerators) {
+                    generatorPool = Object.values(levelGenerators);
+                }
+            }
+            
+            if (generatorPool.length === 0) return [];
+            
+            let attempts = 0;
+            const maxAttempts = totalQuestions * 20; 
+            const uniqueQuestionIdentifiers = new Set();
+
+            while (questions.length < totalQuestions && attempts < maxAttempts) {
+                const generatorFn = getRandomElement(generatorPool);
+                if (!generatorFn) { attempts++; continue; }
+                try {
+                    let q = null;
+                    let generatorAttempts = 0;
+                    while (!q && generatorAttempts < 10) {
+                         q = generatorFn(activePsg, maxFret); 
+                         generatorAttempts++;
+                    }
+                    if (q) {
+                         const identifier = `${q.visualType || 'text'}|${q.question}`;
+                        if (!uniqueQuestionIdentifiers.has(identifier)) {
+                            uniqueQuestionIdentifiers.add(identifier);
+                            q.isRetry = false; 
+                            questions.push(q);
+                        } 
+                    } 
+                } catch (e) { console.error("Error generating question:", e); }
+                attempts++;
+            }
+            return shuffle(questions);
+        }
+
+        // L1 Generators
+        function generateFretboardQuestion_L1(psg, maxFret = 12) {
+            const fret = Math.floor(Math.random() * (maxFret + 1));
+            const strIdx = getRandomElement(psg.notes.map((n, i) => n ? i : -1).filter(i => i !== -1));
+            if (strIdx === undefined) return null;
+            const noteData = psg.getNoteAt(strIdx, fret);
+            if (!noteData?.note) return null;
+            const answer = noteData.note.getName();
+            const options = getNoteDistractors(noteData.note, psg, strIdx, fret);
+            return { question: `What note is on String ${psg.stringNames[strIdx]} at Fret ${fret} (pedals up)?`, answer, options: shuffle([...options, answer]), useChromaticOptions: true };
+        }
+        function generateVisualNoteID_L1(psg, maxFret = 12) {
+             const fret = Math.floor(Math.random() * (maxFret + 1));
+             const strIdx = getRandomElement(psg.notes.map((n, i) => n ? i : -1).filter(i => i !== -1));
+             if (strIdx === undefined) return null;
+             const noteData = psg.getNoteAt(strIdx, fret);
+             if (!noteData?.note) return null;
+             const answer = noteData.note.getName();
+             const options = getNoteDistractors(noteData.note, psg, strIdx, fret);
+             return { visualType: 'note-identification', question: `Identify the highlighted note (pedals up).`, answer, options: shuffle([...options, answer]), strIdx, fret, useChromaticOptions: true };
+        }
+        function generateVisualNoteLoc_L1(psg, maxFret = 12) {
+             const fret = Math.floor(Math.random() * (maxFret + 1));
+             const strIdx = getRandomElement(psg.notes.map((n, i) => n ? i : -1).filter(i => i !== -1));
+             if (strIdx === undefined) return null;
+             const noteData = psg.getNoteAt(strIdx, fret);
+             if (!noteData?.note) return null;
+             const targetNoteName = noteData.note.getName();
+             return { visualType: 'note-location', question: `Find the note '${targetNoteName}' on String ${psg.stringNames[strIdx]} (pedals up).`, answer: `s${strIdx}-f${fret}`, targetNoteName, strIdx };
+        }
+
+        // L2 Generators
+        function generateCopedentQuestion_L2(psg, maxFret = 12) {
+             const availableMechs = psg.allMechanisms.filter(m => psg.pedals[m]?.some(c => c !== 0));
+             if (availableMechs.length === 0) return generateFretboardQuestion_L1(psg, maxFret);
+             const mech = getRandomElement(availableMechs);
+             const affectedStrings = psg.pedals[mech].map((c, i) => c !== 0 && i < psg.notes.length ? i : -1).filter(i => i !== -1);
+             if (affectedStrings.length === 0) return null;
+             const strIdx = getRandomElement(affectedStrings);
+             const fret = Math.floor(Math.random() * (maxFret + 1));
+             const tempPsg = psg.getCopy(); tempPsg.applyActuatedState({ [mech]: true });
+             const noteData = tempPsg.getNoteAt(strIdx, fret);
+             if (!noteData?.note) return null;
+             const answer = noteData.note.getName();
+             const options = getNoteDistractors(noteData.note, psg, strIdx, fret, mech);
+             return { question: `String ${psg.stringNames[strIdx]}, Fret ${fret}, with '${mech}' engaged. What is the note?`, answer, options: shuffle([...options, answer]), mechCombo: mech, useChromaticOptions: true };
+        }
+        function generateVisualNoteID_L2(psg, maxFret = 12) {
+             const availableMechs = psg.allMechanisms.filter(m => psg.pedals[m]?.some(c => c !== 0));
+             if (availableMechs.length === 0) return generateVisualNoteID_L1(psg, maxFret); 
+             const mech = getRandomElement(availableMechs);
+             const fret = Math.floor(Math.random() * (maxFret + 1));
+             const strIdx = getRandomElement(psg.notes.map((n, i) => n ? i : -1).filter(i => i !== -1));
+             if (strIdx === undefined) return null;
+             const tempPsg = psg.getCopy(); tempPsg.applyActuatedState({ [mech]: true });
+             const noteData = tempPsg.getNoteAt(strIdx, fret);
+             if (!noteData?.note) return null;
+             const answer = noteData.note.getName();
+             const options = getNoteDistractors(noteData.note, psg, strIdx, fret, mech);
+             return { visualType: 'note-identification', question: `Identify the highlighted note ('${mech}' engaged).`, answer, options: shuffle([...options, answer]), strIdx, fret, mechCombo: mech, useChromaticOptions: true };
+        }
+        function generateVisualNoteLoc_L2(psg, maxFret = 12) {
+             const availableMechs = psg.allMechanisms.filter(m => psg.pedals[m]?.some(c => c !== 0));
+             if (availableMechs.length === 0) return generateVisualNoteLoc_L1(psg, maxFret); 
+             const mech = getRandomElement(availableMechs);
+             const fret = Math.floor(Math.random() * (maxFret + 1));
+             const strIdx = getRandomElement(psg.notes.map((n, i) => n ? i : -1).filter(i => i !== -1));
+             if (strIdx === undefined) return null;
+             const tempPsg = psg.getCopy(); tempPsg.applyActuatedState({ [mech]: true });
+             const noteData = tempPsg.getNoteAt(strIdx, fret);
+             if (!noteData?.note) return null;
+             const targetNoteName = noteData.note.getName();
+             return { visualType: 'note-location', question: `Find the note '${targetNoteName}' on String ${psg.stringNames[strIdx]} ('${mech}' engaged).`, answer: `s${strIdx}-f${fret}`, targetNoteName, mechCombo: mech, strIdx };
+        }
+
+        // L3 Generators
+        function generateFretboardQuestion_L3(psg, maxFret = 24) { return generateFretboardQuestion_L1(psg, maxFret); }
+        function generateCopedentQuestion_L3(psg, maxFret = 24) { return generateCopedentQuestion_L2(psg, maxFret); }
+        function generateVisualNoteID_L3(psg, maxFret = 24) { return generateVisualNoteID_L2(psg, maxFret); }
+        function generateVisualNoteLoc_L3(psg, maxFret = 24) { return generateVisualNoteLoc_L2(psg, maxFret); }
+
+        // L4 Generators
+        function generateCopedentQuestion_L4(psg, maxFret = 24) {
+             const availableMechs = psg.allMechanisms.filter(m => psg.pedals[m]?.some(c => c !== 0));
+             if (availableMechs.length < 2) return generateCopedentQuestion_L3(psg, maxFret); 
+             let mech1, mech2, comboIsValid = false, comboAttempts = 0;
+             while (!comboIsValid && comboAttempts < 10) {
+                 shuffle(availableMechs);
+                 [mech1, mech2] = availableMechs;
+                 const exclusive1 = psg.rules.exclusivity[mech1] || [];
+                 const exclusive2 = psg.rules.exclusivity[mech2] || [];
+                 if (!exclusive1.includes(mech2) && !exclusive2.includes(mech1)) comboIsValid = true;
+                 comboAttempts++;
+             }
+             if (!comboIsValid) return generateCopedentQuestion_L3(psg, maxFret); 
+             const mechCombo = [mech1, mech2].sort().join('+');
+             const actuated = { [mech1]: true, [mech2]: true };
+             const strIdx = getRandomElement(psg.notes.map((n, i) => n ? i : -1).filter(i => i !== -1));
+             if (strIdx === undefined) return null;
+             const fret = Math.floor(Math.random() * (maxFret + 1));
+             const tempPsg = psg.getCopy(); tempPsg.applyActuatedState(actuated);
+             const noteData = tempPsg.getNoteAt(strIdx, fret);
+             if (!noteData?.note) return null;
+             const answer = noteData.note.getName();
+             const options = getNoteDistractors(noteData.note, psg, strIdx, fret, mechCombo);
+             return { question: `String ${psg.stringNames[strIdx]}, Fret ${fret}, with '${mechCombo}' engaged. What is the note?`, answer, options: shuffle([...options, answer]), mechCombo, useChromaticOptions: true };
+        }
+
+        function generateDynamicGripQuestion_L4(psg, maxFret = 24) {
+            const root = getRandomElement(allNoteNames);
+            const chordType = getRandomElement(['M', 'm', 'M7', 'm7', 'dom7', 'm6', 'maj9', 'm9']);
+            const chord = new Chord(root, chordType);
+
+            const positions = findChordPositions(chord, psg, false, '', '').filter(p => p[0] <= maxFret);
+            if (positions.length === 0) return null;
+
+            const [fret, pedal, lever, strings, score, notesData] = getRandomElement(positions);
+            const validChordTones = new Set(chord.getAllToneTypes());
+            const validStringIndices = strings.map((tone, index) => (tone && validChordTones.has(tone)) ? index : -1).filter((i) => i !== -1);
+            
+            if (validStringIndices.length === 0) return null;
+
+            const strIdx = getRandomElement(validStringIndices);
+            const functionCode = strings[strIdx];
+            const answer = functionNameMap[functionCode];
+            if (!answer) return null;
+
+            const options = getFunctionDistractors(answer);
+            const gripName = [pedal, lever].filter(Boolean).sort().join('+') || "Open";
+            
+            return {
+                visualType: 'dynamic-grip-visual',
+                question: `Identify the function of the highlighted note in this ${chord.name} grip.`,
+                answer: answer,
+                options: shuffle([...options, answer]),
+                strIdx: strIdx,
+                mechCombo: gripName === "Open" ? null : gripName,
+                strings: strings,
+                useChromaticOptions: false,
+            };
+        }
+
+        function generateFunctionID_L4(psg, maxFret = 24) {
+             const root = getRandomElement(allNoteNames);
+             const rootNote = new Note(root + "3");
+             const availableMechs = psg.allMechanisms.filter(m => psg.pedals[m]?.some(c => c !== 0));
+             const useMech = Math.random() < 0.7 && availableMechs.length > 0;
+             const mech = useMech ? getRandomElement(availableMechs) : null;
+             const fret = Math.floor(Math.random() * (maxFret + 1));
+             const strIdx = getRandomElement(psg.notes.map((n, i) => n ? i : -1).filter(i => i !== -1));
+             if (strIdx === undefined) return null;
+             const tempPsg = psg.getCopy();
+             if (mech) tempPsg.applyActuatedState({ [mech]: true });
+             const noteData = tempPsg.getNoteAt(strIdx, fret);
+             if (!noteData?.note) return null;
+             const interval = noteData.note.getInterval(rootNote);
+             if (interval === '?') return null;
+             const answer = functionNameMap[interval];
+             if (!answer) return null;
+             const options = getFunctionDistractors(answer);
+             return { visualType: 'function-id', question: `If ${root} is the Root, the note at the highlighted position${mech ? ` ('${mech}' engaged)` : ''} is the...?`, answer, options: shuffle([...options, answer]), mechCombo: mech, strIdx, fret, rootNoteName: root };
+        }
+
+        function findChordPositions(chord, psg, hasActiveSetting, activePedalString, activeLeverString) {
+            const output = [];
+            const neckId = psg.notes.length === 10 && psg.pedals['A'] ? 'e9' : 'c6';
+            const tempPsg = new PedalSteelGuitar(loadCopedent(neckId), neckId === 'e9' ? E9_EXCLUSIVITY_RULES : C6_EXCLUSIVITY_RULES);
+            tempPsg.rules.splits = loadCopedent(neckId).splits;
+            let combinations = [];
+
+            if (hasActiveSetting) {
+                combinations.push({ pedal: activePedalString, lever: activeLeverString });
+            } else {
+                const allMechs = tempPsg.allMechanisms;
+                const pedals = allMechs.filter(m => m.startsWith('P') || ['A', 'B', 'C', 'D'].includes(m));
+                const levers = allMechs.filter(m => m.startsWith('R') || m.startsWith('L'));
+                combinations.push({ pedal: "", lever: "" });
+                pedals.forEach(p => combinations.push({ pedal: p, lever: "" }));
+                levers.forEach(l => combinations.push({ pedal: "", lever: l }));
+                pedals.forEach(p => {
+                    levers.forEach(l => {
+                         if (!tempPsg.rules.exclusivity[p]?.includes(l) && !tempPsg.rules.exclusivity[l]?.includes(p)) {
+                            combinations.push({ pedal: p, lever: l });
+                        }
+                    });
+                });
+                 if (neckId === 'e9') {
+                     const multiPedalCombos = ["AB", "BC", "AC"];
+                     multiPedalCombos.forEach(mp => {
+                         combinations.push({ pedal: mp, lever: "" });
+                         levers.forEach(l => {
+                             const pedalsInCombo = mp.split('');
+                             const conflict = pedalsInCombo.some(p => tempPsg.rules.exclusivity[p]?.includes(l) || tempPsg.rules.exclusivity[l]?.includes(p));
+                             if (!conflict) combinations.push({ pedal: mp, lever: l });
+                         });
+                     });
+                 }
+                 if (neckId === 'c6') {
+                      const c6Pedals = pedals.filter(p => p.startsWith('P'));
+                      for (let i = 0; i < c6Pedals.length; i++) {
+                          for (let j = i + 1; j < c6Pedals.length; j++) {
+                              const mp = [c6Pedals[i], c6Pedals[j]].sort().join('');
+                               combinations.push({ pedal: mp, lever: "" });
+                               levers.forEach(l => {
+                                  const pedalsInCombo = [c6Pedals[i], c6Pedals[j]];
+                                  const conflict = pedalsInCombo.some(p => tempPsg.rules.exclusivity[p]?.includes(l) || tempPsg.rules.exclusivity[l]?.includes(p));
+                                  if (!conflict) combinations.push({ pedal: mp, lever: l });
+                              });
+                          }
+                      }
+                 }
+            }
+            const foundFretCombos = new Set();
+            combinations.forEach(combo => {
+                const tempActuated = {};
+                const pedalString = combo.pedal || "";
+                const leverString = combo.lever || "";
+                if (pedalString) {
+                     const pedalChars = pedalString.match(/[A-Z]+[0-9]*|[A-Z]/g) || [];
+                     pedalChars.forEach(p => { if (tempPsg.pedals[p]) tempActuated[p] = true; });
+                 }
+                if (leverString) {
+                    leverString.split(' ').forEach(l => {
+                        if (l && tempPsg.pedals[l]) {
+                            let canAdd = !Object.keys(tempActuated).some(p => tempPsg.rules.exclusivity[p]?.includes(l)) && !(tempPsg.rules.exclusivity[l] || []).some(c => tempActuated[c]);
+                            if (canAdd) tempActuated[l] = true; else return;
+                        }
+                    });
+                }
+                 for (let fret = 0; fret < 12; fret++) {
+                     tempPsg.applyActuatedState(tempActuated);
+                     const notesData = tempPsg.getNotesAt(fret);
+                     const inTuneNotes = notesData.filter(d => d.note && !d.isOutOfTune).map(d => d.note);
+                     if (chord.canBeMadeWith(inTuneNotes)) {
+                         const strings = chord.getStringMapping(notesData);
+                         const fretComboKey = `${fret}-${strings.join(" ")}`;
+                         if (!foundFretCombos.has(fretComboKey)) {
+                             const score = chord.calculateScore(notesData);
+                             output.push([fret, pedalString, leverString, strings, score, notesData]);
+                             foundFretCombos.add(fretComboKey);
+                         }
+                     }
+                 }
+            });
+            return output;
+        }
+
+        function stopTimer() {
+            if (appState.quiz.timerId) {
+                clearTimeout(appState.quiz.timerId);
+                appState.quiz.timerId = null;
+            }
+            const timerBar = document.getElementById('quizTimerBar');
+            if (timerBar) {
+                timerBar.classList.add('paused');
+            }
+        }
+
+        function handleAnswerClick(buttonEl) {
+            if (!appState.quiz.inProgress) return;
+            
+            stopTimer();
+
+            const q = appState.quiz.questions[appState.quiz.currentQuestionIndex];
+            if (!q) return;
+
+            const isTimeout = (buttonEl === null);
+            const selectedAnswer = isTimeout ? null : buttonEl.dataset.answer;
+            const correctAnswer = q.answer;
+
+            document.querySelectorAll('#quiz-answers-container button, #quiz-chromatic-container button').forEach(btn => {
+                btn.disabled = true;
+                btn.classList.add('opacity-50', 'cursor-not-allowed');
+                 const isCorrectButton = btn.dataset.answer === correctAnswer ||
+                                       (q.useChromaticOptions && sharpToFlat[btn.dataset.answer] === correctAnswer) ||
+                                       (q.useChromaticOptions && Object.keys(sharpToFlat).find(key => sharpToFlat[key] === correctAnswer) === btn.dataset.answer);
+
+                 if (isCorrectButton) {
+                    btn.classList.remove('bg-slate-700', 'hover:bg-slate-600');
+                    btn.classList.add('bg-green-600', 'text-white');
+                }
+            });
+            
+            const isCorrect = selectedAnswer === correctAnswer ||
+                              (q.useChromaticOptions && sharpToFlat[selectedAnswer] === correctAnswer) ||
+                              (q.useChromaticOptions && Object.keys(sharpToFlat).find(key => sharpToFlat[key] === correctAnswer) === selectedAnswer);
+
+            if (isCorrect) {
+                if (!q.isRetry) {
+                    appState.quiz.score++;
+                }
+                 q.isRetry = false;
+            } else {
+                if (buttonEl) {
+                    buttonEl.classList.remove('bg-slate-700', 'hover:bg-slate-600');
+                    buttonEl.classList.add('bg-red-600', 'text-white');
+                }
+                
+                if (!q.isRetry) {
+                    q.isRetry = true;
+                    if (!appState.quiz.isReviewingMissed) {
+                        appState.quiz.missedQuestions.push({...q});
+                        const reinsertIndex = Math.min(appState.quiz.currentQuestionIndex + 4, appState.quiz.questions.length);
+                        appState.quiz.questions.splice(reinsertIndex, 0, q);
+                    }
+                }
+            }
+            
+            document.getElementById('quiz-score').textContent = `Score: ${appState.quiz.score}`;
+
+            setTimeout(() => {
+                 if (appState.quiz.inProgress) {
+                    appState.quiz.currentQuestionIndex++;
+                    displayCurrentQuestion();
+                 }
+            }, isTimeout ? 2000 : 1500);
+        }
+
+        function handleVisualAnswerClick(cellEl) {
+            if (!appState.quiz.inProgress || !cellEl) return; 
+            
+            stopTimer();
+            
+            const q = appState.quiz.questions[appState.quiz.currentQuestionIndex];
+            if (!q || q.visualType !== 'note-location') return;
+
+            const clickedStrIdx = parseInt(cellEl.dataset.string);
+            
+            const activePsg = appState.currentNeck === 'c6' ? psg_c6 : psg_e9;
+            const tempPsg = activePsg.getCopy(); 
+            if (q.mechCombo) {
+                const mechs = q.mechCombo.split('+');
+                const actuated = {};
+                mechs.forEach(m => { if (tempPsg.pedals[m]) actuated[m] = true; });
+                tempPsg.applyActuatedState(actuated);
+            }
+            const clickedNoteData = tempPsg.getNoteAt(clickedStrIdx, parseInt(cellEl.dataset.fret));
+            const clickedNoteName = clickedNoteData.note ? clickedNoteData.note.getName() : null;
+            
+            const isCorrect = clickedStrIdx === q.strIdx && clickedNoteName === q.targetNoteName;
+
+            document.querySelectorAll('#quiz-fretboard-container .quiz-cell.clickable').forEach(cell => {
+                cell.onclick = null; 
+                cell.classList.remove('clickable');
+                cell.classList.add('disabled'); 
+            });
+            
+            if (isCorrect) {
+                cellEl.classList.add('correct');
+                if (!q.isRetry) appState.quiz.score++;
+                q.isRetry = false; 
+            } else {
+                cellEl.classList.add('incorrect');
+                
+                document.querySelectorAll(`#quiz-fretboard-container .quiz-cell[data-string="${q.strIdx}"]`).forEach(cell => {
+                    const fret = parseInt(cell.dataset.fret);
+                    const noteData = tempPsg.getNoteAt(q.strIdx, fret);
+                    if (noteData.note?.getName() === q.targetNoteName) {
+                        cell.classList.add('correct', 'revealed-text');
+                        const textSpan = document.createElement('span');
+                        textSpan.textContent = q.targetNoteName || '?';
+                        cell.innerHTML = '';
+                        cell.appendChild(textSpan);
+                    }
+                });
+
+                if (!q.isRetry) {
+                   q.isRetry = true;
+                   if (!appState.quiz.isReviewingMissed) {
+                       appState.quiz.missedQuestions.push({...q}); 
+                       const reinsertIndex = Math.min(appState.quiz.currentQuestionIndex + 4, appState.quiz.questions.length);
+                       appState.quiz.questions.splice(reinsertIndex, 0, q); 
+                   }
+                }
+            }
+            document.getElementById('quiz-score').textContent = `Score: ${appState.quiz.score}`;
+
+            setTimeout(() => {
+                if (appState.quiz.inProgress) { 
+                    appState.quiz.currentQuestionIndex++;
+                    displayCurrentQuestion();
+                }
+            }, 2000);
+        }
+
+        function calculateFretWidths(maxFret) {
+            const fretPositions = [0];
+            const scaleLength = 100;
+            for (let n = 1; n <= maxFret; n++) {
+                const prevPos = fretPositions[n - 1];
+                const remainingLength = scaleLength - prevPos;
+                const fretOffset = remainingLength / FRET_RATIO;
+                fretPositions[n] = prevPos + fretOffset;
+            }
+            const totalDisplayedLength = fretPositions[maxFret];
+            if (totalDisplayedLength === 0) return [];
+            const widths = [];
+            for (let n = 1; n <= maxFret; n++) {
+                const width = fretPositions[n] - fretPositions[n - 1];
+                widths.push((width / totalDisplayedLength) * 100);
+            }
+            return widths;
+        }
+
+        function createGripDiagram(question) {
+            const wrapper = document.getElementById('quiz-grip-diagram-wrapper');
+            wrapper.innerHTML = '';
+            const activePsg = appState.currentNeck === 'c6' ? psg_c6 : psg_e9;
+
+            const diagramContainer = document.createElement('div');
+            diagramContainer.className = 'flex flex-col gap-1 bg-slate-700 p-2 rounded-lg shadow-inner';
+
+            if (question.strings) {
+                question.strings.forEach((tone, index) => {
+                    const stringRow = document.createElement('div');
+                    stringRow.className = 'flex items-center gap-2 text-sm';
+
+                    const stringLabel = document.createElement('span');
+                    stringLabel.className = 'w-6 text-right font-mono text-slate-400';
+                    stringLabel.textContent = activePsg.stringNames[index];
+                    
+                    const toneCell = document.createElement('div');
+                    toneCell.className = 'w-12 h-6 flex items-center justify-center rounded font-bold';
+
+                    if (index === question.strIdx) {
+                        toneCell.textContent = '?';
+                        toneCell.classList.add('unknown');
+                    } else if (tone) {
+                        toneCell.textContent = tone;
+                        toneCell.classList.add(tone);
+                    } else {
+                        toneCell.textContent = '-';
+                        toneCell.classList.add('bg-slate-600', 'text-slate-500', 'font-normal');
+                    }
+                    stringRow.appendChild(stringLabel);
+                    stringRow.appendChild(toneCell);
+                    diagramContainer.appendChild(stringRow);
+                });
+            }
+            wrapper.appendChild(diagramContainer);
+        }
+
+        function createQuizFretboard(psgInstance, question) {
+            const container = document.getElementById('quiz-fretboard-container');
+            if (!container) return;
+            container.innerHTML = '';
+
+            const tempPsg = psgInstance.getCopy();
+            if (question.mechCombo) {
+                const mechs = question.mechCombo.split('+');
+                const actuated = {};
+                mechs.forEach(m => { if(tempPsg.pedals[m]) actuated[m] = true; });
+                tempPsg.applyActuatedState(actuated);
+            }
+
+            let maxFret = (question.fret !== undefined && question.fret > 12) ? 24 : 12;
+            if (appState.quiz.quizMode === 'practice') {
+                maxFret = appState.quiz.fretRange === 24 ? 24 : 12;
+            } else {
+                maxFret = appState.quiz.difficultyLevel >= 3 ? 24 : 12;
+            }
+            const fretWidthPercentages = calculateFretWidths(maxFret);
+
+            const tbl = document.createElement('table');
+            tbl.className = "border-collapse border border-slate-600 table-fixed w-full";
+            const minTableWidth = (maxFret * 2.5) + 3 + 2.5;
+            tbl.style.minWidth = `${minTableWidth}rem`;
+
+            const thead = tbl.createTHead();
+            const hr = thead.insertRow();
+            const strTh = hr.insertCell();
+            strTh.className = "p-1 text-center font-semibold text-sky-300 border border-slate-600 sticky left-0 bg-slate-800 z-10";
+            strTh.style.width = "2.5rem";
+
+            const nutTh = document.createElement('th');
+            nutTh.className = "p-1 text-center font-mono text-xs text-slate-400 border border-slate-600 relative";
+            nutTh.style.width = "3rem";
+            nutTh.textContent = "0";
+            hr.appendChild(nutTh);
+            
+            for (let f = 1; f <= maxFret; f++) {
+                const th = document.createElement('th');
+                th.className = "p-1 text-center font-mono text-xs text-slate-400 border border-slate-600 relative";
+                th.textContent = f.toString();
+                if (fretWidthPercentages.length >= f && fretWidthPercentages[f-1] > 0) {
+                    th.style.width = `${fretWidthPercentages[f-1]}%`;
+                } else {
+                    th.style.minWidth = '2rem';
+                }
+                if (fretMarkerPositions.includes(f)) {
+                     th.classList.add(doubleDotFrets.includes(f) ? 'fret-marker-double-dot' : 'fret-marker-dot');
+                }
+                hr.appendChild(th);
+            }
+
+            const tbody = tbl.createTBody();
+            for (let s = 0; s < tempPsg.stringNames.length; s++) {
+                const tr = tbody.insertRow();
+                const th = tr.insertCell();
+                th.className = "p-1 text-center font-semibold text-xs text-sky-300 border border-slate-600 sticky left-0 bg-slate-800 z-10"; 
+                th.textContent = tempPsg.stringNames[s];
+
+                for (let f = 0; f <= maxFret; f++) {
+                    const td = tr.insertCell();
+                    td.className = "quiz-cell p-1 h-8 border border-slate-700 text-center font-mono text-xs relative text-slate-300";
+                    if (f === 0) td.classList.add("nut-line");
+                    td.dataset.string = s.toString();
+                    td.dataset.fret = f.toString();
+                    td.dataset.id = `s${s}-f${f}`;
+                    
+                    if (f > 0) {
+                       if ((f-1) % 12 === 0) td.classList.add("fret-bar-octave");
+                       else if (fretMarkerPositions.includes(f-1)) td.classList.add("fret-bar-highlighted");
+                    }
+
+                    const noteData = tempPsg.getNoteAt(s, f);
+                    const noteName = noteData.note ? noteData.note.getName() : null;
+                    if (noteData.isOutOfTune) td.classList.add('opacity-50', 'italic');
+
+                    const textSpan = document.createElement('span');
+                    textSpan.className = 'relative z-10';
+                    td.appendChild(textSpan);
+
+                    if ((question.visualType === 'note-identification' || question.visualType === 'function-id') && s === question.strIdx && f === question.fret) {
+                        textSpan.textContent = "?";
+                        td.classList.add('highlighted');
+                    } else if (question.visualType === 'function-id' && noteName === question.rootNoteName) {
+                        td.classList.add('root-highlight');
+                        textSpan.textContent = noteName;
+                    } else if (question.visualType === 'note-location') {
+                        td.classList.add('clickable');
+                        td.onclick = (e) => handleVisualAnswerClick(e.currentTarget);
+                    }
+                }
+            }
+            container.appendChild(tbl);
+        }
+
+        function displayCurrentQuestion() {
+            if (appState.quiz.timerId) clearTimeout(appState.quiz.timerId);
+
+            if (appState.quiz.currentQuestionIndex >= appState.quiz.questions.length) {
+                showQuizResults();
+                return;
+            }
+            
+            const q = appState.quiz.questions[appState.quiz.currentQuestionIndex];
+            if (!q) { showQuizResults(); return; }
+
+            document.getElementById('quiz-question-count').textContent = `Question: ${appState.quiz.currentQuestionIndex + 1} / ${appState.quiz.questions.length}`; 
+            document.getElementById('quiz-score').textContent = `Score: ${appState.quiz.score}`;
+            document.getElementById('quiz-question-text').textContent = q.question;
+            
+            const mechIndicator = document.getElementById('quizMechIndicator');
+            mechIndicator.style.display = q.mechCombo ? 'block' : 'none';
+            if (q.mechCombo) mechIndicator.textContent = `Mechanisms Engaged: ${q.mechCombo}`;
+
+            const answersContainer = document.getElementById('quiz-answers-container');
+            const chromaticContainer = document.getElementById('quiz-chromatic-container');
+            const visualWrapper = document.getElementById('quiz-visual-wrapper');
+            const gripWrapper = document.getElementById('quiz-grip-diagram-wrapper');
+            
+            answersContainer.innerHTML = '';
+            chromaticContainer.style.display = 'none';
+            visualWrapper.style.display = 'none';
+            gripWrapper.style.display = 'none';
+            
+            chromaticContainer.querySelectorAll('button').forEach(btn => {
+                btn.disabled = false;
+                btn.className = 'p-2 sm:p-3 rounded-md bg-slate-700 font-bold hover:bg-slate-600 transition-colors';
+                btn.onclick = (e) => handleAnswerClick(e.target);
+            });
+
+            if (q.visualType === 'note-identification' || q.visualType === 'note-location' || q.visualType === 'function-id') {
+                 visualWrapper.style.display = 'block';
+                 createQuizFretboard(appState.currentNeck === 'c6' ? psg_c6 : psg_e9, q);
+                 if ((q.visualType === 'note-identification' || q.visualType === 'function-id') && q.strIdx !== undefined && q.fret !== undefined) {
+                     const targetCell = visualWrapper.querySelector(`.quiz-cell[data-string="${q.strIdx}"][data-fret="${q.fret}"]`);
+                     if (targetCell) targetCell.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                 }
+            } else if (q.visualType === 'dynamic-grip-visual') {
+                gripWrapper.style.display = 'flex';
+                createGripDiagram(q);
+            }
+            
+            if (q.visualType !== 'note-location') {
+                 const targetContainer = q.useChromaticOptions ? chromaticContainer : answersContainer;
+                 targetContainer.style.display = 'grid';
+                 if (!q.useChromaticOptions) {
+                    (q.options || []).forEach(option => {
+                        const button = document.createElement('button');
+                        button.className = "p-4 rounded-md bg-slate-700 text-lg font-medium hover:bg-slate-600 transition-all text-left text-slate-200";
+                        button.textContent = option;
+                        button.dataset.answer = option;
+                        button.onclick = (e) => handleAnswerClick(e.target);
+                        targetContainer.appendChild(button);
+                    });
+                 }
+            }
+            
+            const timerWrapper = document.getElementById('quizTimerBarWrapper');
+            if (appState.quiz.isTimed) {
+                timerWrapper.style.display = 'block';
+                const timerBar = document.getElementById('quizTimerBar');
+                timerBar.classList.remove('paused');
+                timerBar.style.animation = 'none';
+                void timerBar.offsetWidth; // Trigger reflow
+                timerBar.style.animation = `quizTimerShrink ${appState.quiz.timerDuration / 1000}s linear forwards`;
+                
+                appState.quiz.timerId = window.setTimeout(() => handleAnswerClick(null), appState.quiz.timerDuration);
+            } else {
+                timerWrapper.style.display = 'none';
+            }
+        }
+
+        function showQuizResults() {
+            document.getElementById('quiz-interface-wrapper').style.display = 'none';
+            const resultsWrapper = document.getElementById('quiz-results-wrapper');
+            resultsWrapper.style.display = 'block';
+
+            const total = appState.quiz.isReviewingMissed ? appState.quiz.questions.length : appState.quiz.totalQuestions;
+            const score = Math.min(appState.quiz.score, total > 0 ? total : 0);
+            const percentage = total > 0 ? (score / total) * 100 : 0;
+            
+            document.getElementById('quiz-final-score').textContent = `Final Score: ${score} / ${total}`;
+            
+            const commentEl = document.getElementById('quiz-results-comment');
+            if (percentage === 100) commentEl.textContent = "Perfect score! You're a true master of the neck.";
+            else if (percentage >= 90) commentEl.textContent = "Excellent work! Your knowledge is impressive.";
+            else if (percentage >= 70) commentEl.textContent = "Great job! You've got a solid understanding of the material.";
+            else if (percentage >= 50) commentEl.textContent = "Good effort. A little more practice and you'll be hitting all the right notes.";
+            else commentEl.textContent = "Keep practicing! Every mistake is a learning opportunity. You'll get there.";
+            
+            const reviewBtn = document.getElementById('quiz-review-missed-btn');
+            reviewBtn.style.display = (appState.quiz.missedQuestions.length > 0 && !appState.quiz.isReviewingMissed) ? 'inline-block' : 'none';
+            
+            appState.quiz.inProgress = false; 
+            if (appState.quiz.timerId) clearTimeout(appState.quiz.timerId);
+        }
+
+        function renderQuizUI() {
+            const setupWrapper = document.getElementById('quiz-setup-wrapper');
+            const interfaceWrapper = document.getElementById('quiz-interface-wrapper');
+            const resultsWrapper = document.getElementById('quiz-results-wrapper');
+            
+            if (appState.quiz.inProgress) {
+                setupWrapper.style.display = 'none';
+                interfaceWrapper.style.display = 'block';
+                resultsWrapper.style.display = 'none';
+                document.getElementById('quiz-interface-header').textContent = `${appState.currentNeck.toUpperCase()} Quiz${appState.quiz.isReviewingMissed ? ' (Review)' : ''}`;
+                displayCurrentQuestion();
+            } else {
+                setupWrapper.style.display = 'block';
+                interfaceWrapper.style.display = 'none';
+                resultsWrapper.style.display = 'none';
+                document.getElementById('quiz-setup-header').textContent = `${appState.currentNeck.toUpperCase()} Quiz Setup`;
+            }
+        }
+
+        function startQuiz() {
+            const modeSelect = document.getElementById('quizModeSelect');
+            const difficultySelect = document.getElementById('quizDifficultySelect');
+            const fretRangeSelect = document.getElementById('quizFretRangeSelect');
+            const numQuestionsInput = document.getElementById('quiz-num-questions');
+            const fluencySelect = document.getElementById('fluencyModeSelect');
+            const errorP = document.getElementById('quiz-start-error');
+            
+            errorP.style.display = 'none';
+            
+            appState.quiz.quizMode = modeSelect.value;
+            if (appState.quiz.quizMode === 'practice') {
+                appState.quiz.fretRange = parseInt(fretRangeSelect.value);
+                appState.quiz.categories = Array.from(document.querySelectorAll('input[name="quizCategory"]:checked')).map(cb => cb.value);
+                if (appState.quiz.categories.length === 0) {
+                    errorP.textContent = 'Please select at least one category for Practice Mode.';
+                    errorP.style.display = 'block';
+                    return;
+                }
+            } else {
+                appState.quiz.difficultyLevel = parseInt(difficultySelect.value);
+            }
+
+            appState.quiz.totalQuestions = Math.max(1, Math.min(50, parseInt(numQuestionsInput.value)));
+            numQuestionsInput.value = appState.quiz.totalQuestions.toString();
+
+            const fluencyValue = fluencySelect.value;
+            appState.quiz.isTimed = fluencyValue !== 'off';
+            if (fluencyValue === 'easy') appState.quiz.timerDuration = 15000;
+            else if (fluencyValue === 'medium') appState.quiz.timerDuration = 10000;
+            else appState.quiz.timerDuration = 7000;
+
+            const startBtn = document.getElementById('quiz-start-btn');
+            startBtn.textContent = "Generating...";
+            startBtn.disabled = true;
+
+            setTimeout(() => {
+                appState.quiz.questions = generateQuestions();
+                if (!appState.quiz.questions || appState.quiz.questions.length === 0) {
+                     errorP.textContent = 'Error: Could not generate any questions. Try different settings.';
+                     errorP.style.display = 'block';
+                     startBtn.textContent = 'Start Quiz';
+                     startBtn.disabled = false; 
+                     return;
+                }
+                appState.quiz.totalQuestions = appState.quiz.questions.length;
+                appState.quiz.inProgress = true;
+                appState.quiz.currentQuestionIndex = 0;
+                appState.quiz.score = 0;
+                appState.quiz.missedQuestions = [];
+                appState.quiz.isReviewingMissed = false;
+                startBtn.textContent = 'Start Quiz';
+                startBtn.disabled = false;
+                renderQuizUI();
+            }, 50);
+        }
+
+        function startMissedReview() {
+            if (appState.quiz.missedQuestions.length === 0) return;
+            appState.quiz.questions = shuffle(appState.quiz.missedQuestions.map(q => ({...q, isRetry: false})));
+            appState.quiz.missedQuestions = [];
+            appState.quiz.currentQuestionIndex = 0;
+            appState.quiz.score = 0;
+            appState.quiz.isReviewingMissed = true;
+            appState.quiz.inProgress = true;
+            appState.quiz.totalQuestions = appState.quiz.questions.length;
+            renderQuizUI();
+        }
+
+        function exitQuiz() {
+            appState.quiz.inProgress = false;
+            if (appState.quiz.timerId) clearTimeout(appState.quiz.timerId);
+            renderQuizUI();
+        }
+
+        function openSettingsModal() {
+            document.getElementById('settings-modal').style.display = 'flex';
+            populateSettingsForm('c6', psg_c6);
+            populateSettingsForm('e9', psg_e9);
+            showModalTab(appState.currentNeck);
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').style.display = 'none';
+        }
+
+        function showModalTab(neckId) {
+            document.getElementById('c6-editor-pane').classList.toggle('active', neckId === 'c6');
+            document.getElementById('modal-tab-c6').classList.toggle('active', neckId === 'c6');
+            document.getElementById('e9-editor-pane').classList.toggle('active', neckId === 'e9');
+            document.getElementById('modal-tab-e9').classList.toggle('active', neckId === 'e9');
+            document.getElementById('settings-modal-title').textContent = `${neckId.toUpperCase()} Copedent Settings`;
+        }
+
+        function populateSettingsForm(neckId, psgInstance) {
+            const stringsWrapper = document.getElementById(`${neckId}-open-strings-wrapper`);
+            if (!stringsWrapper) return;
+            stringsWrapper.innerHTML = '';
+            for (let i = 0; i < 10; i++) {
+                 const note = psgInstance.notes[i] || '';
+                 const div = document.createElement('div');
+                 div.className = 'text-center';
+                 div.innerHTML = `
+                    <label for="s${i + 1}-${neckId}" class="block text-sm font-medium text-slate-400 mb-1">Str ${i + 1}</label>
+                    <input type="text" id="s${i + 1}-${neckId}" class="modal-text-input text-center" value="${note}" title="Open note for String ${i + 1} (e.g., E4, G#3)">
+                `;
+                 stringsWrapper.appendChild(div);
+            }
+
+            const mechWrapper = document.getElementById(`${neckId}-mechanisms-wrapper`);
+            if (!mechWrapper) return;
+            mechWrapper.innerHTML = '';
+            psgInstance.allMechanisms.forEach(mechName => {
+                 const changes = psgInstance.pedals[mechName] || [];
+                 const paddedChanges = Array(10).fill(0).map((_, i) => changes[i] || 0);
+                 addMechanismRow(neckId, mechName, paddedChanges);
+            });
+
+            const splitsWrapper = document.getElementById(`${neckId}-splits-wrapper`);
+            if (!splitsWrapper) return;
+            splitsWrapper.innerHTML = '';
+            const splits = psgInstance.rules.splits || [];
+            splits.forEach(splitRule => {
+                addSplitRow(neckId, splitRule);
+            });
+            
+            updateAllSplitSelects(neckId); 
+        }
+
+        function addMechanismRow(neckId, mechName = '', changes = []) {
+            const mechWrapper = document.getElementById(`${neckId}-mechanisms-wrapper`);
+            if (!mechWrapper) return;
+            const row = document.createElement('div');
+            row.className = 'mech-row flex flex-wrap items-center gap-x-3 gap-y-2 p-2 bg-slate-700 rounded-md';
+
+            const nameInput = document.createElement('input');
+            nameInput.type = 'text';
+            nameInput.className = 'modal-text-input mech-name-input w-full sm:w-28';
+            nameInput.value = mechName;
+            nameInput.placeholder = 'Name (e.g. P1)';
+            nameInput.title = 'Unique name for this pedal or lever';
+            nameInput.addEventListener('input', () => updateAllSplitSelects(neckId)); 
+            row.appendChild(nameInput);
+
+            const changesDiv = document.createElement('div');
+            changesDiv.className = 'flex-grow grid grid-cols-10 gap-1';
+            for (let i = 0; i < 10; i++) {
+                const div = document.createElement('div');
+                div.className = 'text-center min-w-[2.5rem]';
+                div.innerHTML = `
+                    <label class="block text-xs text-slate-400">${i + 1}</label>
+                    <input type="number" class="modal-number-input mech-change-input w-full" value="${changes[i] !== undefined ? changes[i] : 0}" title="Half-step change for String ${i+1}">
+                `;
+                changesDiv.appendChild(div);
+            }
+            row.appendChild(changesDiv);
+
+            const removeBtn = document.createElement('button');
+            removeBtn.className = 'px-2 py-1.5 rounded-md bg-red-600 text-white text-xs font-semibold hover:bg-red-500';
+            removeBtn.innerHTML = '&times;';
+            removeBtn.title = `Remove mechanism '${mechName || 'New'}'`;
+            removeBtn.onclick = () => {
+                row.remove();
+                updateAllSplitSelects(neckId);
+            };
+            row.appendChild(removeBtn);
+            mechWrapper.appendChild(row);
+        }
+
+        function addSplitRow(neckId, splitRule = {}) {
+            const wrapper = document.getElementById(`${neckId}-splits-wrapper`);
+            if (!wrapper) return;
+            const row = document.createElement('div');
+            row.className = 'split-row flex items-center gap-2 p-2 bg-slate-700 rounded-md';
+            
+            const psg = neckId === 'c6' ? psg_c6 : psg_e9;
+            const numStrings = psg ? psg.stringNames.length : 10;
+
+            const stringSelect = document.createElement('select');
+            stringSelect.className = 'modal-text-input split-string-select w-20 text-sm';
+            stringSelect.innerHTML = `<option value="">Str</option>` + Array.from({ length: numStrings }, (_, i) => `<option value="${i}" ${splitRule.stringIndex === i ? 'selected' : ''}>${i + 1}</option>`).join('');
+            
+            const mech1Select = document.createElement('select');
+            mech1Select.className = 'modal-text-input split-mech1-select flex-1 text-sm';
+            
+            const mech2Select = document.createElement('select');
+            mech2Select.className = 'modal-text-input split-mech2-select flex-1 text-sm';
+            
+            updateAllSplitSelects(neckId);
+            mech1Select.value = splitRule.mech1 || '';
+            mech2Select.value = splitRule.mech2 || '';
+
+            const removeBtn = document.createElement('button');
+            removeBtn.className = 'px-2 py-1.5 rounded-md bg-red-600 text-white text-xs font-semibold hover:bg-red-500';
+            removeBtn.innerHTML = '&times;';
+            removeBtn.onclick = () => row.remove();
+
+            row.append(stringSelect, mech1Select, mech2Select, removeBtn);
+            wrapper.appendChild(row);
+        }
+
+        function getMechNamesFromForm(neckId) {
+            const mechWrapper = document.getElementById(`${neckId}-mechanisms-wrapper`);
+            if (!mechWrapper) return [];
+            return Array.from(mechWrapper.querySelectorAll('.mech-name-input'))
+                .map(input => input.value.trim())
+                .filter(name => name);
+        }
+
+        function updateAllSplitSelects(neckId) {
+            const currentMechNames = getMechNamesFromForm(neckId);
+            const optionsHtml = `<option value="">--Mech--</option>` + currentMechNames.map(mech => `<option value="${mech}">${mech}</option>`).join('');
+            
+            const splitsWrapper = document.getElementById(`${neckId}-splits-wrapper`);
+            if (!splitsWrapper) return;
+
+            splitsWrapper.querySelectorAll('.split-mech1-select, .split-mech2-select').forEach(select => {
+                const currentVal = select.value;
+                select.innerHTML = optionsHtml;
+                select.value = currentMechNames.includes(currentVal) ? currentVal : "";
+            });
+        }
+
+        function handleSaveCopedent(neckId) {
+            const newCopedent = { openStrings: [], mechanisms: {}, splits: [] };
+            let isValid = true;
+            document.querySelectorAll(`#${neckId}-editor-pane .border-red-500`).forEach(el => el.classList.remove('border-red-500'));
+
+            let tempOpenStrings = [];
+            for (let i = 0; i < 10; i++) {
+                const input = document.getElementById(`s${i + 1}-${neckId}`);
+                const value = input.value.trim();
+                if (value && /^[A-G][#b]?[0-9]$/.test(value)) {
+                    tempOpenStrings[i] = value;
+                } else if (value !== '') {
+                    input.classList.add('border-red-500');
+                    isValid = false;
+                    tempOpenStrings[i] = null;
+                } else {
+                    tempOpenStrings[i] = null;
+                }
+            }
+            const lastValidStringIndex = tempOpenStrings.map(s => !!s).lastIndexOf(true);
+            newCopedent.openStrings = tempOpenStrings.slice(0, lastValidStringIndex + 1);
+
+            const mechNames = new Set();
+            document.getElementById(`${neckId}-mechanisms-wrapper`).querySelectorAll('.mech-row').forEach(row => {
+                const nameInput = row.querySelector('.mech-name-input');
+                const mechName = nameInput.value.trim();
+                let mechChanges = [];
+                let mechIsValid = true;
+                row.querySelectorAll('.mech-change-input').forEach(inputEl => {
+                    const input = inputEl;
+                    const val = parseInt(input.value);
+                    if (isNaN(val)) {
+                        input.classList.add('border-red-500');
+                        mechIsValid = false;
+                    }
+                    mechChanges.push(isNaN(val) ? 0 : val);
+                });
+                if (mechName) {
+                    if (mechNames.has(mechName)) {
+                        nameInput.classList.add('border-red-500');
+                        isValid = false;
+                    } else {
+                        mechNames.add(mechName);
+                        if (mechIsValid) newCopedent.mechanisms[mechName] = mechChanges.slice(0, newCopedent.openStrings.length);
+                        else isValid = false;
+                    }
+                } else if (mechChanges.some(c => c !== 0)) {
+                    nameInput.classList.add('border-red-500');
+                    isValid = false;
+                }
+            });
+
+            document.getElementById(`${neckId}-splits-wrapper`).querySelectorAll('.split-row').forEach(row => {
+                const stringSelect = row.querySelector('.split-string-select');
+                const mech1Select = row.querySelector('.split-mech1-select');
+                const mech2Select = row.querySelector('.split-mech2-select');
+                const stringIndex = parseInt(stringSelect.value);
+                const mech1 = mech1Select.value;
+                const mech2 = mech2Select.value;
+                if (stringIndex >= 0 && mech1 && mech2 && mech1 !== mech2) {
+                    newCopedent.splits.push({ stringIndex, mech1, mech2 });
+                } else if (stringIndex >= 0 || mech1 || mech2) {
+                    isValid = false;
+                    if(isNaN(stringIndex)) stringSelect.classList.add('border-red-500');
+                    if(!mech1) mech1Select.classList.add('border-red-500');
+                    if(!mech2) mech2Select.classList.add('border-red-500');
+                }
+            });
+
+            if (isValid) {
+                saveCopedent(neckId, newCopedent);
+                location.reload();
+            }
+        }
+
+        function handleResetCopedent(neckId) {
+            showConfirmationModal(`Reset ${neckId.toUpperCase()} copedent to default?`, () => {
+                resetCopedent(neckId);
+                location.reload();
+            });
+        }
+
+        function openHelpModal() { document.getElementById('help-modal').style.display = 'flex'; }
+        function closeHelpModal() { document.getElementById('help-modal').style.display = 'none'; }
+
+
+        document.addEventListener('DOMContentLoaded', function () {
+            try {
+                psg_c6 = new PedalSteelGuitar(loadCopedent('c6'), C6_EXCLUSIVITY_RULES);
+                psg_e9 = new PedalSteelGuitar(loadCopedent('e9'), E9_EXCLUSIVITY_RULES);
+            } catch (error) {
+                 document.body.innerHTML = `<div class="p-4 bg-red-800 text-white text-center">Failed to initialize application. Please reset copedent settings.</div>`;
+                 return;
+            }
+
+            const selectC6 = document.getElementById('select-c6');
+            const selectE9 = document.getElementById('select-e9');
+
+            const switchNeck = (neckId) => {
+                if (appState.currentNeck === neckId) return;
+                const action = () => {
+                    if (appState.quiz.inProgress) exitQuiz();
+                    appState.currentNeck = neckId;
+                    selectC6.classList.toggle('bg-sky-600', neckId === 'c6');
+                    selectC6.classList.toggle('text-white', neckId === 'c6');
+                    selectC6.classList.toggle('bg-slate-800', neckId !== 'c6');
+                    selectC6.classList.toggle('text-slate-300', neckId !== 'c6');
+                    selectE9.classList.toggle('bg-sky-600', neckId === 'e9');
+                    selectE9.classList.toggle('text-white', neckId === 'e9');
+                    selectE9.classList.toggle('bg-slate-800', neckId !== 'e9');
+                    selectE9.classList.toggle('text-slate-300', neckId !== 'e9');
+                    renderQuizUI();
+                };
+                if (appState.quiz.inProgress) {
+                   showConfirmationModal("Switching necks will quit the current quiz. Continue?", action);
+                } else {
+                   action();
+                }
+            };
+            selectC6.addEventListener('click', () => switchNeck('c6'));
+            selectE9.addEventListener('click', () => switchNeck('e9'));
+            
+            document.getElementById('settings-button')?.addEventListener('click', openSettingsModal);
+            document.getElementById('modal-close-button')?.addEventListener('click', closeSettingsModal);
+            document.getElementById('help-button')?.addEventListener('click', openHelpModal);
+            document.getElementById('help-modal-close-button')?.addEventListener('click', closeHelpModal);
+            
+            document.getElementById('modal-tab-c6')?.addEventListener('click', () => showModalTab('c6'));
+            document.getElementById('modal-tab-e9')?.addEventListener('click', () => showModalTab('e9'));
+
+            document.getElementById('c6-add-mech')?.addEventListener('click', () => addMechanismRow('c6'));
+            document.getElementById('c6-add-split')?.addEventListener('click', () => addSplitRow('c6'));
+            document.getElementById('c6-save-copedent')?.addEventListener('click', () => handleSaveCopedent('c6'));
+            document.getElementById('c6-reset-copedent')?.addEventListener('click', () => handleResetCopedent('c6'));
+
+            document.getElementById('e9-add-mech')?.addEventListener('click', () => addMechanismRow('e9'));
+            document.getElementById('e9-add-split')?.addEventListener('click', () => addSplitRow('e9'));
+            document.getElementById('e9-save-copedent')?.addEventListener('click', () => handleSaveCopedent('e9'));
+            document.getElementById('e9-reset-copedent')?.addEventListener('click', () => handleResetCopedent('e9'));
+
+            document.getElementById('quiz-start-btn')?.addEventListener('click', startQuiz);
+            document.getElementById('quiz-quit-btn')?.addEventListener('click', () => showConfirmationModal("Are you sure you want to quit this quiz?", exitQuiz));
+            document.getElementById('quiz-restart-btn')?.addEventListener('click', () => {
+                appState.quiz.inProgress = false;
+                renderQuizUI();
+            });
+            document.getElementById('quiz-review-missed-btn')?.addEventListener('click', startMissedReview);
+            document.getElementById('quiz-exit-btn')?.addEventListener('click', exitQuiz);
+
+            document.getElementById('confirmation-modal-confirm')?.addEventListener('click', () => {
+                if (confirmationModalCallback) confirmationModalCallback();
+                hideConfirmationModal();
+            });
+            document.getElementById('confirmation-modal-cancel')?.addEventListener('click', hideConfirmationModal);
+            
+            const quizModeSelect = document.getElementById('quizModeSelect');
+            quizModeSelect?.addEventListener('change', () => {
+                const isPractice = quizModeSelect.value === 'practice';
+                document.getElementById('quiz-categories-fieldset').classList.toggle('hidden', !isPractice);
+                document.getElementById('fret-range-select-wrapper').classList.toggle('hidden', !isPractice);
+                document.getElementById('quizDifficultySelect').disabled = isPractice;
+                document.getElementById('quizDifficultySelect')?.parentElement.classList.toggle('opacity-50', isPractice);
+            });
+            quizModeSelect.dispatchEvent(new Event('change'));
+
+            renderQuizUI();
+        });
+    </script>
+<script type="module" src="/index.tsx"></script>
+</body>
+</html>

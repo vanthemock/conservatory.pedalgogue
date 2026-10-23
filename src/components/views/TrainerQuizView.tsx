@@ -26,12 +26,16 @@ import {
 } from '../ModularSection';
 import { Star, Check, X, RotateCcw } from 'lucide-react';
 import { WoodshedCockpitV2 } from './WoodshedCockpitV2';
+import { QuizWorkstationView } from './QuizWorkstationView';
+import { QUIZ_CATEGORIES_V2_META, loadQuizMasteryLedger } from '../../utils/ProceduralQuizEngine';
+import { QuizCategoryV2 } from '../../types/quizEngineV2';
 
 interface TrainerQuizViewProps {
   currentNeck: NeckType;
   psg: PedalSteelGuitar;
   onAuditionNote: (note: any) => void;
   onStrumGrip: (notesData: any[], mask?: any) => void;
+  onOpenCopedentStudio?: () => void;
 }
 
 export const TRAINER_MODULES_META: {
@@ -1421,10 +1425,12 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   currentNeck,
   psg,
   onAuditionNote,
-  onStrumGrip
+  onStrumGrip,
+  onOpenCopedentStudio
 }) => {
   const [engineVersion, setEngineVersion] = React.useState<'v2' | 'v1'>('v1');
   const [mode, setMode] = React.useState<'ear_academy' | 'levels' | 'custom' | 'timetrial'>('ear_academy');
+  const [focusedAppliedCategory, setFocusedAppliedCategory] = React.useState<QuizCategoryV2 | null>(null);
   const [earWorld, setEarWorld] = React.useState<number>(1);
   const [level, setLevel] = React.useState<number>(1);
   const [fretRange, setFretRange] = React.useState<number>(12);
@@ -2106,7 +2112,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               key={sectionId}
               id={sectionId}
               title="Ear Trainer & Pedal Steel Applied Studies Arena"
-              badge="8 Functional Ear Modules • 8 Pedal Steel Applied Modules"
+              badge="8 Functional Ear Modules • 12 Procedural Applied Studies Categories"
               isCollapsed={Boolean(layout.collapsed[sectionId])}
               onToggleCollapse={() => layout.toggleCollapse(sectionId)}
               onMoveUp={() => layout.moveSection(sectionId, 'up')}
@@ -2199,6 +2205,15 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   </div>
                 </div>
 
+                {mode === 'levels' ? (
+                  <QuizWorkstationView
+                    currentNeck={currentNeck}
+                    psg={psg}
+                    onOpenCopedentStudio={onOpenCopedentStudio}
+                    initialFocusedCategory={focusedAppliedCategory}
+                  />
+                ) : (
+                  <>
                 {/* Compact Tonic Key & Cadence Reference Bar */}
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
                   <div className="flex items-center gap-3 flex-wrap">
@@ -2972,6 +2987,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     ) : null}
                   </div>
                 )}
+                  </>
+                )}
               </div>
             </ModularSection>
           );
@@ -2993,7 +3010,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               key={sectionId}
               id={sectionId}
               title="Curriculum Mastery Matrix — Functional Ear vs. Pedal Steel Applied Studies"
-              badge="8 Functional Ear Modules • 8 Pedal Steel Applied Modules"
+              badge="8 Functional Ear Modules • 12 Procedural Applied Studies Categories"
               isCollapsed={Boolean(layout.collapsed[sectionId])}
               onToggleCollapse={() => layout.toggleCollapse(sectionId)}
               onMoveUp={() => layout.moveSection(sectionId, 'up')}
@@ -3058,52 +3075,73 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   </div>
                 </div>
 
-                {/* Section B: Pedal Steel Applied Studies */}
+                {/* Section B: Pedal Steel Applied Studies (Quiz Engine v2.0 — 12 Categories) */}
                 <div className="space-y-2.5">
                   <div className="pb-2 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="text-xs font-extrabold uppercase tracking-wider text-sky-400 font-mono">
-                        Track II — Pedal Steel Applied Studies (8 Instrument-Specific Modules)
+                        Track II — Pedal Steel Applied Studies v2.0 (12 Procedural Categories)
                       </h3>
                       <p className="text-[11px] text-slate-400">
-                        Physical copedent mechanics, pedal &amp; knee-lever pulls, split-tuning combinations, bar pocket dyads, multi-string grip anatomy, stationary-bar pivots, and staff-to-tab sight-reading.
+                        6 upgraded legacy fretboard/copedent categories + 6 multi-modal procedural categories (Fret-0 Math, Stationary-Bar Pivots, Bar Slant vs. Splits, Sight-Reading Routes, Aural Pedal Bends, and Cross-Neck Translation).
                       </p>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                    {appliedSteelMods.map(m => {
-                      const st = moduleStats[m.id] || { correct: 0, total: 0 };
-                      const pct = st.total > 0 ? Math.round((st.correct / st.total) * 100) : 0;
+                    {QUIZ_CATEGORIES_V2_META.map(cat => {
+                      const v2Ledger = loadQuizMasteryLedger();
+                      const catEntries = Object.values(v2Ledger).filter(
+                        n => n.neckId === currentNeck && n.category === cat.id
+                      );
+                      const totalAttempts = catEntries.reduce((acc, n) => acc + n.attempts, 0);
+                      const avgEwma =
+                        catEntries.length > 0
+                          ? Math.round(
+                              (catEntries.reduce((acc, n) => acc + n.ewmaAccuracy, 0) /
+                                catEntries.length) *
+                                100
+                            )
+                          : 0;
+                      const isNew = cat.group === 'suite_procedural';
+
                       return (
                         <div
-                          key={m.id}
+                          key={cat.id}
                           className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-2"
                         >
                           <div>
                             <div className="flex items-center justify-between gap-1">
-                              <span className="text-[10px] font-mono font-bold uppercase text-sky-400">
-                                {m.badge}
+                              <span
+                                className={`text-[10px] font-mono font-bold uppercase ${
+                                  isNew ? 'text-amber-400' : 'text-sky-400'
+                                }`}
+                              >
+                                {cat.shortBadge}
                               </span>
                               <span className="text-[10px] font-mono text-sky-300 font-bold">
-                                {st.total > 0 ? `${pct}% (${st.correct}/${st.total})` : 'Untested'}
+                                {totalAttempts > 0
+                                  ? `${avgEwma}% EWMA (${totalAttempts} tries)`
+                                  : 'Untested'}
                               </span>
                             </div>
-                            <div className="text-xs font-bold text-white mt-0.5">{m.label}</div>
-                            <p className="text-[10px] text-slate-400 mt-1">{m.desc}</p>
+                            <div className="text-xs font-bold text-white mt-0.5">
+                              {cat.title}
+                            </div>
+                            <p className="text-[10px] text-slate-400 mt-1">{cat.description}</p>
                           </div>
                           <button
                             type="button"
-                            data-testid={`practice-module-${m.id}`}
+                            data-testid={`practice-applied-v2-${cat.id}`}
                             onClick={() => {
-                              setMode('custom');
-                              setSelectedMods([m.id]);
+                              setFocusedAppliedCategory(cat.id);
+                              setMode('levels');
                               setSessionActive(false);
                               setSessionSummaryOpen(false);
                             }}
                             className="w-full py-1.5 rounded bg-slate-900 hover:bg-sky-600 border border-slate-700 text-[10px] font-mono font-bold text-sky-300 hover:text-white transition-colors cursor-pointer"
                           >
-                            Focus This Applied Steel Module
+                            Focus This Applied Category
                           </button>
                         </div>
                       );

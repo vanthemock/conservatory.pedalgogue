@@ -127,12 +127,18 @@ export class Note implements NoteLike {
   getFrequency(centOffset = 0): number {
     return 440 * Math.pow(2, (this.num - 69 + centOffset / 100) / 12);
   }
+
+  getInterval(rootNote: NoteLike): string {
+    const diff = (((this.num - rootNote.num) % 12) + 12) % 12;
+    return INTERVAL_MAP[diff] || 'R';
+  }
 }
 
 export class PedalSteelGuitar {
   copedentData: CopedentData;
   exclusivityRules: ExclusivityRules;
   notes: string[];
+  stringNames: string[];
   pedals: Record<string, number[]> = {};
   allMechanisms: string[] = [];
   splits: any[] = [];
@@ -143,6 +149,7 @@ export class PedalSteelGuitar {
     this.copedentData = JSON.parse(JSON.stringify(copedentData));
     this.exclusivityRules = JSON.parse(JSON.stringify(exclusivityRules || {}));
     this.notes = this.copedentData.openStrings;
+    this.stringNames = this.notes.map((_, idx) => String(idx + 1));
     const rawMechs = this.copedentData.mechanisms || {};
     const rawSplits = this.copedentData.splits || [];
 
@@ -427,6 +434,10 @@ export class Chord {
       if (t.note.equalIgnoreOctave(n)) return t.type;
     }
     return 0;
+  }
+
+  getStringMapping(notesData: (NoteCellData | null)[]): (string | number)[] {
+    return notesData.map(d => (d && d.note ? this.contains(d) : 0));
   }
 
   canBeMadeWith(notesArray: (NoteLike | null)[]): boolean {

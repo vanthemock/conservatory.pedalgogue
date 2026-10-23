@@ -2256,6 +2256,7 @@ export default function App() {
             psg={psg}
             onAuditionNote={handleTrainerAuditionNote}
             onStrumGrip={handleTrainerStrumGrip}
+            onOpenCopedentStudio={() => setIsCopedentStudioOpen(true)}
           />
         )}
       </main>

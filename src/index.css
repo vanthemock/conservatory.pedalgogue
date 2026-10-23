@@ -1131,3 +1131,13 @@ html.theme-light .engraved-rhythm-svg {
   page-break-inside: avoid;
 }
 
+@keyframes quizTimerShrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+
