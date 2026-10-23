@@ -765,87 +765,105 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
                 data-testid="rack-knee-levers-tier"
               >
                 {/* LEFT KNEE CLUSTER: Positioned towards the left portion of the fingerboard diagram */}
-                <div
-                  className="col-span-6 flex items-start gap-1 shrink-0"
-                  data-testid="rack-left-knee-cluster"
-                >
-                  {/* Extra LKL (to the left of LKL, rendered only when called for in copedent) */}
-                  <KneeSlotContainer
-                    items={kneeZones.leftOfLkl}
-                    onToggle={onPedalToggle}
-                    reserveWhenEmpty={false}
-                    hideFunctions={hideFunctions}
-                  />
-                  {/* Fixed LKL Slot (starts vertical, moves left) */}
-                  <KneeSlotContainer
-                    items={kneeZones.lkl}
-                    onToggle={onPedalToggle}
-                    reserveWhenEmpty={true}
-                    hideFunctions={hideFunctions}
-                  />
-                  {/* Fixed LKV Slot (starts horizontal, moves upward) */}
-                  <KneeSlotContainer
-                    items={kneeZones.lkv}
-                    onToggle={onPedalToggle}
-                    reserveWhenEmpty={true}
-                    hideFunctions={hideFunctions}
-                  />
-                  {/* Fixed LKR Slot (starts vertical, moves right) */}
-                  <KneeSlotContainer
-                    items={kneeZones.lkr}
-                    onToggle={onPedalToggle}
-                    reserveWhenEmpty={true}
-                    hideFunctions={hideFunctions}
-                  />
-                  {/* Extra LKR (to the right of LKR, rendered only when called for in copedent) */}
-                  <KneeSlotContainer
-                    items={kneeZones.rightOfLkr}
-                    onToggle={onPedalToggle}
-                    reserveWhenEmpty={false}
-                    hideFunctions={hideFunctions}
-                  />
+                <div className="col-span-6 flex flex-col gap-1 shrink-0">
+                  <div
+                    className="text-[9.5px] font-mono text-slate-400 px-1 flex items-center gap-1.5 select-none"
+                    title="Left Knee Levers: LKL = Left Knee Left · LKV = Left Knee Vertical (Upward) · LKR = Left Knee Right"
+                  >
+                    <span className="font-bold text-sky-400 uppercase">Left Knee:</span>
+                    <span>LKL (← Left) · LKV (↑ Up) · LKR (→ Right)</span>
+                  </div>
+                  <div
+                    className="flex items-start gap-1 shrink-0"
+                    data-testid="rack-left-knee-cluster"
+                  >
+                    {/* Extra LKL (to the left of LKL, rendered only when called for in copedent) */}
+                    <KneeSlotContainer
+                      items={kneeZones.leftOfLkl}
+                      onToggle={onPedalToggle}
+                      reserveWhenEmpty={false}
+                      hideFunctions={hideFunctions}
+                    />
+                    {/* Fixed LKL Slot (starts vertical, moves left) */}
+                    <KneeSlotContainer
+                      items={kneeZones.lkl}
+                      onToggle={onPedalToggle}
+                      reserveWhenEmpty={true}
+                      hideFunctions={hideFunctions}
+                    />
+                    {/* Fixed LKV Slot (starts horizontal, moves upward) */}
+                    <KneeSlotContainer
+                      items={kneeZones.lkv}
+                      onToggle={onPedalToggle}
+                      reserveWhenEmpty={true}
+                      hideFunctions={hideFunctions}
+                    />
+                    {/* Fixed LKR Slot (starts vertical, moves right) */}
+                    <KneeSlotContainer
+                      items={kneeZones.lkr}
+                      onToggle={onPedalToggle}
+                      reserveWhenEmpty={true}
+                      hideFunctions={hideFunctions}
+                    />
+                    {/* Extra LKR (to the right of LKR, rendered only when called for in copedent) */}
+                    <KneeSlotContainer
+                      items={kneeZones.rightOfLkr}
+                      onToggle={onPedalToggle}
+                      reserveWhenEmpty={false}
+                      hideFunctions={hideFunctions}
+                    />
+                  </div>
                 </div>
 
                 {/* RIGHT KNEE CLUSTER: Positioned towards the right portion of the fingerboard diagram */}
-                <div
-                  className="col-span-6 flex items-start gap-1 shrink-0 pl-4 sm:pl-12"
-                  data-testid="rack-right-knee-cluster"
-                >
-                  {/* Extra RKL (to the left of RKL, rendered only when called for in copedent) */}
-                  <KneeSlotContainer
-                    items={kneeZones.leftOfRkl}
-                    onToggle={onPedalToggle}
-                    reserveWhenEmpty={false}
-                    hideFunctions={hideFunctions}
-                  />
-                  {/* Fixed RKL Slot (starts vertical, moves left) */}
-                  <KneeSlotContainer
-                    items={kneeZones.rkl}
-                    onToggle={onPedalToggle}
-                    reserveWhenEmpty={true}
-                    hideFunctions={hideFunctions}
-                  />
-                  {/* Fixed RKV Slot (starts horizontal, moves upward) */}
-                  <KneeSlotContainer
-                    items={kneeZones.rkv}
-                    onToggle={onPedalToggle}
-                    reserveWhenEmpty={true}
-                    hideFunctions={hideFunctions}
-                  />
-                  {/* Fixed RKR Slot (starts vertical, moves right) */}
-                  <KneeSlotContainer
-                    items={kneeZones.rkr}
-                    onToggle={onPedalToggle}
-                    reserveWhenEmpty={true}
-                    hideFunctions={hideFunctions}
-                  />
-                  {/* Extra RKR (to the right of RKR, rendered only when called for in copedent) */}
-                  <KneeSlotContainer
-                    items={kneeZones.rightOfRkr}
-                    onToggle={onPedalToggle}
-                    reserveWhenEmpty={false}
-                    hideFunctions={hideFunctions}
-                  />
+                <div className="col-span-6 flex flex-col gap-1 shrink-0 pl-4 sm:pl-12">
+                  <div
+                    className="text-[9.5px] font-mono text-slate-400 px-1 flex items-center gap-1.5 select-none"
+                    title="Right Knee Levers: RKL = Right Knee Left · RKV = Right Knee Vertical (Upward) · RKR = Right Knee Right"
+                  >
+                    <span className="font-bold text-amber-400 uppercase">Right Knee:</span>
+                    <span>RKL (← Left) · RKV (↑ Up) · RKR (→ Right)</span>
+                  </div>
+                  <div
+                    className="flex items-start gap-1 shrink-0"
+                    data-testid="rack-right-knee-cluster"
+                  >
+                    {/* Extra RKL (to the left of RKL, rendered only when called for in copedent) */}
+                    <KneeSlotContainer
+                      items={kneeZones.leftOfRkl}
+                      onToggle={onPedalToggle}
+                      reserveWhenEmpty={false}
+                      hideFunctions={hideFunctions}
+                    />
+                    {/* Fixed RKL Slot (starts vertical, moves left) */}
+                    <KneeSlotContainer
+                      items={kneeZones.rkl}
+                      onToggle={onPedalToggle}
+                      reserveWhenEmpty={true}
+                      hideFunctions={hideFunctions}
+                    />
+                    {/* Fixed RKV Slot (starts horizontal, moves upward) */}
+                    <KneeSlotContainer
+                      items={kneeZones.rkv}
+                      onToggle={onPedalToggle}
+                      reserveWhenEmpty={true}
+                      hideFunctions={hideFunctions}
+                    />
+                    {/* Fixed RKR Slot (starts vertical, moves right) */}
+                    <KneeSlotContainer
+                      items={kneeZones.rkr}
+                      onToggle={onPedalToggle}
+                      reserveWhenEmpty={true}
+                      hideFunctions={hideFunctions}
+                    />
+                    {/* Extra RKR (to the right of RKR, rendered only when called for in copedent) */}
+                    <KneeSlotContainer
+                      items={kneeZones.rightOfRkr}
+                      onToggle={onPedalToggle}
+                      reserveWhenEmpty={false}
+                      hideFunctions={hideFunctions}
+                    />
+                  </div>
                 </div>
               </div>
             )}

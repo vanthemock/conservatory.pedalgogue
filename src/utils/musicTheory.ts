@@ -54,6 +54,69 @@ export const DURATION_DEFS: Record<string, { beats: number; code: string; symbol
   '16': { beats: 0.25, code: 'S', symbol: '♬', restSymbol: '𝄿', label: 'Sixteenth' }
 };
 
+export const CHORD_TYPES: Record<string, { name: string; symbol: string }> = {
+  M: { name: 'Major Triad', symbol: '' },
+  m: { name: 'Minor Triad', symbol: 'm' },
+  dom7: { name: 'Dominant 7th', symbol: '7' },
+  M7: { name: 'Major 7th', symbol: 'Maj7' },
+  m7: { name: 'Minor 7th', symbol: 'm7' },
+  '6': { name: 'Major 6th', symbol: '6' },
+  m6: { name: 'Minor 6th', symbol: 'm6' },
+  '6/9': { name: 'Major 6/9', symbol: '6/9' },
+  'm6/9': { name: 'Minor 6/9', symbol: 'm6/9' },
+  dom9: { name: 'Dominant 9th', symbol: '9' },
+  maj9: { name: 'Major 9th', symbol: 'Maj9' },
+  m9: { name: 'Minor 9th', symbol: 'm9' },
+  m11: { name: 'Minor 11th', symbol: 'm11' },
+  dom13: { name: 'Dominant 13th', symbol: '13' },
+  maj13: { name: 'Major 13th', symbol: 'Maj13' },
+  m13: { name: 'Minor 13th', symbol: 'm13' },
+  m7b5: { name: 'Half-Diminished (m7♭5)', symbol: 'm7♭5' },
+  dim7: { name: 'Diminished 7th (°7)', symbol: '°7' },
+  dim: { name: 'Diminished Triad', symbol: '°' },
+  aug: { name: 'Augmented Triad (+)', symbol: '+' },
+  'm(maj7)': { name: 'Minor-Major 7th', symbol: 'm(Maj7)' },
+  '7sus4': { name: 'Dominant 7sus4', symbol: '7sus4' },
+  '13sus4': { name: 'Dominant 13sus4', symbol: '13sus4' },
+  maj7s11: { name: 'Major 7th ♯11 (Lydian)', symbol: 'Maj7♯11' },
+  maj7s5: { name: 'Major 7th ♯5', symbol: 'Maj7♯5' },
+  '7b5': { name: 'Dominant 7♭5', symbol: '7♭5' },
+  '7s5': { name: 'Dominant 7♯5', symbol: '7♯5' },
+  '7b9': { name: 'Dominant 7♭9', symbol: '7♭9' },
+  '7s9': { name: 'Dominant 7♯9', symbol: '7♯9' },
+  '7s11': { name: 'Dominant 7♯11 (Lydian Dom)', symbol: '7♯11' },
+  '7alt': { name: 'Altered Dominant (7alt)', symbol: '7alt' }
+};
+
+export const SCALE_TYPES: Record<string, { name: string }> = {
+  ionian: { name: 'Major (Ionian)' },
+  mixolydian: { name: 'Mixolydian (Dominant 7)' },
+  dorian: { name: 'Dorian Minor' },
+  aeolian: { name: 'Natural Minor (Aeolian)' },
+  majorPentatonic: { name: 'Major Pentatonic' },
+  minorPentatonic: { name: 'Minor Pentatonic' },
+  countryBlues: { name: 'Country / Hybrid Blues' },
+  blues: { name: 'Blues Scale (Hexatonic)' },
+  lydian: { name: 'Lydian (♯4)' },
+  lydianDominant: { name: 'Lydian Dominant (♯4, ♭7)' },
+  melodicMinor: { name: 'Jazz Melodic Minor' },
+  harmonicMinor: { name: 'Harmonic Minor' },
+  bebopDominant: { name: 'Bebop Dominant' },
+  bebopMajor: { name: 'Bebop Major' },
+  altered: { name: 'Altered Dominant (Super Locrian)' },
+  halfWholeDim: { name: 'Half-Whole Diminished (Dom7♭9)' },
+  wholeHalfDim: { name: 'Whole-Half Diminished (°7)' },
+  wholeTone: { name: 'Whole Tone (Augmented)' },
+  phrygian: { name: 'Phrygian' },
+  phrygianDominant: { name: 'Phrygian Dominant' },
+  locrian: { name: 'Locrian (m7♭5)' },
+  locrianS2: { name: 'Locrian ♮2 (Half-Dim)' },
+  dorianB2: { name: 'Dorian ♭2' },
+  lydianAugmented: { name: 'Lydian Augmented' },
+  mixolydianB6: { name: 'Mixolydian ♭6 (Hindu)' },
+  harmonicMajor: { name: 'Harmonic Major' }
+};
+
 export function getRealisticFretWidths(maxFret = 24): number[] {
   const widths = [54]; // Fret 0 (Nut)
   for (let f = 1; f <= maxFret; f++) {

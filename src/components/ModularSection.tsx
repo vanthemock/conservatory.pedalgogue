@@ -278,8 +278,31 @@ export const ModularSection: React.FC<ModularSectionProps> = ({
   const effectiveCanMoveUp = canMoveUp !== undefined ? canMoveUp : isFirst !== undefined ? !isFirst : true;
   const effectiveCanMoveDown = canMoveDown !== undefined ? canMoveDown : isLast !== undefined ? !isLast : true;
 
+  const sectionRef = React.useRef<HTMLElement | null>(null);
+  const [justMovedDir, setJustMovedDir] = React.useState<'up' | 'down' | null>(null);
+
+  const triggerMoveFeedback = (dir: 'up' | 'down', callback?: () => void) => {
+    if (!callback) return;
+    callback();
+    setJustMovedDir(dir);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (sectionRef.current && typeof sectionRef.current.scrollIntoView === 'function') {
+          sectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      });
+    });
+  };
+
+  React.useEffect(() => {
+    if (!justMovedDir) return;
+    const timer = setTimeout(() => setJustMovedDir(null), 1100);
+    return () => clearTimeout(timer);
+  }, [justMovedDir]);
+
   return (
     <section
+      ref={sectionRef}
       data-module-id={id}
       draggable={Boolean(onDragStart)}
       onDragStart={e => {
@@ -298,12 +321,17 @@ export const ModularSection: React.FC<ModularSectionProps> = ({
         if (!onDrop) return;
         e.preventDefault();
         onDrop(id, id);
+        setJustMovedDir('up');
       }}
       onDragEnd={() => {
         if (onDragEnd) onDragEnd();
       }}
-      className={`console-unit transition-all ${
+      className={`console-unit transition-all duration-300 ${
         isDragOver ? 'ring-2 ring-amber-400 border-amber-400 bg-amber-950/15' : ''
+      } ${
+        justMovedDir
+          ? 'ring-2 ring-sky-400 border-sky-400 shadow-lg shadow-sky-500/20 bg-sky-950/20'
+          : ''
       } ${isDragging ? 'opacity-60' : ''} ${className}`}
     >
       {/* Module Header Bar (Drag Handle + Collapse Toggle + Reorder Controls) */}
@@ -337,6 +365,11 @@ export const ModularSection: React.FC<ModularSectionProps> = ({
             </span>
           </button>
           {badge && <div className="shrink-0">{badge}</div>}
+          {justMovedDir && (
+            <span className="px-1.5 py-0.5 rounded bg-sky-500/25 border border-sky-400/60 text-[10px] font-mono font-bold text-sky-200 animate-pulse shrink-0">
+              Moved {justMovedDir === 'up' ? '↑' : '↓'}
+            </span>
+          )}
           {subtitle && !isCollapsed && (
             <span className="hidden xl:inline text-[11px] text-slate-400 truncate">
               — {subtitle}
@@ -354,11 +387,11 @@ export const ModularSection: React.FC<ModularSectionProps> = ({
             {onMoveUp && (
               <button
                 type="button"
-                onClick={onMoveUp}
+                onClick={() => triggerMoveFeedback('up', onMoveUp)}
                 disabled={!effectiveCanMoveUp}
                 title="Move module up"
                 aria-label="Move module up"
-                className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 cursor-pointer transition-colors"
               >
                 <ArrowUp className="w-3 h-3" />
               </button>
@@ -366,11 +399,11 @@ export const ModularSection: React.FC<ModularSectionProps> = ({
             {onMoveDown && (
               <button
                 type="button"
-                onClick={onMoveDown}
+                onClick={() => triggerMoveFeedback('down', onMoveDown)}
                 disabled={!effectiveCanMoveDown}
                 title="Move module down"
                 aria-label="Move module down"
-                className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-30 cursor-pointer transition-colors"
               >
                 <ArrowDown className="w-3 h-3" />
               </button>

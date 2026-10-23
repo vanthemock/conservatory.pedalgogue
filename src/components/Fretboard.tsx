@@ -1,5 +1,5 @@
 import React from 'react';
-import { Volume2, Plus, ChevronLeft, ChevronRight, Play, Square } from 'lucide-react';
+import { Volume2, Plus, ChevronLeft, ChevronRight, Play, Square, ChevronDown, Send } from 'lucide-react';
 import {
   FretboardView,
   GripCandidate,
@@ -42,6 +42,13 @@ interface FretboardProps {
   onMobileFretboardModeChange: (mode: MobileFretboardMode) => void;
   onStrumGrip: () => void;
   onStampToTab: () => void;
+  onTransportToGripLab?: () => void;
+  onTransportToChords?: () => void;
+  onTransportToProgression?: () => void;
+  onTransportToChart?: () => void;
+  progressionCount?: number;
+  tabStepCount?: number;
+  isAudioPlayingPulse?: boolean;
   liveAudioText: string;
   isCollapsed?: boolean;
   onToggleCollapsed?: () => void;
@@ -76,6 +83,13 @@ export const Fretboard: React.FC<FretboardProps> = ({
   onMobileFretboardModeChange,
   onStrumGrip,
   onStampToTab,
+  onTransportToGripLab,
+  onTransportToChords,
+  onTransportToProgression,
+  onTransportToChart,
+  progressionCount = 0,
+  tabStepCount = 0,
+  isAudioPlayingPulse = false,
   liveAudioText,
   isCollapsed = false,
   onToggleCollapsed,
@@ -94,6 +108,36 @@ export const Fretboard: React.FC<FretboardProps> = ({
   const isBlindQuiz = Boolean(isQuizMode && quizConfig?.blindMode && !quizConfig?.isAnswered);
   const isSequenceMode = isProgressionMode || isChartMode || isTabMode;
   const numStrings = psg.notes.length;
+
+  const [isSendMenuOpen, setIsSendMenuOpen] = React.useState(false);
+  const sendMenuRef = React.useRef<HTMLDivElement | null>(null);
+  const [pluckedCellKey, setPluckedCellKey] = React.useState<string | null>(null);
+  const [isStrummingVisual, setIsStrummingVisual] = React.useState<boolean>(false);
+
+  React.useEffect(() => {
+    if (!isSendMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (sendMenuRef.current && !sendMenuRef.current.contains(e.target as Node)) {
+        setIsSendMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', handleOutside);
+    return () => window.removeEventListener('mousedown', handleOutside);
+  }, [isSendMenuOpen]);
+
+  const handleVisualStrumClick = () => {
+    setIsStrummingVisual(true);
+    onStrumGrip();
+    setTimeout(() => setIsStrummingVisual(false), 680);
+  };
+
+  const handleVisualCellClick = (s: number, f: number, cellD: NoteCellData) => {
+    setPluckedCellKey(`${s}:${f}`);
+    onCellClick(s, f, cellD);
+    setTimeout(() => {
+      setPluckedCellKey(prev => (prev === `${s}:${f}` ? null : prev));
+    }, 620);
+  };
 
   const quizBadgeMap = React.useMemo(() => {
     const map = new Map<string, QuizFretboardCellBadge>();
@@ -196,26 +240,32 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
   const neckTitle =
     currentNeck === 'c6'
-      ? 'C6 (10-String) Neck Fretboard'
+      ? 'C6 (10-String) Neck'
       : currentNeck === 'e9'
-      ? 'E9 (10-String) Neck Fretboard'
-      : 'U12 (12-String Universal) Neck Fretboard';
+      ? 'E9 (10-String) Neck'
+      : 'U12 (12-String) Neck';
 
   // Compute active sounding notes at highlightedFret for instant harmonic relay
   const activeFretNotesData = psg.getNotesAt(highlightedFret);
   const pulledStringsCount = activeFretNotesData.filter(d => d.delta !== 0).length;
+  const activeAudioGlow = isStrummingVisual || isAudioPlayingPulse;
 
   return (
     <section className="neck-cabinet-frame" aria-label="Pedal Steel Fretboard">
-      {/* Fretboard Top Bar */}
-      <div className={`flex flex-wrap items-center justify-between gap-3 ${isCollapsed ? '' : 'pb-2.5 mb-2.5 border-b border-slate-800'}`}>
-        {/* Left: Neck Title, Bar Fret Stepper & Live Audition Readout */}
-        <div className="flex items-center gap-2.5 flex-wrap">
+      {/* Unified Single-Row Fretboard Action & Navigation Bar */}
+      <div className={`flex flex-wrap items-center justify-between gap-2.5 ${isCollapsed ? '' : 'pb-2.5 mb-2.5 border-b border-slate-800'}`}>
+        {/* Left: Step 2 Badge, Neck Title, Bar Fret Stepper & Quick Inlay Landmarks */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {!isQuizMode && (
+            <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 font-mono text-[10px] font-extrabold uppercase tracking-wider text-emerald-300 hidden sm:inline">
+              Step 2 · Neck
+            </span>
+          )}
           <h2 className="text-sm sm:text-base font-console font-bold text-white tracking-tight whitespace-nowrap">
             {neckTitle}
           </h2>
 
-          {/* Interactive Bar Position Stepper & Quick Landmarks */}
+          {/* Interactive Bar Position Stepper */}
           <div className="inline-flex items-center rounded-md bg-slate-900 border border-slate-700/80 p-0.5 font-mono text-xs tabular-nums">
             <button
               type="button"
@@ -241,7 +291,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
           </div>
 
           {/* Quick Inlay Fret Jumpers (Desktop) */}
-          <div className="hidden lg:inline-flex items-center gap-1 font-mono text-[11px] tabular-nums">
+          <div className="hidden xl:inline-flex items-center gap-1 font-mono text-[11px] tabular-nums">
             {[
               { f: 0, label: '0', tip: 'Jump bar to Open Nut (Fret 0)' },
               { f: 3, label: markerStyle === 'dots' ? '3●' : '3♦', tip: 'Jump bar to Fret 3 (Diamond Inlay ♦ — Minor 3rd landmark)' },
@@ -267,10 +317,15 @@ export const Fretboard: React.FC<FretboardProps> = ({
             ))}
           </div>
 
-          {/* Clean Unboxed Status Text */}
+          {/* Live Audio & Pulled String Readout */}
           <div className="hidden md:flex items-center gap-2 text-xs font-mono text-slate-400 tabular-nums">
             <span aria-hidden="true" className="text-slate-700">|</span>
-            <span className="text-sky-300">
+            <span
+              data-testid="fretboard-live-audio-status"
+              className={`transition-colors ${
+                activeAudioGlow ? 'text-emerald-300 font-bold' : 'text-sky-300'
+              }`}
+            >
               {liveAudioText || 'Click any string cell to audition or Fret # to strum'}
             </span>
             {!isBlindQuiz && pulledStringsCount > 0 && (
@@ -281,38 +336,161 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 </span>
               </>
             )}
-            {isGripAnalyzer && (
-              <>
-                <span aria-hidden="true" className="text-slate-700">·</span>
-                <span className="text-emerald-300 font-semibold">
-                  Grip Lab: Click notes to toggle voices
-                </span>
-              </>
-            )}
           </div>
         </div>
 
-        {/* Right: Strum, Stamp & Display Switches */}
+        {/* Right: Unified Strum/Audition Cluster + Send/Stamp Split Action + Display Switches */}
         <div className="flex items-center gap-2 flex-wrap font-mono">
+          {/* Unified Strum / Audition Button with Visual Audio Waveform Confirmation */}
           <button
             type="button"
-            onClick={onStrumGrip}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            title="Arpeggiate active grip or highlighted fret column (Spacebar)"
+            onClick={handleVisualStrumClick}
+            data-testid="fretboard-strum-grip-btn"
+            data-audio-active={activeAudioGlow ? 'true' : 'false'}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-bold text-white transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              activeAudioGlow
+                ? 'bg-emerald-500 ring-2 ring-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.5)] scale-102'
+                : 'bg-sky-600 hover:bg-sky-500 shadow-xs'
+            }`}
+            title={`Strum & audition active grip at Fret ${highlightedFret} (Spacebar)`}
           >
-            <Volume2 className="w-3.5 h-3.5" />
-            <span>STRUM GRIP</span>
+            <Volume2 className={`w-3.5 h-3.5 ${activeAudioGlow ? 'animate-bounce' : ''}`} />
+            <span>STRUM F{highlightedFret}</span>
+            <span aria-hidden="true" className="inline-flex items-end gap-0.5 h-3 ml-0.5">
+              <span
+                className={`w-0.5 rounded-full transition-all duration-150 ${
+                  activeAudioGlow ? 'h-3 bg-white animate-bounce' : 'h-1.5 bg-sky-200/70'
+                }`}
+              />
+              <span
+                className={`w-0.5 rounded-full transition-all duration-150 ${
+                  activeAudioGlow ? 'h-2.5 bg-amber-200 animate-pulse' : 'h-2 bg-sky-200/70'
+                }`}
+              />
+              <span
+                className={`w-0.5 rounded-full transition-all duration-150 ${
+                  activeAudioGlow ? 'h-3 bg-white animate-bounce' : 'h-1 bg-sky-200/70'
+                }`}
+              />
+            </span>
           </button>
-          <button
-            type="button"
-            onClick={onStampToTab}
-            data-testid="fretboard-stamp-to-tab-btn"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-bold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            title="Stamp the currently highlighted notes on the fretboard into the Tab Writer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>STAMP TO TAB</span>
-          </button>
+
+          {/* Unified Send / Stamp Selection Split-Button Cluster */}
+          {!isQuizMode && (
+            <div className="relative inline-flex items-center" ref={sendMenuRef}>
+              <button
+                type="button"
+                onClick={onStampToTab}
+                data-testid="fretboard-stamp-to-tab-btn"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-l-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-bold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title="Stamp the currently highlighted notes on the fretboard into Tab Writer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>STAMP TO TAB</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsSendMenuOpen(prev => !prev)}
+                data-testid="fretboard-send-selection-menu-btn"
+                aria-expanded={isSendMenuOpen}
+                title="Send active fretboard voicing to Grip Lab, Progression Lab, Chart Writer, or Tab Writer"
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-r-md border-y border-r text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isSendMenuOpen
+                    ? 'bg-amber-500 text-slate-950 border-amber-400'
+                    : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-200'
+                }`}
+              >
+                <Send className="w-3 h-3" />
+                <span className="hidden sm:inline">Send To</span>
+                <ChevronDown className="w-3 h-3" />
+              </button>
+
+              {isSendMenuOpen && (
+                <div
+                  data-testid="fretboard-send-selection-popover"
+                  className="absolute right-0 top-full mt-1.5 w-64 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl p-2 z-50 space-y-1 text-xs font-mono"
+                >
+                  <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800">
+                    Dispatch Fret {highlightedFret} Selection To:
+                  </div>
+                  {onTransportToGripLab && activeMode !== 'gripanalyzer' && (
+                    <button
+                      type="button"
+                      data-testid="pipeline-to-grip-lab-btn"
+                      onClick={() => {
+                        onTransportToGripLab();
+                        setIsSendMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-emerald-300 font-bold cursor-pointer text-left"
+                    >
+                      <span>→ Send to Grip Lab</span>
+                      <span className="text-[10px] text-slate-400">Analyze</span>
+                    </button>
+                  )}
+                  {onTransportToProgression && activeMode !== 'progression' && (
+                    <button
+                      type="button"
+                      data-testid="pipeline-to-progression-btn"
+                      onClick={() => {
+                        onTransportToProgression();
+                        setIsSendMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-cyan-300 font-bold cursor-pointer text-left"
+                    >
+                      <span>+ Add to Progression Lab</span>
+                      <span className="px-1.5 py-0.2 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-[10px] tabular-nums">
+                        {progressionCount}
+                      </span>
+                    </button>
+                  )}
+                  {onTransportToChart && activeMode !== 'nnschart' && (
+                    <button
+                      type="button"
+                      data-testid="pipeline-to-chart-btn"
+                      onClick={() => {
+                        onTransportToChart();
+                        setIsSendMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-indigo-300 font-bold cursor-pointer text-left"
+                    >
+                      <span>+ Stamp to Chart Writer</span>
+                      <span className="text-[10px] text-slate-400">NNS</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="pipeline-to-tab-btn"
+                    onClick={() => {
+                      onStampToTab();
+                      setIsSendMenuOpen(false);
+                    }}
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-amber-300 font-bold cursor-pointer text-left"
+                  >
+                    <span>+ Stamp to Tab Writer</span>
+                    <span className="px-1.5 py-0.2 rounded-full bg-amber-500/20 border border-amber-500/40 text-[10px] tabular-nums">
+                      {tabStepCount}
+                    </span>
+                  </button>
+                  {onTransportToChords && activeMode !== 'chord' && (
+                    <button
+                      type="button"
+                      data-testid="pipeline-to-chords-btn"
+                      onClick={() => {
+                        onTransportToChords();
+                        setIsSendMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-sky-300 font-bold cursor-pointer text-left"
+                    >
+                      <span>→ Open in Chords Explorer</span>
+                      <span className="text-[10px] text-slate-400">Voicings</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Display Mode: BOTH / NOTES / ROLES */}
           <div
             className="inline-flex rounded-md bg-slate-900 p-0.5 border border-slate-700/80 text-[11px]"
             title="Choose whether fretboard cells display Note Names, Interval Roles, or Both"
@@ -348,14 +526,16 @@ export const Fretboard: React.FC<FretboardProps> = ({
               ROLES
             </button>
           </div>
+
+          {/* 12F / 24F Range Switch */}
           <div
             className="inline-flex rounded-md bg-slate-900 p-0.5 border border-slate-700/80 text-[11px]"
-            title="Toggle between 12-Fret compact view and full 24-Fret neck"
+            title="Toggle between 12-Fret compact view (roomier cells) and full 24-Fret neck"
           >
             <button
               type="button"
               onClick={() => onFbMaxFretChange(12)}
-              title="12-Fret First Octave View (wider cells, ideal for standard positions)"
+              title="12-Fret First Octave View (wider cells, ideal for standard positions and touch screens)"
               className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 fbMaxFret === 12 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -373,6 +553,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
               24F
             </button>
           </div>
+
           {onToggleCollapsed && (
             <button
               type="button"
@@ -688,7 +869,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       return (
                         <td
                           key={s}
-                          onClick={() => onCellClick(s, f, cellD)}
+                          onClick={() => handleVisualCellClick(s, f, cellD)}
                           data-testid={`fret-cell-s${s + 1}-f${f}`}
                           className={`v-string-col ${s >= 5 ? 'wound-string' : ''} py-2 px-0.5 text-center font-mono cursor-pointer border-r border-slate-800/50 ${
                             isMuted ? 'opacity-30' : ''
@@ -705,7 +886,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             </span>
                           ) : (
                             <span
-                              className={`note-pill inline-block px-1 py-0.5 rounded font-bold text-[10px] leading-tight ${
+                              className={`note-pill inline-block px-1.5 py-0.5 rounded font-bold text-[10px] leading-tight ${
                                 role ? `${role} ${isBassAnchor ? 'bass-anchor-ring' : ''}` : 'text-slate-500'
                               }`}
                             >
@@ -763,7 +944,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       key={f}
                       onClick={() => onFretClick(f)}
                       data-testid={`fret-header-f${f}`}
-                      className={`py-1 px-0.5 text-center font-mono font-bold cursor-pointer transition-colors tabular-nums ${wireClass} ${
+                      className={`py-1.5 px-0.5 text-center font-mono font-bold cursor-pointer transition-colors tabular-nums ${wireClass} ${
                         isHi
                           ? 'fret-header-highlight'
                           : isPocketHi
@@ -816,7 +997,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   >
                     <th
                       onClick={() => onToggleStringMute(s)}
-                      className={`py-1 px-1.5 sticky left-0 z-20 border-r border-slate-800 flex items-center justify-between cursor-pointer transition-colors tabular-nums ${
+                      className={`py-1.5 px-1.5 sticky left-0 z-20 border-r border-slate-800 flex items-center justify-between cursor-pointer transition-colors tabular-nums ${
                         isTargetStringRow
                           ? 'bg-amber-950/90 border-r-amber-500/50'
                           : !isBlindQuiz && isPulled
@@ -845,7 +1026,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                         S{s + 1}
                       </span>
                       <span
-                        className={`px-1 rounded text-[10px] font-mono transition-all duration-200 ${
+                        className={`px-1.5 py-0.2 rounded text-[10px] font-mono transition-all duration-200 ${
                           isTargetStringRow && isBlindQuiz
                             ? 'bg-amber-500 text-slate-950 font-extrabold'
                             : isBlindQuiz
@@ -884,12 +1065,14 @@ export const Fretboard: React.FC<FretboardProps> = ({
                         activeGripOverride.strings[s];
                       const isPocketCol = activeMode === 'scale' && highlightedPocketFrets.includes(f);
                       const isColHi = !activeGripOverride?.isSlant && f === highlightedFret;
+                      const isPluckedNow = pluckedCellKey === `${s}:${f}`;
 
                       const cellD = psg.getNoteAt(s, f);
                       const nName = cellD.note ? cellD.note.getName() : '';
                       const fullPitch = cellD.note ? cellD.note.getNameWithOctave() : '';
                       const quizBadge = quizBadgeMap.get(`${s}:${f}`);
                       const { role, isBassAnchor } = resolveCellRoleAndBass(s, f, cellD);
+                      const isStrummedVoice = Boolean(activeAudioGlow && role && (isColHi || isSlantCell));
                       const pullArrow = cellD.delta > 0 ? '↑' : cellD.delta < 0 ? '↓' : '';
                       const labelText =
                         fbView === 'note'
@@ -922,13 +1105,13 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       return (
                         <td
                           key={f}
-                          onClick={() => onCellClick(s, f, cellD)}
+                          onClick={() => handleVisualCellClick(s, f, cellD)}
                           title={cellTooltip}
                           data-testid={`fret-cell-s${s + 1}-f${f}`}
                           data-string-idx={s}
                           data-fret={f}
                           data-active-voice={role ? String(role) : undefined}
-                          className={`fret-cell ${s >= 5 ? 'wound-string' : ''} py-1 px-0.5 text-center font-mono cursor-pointer ${wireClass} ${
+                          className={`fret-cell ${s >= 5 ? 'wound-string' : ''} py-1.5 px-0.5 text-center font-mono cursor-pointer ${wireClass} ${
                             isSlantCell
                               ? 'slant-cell-highlight'
                               : isColHi
@@ -942,19 +1125,25 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           {quizBadge ? (
                             <span
                               data-testid={`quiz-badge-s${s + 1}-f${f}`}
-                              className={`note-pill inline-block px-1.5 py-0.5 rounded text-[10px] leading-tight whitespace-nowrap ${badgePillClass}`}
+                              className={`note-pill inline-block px-2 py-0.5 rounded text-[10.5px] leading-tight whitespace-nowrap ${badgePillClass}`}
                             >
                               {quizBadge.label}
                             </span>
                           ) : isBlindQuiz ? (
-                            <span className="note-pill inline-block px-1.5 py-0.5 rounded font-bold text-[10px] leading-tight whitespace-nowrap text-slate-600 hover:text-amber-300">
+                            <span className="note-pill inline-block px-2 py-0.5 rounded font-bold text-[10.5px] leading-tight whitespace-nowrap text-slate-600 hover:text-amber-300">
                               ·
                             </span>
                           ) : (
                             <span
-                              className={`note-pill inline-block px-1.5 py-0.5 rounded font-bold text-[10px] leading-tight whitespace-nowrap ${
+                              className={`note-pill inline-block px-2 py-0.5 rounded font-bold text-[10.5px] leading-tight whitespace-nowrap transition-transform ${
+                                isPluckedNow || isStrummedVoice
+                                  ? 'ring-2 ring-white scale-110 shadow-[0_0_10px_rgba(56,189,248,0.85)]'
+                                  : ''
+                              } ${
                                 role
                                   ? `${role} ${isBassAnchor ? 'bass-anchor-ring' : ''}`
+                                  : isPluckedNow
+                                  ? 'bg-emerald-500 text-slate-950 font-extrabold'
                                   : isPulled
                                   ? 'text-amber-300/90 hover:text-white'
                                   : 'text-slate-500 hover:text-white'

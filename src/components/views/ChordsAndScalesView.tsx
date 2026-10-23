@@ -329,7 +329,10 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
               <div className="p-4 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
                   <div>
-                    <div className="flex items-center gap-2.5 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 font-mono text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+                        Step 3 · Grips
+                      </span>
                       <span
                         style={{ backgroundColor: activeDegMeta.colorHex, borderColor: activeDegMeta.borderHex }}
                         className="px-2 py-0.5 rounded-md border font-console font-black text-xs text-white shadow-xs"
@@ -360,25 +363,30 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 flex-wrap font-mono">
-                    {/* Right-Hand Grab Filter */}
+                  {/* Three Labeled Segmented Controls: Voicing Size | Mechanics | Fret Zone */}
+                  <div className="flex items-center gap-2.5 flex-wrap font-mono">
+                    {/* 1. Voicing Size */}
                     <div
                       className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs"
                       role="group"
-                      aria-label="Right-Hand Grab Size Filter"
+                      aria-label="Voicing Size Filter"
+                      data-testid="filter-group-voicing-size"
                     >
+                      <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
+                        Voicing Size:
+                      </span>
                       {[
-                        { id: 'all', label: 'All Grabs', tip: 'Show full multi-string chord grips across all available strings' },
+                        { id: 'all', label: 'All', tip: 'Show full multi-string chord grips across all available strings' },
                         { id: '4', label: '4-Note', tip: 'Trim each grip to a 4-string right-hand grab (Thumb, Index, Middle, Ring)' },
-                        { id: '3', label: '3-Note Triads', tip: 'Trim each grip to a 3-string right-hand triad grab (Thumb, Index, Middle)' },
-                        { id: 'shell', label: 'Shell (R-3-7)', tip: 'Isolate essential harmonic shell tones (Root, 3rd, and 7th/6th)' }
+                        { id: '3', label: '3-Note', tip: 'Trim each grip to a 3-string right-hand triad grab (Thumb, Index, Middle)' },
+                        { id: 'shell', label: 'Shell', tip: 'Isolate essential harmonic shell tones (Root, 3rd, and 7th/6th)' }
                       ].map(b => (
                         <button
                           key={b.id}
                           type="button"
                           onClick={() => onGrabFilterChange(b.id as GrabFilter)}
                           title={b.tip}
-                          className={`px-2.5 py-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          className={`px-2 py-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                             grabFilter === b.id ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
                           }`}
                         >
@@ -387,24 +395,28 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                       ))}
                     </div>
 
-                    {/* Pedal Complexity Filter */}
+                    {/* 2. Mechanics */}
                     <div
                       className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs"
                       role="group"
-                      aria-label="Pedal Complexity Filter"
+                      aria-label="Mechanics Filter"
+                      data-testid="filter-group-mechanics"
                     >
+                      <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
+                        Mechanics:
+                      </span>
                       {[
-                        { id: 'all', label: 'All Mechs', tip: 'Show all open and pedal/lever voicings across the neck (clicking a card keeps all options visible)' },
-                        { id: 'open', label: 'Open Only', tip: 'Show only pedals-up (no pedals or knee levers engaged) positions' },
-                        { id: 'pedals', label: 'With Pedals', tip: 'Show only voicings that use floor pedals or knee levers' },
-                        { id: 'latched', label: 'Bay 2 Active', tip: 'Filter strictly to voicings matching your currently latched pedals/levers in Bay 2' }
+                        { id: 'all', label: 'All', tip: 'Show all open and pedal/lever voicings across the neck' },
+                        { id: 'open', label: 'Open', tip: 'Show only pedals-up (no floor pedals or knee levers engaged) positions' },
+                        { id: 'pedals', label: 'Pedals', tip: 'Show only voicings that use floor pedals or knee levers' },
+                        { id: 'latched', label: 'Active Pedals', tip: 'Filter strictly to voicings matching your currently engaged pedals/levers in the Pedal Bay' }
                       ].map(p => (
                         <button
                           key={p.id}
                           type="button"
                           onClick={() => setPedalFilter(p.id as any)}
                           title={p.tip}
-                          className={`px-2.5 py-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          className={`px-2 py-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                             pedalFilter === p.id ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-slate-200'
                           }`}
                         >
@@ -413,17 +425,21 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                       ))}
                     </div>
 
-                    {/* Fret Zone Filter */}
+                    {/* 3. Fret Zone */}
                     <div
                       className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs tabular-nums"
                       role="group"
-                      aria-label="Fret Register Filter"
+                      aria-label="Fret Zone Filter"
+                      data-testid="filter-group-fret-zone"
                     >
+                      <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
+                        Fret Zone:
+                      </span>
                       {[
-                        { id: 'all', label: 'F0–11', tip: 'Show voicings across the full first octave (Frets 0–11)' },
-                        { id: 'low', label: 'F0–4', tip: 'Filter to low-register voicings (Frets 0–4)' },
-                        { id: 'mid', label: 'F5–8', tip: 'Filter to mid-neck sweet spot voicings (Frets 5–8)' },
-                        { id: 'high', label: 'F9+', tip: 'Filter to upper-register voicings (Fret 9 and above)' }
+                        { id: 'all', label: 'All (F0–11)', tip: 'Show voicings across the full first octave (Frets 0–11)' },
+                        { id: 'low', label: 'Low (F0–4)', tip: 'Filter to low-register voicings (Frets 0–4)' },
+                        { id: 'mid', label: 'Mid (F5–8)', tip: 'Filter to mid-neck sweet spot voicings (Frets 5–8)' },
+                        { id: 'high', label: 'High (F9+)', tip: 'Filter to upper-register voicings (Fret 9 and above)' }
                       ].map(z => (
                         <button
                           key={z.id}

@@ -1,85 +1,26 @@
 import React from 'react';
 import {
-  Sliders,
   Volume2,
   VolumeX,
+  Sliders,
+  Piano,
+  Smartphone,
   Share2,
   BookOpen,
   Sun,
   Moon,
-  Smartphone,
-  PanelBottom,
+  Palette,
   Minimize2,
   Maximize2,
-  Radio,
-  Palette,
   Search,
-  Sparkles
+  Layers,
+  Settings,
+  Compass,
+  Trash2,
+  Check
 } from 'lucide-react';
 import { MarkerStyle, NeckType, ThemePalette, WorkstationMode } from '../types/pedalSteel';
 import { WorkspaceDensityMode } from '../utils/workspaceUxEngine';
-
-export const PALETTE_OPTIONS: {
-  id: ThemePalette;
-  label: string;
-  shortLabel: string;
-  dotClass: string;
-  darkDesc: string;
-  lightDesc: string;
-  swatchesDark: string[];
-  swatchesLight: string[];
-}[] = [
-  {
-    id: 'pool',
-    label: '8-Ball Green',
-    shortLabel: '8-Ball',
-    dotClass: 'bg-emerald-500',
-    darkDesc: '8-Ball Dark Billiard Felt (#0d281e)',
-    lightDesc: '8-Ball Chalked Baize (#e5ece6)',
-    swatchesDark: ['#0d281e', '#d97706', '#f43f5e', '#10b981', '#f8fafc'],
-    swatchesLight: ['#e5ece6', '#b45309', '#e11d48', '#059669', '#1e293b']
-  },
-  {
-    id: 'vegas',
-    label: 'Vegas Baize',
-    shortLabel: 'Vegas',
-    dotClass: 'bg-amber-500',
-    darkDesc: 'Vegas Casino Baize Dark (#0b2219)',
-    lightDesc: 'Vintage Poker Parchment (#ede9dc)',
-    swatchesDark: ['#0b2219', '#f59e0b', '#f43f5e', '#10b981', '#fef3c7'],
-    swatchesLight: ['#ede9dc', '#d97706', '#be123c', '#047857', '#292524']
-  },
-  {
-    id: 'speedway',
-    label: 'Speedway Red',
-    shortLabel: 'Speedway',
-    dotClass: 'bg-rose-500',
-    darkDesc: 'Rockabilly Speedway Dark (#1a0f0f)',
-    lightDesc: 'Classic Diner Enamel (#f1e7e7)',
-    swatchesDark: ['#1a0f0f', '#fbbf24', '#e11d48', '#f43f5e', '#f8fafc'],
-    swatchesLight: ['#f1e7e7', '#d97706', '#be123c', '#9f1239', '#262626']
-  },
-  {
-    id: 'tiki',
-    label: 'Tiki Lagoon',
-    shortLabel: 'Tiki',
-    dotClass: 'bg-cyan-400',
-    darkDesc: 'Tiki Lagoon Dark (#081d24)',
-    lightDesc: 'Cabana Seafoam (#e2eff2)',
-    swatchesDark: ['#081d24', '#f59e0b', '#f43f5e', '#06b6d4', '#ecfeff'],
-    swatchesLight: ['#e2eff2', '#d97706', '#e11d48', '#0891b2', '#164e63']
-  },
-  {
-    id: 'studio',
-    label: 'Studio Slate',
-    shortLabel: 'Studio',
-    dotClass: 'bg-sky-400',
-    darkDesc: 'Midnight Studio Slate (#090d16)',
-    lightDesc: 'Studio Warm Parchment (#f4f1ea)',
-    swatchesDark: ['#090d16', '#f59e0b', '#f43f5e', '#0ea5e9', '#f8fafc'],
-    swatchesLight: ['#f4f1ea', '#b45309', '#e11d48', '#0284c7', '#0f172a']
-  }
-];
 
 interface HeaderProps {
   currentNeck: NeckType;
@@ -87,6 +28,11 @@ interface HeaderProps {
   activeMode: WorkstationMode;
   onModeChange: (mode: WorkstationMode) => void;
   tabCount: number;
+  progressionCount?: number;
+  pulsingModeBadge?: WorkstationMode | null;
+  isAudioPlayingPulse?: boolean;
+  onClearTab?: () => void;
+  onStartTour?: () => void;
   isMobileMode: boolean;
   onToggleMobileMode: () => void;
   theme: 'light' | 'dark';
@@ -116,18 +62,111 @@ interface HeaderProps {
   onOpenCommandModal?: () => void;
 }
 
+const MODE_GROUPS: {
+  groupId: string;
+  groupLabel: string;
+  items: {
+    id: WorkstationMode;
+    label: string;
+    shortcut: string;
+    tip: string;
+  }[];
+}[] = [
+  {
+    groupId: 'explore',
+    groupLabel: 'Explore',
+    items: [
+      {
+        id: 'chord',
+        label: 'Chords',
+        shortcut: 'Alt+1',
+        tip: 'Chords Explorer (Alt+1): Find all playable pedal, lever, and bar-slant chord grips across the neck'
+      },
+      {
+        id: 'scale',
+        label: 'Scales',
+        shortcut: 'Alt+2',
+        tip: 'Scales Explorer (Alt+2): Map 5-fret stationary scale pockets and harmonized dyad/triad pathways'
+      }
+    ]
+  },
+  {
+    groupId: 'labs',
+    groupLabel: 'Labs',
+    items: [
+      {
+        id: 'gripanalyzer',
+        label: 'Grip Lab',
+        shortcut: 'Alt+3',
+        tip: 'Grip Lab (Alt+3): Click any combination of strings on the neck to identify chord names, interval roles, and harmonic lenses'
+      },
+      {
+        id: 'progression',
+        label: 'Progression Lab',
+        shortcut: 'Alt+4',
+        tip: 'Progression Lab (Alt+4): Sequence chords and solve smooth minimal-bar-movement voice-leading paths'
+      },
+      {
+        id: 'righthand',
+        label: 'Picking Drills',
+        shortcut: 'Alt+7',
+        tip: 'Right-Hand Picking Drills (Alt+7): Practice rolls, blocking, chimes, and string-skipping patterns with animated string visualizers'
+      },
+      {
+        id: 'quiz',
+        label: 'Trainer',
+        shortcut: 'Alt+8',
+        tip: 'Trainer & Quiz (Alt+8): Interactive fretboard, copedent, NNS, and ear-training drills'
+      }
+    ]
+  },
+  {
+    groupId: 'write',
+    groupLabel: 'Write',
+    items: [
+      {
+        id: 'nnschart',
+        label: 'Chart Writer',
+        shortcut: 'Alt+5',
+        tip: 'Nashville Number Chart Writer (Alt+5): Build, transpose, play back, and print Nashville Number System song charts'
+      },
+      {
+        id: 'tabwriter',
+        label: 'Tab Writer',
+        shortcut: 'Alt+6',
+        tip: 'Tablature & Staff Writer (Alt+6): Stamp fretboard grips into 10/12-string pedal steel tab and grand staff notation'
+      }
+    ]
+  }
+];
+
+const PALETTE_OPTIONS: { id: ThemePalette; label: string; dotClass: string; tip: string }[] = [
+  { id: 'pool', label: '8-Ball', dotClass: 'bg-emerald-400', tip: 'Pool Hall / 8-Ball Felt Green & Chrome' },
+  { id: 'vegas', label: 'Vegas', dotClass: 'bg-amber-400', tip: 'Bakersfield & Vegas Neon Gold & Crimson' },
+  { id: 'speedway', label: 'Speedway', dotClass: 'bg-sky-400', tip: 'Daytona Speedway Cobalt & Racing Orange' },
+  { id: 'tiki', label: 'Tiki', dotClass: 'bg-teal-400', tip: 'Polynesian Tiki Lounge Turquoise & Coral' },
+  { id: 'studio', label: 'Studio', dotClass: 'bg-slate-300', tip: 'Nashville Studio Brushed Aluminum & Slate' }
+];
+
 export const Header: React.FC<HeaderProps> = ({
   currentNeck,
   onNeckChange,
   activeMode,
   onModeChange,
   tabCount,
+  progressionCount = 0,
+  pulsingModeBadge = null,
+  isAudioPlayingPulse = false,
+  onClearTab,
+  onStartTour,
   isMobileMode,
   onToggleMobileMode,
   theme,
   onToggleTheme,
   palette,
   onPaletteChange,
+  markerStyle,
+  onMarkerStyleChange,
   isMidiOpen,
   onToggleMidi,
   hasMidiDevice,
@@ -137,544 +176,548 @@ export const Header: React.FC<HeaderProps> = ({
   onShareLink,
   onOpenCopedentStudio,
   onOpenManual,
-  activeContextLabel = 'C Major',
+  activeContextLabel,
   highlightedFret = 0,
   engagedMechsLabel = 'Open',
-  liveAudioText = '',
+  liveAudioText,
   isConsoleCompact = false,
   onToggleConsoleCompact,
+  presetLabel,
   densityMode = 'focused',
   onToggleDensityMode,
   onOpenCommandModal
 }) => {
-  const [mobileToolsOpen, setMobileToolsOpen] = React.useState(false);
-  const [isPaletteOpen, setIsPaletteOpen] = React.useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
+  const settingsRef = React.useRef<HTMLDivElement | null>(null);
 
-  const activePaletteMeta = PALETTE_OPTIONS.find(p => p.id === palette) || PALETTE_OPTIONS[0];
+  React.useEffect(() => {
+    if (!isSettingsOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
+        setIsSettingsOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', handleOutside);
+    return () => window.removeEventListener('mousedown', handleOutside);
+  }, [isSettingsOpen]);
 
-  const modeGroups: {
-    groupLabel: string;
-    items: { id: WorkstationMode; label: string; count?: number; tip: string }[];
-  }[] = [
-    {
-      groupLabel: 'Explore',
-      items: [
-        {
-          id: 'chord',
-          label: 'Chords',
-          tip: 'Chord & Voicings Explorer: Find open, pedal/lever, and slanted bar grips for 30 chord types across the neck (Alt+1)'
-        },
-        {
-          id: 'scale',
-          label: 'Scales',
-          tip: 'Scales, Pockets & Harmonized Pairs: Explore 25 scales in stationary 5-fret pockets or horizontal harmonized string pairs (Alt+2)'
-        },
-        {
-          id: 'gripanalyzer',
-          label: 'Grip Lab',
-          tip: 'Interactive Grip & Voicing Lab: Click any notes on the fretboard while engaging pedals/levers to identify exact chords, inversions, and rootless voicings (Alt+3)'
-        }
-      ]
-    },
-    {
-      groupLabel: 'Arrange',
-      items: [
-        {
-          id: 'progression',
-          label: 'Progression Lab',
-          tip: 'Progression Lab & Voice-Leading: Analyze chord progressions, test Nashville numbers, and compute minimal-bar-movement voice-leading paths (Alt+4)'
-        },
-        {
-          id: 'nnschart',
-          label: 'Chart Writer',
-          tip: 'Nashville Number System Chart Writer: Write, print, and save authentic NNS charts with split bars, diamonds, pushes, and stamped pedal steel grips and tabs (Alt+5)'
-        },
-        {
-          id: 'tabwriter',
-          label: 'Tab Writer',
-          count: tabCount,
-          tip: '10/12-String Tablature Writer: Compose pedal steel arrangements with partial ties, pedal bends, bar slides, ASCII copy, and Standard MIDI (.mid) export (Alt+6)'
-        }
-      ]
-    },
-    {
-      groupLabel: 'Practice',
-      items: [
-        {
-          id: 'righthand',
-          label: 'Picking Drills',
-          tip: 'Right-Hand Picking Permutation Drills: Practice 4- and 5-string T·I·M·R fingerpicking patterns synced to your active fret and engaged pedals (Alt+7)'
-        },
-        {
-          id: 'quiz',
-          label: 'Trainer',
-          tip: 'Fretboard, Copedent & Ear Trainer: Test note radar, changer mechanics, grip anatomy, same-fret pedal pivots, and ear dictation (Alt+8)'
-        }
-      ]
-    }
-  ];
-
-  const necks: { id: NeckType; label: string; tip: string }[] = [
-    {
-      id: 'c6',
-      label: 'C6',
-      tip: 'Switch to 10-String C6 Neck (D4–C2 tuning with Floor Pedals P5–P8 & Knee Levers)'
-    },
-    {
-      id: 'e9',
-      label: 'E9',
-      tip: 'Switch to 10-String E9 Chromatic Neck (F#4–B2 tuning with Floor Pedals A, B, C & Knee Levers)'
-    },
-    {
-      id: 'u12',
-      label: 'U12',
-      tip: 'Switch to 12-String Universal E9/B6 Neck (12 strings combining E9th and B6th tunings on a single neck)'
-    }
-  ];
+  const neckShortLabel =
+    currentNeck === 'c6' ? 'C6 (10-Str)' : currentNeck === 'e9' ? 'E9 (10-Str)' : 'U12 (12-Str)';
 
   return (
-    <div className="sticky top-0 z-40 no-print">
-      {/* Row 1: Primary Navigation Bar with Mid-Century Pinstripe Script & Playing Card Suit Motifs */}
-      <header className="hotrod-header no-print">
-        <div className="max-w-[1640px] mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Zone 1: Unambiguous Mid-Century Pinstripe Script Headstock Emblem */}
-          <div className="flex items-center shrink-0 select-none">
+    <header className="no-print sticky top-0 z-40 backdrop-blur-md bg-slate-950/95 border-b border-slate-800/90 shadow-md">
+      <div className="max-w-[1640px] mx-auto px-3 sm:px-6 py-2 flex flex-col gap-1.5">
+        {/* Tier 1: Brand + Neck Selector | Grouped Mode Navigation | Focused Primary Controls + Settings Drawer */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Left: Brand + Neck Selector + Copedent Studio */}
+          <div className="flex items-center gap-2.5 flex-wrap">
             <div
-              className="headstock-badge inline-flex items-center gap-1.5 sm:gap-2 shrink-0"
-              title="Pedalgogue — C6, E9 & U12 Pedal Steel Guitar Workstation"
+              className="flex items-center gap-2"
+              title="Pedalgogue — Interactive Pedal Steel Guitar Harmony, Copedent & Tablature Workstation"
             >
-              <span className="inline-flex items-center gap-0.5 sm:gap-1 text-[10px] sm:text-xs font-serif tracking-tighter" aria-hidden="true">
-                <span className="text-rose-500 drop-shadow-xs">♦</span>
-                <span className="text-amber-200 drop-shadow-xs">♠</span>
-              </span>
-              <span className="text-xl sm:text-[26px] leading-none pinstripe-wordmark" aria-label="Pedalgogue">
-                Pedal<span className="pinstripe-g">g</span>o<span className="pinstripe-g">g</span>ue
-              </span>
-              <span className="inline-flex items-center gap-0.5 sm:gap-1 text-[10px] sm:text-xs font-serif tracking-tighter" aria-hidden="true">
-                <span className="text-emerald-400 drop-shadow-xs">♣</span>
-                <span className="text-rose-500 drop-shadow-xs">♥</span>
-              </span>
+              <div className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]" />
+              <div>
+                <h1 className="text-base sm:text-lg font-console font-bold tracking-tight text-white leading-none">
+                  PEDAL<span className="text-amber-400">GOGUE</span>
+                </h1>
+              </div>
             </div>
+
+            {/* Neck Selector: C6 / E9 / U12 */}
+            <div
+              className="inline-flex rounded-lg bg-slate-900 p-0.5 border border-slate-800"
+              role="group"
+              aria-label="Pedal Steel Neck Tuning Selector"
+            >
+              <button
+                type="button"
+                onClick={() => onNeckChange('c6')}
+                title="Switch to C6 10-String Neck (Texas Swing, Jazz & Extended Chord Voicings)"
+                className={`px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  currentNeck === 'c6'
+                    ? 'bg-amber-500 text-slate-950 shadow-xs'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                C6
+              </button>
+              <button
+                type="button"
+                onClick={() => onNeckChange('e9')}
+                title="Switch to E9 10-String Neck (Nashville Country, Pop & Chromatic Pedals A/B/C)"
+                className={`px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  currentNeck === 'e9'
+                    ? 'bg-sky-500 text-slate-950 shadow-xs'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                E9
+              </button>
+              <button
+                type="button"
+                onClick={() => onNeckChange('u12')}
+                title="Switch to U12 12-String Universal Neck (Combined E9 + B6 Extended Range)"
+                className={`px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  currentNeck === 'u12'
+                    ? 'bg-purple-500 text-white shadow-xs'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                U12
+              </button>
+            </div>
+
+            {/* Copedent Studio Button */}
+            <button
+              type="button"
+              onClick={onOpenCopedentStudio}
+              data-testid="header-copedent-studio-btn"
+              title="Open Copedent Studio: Customize open string tunings, floor pedals, knee levers, half-stops, and tuning splits"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              <span>Copedent Studio</span>
+            </button>
           </div>
 
-          {/* Zone 2 (Desktop): Primary Workstation Mode Links Grouped by Workflow Pillar */}
+          {/* Center: Grouped Primary Navigation (Explore | Labs | Write) */}
           <nav
-            className="hidden lg:flex items-center gap-4 xl:gap-5 overflow-x-auto studio-scroll py-1 min-w-0"
-            aria-label="Workstation Modes"
+            className="flex items-center gap-1.5 overflow-x-auto max-w-full py-0.5 studio-scroll"
+            aria-label="Workstation Mode Navigation"
           >
-            {modeGroups.map((group, gIdx) => (
-              <React.Fragment key={group.groupLabel}>
-                {gIdx > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="h-4 w-px bg-slate-800 shrink-0 inline-block"
-                  />
-                )}
-                <div className="flex items-center gap-3.5 xl:gap-4 shrink-0">
-                  {group.items.map(m => {
-                    const isAct = activeMode === m.id;
-                    return (
+            {MODE_GROUPS.map(group => (
+              <div
+                key={group.groupId}
+                className="inline-flex items-center gap-0.5 bg-slate-900/90 p-0.5 rounded-lg border border-slate-800 shrink-0"
+                role="group"
+                aria-label={`${group.groupLabel} Tools`}
+              >
+                <span className="px-1.5 text-[9.5px] font-mono font-extrabold uppercase tracking-wider text-slate-500 select-none hidden xl:inline">
+                  {group.groupLabel}
+                </span>
+                {group.items.map(m => {
+                  const isActive = activeMode === m.id;
+                  const isTab = m.id === 'tabwriter';
+                  const isProg = m.id === 'progression';
+                  const isPulsing = pulsingModeBadge === m.id;
+
+                  return (
+                    <div key={m.id} className="inline-flex items-center">
                       <button
-                        key={m.id}
                         type="button"
                         onClick={() => onModeChange(m.id)}
                         title={m.tip}
-                        className={`relative py-1.5 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                          isAct
-                            ? 'text-amber-400'
-                            : 'text-slate-400 hover:text-slate-100'
+                        data-testid={`nav-mode-${m.id}`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                          isActive
+                            ? 'bg-sky-600 text-white shadow-xs'
+                            : isPulsing
+                            ? 'bg-amber-500/25 text-amber-200 ring-2 ring-amber-400 animate-pulse'
+                            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
                         }`}
                       >
                         <span>{m.label}</span>
-                        {m.count !== undefined && m.count > 0 && (
+                        {isProg && progressionCount > 0 && (
                           <span
-                            className="ml-1.5 text-[11px] font-mono text-sky-400 tabular-nums"
-                            title={`${m.count} beat step(s) currently transcribed in Tab Writer`}
+                            data-testid="nav-progression-count-badge"
+                            className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold tabular-nums transition-transform ${
+                              isPulsing
+                                ? 'bg-amber-400 text-slate-950 scale-110 ring-2 ring-white'
+                                : isActive
+                                ? 'bg-sky-900/90 text-sky-200 border border-sky-300/40'
+                                : 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
+                            }`}
+                            title={`${progressionCount} chord slots in Progression Lab`}
                           >
-                            ({m.count})
+                            {progressionCount}
                           </span>
                         )}
-                        {isAct && (
-                          <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-400 rounded-full" />
+                        {isTab && tabCount > 0 && (
+                          <span
+                            data-testid="nav-tab-count-badge"
+                            className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold tabular-nums transition-transform ${
+                              isPulsing
+                                ? 'bg-amber-400 text-slate-950 scale-110 ring-2 ring-white'
+                                : isActive
+                                ? 'bg-amber-400 text-slate-950'
+                                : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                            }`}
+                            title={`${tabCount} active beat ${tabCount === 1 ? 'step' : 'steps'} in Tab Writer`}
+                          >
+                            {tabCount}
+                          </span>
                         )}
                       </button>
-                    );
-                  })}
-                </div>
-              </React.Fragment>
+                      {isTab && tabCount > 1 && onClearTab && (
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            onClearTab();
+                          }}
+                          data-testid="header-clear-tab-btn"
+                          title={`Clear all ${tabCount} steps in Tab Writer and start a fresh blank tab`}
+                          className="ml-0.5 px-1 py-0.5 rounded text-[10px] font-mono text-slate-500 hover:text-rose-300 hover:bg-rose-950/50 transition-colors cursor-pointer"
+                          aria-label="Clear Tab Writer steps"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             ))}
           </nav>
 
-          {/* Zone 3: Quick Find & Copedent Studio Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Right: Essential Studio Controls + Consolidated Settings Menu */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {/* Quick Find / Command Palette Button */}
             {onOpenCommandModal && (
               <button
                 type="button"
                 onClick={onOpenCommandModal}
-                data-testid="open-command-modal-btn"
-                aria-label="Quick Find and Workspace Layout Customizer"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 hover:text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                title="Open Quick-Start Guide, Chord/Scale Jump Search & Workspace Layout Customizer (Ctrl+K)"
+                data-testid="header-quick-find-btn"
+                title="Open Studio Command & Quick-Start Launcher (Ctrl+K): Jump to any chord, scale, fret, copedent preset, or workflow goal"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-bold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Search className="w-3.5 h-3.5 text-amber-400" />
-                <span className="hidden xl:inline">Quick Find</span>
-                <kbd className="hidden md:inline-block px-1 py-0.2 rounded bg-slate-950 border border-slate-700 text-[10px] font-mono text-slate-400">
+                <Search className="w-3.5 h-3.5" />
+                <span>Quick Find</span>
+                <kbd className="hidden xl:inline px-1 py-0.2 rounded bg-slate-950 border border-slate-700 text-[9px] text-slate-400">
                   Ctrl+K
                 </kbd>
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={onOpenCopedentStudio}
-              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
-              title="Open Copedent Configuration Studio: Load standard E9th, C6th, and Universal 12-string copedent presets or customize open string tunings and pedal/lever semitone pulls"
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Copedent Studio</span>
-              <span className="sm:hidden">Copedent</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Tablet/Mobile Horizontal Mode Strip (< lg) */}
-        <nav
-          className="lg:hidden px-3 sm:px-6 py-1.5 border-t border-slate-800/70 flex items-center gap-3 overflow-x-auto studio-scroll"
-          aria-label="Workstation Modes Mobile"
-        >
-          {modeGroups.flatMap(g => g.items).map(m => {
-            const isAct = activeMode === m.id;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => onModeChange(m.id)}
-                className={`relative py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  isAct ? 'text-amber-400' : 'text-slate-400 hover:text-slate-100'
-                }`}
-              >
-                <span>{m.label}</span>
-                {m.count !== undefined && m.count > 0 && (
-                  <span className="ml-1 text-[10px] font-mono text-sky-400 tabular-nums">
-                    ({m.count})
-                  </span>
-                )}
-                {isAct && (
-                  <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-400 rounded-full" />
-                )}
-              </button>
-            );
-          })}
-        </nav>
-      </header>
-
-      {/* Row 2: Instrument Command & Live Harmonic Status */}
-      <div className="no-print bg-slate-950/90 border-b border-slate-800/90 backdrop-blur-md">
-        <div className="max-w-[1640px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2.5">
-          {/* Left: Tri-Neck Segmented Switch & Live Musical Context */}
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <div
-              className="inline-flex items-center p-0.5 rounded-lg bg-slate-900 border border-slate-800"
-              role="group"
-              aria-label="Neck Selector"
-            >
-              {necks.map(n => {
-                const active = currentNeck === n.id;
-                return (
-                  <button
-                    key={n.id}
-                    type="button"
-                    onClick={() => onNeckChange(n.id)}
-                    title={n.tip}
-                    className={`px-3 py-1 rounded-md text-xs font-bold font-mono transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      active
-                        ? 'bg-amber-500 text-slate-950 font-extrabold shadow-xs'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {n.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Live Musical Context */}
-            <div className="hidden md:flex items-center gap-2 text-xs text-slate-400 font-mono tabular-nums whitespace-nowrap">
-              <span
-                className="text-slate-200 font-semibold"
-                title="Currently selected harmonic target (Chord or Scale)"
-              >
-                {activeContextLabel}
-              </span>
-              <span aria-hidden="true" className="text-slate-600">·</span>
-              <span title="Current steel bar fret position on the neck">
-                Fret <strong className="text-sky-400">{highlightedFret}</strong>
-              </span>
-              <span aria-hidden="true" className="text-slate-600">·</span>
-              <span title="Currently engaged floor pedals and knee levers">
-                Changers: <strong className="text-amber-400">{engagedMechsLabel}</strong>
-              </span>
-              {liveAudioText && (
-                <>
-                  <span aria-hidden="true" className="text-slate-600">·</span>
-                  <span
-                    className="text-emerald-400 font-semibold"
-                    title="Last auditioned note pitch and frequency in Hz"
-                  >
-                    {liveAudioText}
-                  </span>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Right: Studio Utilities & Collapsible Palette Selector */}
-          <div className="flex items-center gap-1.5 flex-wrap font-mono">
-
-            {onToggleConsoleCompact && activeMode !== 'quiz' && (
-              <button
-                type="button"
-                onClick={onToggleConsoleCompact}
-                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  isConsoleCompact
-                    ? 'bg-sky-500/15 border-sky-500/50 text-sky-300'
-                    : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300'
-                }`}
-                title="Cycle the Hardware Console between 1-Line Compact Ribbon, 2-Bay Split, and Full 3-Bay Rack"
-              >
-                {isConsoleCompact ? (
-                  <>
-                    <Maximize2 className="w-3.5 h-3.5 text-sky-400" />
-                    <span className="hidden xl:inline">Expand Console</span>
-                  </>
-                ) : (
-                  <>
-                    <Minimize2 className="w-3.5 h-3.5 text-slate-400" />
-                    <span className="hidden xl:inline">Compact Console</span>
-                  </>
-                )}
-              </button>
-            )}
-
+            {/* Audio Synth Toggle with Real-Time Visual Playback Indicator */}
             <button
               type="button"
               onClick={onToggleAudio}
-              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              data-testid="header-synth-toggle-btn"
+              data-audio-playing={isAudioPlayingPulse ? 'true' : 'false'}
+              title={
                 audioEnabled
-                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
-                  : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-400'
+                  ? 'WebAudio Pedal Steel Synthesizer is ENABLED (Click any fret or string to hear notes; click here to mute)'
+                  : 'WebAudio Synthesizer is MUTED (Click to enable sound)'
+              }
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                !audioEnabled
+                  ? 'bg-slate-900 text-slate-500 border-slate-800'
+                  : isAudioPlayingPulse
+                  ? 'bg-emerald-500/30 text-emerald-200 border-emerald-400 ring-2 ring-emerald-400/50 shadow-[0_0_12px_rgba(16,185,129,0.35)]'
+                  : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25'
               }`}
-              title="Toggle the Pedal Steel Web Audio Synthesizer On or Off"
             >
               {audioEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-              <span>{audioEnabled ? 'Synth: On' : 'Synth: Off'}</span>
-            </button>
-
-            {isMobileMode ? (
-              <>
-                <button
-                  type="button"
-                  onClick={onToggleMobileMode}
-                  title="Exit compact 5-fret mobile window mode and restore full desktop fretboard"
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-bold bg-amber-500 text-slate-950 border border-amber-400 whitespace-nowrap shrink-0 cursor-pointer"
+              <span>{audioEnabled ? 'Synth: On' : 'Muted'}</span>
+              {audioEnabled && (
+                <span
+                  aria-hidden="true"
+                  className="inline-flex items-end gap-0.5 h-3 ml-0.5"
+                  title={isAudioPlayingPulse ? 'Audio voice active' : 'Audio synth ready'}
                 >
-                  <Smartphone className="w-3.5 h-3.5" />
-                  <span>MOBILE: ON</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMobileToolsOpen(!mobileToolsOpen)}
-                  title="Show or hide additional studio utility controls"
-                  className="px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-sky-300 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  TOOLS {mobileToolsOpen ? '▲' : '▼'}
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={onToggleMidi}
-                  className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    isMidiOpen || hasMidiDevice
-                      ? 'bg-indigo-600/25 border-indigo-500/60 text-indigo-200'
-                      : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300'
-                  }`}
-                  title="Open Web MIDI Controller & Virtual Keyboard Converter to translate MIDI notes or chords into playable pedal steel grips"
-                >
-                  <Radio className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>MIDI</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onTogglePedalDock}
-                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  title="Toggle the sticky bottom Pedal & Knee Lever Dock for thumb-friendly pedal switching while scrolling"
-                >
-                  <PanelBottom className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="hidden 2xl:inline">Pedal Dock</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onToggleMobileMode}
-                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  title="Toggle 5-Fret Mobile Window Mode (zoomed-in pocket view & vertical neck orientation)"
-                >
-                  <Smartphone className="w-3.5 h-3.5 text-slate-400" />
-                  <span className="hidden 2xl:inline">Mobile</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onShareLink}
-                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-amber-300 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  title="Copy a shareable permalink encoding your active neck, copedent, chord/scale, and Tab Writer arrangement"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  <span className="hidden 2xl:inline">Share</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onOpenManual}
-                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-sky-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  title="Open the searchable 9-Chapter Pedalgogue Reference Manual & Pedal Steel Guide"
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>Manual</span>
-                </button>
-              </>
-            )}
-
-            {/* Light / Dark Mode Switch */}
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title={`Switch between Dark Mode (${activePaletteMeta.darkDesc}) and Light Mode (${activePaletteMeta.lightDesc})`}
-            >
-              {theme === 'light' ? (
-                <>
-                  <Moon className="w-3.5 h-3.5 text-slate-300" />
-                  <span>Dark</span>
-                </>
-              ) : (
-                <>
-                  <Sun className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Light</span>
-                </>
+                  <span
+                    className={`w-0.5 rounded-full transition-all duration-150 ${
+                      isAudioPlayingPulse ? 'h-3 bg-emerald-300 animate-bounce' : 'h-1.5 bg-emerald-500/60'
+                    }`}
+                  />
+                  <span
+                    className={`w-0.5 rounded-full transition-all duration-150 ${
+                      isAudioPlayingPulse ? 'h-2.5 bg-sky-300 animate-pulse' : 'h-2 bg-emerald-500/60'
+                    }`}
+                  />
+                  <span
+                    className={`w-0.5 rounded-full transition-all duration-150 ${
+                      isAudioPlayingPulse ? 'h-3 bg-amber-300 animate-bounce' : 'h-1 bg-emerald-500/60'
+                    }`}
+                  />
+                </span>
               )}
             </button>
 
-            {/* Subtle Collapsible Aesthetic Palette Selector (Defaults to Icon-Only at Far Right) */}
-            <div
-              className="inline-flex items-center rounded-md bg-slate-900 border border-slate-800 p-0.5 text-[11px]"
-              role="group"
-              aria-label="Aesthetic Color Palette"
-            >
-              {isPaletteOpen && (
-                <div className="inline-flex items-center gap-0.5 pl-0.5 pr-1 border-r border-slate-800 mr-0.5">
-                  {PALETTE_OPTIONS.map(p => {
-                    const isSelected = palette === p.id;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => {
-                          onPaletteChange(p.id);
-                          setIsPaletteOpen(false);
-                        }}
-                        title={`Switch to ${p.label} palette — ${theme === 'light' ? p.lightDesc : p.darkDesc}`}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                          isSelected
-                            ? 'bg-emerald-500/20 text-amber-300 border border-emerald-500/45 shadow-xs'
-                            : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        <span className={`w-2 h-2 rounded-full ${p.dotClass}`} />
-                        <span>{p.shortLabel}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
+            {/* 3-Step Guided Tour Trigger */}
+            {onStartTour && (
               <button
                 type="button"
-                onClick={() => setIsPaletteOpen(prev => !prev)}
-                className={`inline-flex items-center justify-center p-1 rounded transition-colors cursor-pointer ${
-                  isPaletteOpen
-                    ? 'bg-slate-800 text-amber-400'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-                title={`Color Palette (${activePaletteMeta.label}) — Click to ${isPaletteOpen ? 'collapse' : 'expand'} color scheme options`}
-                aria-expanded={isPaletteOpen}
-                aria-label="Toggle Color Palette Selector"
+                onClick={onStartTour}
+                data-testid="header-guided-tour-btn"
+                title="Launch the 3-Step Interactive Spotlight Tour of Pedalgogue"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono text-sky-300 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Palette className="w-3.5 h-3.5" />
+                <Compass className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Tour</span>
               </button>
+            )}
+
+            {/* Studio Manual Quick Button */}
+            <button
+              type="button"
+              onClick={onOpenManual}
+              data-testid="header-manual-btn"
+              title="Open Pedalgogue Studio Manual, Jargon Glossary & Feature Guide (?)"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Manual</span>
+            </button>
+
+            {/* Consolidated Studio Utilities & Appearance Drawer Button */}
+            <div className="relative" ref={settingsRef}>
+              <button
+                type="button"
+                onClick={() => setIsSettingsOpen(prev => !prev)}
+                data-testid="header-settings-menu-btn"
+                aria-expanded={isSettingsOpen}
+                title="Open Studio Settings: Theme Palettes, Light/Dark Mode, MIDI Input, Mobile/Music Stand Mode, Console Density & Share Link"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-mono font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isSettingsOpen
+                    ? 'bg-sky-600 text-white border-sky-400'
+                    : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
+                }`}
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Studio Options</span>
+              </button>
+
+              {isSettingsOpen && (
+                <div
+                  data-testid="header-settings-popover"
+                  className="
+                    absolute right-0 mt-2 w-80 sm:w-96 rounded-xl bg-slate-950 border border-slate-700
+                    shadow-2xl p-3.5 z-50 space-y-3.5 font-mono text-xs
+                  "
+                >
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <span className="font-console font-bold text-white text-sm">
+                      Studio Options &amp; Appearance
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIsSettingsOpen(false)}
+                      className="text-slate-400 hover:text-white px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 cursor-pointer"
+                    >
+                      Done
+                    </button>
+                  </div>
+
+                  {/* Section 1: Workspace Layout & Density */}
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Workspace Layout &amp; Stand Modes
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {onToggleDensityMode && (
+                        <button
+                          type="button"
+                          onClick={onToggleDensityMode}
+                          className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                            densityMode === 'focused'
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                              : 'bg-slate-900 border-slate-800 text-slate-300'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Layers className="w-3.5 h-3.5" />
+                            <span>{densityMode === 'focused' ? 'Focus View' : 'Full Studio'}</span>
+                          </span>
+                          {densityMode === 'focused' && <Check className="w-3 h-3" />}
+                        </button>
+                      )}
+
+                      {onToggleConsoleCompact && (
+                        <button
+                          type="button"
+                          onClick={onToggleConsoleCompact}
+                          className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                            isConsoleCompact
+                              ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                              : 'bg-slate-900 border-slate-800 text-slate-300'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            {isConsoleCompact ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
+                            <span>{isConsoleCompact ? 'Compact Bar' : 'Full Console'}</span>
+                          </span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={onToggleMobileMode}
+                        className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                          isMobileMode
+                            ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                            : 'bg-slate-900 border-slate-800 text-slate-300'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <Smartphone className="w-3.5 h-3.5" />
+                          <span>Music Stand / Mobile</span>
+                        </span>
+                        {isMobileMode && <Check className="w-3 h-3" />}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={onTogglePedalDock}
+                        className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 font-bold cursor-pointer"
+                      >
+                        <span>Floating Pedal Dock</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Section 2: Fretboard Inlay Markers & Light/Dark Theme */}
+                  <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Display &amp; Aesthetic Palette
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={onToggleTheme}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold cursor-pointer"
+                      >
+                        {theme === 'light' ? <Moon className="w-3.5 h-3.5 text-slate-300" /> : <Sun className="w-3.5 h-3.5 text-amber-300" />}
+                        <span>{theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onMarkerStyleChange(markerStyle === 'suits' ? 'dots' : 'suits')}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold cursor-pointer"
+                        title="Toggle between Playing Card Suit Inlays (♦ ♠ ♣ ♥) and Classic Fret Dots (●)"
+                      >
+                        {markerStyle === 'suits' ? 'Inlays: Suits ♦♠' : 'Inlays: Dots ●'}
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-lg border border-slate-800">
+                      <Palette className="w-3.5 h-3.5 text-slate-400 ml-1 shrink-0" />
+                      {PALETTE_OPTIONS.map(p => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => onPaletteChange(p.id)}
+                          title={p.tip}
+                          className={`flex-1 inline-flex items-center justify-center gap-1 px-1.5 py-1 rounded text-[10.5px] font-bold transition-all cursor-pointer ${
+                            palette === p.id
+                              ? 'bg-slate-700 text-white shadow-xs ring-1 ring-slate-500'
+                              : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${p.dotClass}`} />
+                          <span>{p.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Section 3: MIDI, Share, Clear Tab */}
+                  <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Hardware MIDI &amp; Session Actions
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onToggleMidi();
+                          setIsSettingsOpen(false);
+                        }}
+                        className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                          isMidiOpen
+                            ? 'bg-purple-600 text-white border-purple-400'
+                            : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
+                        }`}
+                      >
+                        <Piano className="w-3.5 h-3.5" />
+                        <span>MIDI Converter</span>
+                        {hasMidiDevice && <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onShareLink();
+                          setIsSettingsOpen(false);
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold cursor-pointer"
+                      >
+                        <Share2 className="w-3.5 h-3.5 text-sky-400" />
+                        <span>Copy Share Link</span>
+                      </button>
+                    </div>
+
+                    {onClearTab && tabCount > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClearTab();
+                          setIsSettingsOpen(false);
+                        }}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-950/40 hover:bg-rose-900/50 border border-rose-500/40 text-rose-200 font-bold cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Clear Tab Writer Scratchpad ({tabCount} steps)</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Mobile Secondary Utility Drawer */}
-        {isMobileMode && mobileToolsOpen && (
-          <div className="px-4 py-2 border-t border-slate-800/80 bg-slate-950 flex flex-wrap items-center gap-1.5 font-mono">
-            {onOpenCommandModal && (
-              <button
-                type="button"
-                onClick={onOpenCommandModal}
-                title="Open Quick-Start & Layout Customizer"
-                className="px-2.5 py-1 rounded bg-slate-900 border border-amber-500/50 text-[11px] font-bold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Quick Start &amp; Layout
-              </button>
+        {/* Tier 2: Compact Contextual Status Bar */}
+        <div
+          className="pt-1 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums"
+          aria-label="Active Instrument Status Bar"
+        >
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-amber-400 font-bold">{neckShortLabel}</span>
+            {presetLabel && (
+              <>
+                <span aria-hidden="true" className="text-slate-700">·</span>
+                <span className="text-slate-300">{presetLabel}</span>
+              </>
             )}
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              title="Switch between Dark Studio and Daylight Theme"
-              className="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-200 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {theme === 'light' ? 'Dark Mode' : 'Light Mode'}
-            </button>
-            <button
-              type="button"
-              onClick={onToggleMidi}
-              title="Open Web MIDI Controller & Virtual Keyboard Converter"
-              className="px-2.5 py-1 rounded bg-slate-900 border border-indigo-500/50 text-[11px] font-bold text-indigo-300 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              MIDI In
-            </button>
-            <button
-              type="button"
-              onClick={onTogglePedalDock}
-              title="Toggle Sticky Bottom Pedal & Knee Lever Dock"
-              className="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-200 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Pedal Dock
-            </button>
-            <button
-              type="button"
-              onClick={onShareLink}
-              title="Copy shareable permalink"
-              className="px-2.5 py-1 rounded bg-slate-900 border border-amber-500/40 text-[11px] font-bold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Share Link
-            </button>
-            <button
-              type="button"
-              onClick={onOpenManual}
-              title="Open Pedalgogue Reference Manual"
-              className="px-2.5 py-1 rounded bg-slate-900 border border-sky-500/40 text-[11px] font-bold text-sky-300 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Manual
-            </button>
+            <span aria-hidden="true" className="text-slate-700">|</span>
+            <span className="text-slate-400">
+              Target:{' '}
+              <strong className="text-white">
+                {activeMode === 'quiz' ? 'Blind / Interactive Quiz' : activeContextLabel || 'C Major'}
+              </strong>
+            </span>
+            <span aria-hidden="true" className="text-slate-700">·</span>
+            <span className="text-slate-400">
+              Bar:{' '}
+              <strong className="text-sky-300">Fret {highlightedFret}</strong>
+            </span>
+            <span aria-hidden="true" className="text-slate-700">·</span>
+            <span className="text-slate-400">
+              Pedals/Levers:{' '}
+              <strong className={engagedMechsLabel !== 'Open' ? 'text-orange-300' : 'text-emerald-300'}>
+                {activeMode === 'quiz' ? 'Interactive' : engagedMechsLabel}
+              </strong>
+            </span>
           </div>
-        )}
+
+          <div className="flex items-center gap-2">
+            {liveAudioText && (
+              <span
+                data-testid="header-live-audio-readout"
+                className={`px-2 py-0.5 rounded border font-semibold transition-all ${
+                  isAudioPlayingPulse
+                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200 shadow-xs'
+                    : 'bg-sky-950/60 border-sky-500/30 text-sky-300'
+                }`}
+              >
+                {liveAudioText}
+              </span>
+            )}
+          </div>
+        </div>
       </div>
-    </div>
+    </header>
   );
 };
