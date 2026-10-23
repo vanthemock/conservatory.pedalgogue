@@ -137,63 +137,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
     consoleLayoutMode || (isConsoleCompact ? 'compact' : 'three_bay');
 
   const isScale = activeMode === 'scale';
-  const pedals = psg.allMechanisms.filter(m => m.startsWith('P') || ['A', 'B', 'C', 'D'].includes(m));
-  const levers = psg.allMechanisms.filter(m => !pedals.includes(m));
   const activeMechsList = Object.keys(psg.actuated).filter(m => psg.actuated[m]);
-
-  // Helper to summarize which strings a mechanism pulls
-  const getMechPullSummary = (mech: string): string => {
-    const arr = psg.pedals[mech];
-    if (!arr) return '';
-    const pulls: string[] = [];
-    arr.forEach((semitones, sIdx) => {
-      if (semitones !== 0) {
-        const arrow = semitones > 0 ? '↑' : '↓';
-        pulls.push(`S${sIdx + 1}${arrow}`);
-      }
-    });
-    return pulls.slice(0, 3).join(' ');
-  };
-
-  // Track pedal/lever engagement & release animations
-  const [recentlyReleased, setRecentlyReleased] = React.useState<Record<string, boolean>>({});
-  const [lastMechEvent, setLastMechEvent] = React.useState<{
-    mech: string;
-    action: 'engaged' | 'released';
-    summary: string;
-  } | null>(null);
-  const prevActuatedRef = React.useRef<Record<string, boolean>>({ ...psg.actuated });
-
-  React.useEffect(() => {
-    const prev = prevActuatedRef.current;
-    const curr = psg.actuated;
-    const newlyReleased: Record<string, boolean> = {};
-    let latestEvent: { mech: string; action: 'engaged' | 'released'; summary: string } | null = null;
-
-    for (const m of psg.allMechanisms) {
-      const wasActive = Boolean(prev[m]);
-      const isActive = Boolean(curr[m]);
-      if (!wasActive && isActive) {
-        latestEvent = { mech: m, action: 'engaged', summary: getMechPullSummary(m) };
-      } else if (wasActive && !isActive) {
-        newlyReleased[m] = true;
-        latestEvent = { mech: m, action: 'released', summary: getMechPullSummary(m) };
-      }
-    }
-
-    prevActuatedRef.current = { ...curr };
-
-    if (latestEvent) {
-      setLastMechEvent(latestEvent);
-    }
-    if (Object.keys(newlyReleased).length > 0) {
-      setRecentlyReleased(newlyReleased);
-      const t = setTimeout(() => {
-        setRecentlyReleased({});
-      }, 450);
-      return () => clearTimeout(t);
-    }
-  }, [psg]);
 
   // Compute live string pull breakdown at highlightedFret
   const livePullDetails: { sIdx: number; fromPitch: string; toPitch: string; delta: number }[] = [];
@@ -209,20 +153,12 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
     }
   }
 
-  // Find U12 B6 mode lock lever if on U12
-  const u12B6Lever = currentNeck === 'u12'
-    ? psg.allMechanisms.find(m => psg.pedals[m]?.[3] === -1 && psg.pedals[m]?.[7] === -1)
-    : null;
-  const isU12B6Locked = u12B6Lever ? !!psg.actuated[u12B6Lever] : false;
-
   const quickPills = [
     { val: 'M', label: 'Maj' }, { val: 'm', label: 'Min' },
     { val: 'dom7', label: '7' }, { val: 'M7', label: 'Maj7' },
     { val: 'm7', label: 'm7' }, { val: '6', label: '6' },
     { val: 'dom9', label: '9' }, { val: 'm7b5', label: 'm7b5' }
   ];
-
-  const presetsForNeck = Object.entries(COPEDENT_PRESETS).filter(([, p]) => p.neck === currentNeck);
 
   const handleSetLayoutMode = (nextMode: ConsoleLayoutMode) => {
     if (onConsoleLayoutModeChange) {
@@ -237,7 +173,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
     return (
       <section
         className="console-unit px-4 py-2.5 flex flex-wrap items-center justify-between gap-3"
-        aria-label="Compact Harmony & Changer Ribbon"
+        aria-label="Compact Harmony & Key Ribbon"
       >
         {/* Left: Root & Quality Quick Pickers */}
         <div className="flex items-center gap-2 flex-wrap">
@@ -298,79 +234,16 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
           )}
         </div>
 
-        {/* Center: Floor Pedals & Knee Levers Strip */}
-        <div className="flex items-center gap-1.5 flex-wrap font-mono">
-          <span className="text-xs font-bold text-slate-400 mr-1">Changers:</span>
-          {pedals.map(p => {
-            const active = !!psg.actuated[p];
-            return (
-              <button
-                key={p}
-                type="button"
-                onClick={() => onPedalToggle(p)}
-                className={`px-2.5 py-1 rounded-md text-xs font-bold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  active
-                    ? 'bg-amber-500 text-slate-950 border-amber-300'
-                    : 'bg-slate-950 hover:bg-slate-900 text-slate-300 border-slate-800'
-                }`}
-                title={`${p}: ${getMechPullSummary(p)}`}
-              >
-                {p.replace('_Half', ' ½').replace('_Full', ' Full')}
-              </button>
-            );
-          })}
-          <span aria-hidden="true" className="text-slate-700 mx-0.5">|</span>
-          {levers.map(l => {
-            const active = !!psg.actuated[l];
-            return (
-              <button
-                key={l}
-                type="button"
-                onClick={() => onPedalToggle(l)}
-                className={`px-2 py-1 rounded-md text-xs font-bold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  active
-                    ? 'bg-sky-600 text-white border-sky-400'
-                    : 'bg-slate-950 hover:bg-slate-900 text-slate-300 border-slate-800'
-                }`}
-                title={`${l}: ${getMechPullSummary(l)}`}
-              >
-                {l.replace('_Half', ' ½').replace('_Full', ' Full')}
-              </button>
-            );
-          })}
-
-          {activeMechsList.length > 0 && (
-            <button
-              type="button"
-              onClick={onReleaseAllMechs}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-xs font-bold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
-              title="Release all engaged pedals and knee levers"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Release ({activeMechsList.length})</span>
-            </button>
-          )}
-        </div>
-
-        {/* Right: Expand Console Buttons */}
+        {/* Right: Expand Harmony & Roles Console */}
         <div className="flex items-center gap-1.5 font-mono text-xs shrink-0">
           <button
             type="button"
-            onClick={() => handleSetLayoutMode('two_bay')}
-            title="Expand to 2-Bay Split Console (Harmony + Pedals)"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 font-semibold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Columns2 className="w-3.5 h-3.5" />
-            <span>2-Bay Split</span>
-          </button>
-          <button
-            type="button"
             onClick={() => handleSetLayoutMode('three_bay')}
-            title="Expand to Full 3-Bay Hardware Console (Harmony, Pedals & Levers, Roles & Tuning)"
+            title="Expand Harmony Matrix, Inversions, Slants & String Pull Inspector"
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 font-semibold text-sky-300 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Maximize2 className="w-3.5 h-3.5" />
-            <span>Full 3-Bay</span>
+            <span>Expand Harmony &amp; Roles</span>
           </button>
         </div>
       </section>
@@ -384,7 +257,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
       {/* Mobile Compact Bay Switcher */}
       {isMobileMode && (
         <div className="console-unit p-1.5 font-mono text-xs">
-          <div className="grid grid-cols-4 gap-1">
+          <div className="grid grid-cols-3 gap-1">
             <button
               type="button"
               onClick={() => onMobileActiveBayChange('1')}
@@ -396,21 +269,12 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onMobileActiveBayChange('2')}
-              className={`py-1.5 px-2 rounded font-bold text-[11px] truncate cursor-pointer ${
-                mobileActiveBay === '2' ? 'bg-sky-600 text-white shadow-xs' : 'bg-slate-800 text-slate-300'
-              }`}
-            >
-              2. Pedals
-            </button>
-            <button
-              type="button"
               onClick={() => onMobileActiveBayChange('3')}
               className={`py-1.5 px-2 rounded font-bold text-[11px] truncate cursor-pointer ${
                 mobileActiveBay === '3' ? 'bg-sky-600 text-white shadow-xs' : 'bg-slate-800 text-slate-300'
               }`}
             >
-              3. Roles/Tune
+              2. Roles/Tune
             </button>
             <button
               type="button"
@@ -425,17 +289,17 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
         </div>
       )}
 
-      {/* 2-Bay or 3-Bay Hardware Console */}
+      {/* Harmony & Roles Console */}
       <section
         className={`grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch ${
           isMobileMode && mobileActiveBay === 'none' ? 'hidden' : ''
         }`}
-        aria-label="Harmony, Pedals & Tuning Console"
+        aria-label="Harmony, Roles & Tuning Console"
       >
         {/* BAY 1: ROOT PITCH & HARMONY MATRIX */}
         <details
           open
-          className={`${isTwoBay ? 'lg:col-span-7' : 'lg:col-span-5'} console-unit ${
+          className={`${isTwoBay ? 'lg:col-span-12' : 'lg:col-span-7'} console-unit ${
             isMobileMode && mobileActiveBay !== '1' ? 'hidden lg:block' : ''
           }`}
         >
@@ -449,7 +313,40 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 {activeChordSymbol}
               </span>
             </div>
-            <span className="text-slate-500 text-[10px]">▼</span>
+            <div className="flex items-center gap-2">
+              {isTwoBay && (
+                <div className="flex items-center gap-1.5 font-mono text-[11px]">
+                  <button
+                    type="button"
+                    onClick={e => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleSetLayoutMode('three_bay');
+                    }}
+                    className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1 cursor-pointer"
+                    title="Expand Roles, Live String Pulls & Temperament Bay"
+                  >
+                    <Columns3 className="w-3 h-3" />
+                    <span>+ Roles &amp; Pulls</span>
+                  </button>
+                  <span aria-hidden="true" className="text-slate-700">|</span>
+                  <button
+                    type="button"
+                    onClick={e => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleSetLayoutMode('compact');
+                    }}
+                    className="text-slate-400 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                    title="Collapse Console to 1-Line Compact Ribbon"
+                  >
+                    <Minimize2 className="w-3 h-3" />
+                    <span>1-Line</span>
+                  </button>
+                </div>
+              )}
+              <span className="text-slate-500 text-[10px]">▼</span>
+            </div>
           </summary>
 
           <div className="p-3.5 space-y-3 flex-1">
@@ -737,208 +634,18 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
           </div>
         </details>
 
-        {/* BAY 2: PHYSICAL FLOOR PEDAL & KNEE LEVER CHANGER RACK */}
-        <details
-          open
-          className={`${isTwoBay ? 'lg:col-span-5' : 'lg:col-span-4'} console-unit ${
-            isMobileMode && mobileActiveBay !== '2' ? 'hidden lg:block' : ''
-          }`}
-        >
-          <summary className="px-4 py-2.5 cursor-pointer flex items-center justify-between select-none border-b border-slate-800/80">
-            <div className="flex items-center gap-2 text-xs">
-              <span className="font-console font-bold text-amber-400">
-                02. Pedals &amp; Knee Levers
-              </span>
-              <span aria-hidden="true" className="text-slate-600">·</span>
-              <span className="font-mono font-bold text-sky-300">
-                {activeMechsList.length ? activeMechsList.join(' + ') : 'Open'}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              {isTwoBay && (
-                <div className="flex items-center gap-1.5 font-mono text-[11px]">
-                  <button
-                    type="button"
-                    onClick={e => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handleSetLayoutMode('three_bay');
-                    }}
-                    className="text-sky-400 hover:text-sky-300 inline-flex items-center gap-1 cursor-pointer"
-                    title="Expand Bay 3 (Live String Pulls, Temperament & Role Legend)"
-                  >
-                    <Columns3 className="w-3 h-3" />
-                    <span>+ Bay 3 (Pulls)</span>
-                  </button>
-                  <span aria-hidden="true" className="text-slate-700">|</span>
-                  <button
-                    type="button"
-                    onClick={e => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handleSetLayoutMode('compact');
-                    }}
-                    className="text-slate-400 hover:text-white inline-flex items-center gap-1 cursor-pointer"
-                    title="Collapse Console to 1-Line Compact Ribbon"
-                  >
-                    <Minimize2 className="w-3 h-3" />
-                    <span>1-Line</span>
-                  </button>
-                </div>
-              )}
-              <span className="text-slate-500 text-[10px]">▼</span>
-            </div>
-          </summary>
-
-          <div className="p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2 font-mono flex-wrap">
-              <select
-                value={activePresetKey}
-                onChange={e => onSelectPresetKey(e.target.value)}
-                className="flex-1 min-w-[140px] p-1.5 rounded-md bg-slate-950 border border-slate-700 text-xs text-sky-300 font-semibold"
-                aria-label="Copedent Artist Preset"
-              >
-                {presetsForNeck.map(([k, p]) => (
-                  <option key={k} value={k}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-
-              {currentNeck === 'u12' && u12B6Lever && (
-                <button
-                  type="button"
-                  onClick={() => onPedalToggle(u12B6Lever)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    isU12B6Locked
-                      ? 'bg-amber-500 text-slate-950 border border-amber-300'
-                      : 'bg-slate-900 hover:bg-slate-800 border border-amber-500/50 text-amber-300'
-                  }`}
-                  title="Engage the U12 B6 Mode Lever (lowers E strings to D# so Strings 4–12 form a B6 tuning with Pedals P4–P8)"
-                >
-                  {isU12B6Locked ? `B6 Lock (${u12B6Lever}): On` : `B6 Lock (${u12B6Lever}): Off`}
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={onReleaseAllMechs}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 whitespace-nowrap shrink-0 cursor-pointer"
-                title="Release all engaged pedals and knee levers"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Release ({activeMechsList.length})</span>
-              </button>
-            </div>
-
-            {/* Pedals Treadles with String Pull Sub-Labels & Engagement Animation */}
-            <div className="p-2.5 console-well space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-semibold text-amber-400">
-                  Floor Pedal Treadles
-                </span>
-                {lastMechEvent ? (
-                  <span
-                    className={`px-1.5 py-0.2 rounded font-mono text-[9.5px] font-bold transition-all ${
-                      lastMechEvent.action === 'engaged'
-                        ? 'bg-amber-500/25 text-amber-300 border border-amber-400/50 animate-pulse'
-                        : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
-                    }`}
-                  >
-                    {lastMechEvent.action === 'engaged' ? '▼' : '▲'} {lastMechEvent.mech.replace('_Half', ' ½').replace('_Full', ' Full')} {lastMechEvent.action === 'engaged' ? `Engaged (${lastMechEvent.summary})` : 'Released'}
-                  </span>
-                ) : (
-                  <span className="font-mono text-[10px] text-slate-400">Click to Latch</span>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {pedals.map(p => {
-                  const active = !!psg.actuated[p];
-                  const released = !!recentlyReleased[p];
-                  const pullSummary = getMechPullSummary(p);
-                  return (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => onPedalToggle(p)}
-                      className={`hw-pedal-treadle cursor-pointer flex flex-col items-center justify-center ${
-                        active ? 'is-engaged' : released ? 'just-released' : ''
-                      }`}
-                      title={`${p}: pulls ${pullSummary}`}
-                    >
-                      <span className="text-xs font-bold leading-tight">
-                        {p.replace('_Half', ' ½').replace('_Full', ' Full')}
-                      </span>
-                      {pullSummary && (
-                        <span
-                          className={`text-[9px] font-mono leading-tight mt-0.5 tabular-nums ${
-                            active ? 'text-slate-900 font-bold' : 'text-slate-400'
-                          }`}
-                        >
-                          {pullSummary}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Knee Levers Paddles with String Pull Sub-Labels & Swing Animation */}
-            <div className="p-2.5 console-well space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-semibold text-sky-400">
-                  Knee Lever Paddles
-                </span>
-                <span className="font-mono text-[10px] text-slate-400">L/R Knee Cluster</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {levers.map(l => {
-                  const active = !!psg.actuated[l];
-                  const released = !!recentlyReleased[l];
-                  const pullSummary = getMechPullSummary(l);
-                  return (
-                    <button
-                      key={l}
-                      type="button"
-                      onClick={() => onPedalToggle(l)}
-                      className={`hw-knee-paddle cursor-pointer flex flex-col items-center justify-center ${
-                        active ? 'is-engaged' : released ? 'just-released' : ''
-                      }`}
-                      title={`${l}: pulls ${pullSummary}`}
-                    >
-                      <span className="text-xs font-bold leading-tight">
-                        {l.replace('_Half', ' ½').replace('_Full', ' Full')}
-                      </span>
-                      {pullSummary && (
-                        <span
-                          className={`text-[9px] font-mono leading-tight mt-0.5 tabular-nums ${
-                            active ? 'text-sky-100 font-bold' : 'text-slate-400'
-                          }`}
-                        >
-                          {pullSummary}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </details>
-
-        {/* BAY 3: ROLES, ACTIVE PULLS & TUNING (Hidden on desktop when in 2-Bay Split mode) */}
+        {/* BAY 2: ROLES, ACTIVE PULLS & TUNING (Hidden on desktop when in Harmony-Only Split mode) */}
         {!isTwoBay && (
           <details
             open
-            className={`lg:col-span-3 console-unit ${
+            className={`lg:col-span-5 console-unit ${
               isMobileMode && mobileActiveBay !== '3' ? 'hidden lg:block' : ''
             }`}
           >
             <summary className="px-4 py-2.5 cursor-pointer flex items-center justify-between select-none border-b border-slate-800/80">
               <div className="flex items-center gap-2 text-xs">
                 <span className="font-console font-bold text-slate-200">
-                  03. Roles, Pulls &amp; Tuning
+                  02. Roles, Pulls &amp; Tuning
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -951,10 +658,10 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                       handleSetLayoutMode('two_bay');
                     }}
                     className="text-amber-300 hover:text-amber-200 inline-flex items-center gap-1 cursor-pointer"
-                    title="Switch to 2-Bay Split Console (hides Bay 3 for wider Harmony & Pedal controls)"
+                    title="Expand Harmony Matrix across full width (hide Roles & Pulls panel)"
                   >
                     <Columns2 className="w-3 h-3" />
-                    <span>2-Bay</span>
+                    <span>Harmony Only</span>
                   </button>
                   <span aria-hidden="true" className="text-slate-700">|</span>
                   <button
@@ -1038,7 +745,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                   </div>
                 ) : (
                   <p className="text-[11px] font-sans text-slate-400 leading-snug">
-                    Engage any floor pedal or knee lever in Bay 2 to inspect exact string semitone pulls here.
+                    Engage any floor pedal or knee lever in the horizontal Pedal &amp; Knee Lever Bay above to inspect exact string semitone pulls here.
                   </p>
                 )}
               </div>

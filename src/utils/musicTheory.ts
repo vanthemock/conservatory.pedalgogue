@@ -162,12 +162,32 @@ export class PedalSteelGuitar {
           if (hs) return hs.semitones || 0;
           return 0;
         });
-        this.pedals[`${mKey}_Half`] = halfArr;
-        this.pedals[`${mKey}_Full`] = fullArr;
-        this.exclusivityRules[`${mKey}_Half`] = [`${mKey}_Full`];
-        this.exclusivityRules[`${mKey}_Full`] = [`${mKey}_Half`];
+        const halfK = `${mKey}_Half`;
+        const fullK = `${mKey}_Full`;
+        this.pedals[halfK] = halfArr;
+        this.pedals[fullK] = fullArr;
+        const baseExcl = this.exclusivityRules[mKey] || [];
+        this.exclusivityRules[halfK] = Array.from(
+          new Set([...(this.exclusivityRules[halfK] || []), ...baseExcl, fullK])
+        );
+        this.exclusivityRules[fullK] = Array.from(
+          new Set([...(this.exclusivityRules[fullK] || []), ...baseExcl, halfK])
+        );
       } else {
         this.pedals[mKey] = [...rawMechs[mKey]];
+      }
+    });
+
+    // Ensure any explicit <Base>_Half and <Base>_Full pairs are mutually exclusive
+    Object.keys(this.pedals).forEach(k => {
+      const m = k.match(/^(.*)_Half$/i);
+      if (m) {
+        const base = m[1];
+        const fk = `${base}_Full`;
+        if (this.pedals[fk]) {
+          this.exclusivityRules[k] = Array.from(new Set([...(this.exclusivityRules[k] || []), fk]));
+          this.exclusivityRules[fk] = Array.from(new Set([...(this.exclusivityRules[fk] || []), k]));
+        }
       }
     });
 

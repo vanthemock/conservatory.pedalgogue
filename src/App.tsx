@@ -40,6 +40,7 @@ import { soundEngine } from './services/soundEngine';
 
 import { Header } from './components/Header';
 import { Fretboard } from './components/Fretboard';
+import { PedalKneeLeverBay } from './components/PedalKneeLeverBay';
 import { ThreeBayConsole } from './components/ThreeBayConsole';
 import { MobilePedalDock } from './components/MobilePedalDock';
 import { ChordsAndScalesView } from './components/views/ChordsAndScalesView';
@@ -1737,7 +1738,26 @@ export default function App() {
               onToggleCollapsed={() => setIsFretboardCollapsed(prev => !prev)}
             />
 
-            {/* 3-Bay Hardware Console */}
+            {/* Horizontal Mechanical Pedal & Knee Lever Bay (Directly Under Fingerboard Across All Modes) */}
+            <PedalKneeLeverBay
+              currentNeck={currentNeck}
+              psg={psg}
+              activePresetKey={selectedPresetKeys[currentNeck]}
+              onSelectPresetKey={pk => {
+                setSelectedPresetKeys(prev => ({ ...prev, [currentNeck]: pk }));
+                const preset = COPEDENT_PRESETS[pk];
+                if (preset) {
+                  setCopedentMap(prev => ({ ...prev, [currentNeck]: JSON.parse(JSON.stringify(preset.data)) }));
+                  showToast(`Loaded ${preset.label}`);
+                }
+              }}
+              onPedalToggle={handlePedalToggle}
+              onReleaseAllMechs={handleReleaseAllMechs}
+              onOpenCopedentStudio={() => setIsCopedentStudioOpen(true)}
+              highlightedFret={highlightedFret}
+            />
+
+            {/* Harmony, Roles & Tuning Console */}
             <ThreeBayConsole
               currentNeck={currentNeck}
               psg={psg}
