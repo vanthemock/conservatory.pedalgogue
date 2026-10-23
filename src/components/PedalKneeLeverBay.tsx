@@ -1,6 +1,6 @@
 import React from 'react';
-import { RotateCcw, Sliders, ChevronDown, ChevronUp } from 'lucide-react';
-import { NeckType } from '../types/pedalSteel';
+import { RotateCcw, Sliders, ChevronDown, ChevronUp, Check } from 'lucide-react';
+import { NeckType, QuizPedalBayPrompt } from '../types/pedalSteel';
 import { PedalSteelGuitar } from '../utils/musicTheory';
 import { COPEDENT_PRESETS } from '../constants/copedents';
 import {
@@ -18,6 +18,8 @@ interface PedalKneeLeverBayProps {
   onReleaseAllMechs: () => void;
   onOpenCopedentStudio?: () => void;
   highlightedFret?: number;
+  hideFunctions?: boolean;
+  quizInteractivePrompt?: QuizPedalBayPrompt | null;
 }
 
 /**
@@ -27,7 +29,8 @@ interface PedalKneeLeverBayProps {
 const FloorPedalUnit: React.FC<{
   item: RackMechanismItem;
   onToggle: (mechKey: string) => void;
-}> = ({ item, onToggle }) => {
+  hideFunctions?: boolean;
+}> = ({ item, onToggle, hideFunctions = false }) => {
   const isOff = item.actuationState === 'off';
   const isHalf = item.actuationState === 'half';
   const isFull = item.actuationState === 'full';
@@ -36,15 +39,20 @@ const FloorPedalUnit: React.FC<{
   const translateY = isFull ? 12 : isHalf ? 6 : 0;
   const scaleY = isFull ? 0.88 : isHalf ? 0.94 : 1;
 
-  const tooltipLines = [
-    `Pedal ${item.displayLabel}${item.hasHalfStop ? ' (Half-Stop Equipped)' : ''}`,
-    item.hasHalfStop
-      ? `Half-Stop (½): ${item.halfPullSummary || 'None'} | Full: ${item.fullPullSummary || 'None'}`
-      : `Pulls: ${item.fullPullSummary || 'None'}`,
-    item.hasHalfStop
-      ? 'Click treadle to cycle Off → ½ Stop → Full → Off (or click ½ / Full directly)'
-      : 'Click treadle to toggle pedal'
-  ];
+  const tooltipLines = hideFunctions
+    ? [
+        `Pedal ${item.displayLabel}${item.hasHalfStop ? ' (Half-Stop Equipped)' : ''}`,
+        'Function masked during Quiz — click treadle to toggle'
+      ]
+    : [
+        `Pedal ${item.displayLabel}${item.hasHalfStop ? ' (Half-Stop Equipped)' : ''}`,
+        item.hasHalfStop
+          ? `Half-Stop (½): ${item.halfPullSummary || 'None'} | Full: ${item.fullPullSummary || 'None'}`
+          : `Pulls: ${item.fullPullSummary || 'None'}`,
+        item.hasHalfStop
+          ? 'Click treadle to cycle Off → ½ Stop → Full → Off (or click ½ / Full directly)'
+          : 'Click treadle to toggle pedal'
+      ];
 
   return (
     <div
@@ -80,7 +88,7 @@ const FloorPedalUnit: React.FC<{
         title={tooltipLines.join(' · ')}
         aria-label={`Pedal ${item.displayLabel} (${
           isFull ? 'Engaged Full' : isHalf ? 'Engaged Half-Stop' : 'Off'
-        }) — ${item.pullSummary}`}
+        })${hideFunctions ? '' : ` — ${item.pullSummary}`}`}
         aria-pressed={!isOff}
         data-testid={`rack-pedal-btn-${item.baseId}`}
         className="relative w-[56px] h-[68px] flex flex-col items-center justify-start rounded-lg hover:bg-slate-900/50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
@@ -183,6 +191,7 @@ const FloorPedalUnit: React.FC<{
 
       {/* String Pull Readout */}
       <span
+        data-testid={`rack-pedal-summary-${item.baseId}`}
         className={`mt-0.5 text-[9.5px] font-mono leading-tight tabular-nums whitespace-nowrap ${
           isFull
             ? 'text-orange-300 font-bold'
@@ -191,7 +200,7 @@ const FloorPedalUnit: React.FC<{
             : 'text-slate-400'
         }`}
       >
-        {item.pullSummary || '—'}
+        {hideFunctions ? '?' : item.pullSummary || '—'}
       </span>
 
       {/* Direct Half-Stop / Full-Stop Quick Buttons when Pedal has a Half-Stop */}
@@ -201,7 +210,11 @@ const FloorPedalUnit: React.FC<{
             type="button"
             onClick={() => onToggle(resolveRackMechanismToggleKey(item, 'half'))}
             data-testid={`rack-pedal-half-btn-${item.baseId}`}
-            title={`Engage ${item.displayLabel} Half-Stop (½ — stops halfway): ${item.halfPullSummary}`}
+            title={
+              hideFunctions
+                ? `Engage ${item.displayLabel} Half-Stop (½ — stops halfway)`
+                : `Engage ${item.displayLabel} Half-Stop (½ — stops halfway): ${item.halfPullSummary}`
+            }
             className={`px-1.5 py-0.5 rounded border font-bold cursor-pointer transition-colors ${
               isHalf
                 ? 'bg-amber-400 text-slate-950 border-amber-200'
@@ -214,7 +227,11 @@ const FloorPedalUnit: React.FC<{
             type="button"
             onClick={() => onToggle(resolveRackMechanismToggleKey(item, 'full'))}
             data-testid={`rack-pedal-full-btn-${item.baseId}`}
-            title={`Engage ${item.displayLabel} Full-Stop (100% throw): ${item.fullPullSummary}`}
+            title={
+              hideFunctions
+                ? `Engage ${item.displayLabel} Full-Stop (100% throw)`
+                : `Engage ${item.displayLabel} Full-Stop (100% throw): ${item.fullPullSummary}`
+            }
             className={`px-1.5 py-0.5 rounded border font-bold cursor-pointer transition-colors ${
               isFull
                 ? 'bg-orange-500 text-slate-950 border-orange-300'
@@ -239,7 +256,8 @@ const FloorPedalUnit: React.FC<{
 const KneeLeverUnit: React.FC<{
   item: RackMechanismItem;
   onToggle: (mechKey: string) => void;
-}> = ({ item, onToggle }) => {
+  hideFunctions?: boolean;
+}> = ({ item, onToggle, hideFunctions = false }) => {
   const isOff = item.actuationState === 'off';
   const isHalf = item.actuationState === 'half';
   const isFull = item.actuationState === 'full';
@@ -247,15 +265,6 @@ const KneeLeverUnit: React.FC<{
   const dir = item.swingDirection || 'right';
   const isHorizontalUpward = dir === 'vertical_left' || dir === 'vertical_right';
 
-  // Visual SVG transform values:
-  // - For 'left' (LKL, extra LKL, RKL, extra RKL):
-  //   Starts vertical hanging down from top pivot (48, 13).
-  //   Positive SVG rotation (+42deg Full, +21deg Half-Stop) around (48, 13) swings the bottom tip to the LEFT.
-  // - For 'right' (LKR, extra LKR, RKR, extra RKR):
-  //   Starts vertical hanging down from top pivot (24, 13).
-  //   Negative SVG rotation (-42deg Full, -21deg Half-Stop) around (24, 13) swings the bottom tip to the RIGHT.
-  // - For 'vertical_left' / 'vertical_right' (LKV / RKV):
-  //   Starts horizontal at lower y-offset (0px) and moves UPWARD (-18px Full, -9px Half-Stop) when toggled.
   const visualRotateDeg =
     dir === 'left'
       ? isFull
@@ -285,15 +294,20 @@ const KneeLeverUnit: React.FC<{
   const innerStroke = isFull || isHalf ? 'rgba(255,255,255,0.4)' : 'rgba(148, 163, 184, 0.35)';
   const labelColor = isFull || isHalf ? '#0f172a' : '#f8fafc';
 
-  const tooltipLines = [
-    `Knee Lever ${item.displayLabel}${item.hasHalfStop ? ' (Half-Stop Equipped)' : ''}`,
-    item.hasHalfStop
-      ? `Half-Stop (½ @ 50% travel): ${item.halfPullSummary || 'None'} | Full (100% travel): ${item.fullPullSummary || 'None'}`
-      : `Pulls: ${item.fullPullSummary || 'None'}`,
-    item.hasHalfStop
-      ? 'Click lever to cycle Off → ½ Stop (halfway) → Full → Off'
-      : 'Click lever to toggle'
-  ];
+  const tooltipLines = hideFunctions
+    ? [
+        `Knee Lever ${item.displayLabel}${item.hasHalfStop ? ' (Half-Stop Equipped)' : ''}`,
+        'Function masked during Quiz — click lever to toggle'
+      ]
+    : [
+        `Knee Lever ${item.displayLabel}${item.hasHalfStop ? ' (Half-Stop Equipped)' : ''}`,
+        item.hasHalfStop
+          ? `Half-Stop (½ @ 50% travel): ${item.halfPullSummary || 'None'} | Full (100% travel): ${item.fullPullSummary || 'None'}`
+          : `Pulls: ${item.fullPullSummary || 'None'}`,
+        item.hasHalfStop
+          ? 'Click lever to cycle Off → ½ Stop (halfway) → Full → Off'
+          : 'Click lever to toggle'
+      ];
 
   return (
     <div
@@ -312,7 +326,7 @@ const KneeLeverUnit: React.FC<{
         title={tooltipLines.join(' · ')}
         aria-label={`Knee Lever ${item.displayLabel} (${
           isFull ? 'Engaged Full' : isHalf ? 'Engaged Half-Stop' : 'Off'
-        }) — ${item.pullSummary}`}
+        })${hideFunctions ? '' : ` — ${item.pullSummary}`}`}
         aria-pressed={!isOff}
         data-testid={`rack-lever-btn-${item.baseId}`}
         className="relative w-[72px] h-[64px] rounded-lg hover:bg-slate-900/50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 flex items-center justify-center"
@@ -484,6 +498,7 @@ const KneeLeverUnit: React.FC<{
 
       {/* String Pull Summary Below Paddle */}
       <span
+        data-testid={`rack-lever-summary-${item.baseId}`}
         className={`mt-0.5 text-[9.5px] font-mono leading-tight tabular-nums whitespace-nowrap ${
           isFull
             ? 'text-orange-300 font-bold'
@@ -492,7 +507,7 @@ const KneeLeverUnit: React.FC<{
             : 'text-slate-400'
         }`}
       >
-        {item.pullSummary || '—'}
+        {hideFunctions ? '?' : item.pullSummary || '—'}
       </span>
 
       {/* Direct Half-Stop / Full-Stop Quick Buttons when Knee Lever has a Half-Stop */}
@@ -502,7 +517,11 @@ const KneeLeverUnit: React.FC<{
             type="button"
             onClick={() => onToggle(resolveRackMechanismToggleKey(item, 'half'))}
             data-testid={`rack-lever-half-btn-${item.baseId}`}
-            title={`Engage ${item.displayLabel} Half-Stop (½ — stops halfway): ${item.halfPullSummary}`}
+            title={
+              hideFunctions
+                ? `Engage ${item.displayLabel} Half-Stop (½ — stops halfway)`
+                : `Engage ${item.displayLabel} Half-Stop (½ — stops halfway): ${item.halfPullSummary}`
+            }
             className={`px-1.5 py-0.5 rounded border font-bold cursor-pointer transition-colors ${
               isHalf
                 ? 'bg-amber-400 text-slate-950 border-amber-200'
@@ -515,7 +534,11 @@ const KneeLeverUnit: React.FC<{
             type="button"
             onClick={() => onToggle(resolveRackMechanismToggleKey(item, 'full'))}
             data-testid={`rack-lever-full-btn-${item.baseId}`}
-            title={`Engage ${item.displayLabel} Full-Stop (100% travel): ${item.fullPullSummary}`}
+            title={
+              hideFunctions
+                ? `Engage ${item.displayLabel} Full-Stop (100% travel)`
+                : `Engage ${item.displayLabel} Full-Stop (100% travel): ${item.fullPullSummary}`
+            }
             className={`px-1.5 py-0.5 rounded border font-bold cursor-pointer transition-colors ${
               isFull
                 ? 'bg-orange-500 text-slate-950 border-orange-300'
@@ -539,7 +562,8 @@ const KneeSlotContainer: React.FC<{
   items: RackMechanismItem[];
   onToggle: (mechKey: string) => void;
   reserveWhenEmpty?: boolean;
-}> = ({ items, onToggle, reserveWhenEmpty = true }) => {
+  hideFunctions?: boolean;
+}> = ({ items, onToggle, reserveWhenEmpty = true, hideFunctions = false }) => {
   if (items.length === 0) {
     if (!reserveWhenEmpty) return null;
     return <div className="w-[72px] shrink-0 pointer-events-none" aria-hidden="true" />;
@@ -547,7 +571,12 @@ const KneeSlotContainer: React.FC<{
   return (
     <div className="flex items-start gap-1 shrink-0">
       {items.map(item => (
-        <KneeLeverUnit key={item.baseId} item={item} onToggle={onToggle} />
+        <KneeLeverUnit
+          key={item.baseId}
+          item={item}
+          onToggle={onToggle}
+          hideFunctions={hideFunctions}
+        />
       ))}
     </div>
   );
@@ -560,7 +589,9 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
   onSelectPresetKey,
   onPedalToggle,
   onReleaseAllMechs,
-  onOpenCopedentStudio
+  onOpenCopedentStudio,
+  hideFunctions = false,
+  quizInteractivePrompt = null
 }) => {
   const [isCollapsed, setIsCollapsed] = React.useState(false);
 
@@ -606,6 +637,14 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
             {rack.pedals.length} {rack.pedals.length === 1 ? 'Pedal' : 'Pedals'} ·{' '}
             {rack.levers.length} {rack.levers.length === 1 ? 'Knee Lever' : 'Knee Levers'}
           </span>
+          {hideFunctions && (
+            <span
+              data-testid="pedal-bay-blind-badge"
+              className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-[10px] font-mono font-bold text-amber-300"
+            >
+              Functions Hidden (Quiz Mode)
+            </span>
+          )}
         </div>
 
         {/* Right Controls: Copedent Artist Preset Selector, Release All, Copedent Matrix Button, Collapse */}
@@ -632,7 +671,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
                   ? 'bg-amber-500 text-slate-950 border border-amber-300'
                   : 'bg-slate-900 hover:bg-slate-800 border border-amber-500/50 text-amber-300'
               }`}
-              title="Engage the U12 B6 Mode Lever (lowers E strings to D# so Strings 4–12 form a B6 tuning with Pedals P4–P8)"
+              title="Engage the U12 B6 Mode Lever"
             >
               {isU12B6Locked ? `B6 Lock (${u12B6Lever}): On` : `B6 Lock (${u12B6Lever}): Off`}
             </button>
@@ -677,6 +716,44 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
         </div>
       </div>
 
+      {/* Active Quiz Interactive Pedal/Lever Submission Banner */}
+      {quizInteractivePrompt?.active && (
+        <div
+          data-testid="pedal-bay-quiz-interactive-banner"
+          className="px-3.5 py-2 bg-orange-950/35 border-b border-orange-500/40 flex flex-wrap items-center justify-between gap-2 font-mono text-xs"
+        >
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="px-2 py-0.5 rounded bg-orange-500 text-slate-950 font-extrabold text-[11px]">
+              PEDAL BAY INPUT ACTIVE
+            </span>
+            <span className="text-orange-200 font-bold">
+              {quizInteractivePrompt.promptLabel}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-slate-300 text-[11px]">
+              Selected:{' '}
+              <strong className="text-amber-300">
+                {quizInteractivePrompt.engagedMechs.length > 0
+                  ? quizInteractivePrompt.engagedMechs.join(' + ')
+                  : 'None (Pedals Up)'}
+              </strong>
+            </span>
+            {quizInteractivePrompt.canSubmit && (
+              <button
+                type="button"
+                data-testid="pedal-bay-quiz-submit-btn"
+                onClick={quizInteractivePrompt.onSubmitMechs}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Submit Pedal/Lever Selection</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Unified Physical Stage: Knee Levers (Top Row, Left & Right Clusters) + Floor Pedals (Bottom Row Under LKL -> Center) */}
       {!isCollapsed && (
         <div className="px-3 py-2 sm:px-6 sm:py-2.5 console-well m-2 overflow-x-auto">
@@ -697,30 +774,35 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
                     items={kneeZones.leftOfLkl}
                     onToggle={onPedalToggle}
                     reserveWhenEmpty={false}
+                    hideFunctions={hideFunctions}
                   />
                   {/* Fixed LKL Slot (starts vertical, moves left) */}
                   <KneeSlotContainer
                     items={kneeZones.lkl}
                     onToggle={onPedalToggle}
                     reserveWhenEmpty={true}
+                    hideFunctions={hideFunctions}
                   />
                   {/* Fixed LKV Slot (starts horizontal, moves upward) */}
                   <KneeSlotContainer
                     items={kneeZones.lkv}
                     onToggle={onPedalToggle}
                     reserveWhenEmpty={true}
+                    hideFunctions={hideFunctions}
                   />
                   {/* Fixed LKR Slot (starts vertical, moves right) */}
                   <KneeSlotContainer
                     items={kneeZones.lkr}
                     onToggle={onPedalToggle}
                     reserveWhenEmpty={true}
+                    hideFunctions={hideFunctions}
                   />
                   {/* Extra LKR (to the right of LKR, rendered only when called for in copedent) */}
                   <KneeSlotContainer
                     items={kneeZones.rightOfLkr}
                     onToggle={onPedalToggle}
                     reserveWhenEmpty={false}
+                    hideFunctions={hideFunctions}
                   />
                 </div>
 
@@ -734,30 +816,35 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
                     items={kneeZones.leftOfRkl}
                     onToggle={onPedalToggle}
                     reserveWhenEmpty={false}
+                    hideFunctions={hideFunctions}
                   />
                   {/* Fixed RKL Slot (starts vertical, moves left) */}
                   <KneeSlotContainer
                     items={kneeZones.rkl}
                     onToggle={onPedalToggle}
                     reserveWhenEmpty={true}
+                    hideFunctions={hideFunctions}
                   />
                   {/* Fixed RKV Slot (starts horizontal, moves upward) */}
                   <KneeSlotContainer
                     items={kneeZones.rkv}
                     onToggle={onPedalToggle}
                     reserveWhenEmpty={true}
+                    hideFunctions={hideFunctions}
                   />
                   {/* Fixed RKR Slot (starts vertical, moves right) */}
                   <KneeSlotContainer
                     items={kneeZones.rkr}
                     onToggle={onPedalToggle}
                     reserveWhenEmpty={true}
+                    hideFunctions={hideFunctions}
                   />
                   {/* Extra RKR (to the right of RKR, rendered only when called for in copedent) */}
                   <KneeSlotContainer
                     items={kneeZones.rightOfRkr}
                     onToggle={onPedalToggle}
                     reserveWhenEmpty={false}
+                    hideFunctions={hideFunctions}
                   />
                 </div>
               </div>
@@ -774,6 +861,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
                     key={item.baseId}
                     item={item}
                     onToggle={onPedalToggle}
+                    hideFunctions={hideFunctions}
                   />
                 ))}
               </div>

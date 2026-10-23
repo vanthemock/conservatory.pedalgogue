@@ -8,6 +8,8 @@ import {
   NeckType,
   NoteCellData,
   ProgressionPathStep,
+  QuizFretboardCellBadge,
+  QuizFretboardConfig,
   WorkstationMode
 } from '../types/pedalSteel';
 import {
@@ -48,6 +50,7 @@ interface FretboardProps {
   isProgressionPlaying?: boolean;
   onSelectProgressionStep?: (idx: number) => void;
   onToggleProgressionPlay?: () => void;
+  quizConfig?: QuizFretboardConfig | null;
 }
 
 export const Fretboard: React.FC<FretboardProps> = ({
@@ -80,14 +83,25 @@ export const Fretboard: React.FC<FretboardProps> = ({
   selectedProgressionIdx = 0,
   isProgressionPlaying = false,
   onSelectProgressionStep,
-  onToggleProgressionPlay
+  onToggleProgressionPlay,
+  quizConfig = null
 }) => {
   const isGripAnalyzer = activeMode === 'gripanalyzer';
   const isProgressionMode = activeMode === 'progression';
   const isChartMode = activeMode === 'nnschart';
   const isTabMode = activeMode === 'tabwriter';
+  const isQuizMode = activeMode === 'quiz' || Boolean(quizConfig);
+  const isBlindQuiz = Boolean(isQuizMode && quizConfig?.blindMode && !quizConfig?.isAnswered);
   const isSequenceMode = isProgressionMode || isChartMode || isTabMode;
   const numStrings = psg.notes.length;
+
+  const quizBadgeMap = React.useMemo(() => {
+    const map = new Map<string, QuizFretboardCellBadge>();
+    (quizConfig?.cellBadges || []).forEach(b => {
+      map.set(`${b.stringIdx}:${b.fret}`, b);
+    });
+    return map;
+  }, [quizConfig?.cellBadges]);
 
   // Track string pitch-shift animations whenever pedals or knee levers are engaged or disengaged
   const [animatingStrings, setAnimatingStrings] = React.useState<Record<number, 'raise' | 'lower' | 'release'>>({});
@@ -259,7 +273,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
             <span className="text-sky-300">
               {liveAudioText || 'Click any string cell to audition or Fret # to strum'}
             </span>
-            {pulledStringsCount > 0 && (
+            {!isBlindQuiz && pulledStringsCount > 0 && (
               <>
                 <span aria-hidden="true" className="text-slate-700">·</span>
                 <span className="text-amber-300 font-semibold">
@@ -561,6 +575,36 @@ export const Fretboard: React.FC<FretboardProps> = ({
         </div>
       )}
 
+      {/* Active Quiz Instruction Banner on Main Fretboard */}
+      {quizConfig?.instructionBanner && (
+        <div
+          data-testid="fretboard-quiz-instruction-banner"
+          className={`mb-2 px-3 py-1.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 font-mono text-xs ${
+            quizConfig.isAnswered
+              ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-200'
+              : 'bg-amber-950/35 border-amber-500/45 text-amber-200'
+          }`}
+        >
+          <div className="flex items-center gap-2 flex-wrap">
+            <span
+              className={`px-2 py-0.5 rounded font-extrabold text-[10px] uppercase tracking-wider ${
+                quizConfig.isAnswered
+                  ? 'bg-emerald-500 text-slate-950'
+                  : 'bg-amber-500 text-slate-950'
+              }`}
+            >
+              {quizConfig.isAnswered ? 'REVEALED' : isBlindQuiz ? 'BLIND QUIZ MODE' : 'QUIZ NECK'}
+            </span>
+            <span className="font-bold">{quizConfig.instructionBanner}</span>
+          </div>
+          {isBlindQuiz && (
+            <span className="text-[10px] text-slate-400">
+              Note names &amp; pull functions masked until answered
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Main Fretboard Mount */}
       <div className="studio-scroll overflow-x-auto rounded-lg border border-slate-800 bg-slate-950">
         {isMobileMode && mobileFretboardMode === 'vertical' ? (
@@ -575,17 +619,18 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   const isMuted = mutedStrings.has(s);
                   const openD = psg.getNoteAt(s, 0);
                   const deltaStr = openD.delta > 0 ? `+${openD.delta}` : (openD.delta < 0 ? `${openD.delta}` : '');
+                  const isTargetStr = quizConfig?.highlightedStringIdx === s;
                   return (
                     <th
                       key={s}
                       onClick={() => onToggleStringMute(s)}
                       className={`py-1.5 px-0.5 text-center font-mono cursor-pointer border-r border-slate-800/80 tabular-nums ${
-                        isMuted ? 'opacity-35 line-through text-red-400' : 'text-slate-200'
+                        isMuted ? 'opacity-35 line-through text-red-400' : isTargetStr ? 'bg-amber-500/20 text-amber-300' : 'text-slate-200'
                       }`}
                     >
-                      <div className="text-[10px] font-extrabold text-sky-400">S{s + 1}</div>
-                      <div className={`text-[9px] ${openD.delta !== 0 ? 'text-amber-300 font-bold' : 'text-slate-400'}`}>
-                        {openD.note?.getName() || ''}{deltaStr}
+                      <div className={`text-[10px] font-extrabold ${isTargetStr ? 'text-amber-300' : 'text-sky-400'}`}>S{s + 1}</div>
+                      <div className={`text-[9px] ${!isBlindQuiz && openD.delta !== 0 ? 'text-amber-300 font-bold' : 'text-slate-400'}`}>
+                        {isBlindQuiz ? (isTargetStr ? 'TARGET' : '?') : `${openD.note?.getName() || ''}${deltaStr}`}
                       </div>
                     </th>
                   );
@@ -624,25 +669,49 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       const isMuted = mutedStrings.has(s);
                       const cellD = psg.getNoteAt(s, f);
                       const nName = cellD.note ? cellD.note.getName() : '';
+                      const quizBadge = quizBadgeMap.get(`${s}:${f}`);
                       const { role, isBassAnchor } = resolveCellRoleAndBass(s, f, cellD);
                       const labelText = fbView === 'note' ? nName : (fbView === 'interval' ? (role || nName) : `${nName}`);
+
+                      const badgePillClass = quizBadge
+                        ? quizBadge.variant === 'quiz-target'
+                          ? 'bg-amber-400 text-slate-950 ring-2 ring-amber-200 animate-pulse font-extrabold'
+                          : quizBadge.variant === 'quiz-correct'
+                          ? 'bg-emerald-500 text-slate-950 ring-2 ring-emerald-200 font-extrabold'
+                          : quizBadge.variant === 'quiz-wrong'
+                          ? 'bg-rose-600 text-white ring-2 ring-rose-300 font-extrabold'
+                          : quizBadge.variant === 'quiz-clickable'
+                          ? 'bg-sky-500/30 hover:bg-amber-400 text-sky-200 hover:text-slate-950 border border-sky-400/60 font-extrabold'
+                          : 'bg-sky-500 text-slate-950 ring-1 ring-sky-200 font-extrabold'
+                        : '';
 
                       return (
                         <td
                           key={s}
                           onClick={() => onCellClick(s, f, cellD)}
+                          data-testid={`fret-cell-s${s + 1}-f${f}`}
                           className={`v-string-col ${s >= 5 ? 'wound-string' : ''} py-2 px-0.5 text-center font-mono cursor-pointer border-r border-slate-800/50 ${
                             isMuted ? 'opacity-30' : ''
                           }`}
                           style={{ '--wire-w': `${(1.1 + s * 0.14).toFixed(2)}px` } as any}
                         >
-                          <span
-                            className={`note-pill inline-block px-1 py-0.5 rounded font-bold text-[10px] leading-tight ${
-                              role ? `${role} ${isBassAnchor ? 'bass-anchor-ring' : ''}` : 'text-slate-500'
-                            }`}
-                          >
-                            {role ? labelText : nName}
-                          </span>
+                          {quizBadge ? (
+                            <span className={`note-pill inline-block px-1.5 py-0.5 rounded text-[10px] leading-tight ${badgePillClass}`}>
+                              {quizBadge.label}
+                            </span>
+                          ) : isBlindQuiz ? (
+                            <span className="note-pill inline-block px-1 py-0.5 rounded font-bold text-[10px] leading-tight text-slate-600">
+                              ·
+                            </span>
+                          ) : (
+                            <span
+                              className={`note-pill inline-block px-1 py-0.5 rounded font-bold text-[10px] leading-tight ${
+                                role ? `${role} ${isBassAnchor ? 'bass-anchor-ring' : ''}` : 'text-slate-500'
+                              }`}
+                            >
+                              {role ? labelText : nName}
+                            </span>
+                          )}
                         </td>
                       );
                     })}
@@ -671,7 +740,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-sky-400">STR</span>
-                    <span className="text-[10px] text-slate-500">TUNE</span>
+                    <span className="text-[10px] text-slate-500">{isBlindQuiz ? 'STATE' : 'TUNE'}</span>
                   </div>
                 </th>
                 {fretList.map(f => {
@@ -693,6 +762,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     <th
                       key={f}
                       onClick={() => onFretClick(f)}
+                      data-testid={`fret-header-f${f}`}
                       className={`py-1 px-0.5 text-center font-mono font-bold cursor-pointer transition-colors tabular-nums ${wireClass} ${
                         isHi
                           ? 'fret-header-highlight'
@@ -700,7 +770,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           ? 'bg-sky-900/50 text-sky-200'
                           : 'text-slate-400 hover:text-white'
                       }`}
-                      title={`Click to highlight Fret ${f} and audition active strings`}
+                      title={`Click to highlight Fret ${f}`}
                     >
                       <div>{f}</div>
                       {suitInfo ? (
@@ -721,6 +791,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 const openD = psg.getNoteAt(s, 0);
                 const deltaStr = openD.delta > 0 ? `+${openD.delta}` : (openD.delta < 0 ? `${openD.delta}` : '');
                 const isPulled = openD.delta !== 0;
+                const isTargetStringRow = quizConfig?.highlightedStringIdx === s;
                 const animKind = animatingStrings[s];
                 const animClass =
                   animKind === 'raise'
@@ -734,27 +805,52 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 return (
                   <tr
                     key={s}
+                    data-testid={`fretboard-row-s${s + 1}`}
                     className={`border-b border-slate-800/70 transition-colors ${isMuted ? 'opacity-35' : ''} ${
-                      isPulled ? 'bg-amber-500/[0.04]' : ''
-                    } ${animClass}`}
+                      isTargetStringRow
+                        ? 'bg-amber-500/[0.12]'
+                        : !isBlindQuiz && isPulled
+                        ? 'bg-amber-500/[0.04]'
+                        : ''
+                    } ${!isBlindQuiz ? animClass : ''}`}
                   >
                     <th
                       onClick={() => onToggleStringMute(s)}
                       className={`py-1 px-1.5 sticky left-0 z-20 border-r border-slate-800 flex items-center justify-between cursor-pointer transition-colors tabular-nums ${
-                        isPulled ? 'bg-slate-900/95' : 'bg-slate-900 hover:bg-slate-800'
+                        isTargetStringRow
+                          ? 'bg-amber-950/90 border-r-amber-500/50'
+                          : !isBlindQuiz && isPulled
+                          ? 'bg-slate-900/95'
+                          : 'bg-slate-900 hover:bg-slate-800'
                       }`}
                       title={
-                        isMuted
+                        isBlindQuiz
+                          ? `String ${s + 1}${isTargetStringRow ? ' (Target String)' : ' (Note Masked)'}`
+                          : isMuted
                           ? `String ${s + 1} muted — click to unmute`
                           : `String ${s + 1} (${openD.note?.getNameWithOctave() || ''}${deltaStr ? `, pulled ${deltaStr} semitones` : ''}) — click to mute`
                       }
                     >
-                      <span className={`font-mono font-bold transition-transform ${isMuted ? 'line-through text-red-400' : isPulled ? 'text-amber-300' : 'text-slate-300'} ${animKind ? 'scale-110' : ''}`}>
+                      <span
+                        className={`font-mono font-bold transition-transform ${
+                          isMuted
+                            ? 'line-through text-red-400'
+                            : isTargetStringRow
+                            ? 'text-amber-300 font-extrabold'
+                            : !isBlindQuiz && isPulled
+                            ? 'text-amber-300'
+                            : 'text-slate-300'
+                        } ${!isBlindQuiz && animKind ? 'scale-110' : ''}`}
+                      >
                         S{s + 1}
                       </span>
                       <span
                         className={`px-1 rounded text-[10px] font-mono transition-all duration-200 ${
-                          isPulled
+                          isTargetStringRow && isBlindQuiz
+                            ? 'bg-amber-500 text-slate-950 font-extrabold'
+                            : isBlindQuiz
+                            ? 'bg-slate-800 text-slate-500'
+                            : isPulled
                             ? openD.delta > 0
                               ? 'bg-amber-500/25 text-amber-300 font-bold ring-1 ring-amber-400/50'
                               : 'bg-sky-500/25 text-sky-300 font-bold ring-1 ring-sky-400/50'
@@ -763,7 +859,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             : 'bg-slate-800 text-slate-400'
                         }`}
                       >
-                        {openD.note?.getName() || ''}{deltaStr}{isPulled ? (openD.delta > 0 ? '↑' : '↓') : ''}
+                        {isBlindQuiz
+                          ? isTargetStringRow
+                            ? 'TARGET'
+                            : '?'
+                          : `${openD.note?.getName() || ''}${deltaStr}${isPulled ? (openD.delta > 0 ? '↑' : '↓') : ''}`}
                       </span>
                     </th>
                     {fretList.map(f => {
@@ -788,6 +888,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       const cellD = psg.getNoteAt(s, f);
                       const nName = cellD.note ? cellD.note.getName() : '';
                       const fullPitch = cellD.note ? cellD.note.getNameWithOctave() : '';
+                      const quizBadge = quizBadgeMap.get(`${s}:${f}`);
                       const { role, isBassAnchor } = resolveCellRoleAndBass(s, f, cellD);
                       const pullArrow = cellD.delta > 0 ? '↑' : cellD.delta < 0 ? '↓' : '';
                       const labelText =
@@ -796,19 +897,34 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           : fbView === 'interval'
                           ? `${role || nName}${pullArrow}`
                           : `${nName}·${role || ''}${pullArrow}`;
-                      const cellTooltip = `String ${s + 1}, Fret ${f}: ${fullPitch}${
-                        role ? ` — Interval Role: ${role}` : ''
-                      }${
-                        cellD.delta !== 0
-                          ? ` [Pulled ${cellD.delta > 0 ? '+' : ''}${cellD.delta}st from ${cellD.openFretNote?.getNameWithOctave() || ''}]`
-                          : ''
-                      }${isBassAnchor ? ' [Lowest Bass Voice]' : ''} · Click to audition note`;
+                      const cellTooltip = isBlindQuiz
+                        ? `String ${s + 1}, Fret ${f}${quizBadge ? ` (${quizBadge.label})` : ''} — Click to select on fretboard`
+                        : `String ${s + 1}, Fret ${f}: ${fullPitch}${
+                            role ? ` — Interval Role: ${role}` : ''
+                          }${
+                            cellD.delta !== 0
+                              ? ` [Pulled ${cellD.delta > 0 ? '+' : ''}${cellD.delta}st from ${cellD.openFretNote?.getNameWithOctave() || ''}]`
+                              : ''
+                          }${isBassAnchor ? ' [Lowest Bass Voice]' : ''} · Click to audition note`;
+
+                      const badgePillClass = quizBadge
+                        ? quizBadge.variant === 'quiz-target'
+                          ? 'bg-amber-400 text-slate-950 ring-2 ring-amber-200 animate-pulse font-extrabold shadow-md'
+                          : quizBadge.variant === 'quiz-correct'
+                          ? 'bg-emerald-500 text-slate-950 ring-2 ring-emerald-200 font-extrabold shadow-md'
+                          : quizBadge.variant === 'quiz-wrong'
+                          ? 'bg-rose-600 text-white ring-2 ring-rose-300 font-extrabold shadow-md'
+                          : quizBadge.variant === 'quiz-clickable'
+                          ? 'bg-sky-500/25 hover:bg-amber-400 text-sky-200 hover:text-slate-950 border border-sky-400/60 font-extrabold transition-colors'
+                          : 'bg-sky-500 text-slate-950 ring-1 ring-sky-200 font-extrabold shadow-xs'
+                        : '';
 
                       return (
                         <td
                           key={f}
                           onClick={() => onCellClick(s, f, cellD)}
                           title={cellTooltip}
+                          data-testid={`fret-cell-s${s + 1}-f${f}`}
                           data-string-idx={s}
                           data-fret={f}
                           data-active-voice={role ? String(role) : undefined}
@@ -823,17 +939,30 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           }`}
                           style={{ '--wire-h': `${(1.1 + s * 0.14).toFixed(2)}px` } as any}
                         >
-                          <span
-                            className={`note-pill inline-block px-1.5 py-0.5 rounded font-bold text-[10px] leading-tight whitespace-nowrap ${
-                              role
-                                ? `${role} ${isBassAnchor ? 'bass-anchor-ring' : ''}`
-                                : isPulled
-                                ? 'text-amber-300/90 hover:text-white'
-                                : 'text-slate-500 hover:text-white'
-                            }`}
-                          >
-                            {role ? labelText : `${nName}${pullArrow}`}
-                          </span>
+                          {quizBadge ? (
+                            <span
+                              data-testid={`quiz-badge-s${s + 1}-f${f}`}
+                              className={`note-pill inline-block px-1.5 py-0.5 rounded text-[10px] leading-tight whitespace-nowrap ${badgePillClass}`}
+                            >
+                              {quizBadge.label}
+                            </span>
+                          ) : isBlindQuiz ? (
+                            <span className="note-pill inline-block px-1.5 py-0.5 rounded font-bold text-[10px] leading-tight whitespace-nowrap text-slate-600 hover:text-amber-300">
+                              ·
+                            </span>
+                          ) : (
+                            <span
+                              className={`note-pill inline-block px-1.5 py-0.5 rounded font-bold text-[10px] leading-tight whitespace-nowrap ${
+                                role
+                                  ? `${role} ${isBassAnchor ? 'bass-anchor-ring' : ''}`
+                                  : isPulled
+                                  ? 'text-amber-300/90 hover:text-white'
+                                  : 'text-slate-500 hover:text-white'
+                              }`}
+                            >
+                              {role ? labelText : `${nName}${pullArrow}`}
+                            </span>
+                          )}
                         </td>
                       );
                     })}

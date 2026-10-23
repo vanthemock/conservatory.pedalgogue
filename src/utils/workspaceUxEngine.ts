@@ -166,9 +166,9 @@ export const MODE_UX_METADATA: Record<WorkstationMode, ModeUxMetadata> = {
     pillar: 'practice',
     shortcut: 'Alt+8',
     tagline: 'Functional Ear Training & Pedal Steel Applied Studies',
-    quickStartTip: 'Select a Functional Ear Training world or Pedal Steel Applied Study tier and answer on the static full-palette board.',
+    quickStartTip: 'Select a Functional Ear Training world or Pedal Steel Applied Study tier and interact directly with the Fretboard, Pedal Bay, and Answer Boards.',
     recommendedConsoleMode: 'compact',
-    defaultFretboardCollapsed: true,
+    defaultFretboardCollapsed: false,
     horizontalLinks: [
       { targetMode: 'chord', actionLabel: 'Open Neck Explorer', description: 'Return to interactive fretboard & chord explorer' }
     ]
@@ -225,7 +225,7 @@ export const QUICK_START_GOALS: QuickStartGoalPreset[] = [
     targetMode: 'quiz',
     density: 'focused',
     consoleMode: 'compact',
-    fretboardCollapsed: true
+    fretboardCollapsed: false
   }
 ];
 

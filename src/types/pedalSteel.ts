@@ -263,8 +263,43 @@ export interface QuizAttemptRecord {
   explanation: string;
 }
 
+export interface QuizFretboardCellBadge {
+  stringIdx: number;
+  fret: number;
+  label: string;
+  toneClass?:
+    | 'quiz-target'
+    | 'quiz-grip-member'
+    | 'quiz-correct'
+    | 'quiz-wrong'
+    | 'quiz-selected'
+    | 'quiz-clickable-row'
+    | 'quiz-ref'
+    | string;
+  isTarget?: boolean;
+}
+
+export interface QuizFretboardConfig {
+  blindMode: boolean;
+  isAnswered: boolean;
+  instructionBanner?: string;
+  highlightedStringIdx?: number | null;
+  cellBadges?: QuizFretboardCellBadge[];
+  interactiveCellClick?: boolean;
+  interactivePedalBay?: boolean;
+}
+
+export interface QuizPedalBayPrompt {
+  active: boolean;
+  promptLabel: string;
+  engagedMechs: string[];
+  canSubmit: boolean;
+  onSubmitMechs: () => void;
+}
+
 export interface QuizQuestion {
   module: string;
+  moduleId?: string;
   signatureKey?: string;
   boardType?: AnswerBoardType;
   category?: 'ear' | 'copedent' | 'harmony' | 'notation' | 'fretboard';
@@ -277,7 +312,12 @@ export interface QuizQuestion {
   targetStringIdx?: number;
   targetFret?: number;
   targetNoteName?: string;
+  targetMidi?: number;
   mechKey?: string | null;
+  requiredMechs?: string[];
+  startingMechs?: string[];
+  pivotChordRoot?: string;
+  pivotChordQuality?: string;
   grip?: GripCandidate;
   previewNote?: NoteLike;
   previewStartNote?: NoteLike;
@@ -290,6 +330,11 @@ export interface QuizQuestion {
   cadenceChords?: { label: string; notesData: (NoteCellData | null)[]; mask?: (string | number)[] | null; delaySec: number; durationSec?: number }[];
   earSequenceNotes?: { midi: number; startMidi?: number; delaySec: number; durationSec?: number }[];
   earProgressionChords?: { label: string; notesData: (NoteCellData | null)[]; mask?: (string | number)[] | null; delaySec: number; durationSec?: number; overlayMelodyMidi?: number }[];
+  earPromptFret?: number;
+  earPromptBadges?: QuizFretboardCellBadge[];
+  earRevealFret?: number;
+  earRevealMechs?: string[];
+  earRevealBadges?: QuizFretboardCellBadge[];
   staffSteps?: TabStep[];
   staffClef?: 'treble' | 'bass' | 'grand';
 }

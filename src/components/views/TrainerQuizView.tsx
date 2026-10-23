@@ -1,7 +1,12 @@
 import React from 'react';
 import {
+  GripCandidate,
   NeckType,
+  NoteCellData,
   QuizAttemptRecord,
+  QuizFretboardCellBadge,
+  QuizFretboardConfig,
+  QuizPedalBayPrompt,
   QuizQuestion,
   ScoreboardEntry,
   TabStep
@@ -26,9 +31,20 @@ import {
 } from '../ModularSection';
 import { Star, Check, X, RotateCcw } from 'lucide-react';
 import { WoodshedCockpitV2 } from './WoodshedCockpitV2';
-import { QuizWorkstationView } from './QuizWorkstationView';
-import { QUIZ_CATEGORIES_V2_META, loadQuizMasteryLedger } from '../../utils/ProceduralQuizEngine';
-import { QuizCategoryV2 } from '../../types/quizEngineV2';
+
+export interface QuizNeckSyncPayload {
+  actuated?: Record<string, boolean>;
+  highlightedFret?: number;
+  activeGripOverride?: GripCandidate | null;
+  quizFretboardConfig?: QuizFretboardConfig | null;
+  quizInteractivePrompt?: QuizPedalBayPrompt | null;
+}
+
+export interface QuizExternalInteractionHandlers {
+  onCellClick?: (s: number, f: number, cellD: NoteCellData) => void;
+  onPedalToggle?: (mech: string, nextActuated: Record<string, boolean>) => void;
+  onFretClick?: (f: number) => void;
+}
 
 interface TrainerQuizViewProps {
   currentNeck: NeckType;
@@ -36,6 +52,8 @@ interface TrainerQuizViewProps {
   onAuditionNote: (note: any) => void;
   onStrumGrip: (notesData: any[], mask?: any) => void;
   onOpenCopedentStudio?: () => void;
+  onSyncQuizNeckState?: (state: QuizNeckSyncPayload) => void;
+  quizInteractionRef?: React.MutableRefObject<QuizExternalInteractionHandlers | null>;
 }
 
 export const TRAINER_MODULES_META: {
@@ -120,15 +138,15 @@ export const TRAINER_MODULES_META: {
     sourceMode: 'Progression Lab & Chart Writer',
     desc: 'Listen to a 4-chord voice-led pedal steel progression and identify its Nashville Number cadence'
   },
-  // Track B: Pedal Steel Applied Studies (Instrument-Specific Training)
+  // Track B: Pedal Steel Applied Studies (6 Interactive Fretboard & Pedal Bay Categories)
   {
     id: 'note-radar',
     curriculumGroup: 'pedal_steel_applied',
     category: 'fretboard',
     label: '📍 Fretboard Note Radar',
     badge: 'Applied Steel • Tier 1',
-    sourceMode: 'Fretboard Explorer',
-    desc: 'Identify exact concert pitch at any string + fret with open or engaged pedals/levers on the 12-Note Chromatic Board'
+    sourceMode: 'Interactive Fretboard & Chromatic Board',
+    desc: 'Inspect the Fretboard Diagram in its indicated pedal/lever state (note names hidden) and identify the highlighted note on the Chromatic Answer Board'
   },
   {
     id: 'string-target',
@@ -136,8 +154,8 @@ export const TRAINER_MODULES_META: {
     category: 'fretboard',
     label: '🎯 String Target Finder',
     badge: 'Applied Steel • Tier 1',
-    sourceMode: 'Fretboard Explorer',
-    desc: 'Locate and select the exact fret on a target string that produces a requested pitch'
+    sourceMode: 'Interactive Fretboard Click',
+    desc: 'Inspect the Fretboard Diagram in its indicated pedal/lever state (note names hidden) and click the requested note directly on the neck'
   },
   {
     id: 'copedent-mech',
@@ -145,44 +163,26 @@ export const TRAINER_MODULES_META: {
     category: 'copedent',
     label: '⚙️ Copedent Changer & Split Mechanics',
     badge: 'Applied Steel • Tier 2',
-    sourceMode: 'Copedent Studio',
-    desc: 'Identify which pedal or knee lever raises/lowers specific strings on your active copedent selector board'
+    sourceMode: 'Animated Pedal & Knee Lever Bay',
+    desc: 'Click the appropriate animated pedal or knee lever toggle directly in the Pedal Bay (pull functions hidden) that performs the requested string change'
   },
   {
     id: 'grip-anatomy',
     curriculumGroup: 'pedal_steel_applied',
     category: 'harmony',
-    label: '🧩 Chord Grip & Voicing Anatomy',
+    label: '🧩 Grip Voicing Anatomy',
     badge: 'Applied Steel • Tier 3',
-    sourceMode: 'Grip Lab',
-    desc: 'Inspect a multi-string pedal steel grip and identify the interval role of any voice on the Harmonic Role Board'
+    sourceMode: 'Interactive Fretboard & Pedal Bay',
+    desc: 'Inspect the multi-string grip displayed on the Fretboard Diagram with its pedals toggled and identify the harmonic role of the target voice'
   },
   {
     id: 'pedal-pivot',
     curriculumGroup: 'pedal_steel_applied',
     category: 'harmony',
-    label: '🧭 Same-Fret Voice-Leading Pivots',
+    label: '🧭 Same-Fret Voice-Leading Pivot',
     badge: 'Applied Steel • Tier 4',
-    sourceMode: 'Progression Lab',
-    desc: 'Find the stationary-bar pedal/lever combination that pivots into a target chord voicing'
-  },
-  {
-    id: 'scale-pocket',
-    curriculumGroup: 'pedal_steel_applied',
-    category: 'harmony',
-    label: '🎸 Harmonized Pairs & Bar Scale Pockets',
-    badge: 'Applied Steel • Tier 2',
-    sourceMode: 'Scales & Pockets',
-    desc: 'Master E9/C6/U12 harmonized dyad string pairs, split-tuning combinations, and bar pocket voicings'
-  },
-  {
-    id: 'nns-harmony',
-    curriculumGroup: 'pedal_steel_applied',
-    category: 'harmony',
-    label: '📋 Applied NNS & Pedal Steel Chord Substitutions',
-    badge: 'Applied Steel • Tier 4',
-    sourceMode: 'Chart Writer',
-    desc: 'Map Nashville Number degrees, secondary dominants (V7/x), and minor plagal pulls to pedal steel grips'
+    sourceMode: 'Animated Pedal & Knee Lever Bay',
+    desc: 'Inspect the stationary-bar position on the Fretboard Diagram and click the correct pedal and/or knee lever combination in the Pedal Bay'
   },
   {
     id: 'staff-sightread',
@@ -190,12 +190,15 @@ export const TRAINER_MODULES_META: {
     category: 'notation',
     label: '🎼 Standard Staff to Pedal Steel Tab',
     badge: 'Applied Steel • Tier 3',
-    sourceMode: 'Tab Writer & Engraver',
-    desc: 'Sight-read engraved Treble/Bass/Grand Staff notes and match them to the full Pedal Steel String & Fret Board'
+    sourceMode: 'Staff Engraver + Fretboard & Pedal Bay',
+    desc: 'Read the engraved staff music and select the matching note directly using the Fretboard Diagram and/or animated Pedal & Knee Lever toggles'
   }
 ];
 
 const ALL_MODULE_IDS = TRAINER_MODULES_META.map(m => m.id);
+const APPLIED_STUDIES_MODULE_IDS = TRAINER_MODULES_META.filter(
+  m => m.curriculumGroup === 'pedal_steel_applied'
+).map(m => m.id);
 
 const DEFAULT_TRAINER_SECTIONS: ModuleLayoutConfig[] = [
   { id: 'trainer_arena', title: 'Ear Trainer & Pedal Steel Applied Studies Arena', defaultCollapsed: false },
@@ -733,16 +736,18 @@ export function buildSessionQuestionQueue(
 
         allCandidates.push({
           module: '🎯 Ear: Functional Scale Degree ID (Cadence-Primed)',
+          moduleId: 'ear-scale-degree',
           signatureKey: `ear-scale-degree:${picked.degree}:${kName}`,
           boardType: 'scale-degree',
           category: 'ear',
           type: 'ear',
           prompt: `Listen to the I–IV–V–I cadential anchor in Key of ${kName} establishing the tonic, then select the target note's Scale Degree (${picked.diatonic ? 'Diatonic' : 'Chromatic'} Ref #${degIdx + 1}):`,
-          subPrompt: 'Full 12-Degree Functional Scale Board • Click "Replay Cadence" at any time to re-anchor the tonic.',
+          subPrompt: 'Full 12-Degree Functional Scale Board • Tonic reference is marked on the Fretboard above; target note reveals on answer.',
           answer: picked.label,
           options: FUNCTIONAL_SCALE_DEGREES.map(d => d.label),
           explanation: `In the Key of ${kName}, the target pitch was ${targetNote.getNameWithOctave()}, which functions as ${picked.label}.`,
           tonicMidi: tMidi,
+          targetMidi,
           tonicLabel: `Tonic (${kName})`,
           earSequenceNotes: [{ midi: targetMidi, delaySec: 0.05, durationSec: 0.85 }]
         });
@@ -766,8 +771,12 @@ export function buildSessionQuestionQueue(
           });
         });
 
+        const tonicGrips = findChordPositions(new Chord(kName, 'M', 'any'), psg, false);
+        const tonicGrip = tonicGrips[0];
+
         allCandidates.push({
           module: '🏛️ Ear: Functional Harmony & NNS Progression Drills',
+          moduleId: 'ear-nns-function',
           signatureKey: `ear-nns-function:${mov.id}:${kName}`,
           boardType: 'nns-progression',
           category: 'ear',
@@ -779,6 +788,7 @@ export function buildSessionQuestionQueue(
           explanation: `In the Key of ${kName}, the chord progression followed ${mov.label}.`,
           tonicMidi: tMidi,
           tonicLabel: `Tonic (${kName})`,
+          grip: tonicGrip,
           earSequenceNotes
         });
       });
@@ -788,6 +798,7 @@ export function buildSessionQuestionQueue(
         const kPc = Note.pitchClassFromName(kName);
         const tMidi = 60 + kPc;
         const baseRoot = tMidi - 12;
+        const melodyMidi = baseRoot + target.melodyOffsetSemitones;
         const earSequenceNotes: { midi: number; delaySec: number; durationSec: number }[] = [];
 
         target.chordIntervals.forEach((semi, voiceIdx) => {
@@ -798,13 +809,16 @@ export function buildSessionQuestionQueue(
           });
         });
         earSequenceNotes.push({
-          midi: baseRoot + target.melodyOffsetSemitones,
+          midi: melodyMidi,
           delaySec: 0.06,
           durationSec: 1.15
         });
 
+        const tonicGrips = findChordPositions(new Chord(kName, 'M', 'any'), psg, false);
+
         allCandidates.push({
           module: '🎤 Ear: Simultaneous Melodic Tone Over Harmony',
+          moduleId: 'ear-melody-over-chord',
           signatureKey: `ear-melody-over-chord:${target.id}:${kName}`,
           boardType: 'melody-degree',
           category: 'ear',
@@ -815,6 +829,8 @@ export function buildSessionQuestionQueue(
           options: MELODY_OVER_CHORD_VOICINGS.map(m => m.label),
           explanation: `The prominent upper melody voice over the ${kName} chord was ${target.label}.`,
           tonicMidi: tMidi,
+          targetMidi: melodyMidi,
+          grip: tonicGrips[0],
           tonicLabel: `Tonic (${kName})`,
           earSequenceNotes
         });
@@ -841,8 +857,12 @@ export function buildSessionQuestionQueue(
           });
         });
 
+        const qual = picked.id.startsWith('min') ? 'm' : 'M';
+        const grips = findChordPositions(new Chord(kName, qual, 'any'), psg, false);
+
         allCandidates.push({
           module: '📐 Ear: Triad Inversions & Pocket Grip Quality',
+          moduleId: 'ear-triad-inversion',
           signatureKey: `ear-triad-inversion:${picked.id}:${kName}`,
           boardType: 'triad-inversion',
           category: 'ear',
@@ -853,6 +873,7 @@ export function buildSessionQuestionQueue(
           options: TRIAD_INVERSION_CATALOG.map(t => t.label),
           explanation: `That 3-string pocket voicing in ${kName} was ${picked.label}.`,
           tonicMidi: baseRoot,
+          grip: grips[0],
           tonicLabel: 'Triad Root Reference',
           earSequenceNotes
         });
@@ -885,16 +906,18 @@ export function buildSessionQuestionQueue(
 
         allCandidates.push({
           module: '👂 Ear: Melodic, Harmonic & Bend Intervals',
+          moduleId: 'ear-interval',
           signatureKey: `ear-interval:${picked.semitones}:${styleLabel}`,
           boardType: 'interval',
           category: 'ear',
           type: 'ear',
           prompt: `Listen to this ${styleLabel} interval on the pedal steel (Interval Drill #${intIdx + 1}) and select the exact interval distance on the 12-Interval Board:`,
-          subPrompt: 'Full 12-Interval Chromatic Board (m2 through Octave) • Click "Replay Audio" or "Play Reference Tone" anytime.',
+          subPrompt: 'Full 12-Interval Chromatic Board (m2 through Octave) • Reference tone is marked on the Fretboard above; interval dyad reveals on answer.',
           answer: picked.name,
           options: INTERVAL_CATALOG.map(i => i.name),
           explanation: `${baseNote.getNameWithOctave()} → ${secondNote.getNameWithOctave()} is a ${picked.name} (${picked.semitones} semitones).`,
           tonicMidi: baseMidi,
+          targetMidi: secondMidi,
           tonicLabel: 'Reference Tone',
           earSequenceNotes
         });
@@ -909,15 +932,19 @@ export function buildSessionQuestionQueue(
           const rootMidi = 60 + Note.pitchClassFromName(root);
           allCandidates.push({
             module: '🎧 Ear: Extended Chord Quality Recognition',
+            moduleId: 'ear-dictation',
             signatureKey: `ear-dictation:${qSpec.key}:${root}`,
             boardType: 'chord-quality',
             category: 'ear',
             type: 'ear',
             prompt: `Listen to this ${currentNeck.toUpperCase()} pedal steel voicing (Voicing Set #${qIdx + 1}) and select its chord quality on the Full Chord Quality Board:`,
-            subPrompt: 'Full 9-Quality Chord Board • Click "Replay Audio" to hear the voicing again or "Play Root Reference" to hear the root.',
+            subPrompt: 'Full 9-Quality Chord Board • Voicing is masked on the Fretboard above and reveals its full grip & pedals on answer.',
             answer: qSpec.label,
             options: CHORD_QUALITY_BOARD_OPTIONS.map(o => o.label),
             explanation: `That voicing was ${chord.name} (${qSpec.label}) at Fret ${g.fret} (${g.mechLabel}).`,
+            grip: g,
+            targetFret: g.fret,
+            requiredMechs: g.mechList || [],
             strumNotesData: g.notesData,
             strumMask: g.strings,
             tonicMidi: rootMidi,
@@ -951,6 +978,7 @@ export function buildSessionQuestionQueue(
 
         allCandidates.push({
           module: '🎶 Ear: Scale Modes & Melodic Dictation',
+          moduleId: 'ear-scale-melody',
           signatureKey: `ear-scale-melody:${pattern.label}:${kName}`,
           boardType: 'melodic-contour',
           category: 'ear',
@@ -979,11 +1007,13 @@ export function buildSessionQuestionQueue(
           delaySec: number;
         }[] = [];
 
+        let firstGrip: GripCandidate | undefined;
         cad.chords.forEach((cSpec, idx) => {
           const cRootName = CHROMATIC_SHARP[(kPc + cSpec.rel) % 12];
           const chordObj = new Chord(cRootName, cSpec.qual, 'any');
           const grips = findChordPositions(chordObj, psg, false);
           const chosenGrip = grips[0];
+          if (idx === 0 && chosenGrip) firstGrip = chosenGrip;
           if (chosenGrip && chosenGrip.notesData) {
             earProgressionChords.push({
               label: `${cSpec.deg} (${chordObj.name})`,
@@ -1005,6 +1035,7 @@ export function buildSessionQuestionQueue(
 
         allCandidates.push({
           module: '🎹 Ear: Multi-Bar NNS Cadence & Turnaround ID',
+          moduleId: 'ear-cadence',
           signatureKey: `ear-cadence:${cad.label}:${kName}`,
           boardType: 'cadence',
           category: 'ear',
@@ -1015,6 +1046,7 @@ export function buildSessionQuestionQueue(
           options: CADENCE_PATTERNS.map(c => c.label),
           explanation: `In the Key of ${kName}, the progression was ${cad.label}: ${chordNamesList}.`,
           tonicMidi: tMidi,
+          grip: firstGrip,
           tonicLabel: `Tonic (${kName})`,
           earProgressionChords
         });
@@ -1037,15 +1069,17 @@ export function buildSessionQuestionQueue(
 
           allCandidates.push({
             module: '📍 Fretboard Note Radar',
+            moduleId: 'note-radar',
             signatureKey: `note-radar:S${sIdx + 1}:F${f}:${chosenMech || 'open'}`,
             boardType: 'chromatic',
             category: 'fretboard',
             type: 'chromatic-pad',
-            prompt: `Identify the concert pitch class on String ${sIdx + 1} at Fret ${f} ${mechText}:`,
-            subPrompt: 'Full 12-Pitch Chromatic Answer Board • Static key layout for spatial muscle memory.',
+            prompt: `Identify the concert pitch class of the '?' cell on String ${sIdx + 1} at Fret ${f} ${mechText} on the Fretboard Diagram above:`,
+            subPrompt: 'Fretboard & Pedal Bay are set to the indicated state above (note names hidden) • Select the pitch on the 12-Note Chromatic Answer Board.',
             targetStringIdx: sIdx,
             targetFret: f,
             mechKey: chosenMech,
+            requiredMechs: chosenMech ? [chosenMech] : [],
             answer: ansNote,
             options: [...CHROMATIC_SHARP],
             explanation: `String ${sIdx + 1} at Fret ${f} ${mechText} sounds ${cellD.note!.getNameWithOctave()}.`,
@@ -1071,15 +1105,18 @@ export function buildSessionQuestionQueue(
 
           allCandidates.push({
             module: '🎯 String Target Finder',
+            moduleId: 'string-target',
             signatureKey: `string-target:S${sIdx + 1}:${targetName}:${chosenMech || 'open'}`,
             boardType: 'fretboard-click',
             category: 'fretboard',
             type: 'fretboard-click',
-            prompt: `Select the fret along String ${sIdx + 1} ${mechText} that produces pitch class ${targetName}:`,
-            subPrompt: 'Full 13-Fret String Selector Board (Frets 0–12).',
+            prompt: `Click the fret along String ${sIdx + 1} ${mechText} on the Fretboard Diagram above that produces pitch class ${targetName}:`,
+            subPrompt: `Click the target fret cell directly on String ${sIdx + 1} of the Fretboard Diagram above (or use the synchronized 13-Fret board below).`,
             targetStringIdx: sIdx,
+            targetFret,
             targetNoteName: targetName,
             mechKey: chosenMech,
+            requiredMechs: chosenMech ? [chosenMech] : [],
             answer: `Fret ${targetFret}`,
             options: Array.from({ length: 13 }, (_, f) => `Fret ${f}`),
             explanation: `On String ${sIdx + 1} ${mechText}, ${targetName} is located at Fret ${targetFret}.`,
@@ -1100,12 +1137,17 @@ export function buildSessionQuestionQueue(
 
           allCandidates.push({
             module: '⚙️ Copedent Changer & Split Mechanics',
+            moduleId: 'copedent-mech',
             signatureKey: `copedent-mech:${targetMech}:S${targetStrIdx + 1}`,
             boardType: 'copedent-mech',
             category: 'copedent',
             type: 'mc',
-            prompt: `On the ${currentNeck.toUpperCase()} neck (Open Fret 0), which pedal or knee lever ${dirWord} String ${targetStrIdx + 1} by ${delta > 0 ? '+' : ''}${delta} semitone${Math.abs(delta) > 1 ? 's' : ''} (${openNote.getName()} → ${bentNote.getName()})?`,
-            subPrompt: `Full Active Copedent Selector Board (${activeMechsPool.length} mechanisms available on ${currentNeck.toUpperCase()}).`,
+            targetStringIdx: targetStrIdx,
+            targetFret: 0,
+            mechKey: targetMech,
+            requiredMechs: [targetMech],
+            prompt: `On the ${currentNeck.toUpperCase()} neck (Open Fret 0), click the animated pedal or knee lever toggle in the Pedal Bay above that ${dirWord} String ${targetStrIdx + 1} by ${delta > 0 ? '+' : ''}${delta} semitone${Math.abs(delta) > 1 ? 's' : ''} (${openNote.getName()} → ${bentNote.getName()}):`,
+            subPrompt: `Click the appropriate animated Pedal or Knee Lever toggle directly in the Pedal Bay above (or select from the Copedent Board below).`,
             answer: cleanMech,
             options: activeMechsPool,
             explanation: `${cleanMech} ${dirWord} String ${targetStrIdx + 1} (${openNote.getNameWithOctave()} → ${bentNote.getNameWithOctave()}).`,
@@ -1128,15 +1170,18 @@ export function buildSessionQuestionQueue(
             const roleCode = String(g.strings[targetS]);
             const ansName = FUNCTION_NAMES[roleCode] || 'Root';
             allCandidates.push({
-              module: '🧩 Chord Grip & Voicing Anatomy',
+              module: '🧩 Grip Voicing Anatomy',
+              moduleId: 'grip-anatomy',
               signatureKey: `grip-anatomy:${chord.name}:F${g.fret}:S${targetS + 1}`,
               boardType: 'harmony-role',
               category: 'harmony',
               type: 'grip-diagram',
-              prompt: `In this ${chord.name} grip at Fret ${g.fret} (${g.mechLabel}), what is the harmonic interval role of String ${targetS + 1} (marked '?')?`,
-              subPrompt: 'Full 11-Role Harmonic Interval Board • Inspect the vertical string grip and select the voice role.',
+              prompt: `In the ${chord.name} grip displayed at Fret ${g.fret} (${g.mechLabel}) on the Fretboard Diagram above, what is the harmonic interval role of String ${targetS + 1} (marked '?')?`,
+              subPrompt: 'The grip & engaged pedals are displayed on the Fretboard Diagram & Pedal Bay above • Select the harmonic role of String ' + (targetS + 1) + ' below.',
               grip: g,
               targetStringIdx: targetS,
+              targetFret: g.fret,
+              requiredMechs: g.mechList || [],
               answer: ansName,
               options: HARMONY_ROLE_BOARD_OPTIONS,
               explanation: `At Fret ${g.fret} (${g.mechLabel}), String ${targetS + 1} sounds ${
@@ -1150,165 +1195,97 @@ export function buildSessionQuestionQueue(
       });
     } else if (mod === 'pedal-pivot') {
       const pivotFrets = [0, 3, 5, 7, 8, 10];
-      const mechChoices = rawActiveMechs.slice(0, 8);
+      const mechCombos: string[][] = rawActiveMechs.slice(0, 8).map(m => [m]);
+      // Also include iconic 2-mechanism same-fret pivot combinations (e.g. A+B, B+C, A+LKL) when present on the neck
+      const multiCandidates = [
+        ['A', 'B'],
+        ['B', 'C'],
+        ['A', 'LKL'],
+        ['B', 'LKR'],
+        ['P5', 'P6'],
+        ['P6', 'P7']
+      ];
+      multiCandidates.forEach(pair => {
+        if (pair.every(m => rawActiveMechs.includes(m))) {
+          mechCombos.push(pair);
+        }
+      });
+
+      const pivotOptionPool = Array.from(
+        new Set([
+          ...activeMechsPool,
+          ...mechCombos
+            .filter(c => c.length > 1)
+            .map(c => c.map(m => m.replace('_Half', ' ½').replace('_Full', ' Full')).join(' + '))
+        ])
+      );
+
       pivotFrets.forEach(pivotFret => {
-        mechChoices.forEach(mechKey => {
+        mechCombos.forEach(combo => {
           const tempPsg = psg.getCopy();
-          tempPsg.applyActuatedState({ [mechKey]: true });
+          const actMap: Record<string, boolean> = {};
+          combo.forEach(m => {
+            actMap[m] = true;
+          });
+          tempPsg.applyActuatedState(actMap);
           const notesData = tempPsg.getNotesAt(pivotFret);
           const quals = ['M', 'm', 'dom7', 'M7', 'm7', '6'];
           let matchedChord: Chord | null = null;
+          let matchedStrings: (string | number)[] | null = null;
           for (const r of CHROMATIC_SHARP) {
             for (const q of quals) {
               const tc = new Chord(r, q, 'any');
-              if (tc.evaluateVoicingAtFret(notesData, new Set())) {
+              const ev = tc.evaluateVoicingAtFret(notesData, new Set());
+              if (ev) {
                 matchedChord = tc;
+                matchedStrings = ev.strings;
                 break;
               }
             }
             if (matchedChord) break;
           }
-          if (matchedChord) {
-            const cleanMech = mechKey.replace('_Half', ' ½').replace('_Full', ' Full');
+          if (matchedChord && matchedStrings) {
+            const cleanMech = combo
+              .map(m => m.replace('_Half', ' ½').replace('_Full', ' Full'))
+              .join(' + ');
+            const pivotGrip: GripCandidate = {
+              fret: pivotFret,
+              isSlant: false,
+              mechList: combo,
+              mechLabel: cleanMech,
+              strings: matchedStrings,
+              notesData,
+              bassStringIdx: matchedStrings.lastIndexOf('R'),
+              chord: matchedChord
+            };
             allCandidates.push({
-              module: '🧭 Same-Fret Voice-Leading Pivots',
+              module: '🧭 Same-Fret Voice-Leading Pivot',
+              moduleId: 'pedal-pivot',
               signatureKey: `pedal-pivot:F${pivotFret}:${cleanMech}:${matchedChord.name}`,
               boardType: 'copedent-mech',
               category: 'harmony',
               type: 'mc',
-              prompt: `Keeping the bar stationary at Fret ${pivotFret}, engaging which mechanism pivots the ${currentNeck.toUpperCase()} neck into a ${matchedChord.name} voicing?`,
-              subPrompt: 'Full Active Copedent Selector Board • Stationary-bar pedal/lever voice-leading drill.',
+              targetFret: pivotFret,
+              requiredMechs: combo,
+              pivotChordRoot: matchedChord.rootName,
+              pivotChordQuality: matchedChord.type,
+              grip: pivotGrip,
+              prompt: `Keeping the bar stationary at Fret ${pivotFret} on the Fretboard Diagram above, click the animated pedal/knee lever combination in the Pedal Bay that pivots into a ${matchedChord.name} voicing:`,
+              subPrompt: 'Toggle the target pedal and/or knee lever combination directly in the Pedal Bay above (or select below).',
               answer: cleanMech,
-              options: activeMechsPool,
-              explanation: `At Fret ${pivotFret}, engaging ${cleanMech} produces the tones of ${matchedChord.name}.`,
-              strumNotesData: notesData
+              options: pivotOptionPool,
+              explanation: `At Fret ${pivotFret}, engaging ${cleanMech} pivots the neck into ${matchedChord.name}.`,
+              strumNotesData: notesData,
+              strumMask: matchedStrings
             });
           }
-        });
-      });
-    } else if (mod === 'scale-pocket') {
-      const pocketDrills = [
-        {
-          sig: 'pocket-s4-s6',
-          q: 'On standard E9th, which two strings form the primary upper-register Major/Minor 3rds & 6ths harmonized dyad track using the B Pedal and F Knee Lever (LKL)?',
-          a: 'Strings 4 & 6 (Upper E & G# Harmonized 3rds/6ths Track)',
-          exp: 'Strings 4 & 6 (E and G#) form the primary upper-register harmonized dyad track on E9th using B+C pedals and B+LKL (F lever).'
-        },
-        {
-          sig: 'pocket-s5-s8',
-          q: 'On E9th, which mid-register string pair provides the classic B & E harmonized scale track utilizing Pedal A and the E-lowering / E-raising knee levers?',
-          a: 'Strings 5 & 8 (Middle B & Lower E Dyad Track)',
-          exp: 'Strings 5 & 8 (B and E) form the core mid-register two-string harmonized track across the E9th neck.'
-        },
-        {
-          sig: 'pocket-s3-s5',
-          q: 'Which high-register string pair on E9th is used with A+B pedals for bright Bakersfield country double-stops above the melody?',
-          a: 'Strings 3 & 5 (High G# & B Country Major Dyad Track)',
-          exp: 'Strings 3 & 5 (G# and B, raised to A and C# with A+B pedals) deliver the classic Bakersfield high country dyad.'
-        },
-        {
-          sig: 'pocket-split-a-lkl',
-          q: 'On E9th Strings 5 & 8, engaging Pedal A (+2st on S5) together with LKL (+1st on S8) creates what harmonic interval at a single bar fret?',
-          a: 'Major 3rd / Major 6th Dyad (Pedal A + LKL Split Interval)',
-          exp: 'Raising String 5 a whole step (B→C#) and String 8 a half step (E→F) produces an exact Major 3rd/6th dyad.'
-        },
-        {
-          sig: 'pocket-zone-def',
-          q: 'In Pedal Steel Applied Studies, what defines a playable "Bar Scale Pocket" on the neck?',
-          a: '4–5 Fret Stationary Zone (All 7 Diatonic Degrees via Pedals/Levers)',
-          exp: 'Bar Scale Pockets combine adjacent string groups with A, B, and knee-lever pulls so all 7 scale degrees lie inside a 4–5 fret zone.'
-        },
-        {
-          sig: 'pocket-split-tuning',
-          q: 'What copedent mechanic allows a pedal steel player to hit an exact intermediate pitch when a raise pedal and a lower lever act on the same string?',
-          a: 'Split-Tuning Combination (Simultaneous Raise + Lower to Hit Exact Target)',
-          exp: 'Split-tuning rules tune the combined raise pedal + lower knee lever to a precise intermediate semitone offset.'
-        }
-      ];
-      pocketDrills.forEach(item => {
-        allCandidates.push({
-          module: '🎸 Harmonized Pairs & Bar Scale Pockets',
-          signatureKey: `scale-pocket:${item.sig}`,
-          boardType: 'concept-board',
-          category: 'harmony',
-          type: 'mc',
-          prompt: item.q,
-          subPrompt: 'Full 8-Concept Pedal Steel Pocket & Split-Tuning Board.',
-          answer: item.a,
-          options: SCALE_POCKET_CONCEPT_BOARD,
-          explanation: item.exp
-        });
-      });
-    } else if (mod === 'nns-harmony') {
-      const nnsDrills = [
-        {
-          sig: 'nns-1-tonic',
-          q: 'In Nashville Number System applied to E9th pedal steel, which NNS degree and function corresponds to the open Tonic home position (or A+B pedals 5 frets down)?',
-          a: '1 (I) — Tonic Home Chord (Open E9th / A+B at IV Fret)',
-          exp: 'NNS Degree 1 is the Tonic home chord, played open at the root fret or with A+B pedals 5 frets lower.'
-        },
-        {
-          sig: 'nns-2m-predom',
-          q: 'Which NNS degree represents the Supertonic minor predominant chord (frequently voiced on E9th using Pedal A + LKR)?',
-          a: '2- (ii) — Supertonic Minor Predominant (Pedal A + LKR)',
-          exp: 'NNS 2- (ii) is the Supertonic minor predominant chord leading smoothly into 57.'
-        },
-        {
-          sig: 'nns-27-sec-dom',
-          q: 'On a Nashville Number chart, what chord function does "27" (Major II7) serve in country and western swing turnarounds?',
-          a: '27 (V7/V) — Secondary Dominant of the 5 Chord (II7)',
-          exp: '27 is the Secondary Dominant (V7/V) that resolves with strong chromatic voice-leading into the 57 chord.'
-        },
-        {
-          sig: 'nns-37-sec-dom-vi',
-          q: 'When a Nashville chart calls for "37" (Major III7) before a 6- chord, what harmonic role is it playing?',
-          a: '37 (V7/vi) — Secondary Dominant Resolving to 6- Relative Minor',
-          exp: '37 functions as V7/vi, raising the 5th of the mediant triad to create a leading-tone pull into 6-.'
-        },
-        {
-          sig: 'nns-4-subdom',
-          q: 'Engaging the A+B pedals at your open Tonic fret on E9th immediately pivots the neck into which primary NNS chord?',
-          a: '4 (IV) — Subdominant Major (A+B Pedals at Tonic Fret)',
-          exp: 'Pressing Pedals A+B raises Strings 5 & 10 a whole step and Strings 3 & 6 a half step, converting the 1 chord into the 4 (IV) chord at the same fret.'
-        },
-        {
-          sig: 'nns-4m-minor-plagal',
-          q: 'Which borrowed NNS chord creates the classic country "heartbreak" minor plagal resolution back to the 1 chord (voiced with Pedal A + LKL)?',
-          a: '4- (iv) — Minor Plagal Borrowed Subdominant (Pedal A + LKL)',
-          exp: 'The borrowed 4- (minor iv) lowers the 6th scale degree to b6 before resolving to the 5th of the 1 chord.'
-        },
-        {
-          sig: 'nns-6m-rel-minor',
-          q: 'Engaging the B+C pedals at the open Tonic fret on E9th voices which diatonic Nashville Number chord?',
-          a: '6- (vi) — Relative Minor Tonic (B+C Pedals at Tonic Fret)',
-          exp: 'Pressing B+C raises Strings 4 & 5 a whole step and String 6 a half step, voicing the 6- (Relative Minor) triad at the Tonic fret.'
-        },
-        {
-          sig: 'nns-b7-backdoor',
-          q: 'Which non-diatonic NNS chord (located a whole step below the Tonic fret) drives Mixolydian and double-plagal (b7 → 4 → 1) progressions?',
-          a: 'b7 (bVII) — Mixolydian Subtonic / Backdoor Cadence Chord',
-          exp: 'The b7 (bVII) major triad sits two frets below the Open Tonic fret and resolves plagally to 4 or 1.'
-        }
-      ];
-      nnsDrills.forEach(item => {
-        allCandidates.push({
-          module: '📋 Applied NNS & Pedal Steel Chord Substitutions',
-          signatureKey: `nns-harmony:${item.sig}`,
-          boardType: 'concept-board',
-          category: 'harmony',
-          type: 'mc',
-          prompt: item.q,
-          subPrompt: 'Full 9-Degree Applied NNS & Copedent Function Board.',
-          answer: item.a,
-          options: APPLIED_NNS_CONCEPT_BOARD,
-          explanation: item.exp
         });
       });
     } else if (mod === 'staff-sightread') {
       const allPosOptions = STAFF_SIGHTREAD_BOARD_POSITIONS.map(p => p.label);
       STAFF_SIGHTREAD_BOARD_POSITIONS.forEach((pos, idx) => {
         if (pos.strIdx >= psg.notes.length) return;
-        const hasMech = pos.mech && rawActiveMechs.includes(pos.mech);
+        const hasMech = Boolean(pos.mech && rawActiveMechs.includes(pos.mech));
         const tempPsg = psg.getCopy();
         tempPsg.applyActuatedState(hasMech && pos.mech ? { [pos.mech]: true } : {});
         const cellD = tempPsg.getNoteAt(pos.strIdx, pos.fret);
@@ -1333,12 +1310,18 @@ export function buildSessionQuestionQueue(
 
         allCandidates.push({
           module: '🎼 Standard Staff to Pedal Steel Tab',
+          moduleId: 'staff-sightread',
           signatureKey: `staff-sightread:${pos.label}:${idx}`,
           boardType: 'staff-position',
           category: 'notation',
           type: 'staff-sightread',
-          prompt: `Sight-read the engraved note on the Standard Staff below (Sight-Read #${idx + 1}) and select its ${currentNeck.toUpperCase()} String & Fret position on the Full Position Board:`,
-          subPrompt: 'Full 12-Position Pedal Steel Staff-to-Tab Board • Read the clef and staff line/space without pitch labels.',
+          targetStringIdx: pos.strIdx,
+          targetFret: pos.fret,
+          mechKey: hasMech && pos.mech ? pos.mech : null,
+          requiredMechs: hasMech && pos.mech ? [pos.mech] : [],
+          targetMidi: targetNote.num,
+          prompt: `Sight-read the engraved note on the Standard Staff below (Sight-Read #${idx + 1}) and select it using the ${currentNeck.toUpperCase()} Fretboard Diagram & Pedal Bay above:`,
+          subPrompt: 'Toggle any needed pedal/lever in the Pedal Bay above, then click the matching (String, Fret) cell on the Fretboard Diagram (or select below).',
           answer: pos.label,
           options: allPosOptions,
           explanation: `The engraved note is ${targetNote.getNameWithOctave()} (MIDI ${targetNote.num}), played at ${pos.label}.`,
@@ -1421,16 +1404,50 @@ export function buildSessionQuestionQueue(
   return result;
 }
 
+/**
+ * Helper to find the cleanest open-neck (stringIdx, fret) coordinate for a MIDI pitch
+ * so Ear Training prompts can anchor the Tonic Reference and reveal target pitches on the neck.
+ */
+function findCleanFretboardCellForMidi(
+  psg: PedalSteelGuitar,
+  targetMidi: number,
+  preferredFret?: number
+): { stringIdx: number; fret: number } {
+  const openPsg = psg.getCopy();
+  openPsg.applyActuatedState({});
+  let best = { stringIdx: Math.min(3, openPsg.notes.length - 1), fret: 0, score: 999 };
+
+  for (let s = 0; s < openPsg.notes.length; s++) {
+    for (let f = 0; f <= 12; f++) {
+      const cell = openPsg.getNoteAt(s, f);
+      if (!cell.note) continue;
+      const exactMatch = cell.note.num === targetMidi;
+      const pcMatch = cell.note.num % 12 === ((targetMidi % 12) + 12) % 12;
+      if (!exactMatch && !pcMatch) continue;
+      const distPenalty = preferredFret !== undefined ? Math.abs(f - preferredFret) * 2 : f;
+      const octavePenalty = exactMatch ? 0 : 25;
+      const stringPenalty = Math.abs(s - 4);
+      const score = octavePenalty + distPenalty + stringPenalty;
+      if (score < best.score) {
+        best = { stringIdx: s, fret: f, score };
+      }
+    }
+  }
+  return { stringIdx: best.stringIdx, fret: best.fret };
+}
+
 export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   currentNeck,
   psg,
   onAuditionNote,
   onStrumGrip,
-  onOpenCopedentStudio
+  onOpenCopedentStudio,
+  onSyncQuizNeckState,
+  quizInteractionRef
 }) => {
   const [engineVersion, setEngineVersion] = React.useState<'v2' | 'v1'>('v1');
   const [mode, setMode] = React.useState<'ear_academy' | 'levels' | 'custom' | 'timetrial'>('ear_academy');
-  const [focusedAppliedCategory, setFocusedAppliedCategory] = React.useState<QuizCategoryV2 | null>(null);
+  const [appliedCategoryFilter, setAppliedCategoryFilter] = React.useState<string>('tier');
   const [earWorld, setEarWorld] = React.useState<number>(1);
   const [level, setLevel] = React.useState<number>(1);
   const [fretRange, setFretRange] = React.useState<number>(12);
@@ -1456,6 +1473,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     userChoice: string;
     explanation: string;
   } | null>(null);
+  const [userEngagedMechs, setUserEngagedMechs] = React.useState<Record<string, boolean>>({});
+  const [userClickedCell, setUserClickedCell] = React.useState<{ stringIdx: number; fret: number } | null>(null);
   const [blitzRemainingSec, setBlitzRemainingSec] = React.useState<number>(60);
   const [scoreboard, setScoreboard] = React.useState<ScoreboardEntry[]>([]);
 
@@ -1614,19 +1633,25 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       ];
     }
     if (mode === 'levels') {
-      // Pedal Steel Applied Studies (Instrument-Specific Progressive Curriculum)
+      if (appliedCategoryFilter === 'all_applied') {
+        return APPLIED_STUDIES_MODULE_IDS;
+      }
+      if (appliedCategoryFilter !== 'tier' && APPLIED_STUDIES_MODULE_IDS.includes(appliedCategoryFilter)) {
+        return [appliedCategoryFilter];
+      }
+      // Progressive Applied Studies Tiers (6 Categories)
       if (level === 1) return ['note-radar', 'string-target'];
-      if (level === 2) return ['copedent-mech', 'scale-pocket'];
+      if (level === 2) return ['copedent-mech'];
       if (level === 3) return ['grip-anatomy', 'staff-sightread'];
-      return ['pedal-pivot', 'nns-harmony', 'copedent-mech', 'grip-anatomy'];
+      return ['pedal-pivot', 'copedent-mech', 'grip-anatomy', 'staff-sightread'];
     }
     if (mode === 'custom') {
       return selectedMods.length > 0 ? selectedMods : ALL_MODULE_IDS;
     }
     return ALL_MODULE_IDS;
-  }, [mode, earWorld, level, selectedMods]);
+  }, [mode, earWorld, level, appliedCategoryFilter, selectedMods]);
 
-  const handleStartSession = (overrideQuestionList?: QuizQuestion[]) => {
+  const handleStartSession = (overrideQuestionList?: QuizQuestion[], overrideMods?: string[]) => {
     soundEngine.init();
     soundEngine.stopAllVoices();
     sessionRunIdRef.current += 1;
@@ -1639,11 +1664,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     setCurrentIdx(0);
     setAnsweredCurrent(false);
     setLastFeedback(null);
+    setUserEngagedMechs({});
+    setUserClickedCell(null);
     setSessionAttempts([]);
     setSessionSummaryOpen(false);
 
     const maxFret = mode === 'levels' ? (level >= 3 ? 24 : 12) : fretRange;
-    const allowedMods = resolveAllowedModules();
+    const allowedMods = overrideMods && overrideMods.length > 0 ? overrideMods : resolveAllowedModules();
     const targetCount = mode === 'timetrial' ? 40 : questionCount;
 
     const queue =
@@ -1666,6 +1693,11 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     setQuestions(queue);
     setSessionActive(true);
   };
+
+  React.useEffect(() => {
+    setUserEngagedMechs({});
+    setUserClickedCell(null);
+  }, [currentIdx, sessionActive]);
 
   React.useEffect(() => {
     if (!sessionActive || !autoPlayEarAudio || answeredCurrent) return;
@@ -1718,7 +1750,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         : mode === 'ear_academy'
         ? `Functional Ear World ${earWorld}`
         : mode === 'levels'
-        ? `Applied Steel Tier ${level}`
+        ? appliedCategoryFilter !== 'tier'
+          ? `Applied: ${appliedCategoryFilter}`
+          : `Applied Steel Tier ${level}`
         : 'Custom Curriculum';
 
     if (finalAttempted > 0) {
@@ -1803,6 +1837,569 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
   const currentQ = questions[currentIdx];
 
+  // Evaluate pedal/lever selections made directly in the persistent top PedalKneeLeverBay
+  const evaluatePedalBaySelection = React.useCallback(
+    (engagedMap: Record<string, boolean>, q: QuizQuestion) => {
+      const engagedRaw = Object.keys(engagedMap).filter(k => engagedMap[k]);
+      const cleanChoice =
+        engagedRaw.length > 0
+          ? engagedRaw.map(m => m.replace('_Half', ' ½').replace('_Full', ' Full')).join(' + ')
+          : 'Open (Pedals Up)';
+
+      const expectedList = q.requiredMechs || (q.mechKey ? [q.mechKey] : []);
+      const sortedEngaged = [...engagedRaw].sort().join(',');
+      const sortedExpected = [...expectedList].sort().join(',');
+
+      let isCorrect = sortedEngaged === sortedExpected || cleanChoice === q.answer;
+
+      // For Same-Fret Voice-Leading Pivots, also accept any equivalent mechanism combo that forms the target chord at targetFret
+      if (!isCorrect && q.moduleId === 'pedal-pivot' && q.pivotChordRoot && q.pivotChordQuality) {
+        const tempPsg = psg.getCopy();
+        tempPsg.applyActuatedState(engagedMap);
+        const notesAtFret = tempPsg.getNotesAt(q.targetFret ?? 0);
+        const targetChord = new Chord(q.pivotChordRoot, q.pivotChordQuality, 'any');
+        if (targetChord.evaluateVoicingAtFret(notesAtFret, new Set())) {
+          isCorrect = true;
+        }
+      }
+
+      handleAnswer(isCorrect, isCorrect ? q.answer : cleanChoice, q);
+    },
+    [psg, answeredCurrent, mode, attempted, score, streak, bestStreak, currentIdx, questions]
+  );
+
+  // Register live Fretboard & PedalBay click handlers into quizInteractionRef so the top neck drives the active question
+  React.useEffect(() => {
+    if (!quizInteractionRef) return;
+    if (!sessionActive || !currentQ || answeredCurrent) {
+      quizInteractionRef.current = {
+        onCellClick: (s, f, cellD) => {
+          if (cellD.note) {
+            soundEngine.playNote(cellD.note, {
+              startNote: cellD.openFretNote,
+              stringIdx: s,
+              fret: f
+            });
+          }
+        }
+      };
+      return;
+    }
+
+    quizInteractionRef.current = {
+      onFretClick: (f: number) => {
+        if (currentQ.moduleId === 'string-target') {
+          const targetS = currentQ.targetStringIdx ?? 0;
+          const tempPsg = psg.getCopy();
+          tempPsg.applyActuatedState(currentQ.mechKey ? { [currentQ.mechKey]: true } : {});
+          const cell = tempPsg.getNoteAt(targetS, f);
+          const isAns = cell.note?.getName() === currentQ.targetNoteName;
+          setUserClickedCell({ stringIdx: targetS, fret: f });
+          handleAnswer(isAns, `Fret ${f}`, currentQ);
+        }
+      },
+      onCellClick: (s: number, f: number, cellD: NoteCellData) => {
+        if (currentQ.moduleId === 'string-target') {
+          const targetS = currentQ.targetStringIdx ?? s;
+          const tempPsg = psg.getCopy();
+          tempPsg.applyActuatedState(currentQ.mechKey ? { [currentQ.mechKey]: true } : {});
+          const cell = tempPsg.getNoteAt(targetS, f);
+          const isAns = s === targetS && cell.note?.getName() === currentQ.targetNoteName;
+          setUserClickedCell({ stringIdx: s, fret: f });
+          handleAnswer(isAns, `Fret ${f}`, currentQ);
+          return;
+        }
+
+        if (currentQ.moduleId === 'staff-sightread') {
+          const engagedRaw = Object.keys(psg.actuated).filter(k => psg.actuated[k]);
+          const mechSuffix =
+            engagedRaw.length > 0
+              ? ` (+${engagedRaw.map(m => m.replace('_Half', ' ½').replace('_Full', ' Full')).join('+')})`
+              : ' (Open)';
+          const choiceLabel = `String ${s + 1} • Fret ${f}${mechSuffix}`;
+          const soundedMidi = cellD.note?.num;
+          const isCorrect =
+            (currentQ.targetMidi !== undefined && soundedMidi === currentQ.targetMidi) ||
+            (s === currentQ.targetStringIdx &&
+              f === currentQ.targetFret &&
+              engagedRaw.length === (currentQ.requiredMechs?.length || 0));
+          setUserClickedCell({ stringIdx: s, fret: f });
+          handleAnswer(isCorrect, isCorrect ? currentQ.answer : choiceLabel, currentQ);
+          return;
+        }
+
+        // For Note Radar, Grip Anatomy, or Ear Training, clicking a cell auditions it without revealing note names
+        if (cellD.note) {
+          soundEngine.playNote(cellD.note, {
+            startNote: cellD.openFretNote,
+            stringIdx: s,
+            fret: f
+          });
+        }
+      },
+      onPedalToggle: (mech: string, nextActuated: Record<string, boolean>) => {
+        setUserEngagedMechs({ ...nextActuated });
+        const targetFret = currentQ.targetFret ?? 0;
+        const tempPsg = psg.getCopy();
+        tempPsg.applyActuatedState(nextActuated);
+        if (currentQ.targetStringIdx !== undefined) {
+          const cellD = tempPsg.getNoteAt(currentQ.targetStringIdx, targetFret);
+          if (cellD.note) {
+            soundEngine.playNote(cellD.note, {
+              startNote: cellD.openFretNote,
+              stringIdx: currentQ.targetStringIdx,
+              fret: targetFret
+            });
+          }
+        }
+      }
+    };
+  }, [
+    quizInteractionRef,
+    sessionActive,
+    currentQ,
+    answeredCurrent,
+    psg,
+    evaluatePedalBaySelection
+  ]);
+
+  // Synchronize the persistent top <Fretboard /> and <PedalKneeLeverBay /> with the active question
+  React.useEffect(() => {
+    if (!onSyncQuizNeckState) return;
+
+    // When idle/setup on the Trainer page, keep note names & pedal functions masked (anti-spoiler)
+    if (!sessionActive || !currentQ) {
+      onSyncQuizNeckState({
+        actuated: {},
+        highlightedFret: 0,
+        activeGripOverride: null,
+        quizFretboardConfig: {
+          blindMode: true,
+          isAnswered: false,
+          instructionBanner:
+            '🎯 TRAINER & APPLIED STUDIES NECK READY: Launch any session below — note names & pedal pull functions are masked during questions.',
+          cellBadges: []
+        },
+        quizInteractivePrompt: null
+      });
+      return;
+    }
+
+    const modId = currentQ.moduleId || '';
+    const isCorrect = Boolean(lastFeedback?.isCorrect);
+
+    // 1. FRETBOARD NOTE RADAR
+    if (modId === 'note-radar') {
+      const sIdx = currentQ.targetStringIdx ?? 0;
+      const f = currentQ.targetFret ?? 0;
+      const actMap: Record<string, boolean> = {};
+      (currentQ.requiredMechs || []).forEach(m => {
+        actMap[m] = true;
+      });
+
+      onSyncQuizNeckState({
+        actuated: actMap,
+        highlightedFret: f,
+        activeGripOverride: null,
+        quizFretboardConfig: {
+          blindMode: true,
+          isAnswered: answeredCurrent,
+          highlightedStringIdx: sIdx,
+          instructionBanner: answeredCurrent
+            ? `✓ REVEALED: String ${sIdx + 1}, Fret ${f} = ${currentQ.answer}`
+            : `📍 FRETBOARD NOTE RADAR: Inspect '?' on String ${sIdx + 1}, Fret ${f} above (pedals animated in bay) and select its pitch on the Chromatic Board below.`,
+          cellBadges: [
+            {
+              stringIdx: sIdx,
+              fret: f,
+              label: answeredCurrent
+                ? isCorrect
+                  ? `✓ ${currentQ.answer}`
+                  : `✗ ${currentQ.answer}`
+                : '? PITCH',
+              variant: answeredCurrent
+                ? isCorrect
+                  ? 'quiz-correct'
+                  : 'quiz-wrong'
+                : 'quiz-target'
+            }
+          ]
+        },
+        quizInteractivePrompt: null
+      });
+      return;
+    }
+
+    // 2. STRING TARGET FINDER
+    if (modId === 'string-target') {
+      const sIdx = currentQ.targetStringIdx ?? 0;
+      const targetFret = currentQ.targetFret ?? 0;
+      const actMap: Record<string, boolean> = {};
+      (currentQ.requiredMechs || []).forEach(m => {
+        actMap[m] = true;
+      });
+
+      const badges: QuizFretboardCellBadge[] = [];
+      if (!answeredCurrent) {
+        for (let f = 0; f <= 12; f++) {
+          badges.push({
+            stringIdx: sIdx,
+            fret: f,
+            label: `F${f}`,
+            variant: 'quiz-clickable'
+          });
+        }
+      } else {
+        badges.push({
+          stringIdx: sIdx,
+          fret: targetFret,
+          label: `✓ ${currentQ.targetNoteName} (F${targetFret})`,
+          variant: 'quiz-correct'
+        });
+        if (!isCorrect && userClickedCell && userClickedCell.fret !== targetFret) {
+          badges.push({
+            stringIdx: userClickedCell.stringIdx,
+            fret: userClickedCell.fret,
+            label: `✗ F${userClickedCell.fret}`,
+            variant: 'quiz-wrong'
+          });
+        }
+      }
+
+      onSyncQuizNeckState({
+        actuated: actMap,
+        highlightedFret: answeredCurrent ? targetFret : 0,
+        activeGripOverride: null,
+        quizFretboardConfig: {
+          blindMode: true,
+          isAnswered: answeredCurrent,
+          highlightedStringIdx: sIdx,
+          instructionBanner: answeredCurrent
+            ? `✓ REVEALED: ${currentQ.targetNoteName} on String ${sIdx + 1} is at Fret ${targetFret}`
+            : `🎯 STRING TARGET FINDER: Click the fret cell along String ${sIdx + 1} on the Fretboard Diagram above that produces pitch ${currentQ.targetNoteName}!`,
+          cellBadges: badges
+        },
+        quizInteractivePrompt: null
+      });
+      return;
+    }
+
+    // 3. COPEDENT CHANGER & SPLIT MECHANICS
+    if (modId === 'copedent-mech') {
+      const sIdx = currentQ.targetStringIdx ?? 0;
+      const targetMechs: Record<string, boolean> = {};
+      (currentQ.requiredMechs || []).forEach(m => {
+        targetMechs[m] = true;
+      });
+      const activeActuated = answeredCurrent ? targetMechs : userEngagedMechs;
+      const engagedLabels = Object.keys(activeActuated)
+        .filter(k => activeActuated[k])
+        .map(m => m.replace('_Half', ' ½').replace('_Full', ' Full'));
+
+      onSyncQuizNeckState({
+        actuated: activeActuated,
+        highlightedFret: 0,
+        activeGripOverride: null,
+        quizFretboardConfig: {
+          blindMode: true,
+          isAnswered: answeredCurrent,
+          highlightedStringIdx: sIdx,
+          instructionBanner: answeredCurrent
+            ? `✓ REVEALED: ${currentQ.answer} pulls String ${sIdx + 1}`
+            : `⚙️ COPEDENT MECHANICS: Click the animated Pedal or Knee Lever toggle in the Pedal Bay directly below the neck that pulls String ${sIdx + 1}!`,
+          cellBadges: [
+            {
+              stringIdx: sIdx,
+              fret: 0,
+              label: answeredCurrent
+                ? isCorrect
+                  ? `✓ ${currentQ.answer}`
+                  : `✗ ${currentQ.answer}`
+                : `TARGET S${sIdx + 1}`,
+              variant: answeredCurrent
+                ? isCorrect
+                  ? 'quiz-correct'
+                  : 'quiz-wrong'
+                : 'quiz-target'
+            }
+          ]
+        },
+        quizInteractivePrompt: !answeredCurrent
+          ? {
+              active: true,
+              promptLabel: `Click the animated Pedal or Knee Lever toggle in the bay below that performs the String ${sIdx + 1} pull`,
+              engagedMechs: engagedLabels,
+              canSubmit: engagedLabels.length > 0,
+              onSubmitMechs: () => evaluatePedalBaySelection(userEngagedMechs, currentQ)
+            }
+          : null
+      });
+      return;
+    }
+
+    // 4. GRIP VOICING ANATOMY
+    if (modId === 'grip-anatomy' && currentQ.grip) {
+      const g = currentQ.grip;
+      const targetS = currentQ.targetStringIdx ?? 0;
+      const actMap: Record<string, boolean> = {};
+      (g.mechList || []).forEach(m => {
+        actMap[m] = true;
+      });
+
+      const badges: QuizFretboardCellBadge[] = [];
+      g.strings.forEach((role, sIdx) => {
+        if (!role) return;
+        const sFret = g.stringFrets && g.stringFrets[sIdx] !== null ? g.stringFrets[sIdx]! : g.fret;
+        if (sIdx === targetS) {
+          badges.push({
+            stringIdx: sIdx,
+            fret: sFret,
+            label: answeredCurrent
+              ? isCorrect
+                ? `✓ ${role} (${currentQ.answer})`
+                : `✗ ${role} (${currentQ.answer})`
+              : '? ROLE',
+            variant: answeredCurrent
+              ? isCorrect
+                ? 'quiz-correct'
+                : 'quiz-wrong'
+              : 'quiz-target'
+          });
+        } else {
+          badges.push({
+            stringIdx: sIdx,
+            fret: sFret,
+            label: answeredCurrent ? `${role}` : '● GRIP',
+            variant: 'quiz-grip'
+          });
+        }
+      });
+
+      onSyncQuizNeckState({
+        actuated: actMap,
+        highlightedFret: g.fret,
+        activeGripOverride: answeredCurrent ? g : null,
+        quizFretboardConfig: {
+          blindMode: true,
+          isAnswered: answeredCurrent,
+          highlightedStringIdx: targetS,
+          instructionBanner: answeredCurrent
+            ? `✓ REVEALED: String ${targetS + 1} in ${g.chord?.name || 'Grip'} @ Fret ${g.fret} (${g.mechLabel}) is the ${currentQ.answer}`
+            : `🧩 GRIP VOICING ANATOMY: Inspect the ${g.chord?.name || ''} grip at Fret ${g.fret} (${g.mechLabel}) above (● = active grip strings). Identify the role of '?' on String ${targetS + 1}!`,
+          cellBadges: badges
+        },
+        quizInteractivePrompt: null
+      });
+      return;
+    }
+
+    // 5. SAME-FRET VOICE-LEADING PIVOT
+    if (modId === 'pedal-pivot') {
+      const f = currentQ.targetFret ?? 0;
+      const targetMechs: Record<string, boolean> = {};
+      (currentQ.requiredMechs || []).forEach(m => {
+        targetMechs[m] = true;
+      });
+      const activeActuated = answeredCurrent ? targetMechs : userEngagedMechs;
+      const engagedLabels = Object.keys(activeActuated)
+        .filter(k => activeActuated[k])
+        .map(m => m.replace('_Half', ' ½').replace('_Full', ' Full'));
+
+      const badges: QuizFretboardCellBadge[] = [];
+      if (currentQ.grip) {
+        currentQ.grip.strings.forEach((role, sIdx) => {
+          if (!role) return;
+          badges.push({
+            stringIdx: sIdx,
+            fret: f,
+            label: answeredCurrent ? `${role}` : `● F${f}`,
+            variant: answeredCurrent
+              ? isCorrect
+                ? 'quiz-correct'
+                : 'quiz-grip'
+              : 'quiz-grip'
+          });
+        });
+      }
+
+      onSyncQuizNeckState({
+        actuated: activeActuated,
+        highlightedFret: f,
+        activeGripOverride: answeredCurrent ? currentQ.grip || null : null,
+        quizFretboardConfig: {
+          blindMode: true,
+          isAnswered: answeredCurrent,
+          instructionBanner: answeredCurrent
+            ? `✓ REVEALED: Engaging ${currentQ.answer} at Fret ${f} pivots into ${currentQ.grip?.chord?.name || ''}`
+            : `🧭 SAME-FRET PIVOT: Bar is stationed at Fret ${f}. Click the animated Pedal / Knee Lever combination in the Pedal Bay below to pivot into ${currentQ.grip?.chord?.name || 'the target chord'}!`,
+          cellBadges: badges
+        },
+        quizInteractivePrompt: !answeredCurrent
+          ? {
+              active: true,
+              promptLabel: `Toggle the Pedal / Knee Lever combination in the bay below that pivots Fret ${f} into ${currentQ.grip?.chord?.name || 'the target chord'}`,
+              engagedMechs: engagedLabels,
+              canSubmit: engagedLabels.length > 0,
+              onSubmitMechs: () => evaluatePedalBaySelection(userEngagedMechs, currentQ)
+            }
+          : null
+      });
+      return;
+    }
+
+    // 6. STANDARD STAFF TO PEDAL STEEL TAB
+    if (modId === 'staff-sightread') {
+      const targetS = currentQ.targetStringIdx ?? 0;
+      const targetF = currentQ.targetFret ?? 0;
+      const targetMechs: Record<string, boolean> = {};
+      (currentQ.requiredMechs || []).forEach(m => {
+        targetMechs[m] = true;
+      });
+      const activeActuated = answeredCurrent ? targetMechs : userEngagedMechs;
+      const engagedLabels = Object.keys(activeActuated)
+        .filter(k => activeActuated[k])
+        .map(m => m.replace('_Half', ' ½').replace('_Full', ' Full'));
+
+      const badges: QuizFretboardCellBadge[] = [];
+      if (answeredCurrent) {
+        badges.push({
+          stringIdx: targetS,
+          fret: targetF,
+          label: `✓ S${targetS + 1}·F${targetF}`,
+          variant: 'quiz-correct'
+        });
+        if (
+          !isCorrect &&
+          userClickedCell &&
+          (userClickedCell.stringIdx !== targetS || userClickedCell.fret !== targetF)
+        ) {
+          badges.push({
+            stringIdx: userClickedCell.stringIdx,
+            fret: userClickedCell.fret,
+            label: `✗ S${userClickedCell.stringIdx + 1}·F${userClickedCell.fret}`,
+            variant: 'quiz-wrong'
+          });
+        }
+      }
+
+      onSyncQuizNeckState({
+        actuated: activeActuated,
+        highlightedFret: answeredCurrent ? targetF : 0,
+        activeGripOverride: null,
+        quizFretboardConfig: {
+          blindMode: true,
+          isAnswered: answeredCurrent,
+          highlightedStringIdx: answeredCurrent ? targetS : undefined,
+          instructionBanner: answeredCurrent
+            ? `✓ REVEALED: Engraved note is played at ${currentQ.answer}`
+            : '🎼 STAFF TO PEDAL STEEL TAB: Toggle any needed Pedal/Lever in the bay below, then click the matching (String, Fret) cell on the Fretboard Diagram above!',
+          cellBadges: badges
+        },
+        quizInteractivePrompt: !answeredCurrent
+          ? {
+              active: true,
+              promptLabel:
+                'Step 1: Toggle any needed Pedal/Lever in the bay below • Step 2: Click the target (String, Fret) cell on the Fretboard Diagram above',
+              engagedMechs: engagedLabels,
+              canSubmit: false
+            }
+          : null
+      });
+      return;
+    }
+
+    // 7. FUNCTIONAL EAR TRAINING (8 Modules — Intelligent Tonic Reference & Voicing/Note Reveal)
+    const badges: QuizFretboardCellBadge[] = [];
+    let earFret = 0;
+    const earActuated: Record<string, boolean> = {};
+
+    if (currentQ.grip) {
+      const g = currentQ.grip;
+      earFret = g.fret;
+      if (answeredCurrent) {
+        (g.mechList || []).forEach(m => {
+          earActuated[m] = true;
+        });
+      }
+      g.strings.forEach((role, sIdx) => {
+        if (!role) return;
+        const sFret = g.stringFrets && g.stringFrets[sIdx] !== null ? g.stringFrets[sIdx]! : g.fret;
+        badges.push({
+          stringIdx: sIdx,
+          fret: sFret,
+          label: answeredCurrent ? `✓ ${role}` : '? VOICE',
+          variant: answeredCurrent ? 'quiz-correct' : 'quiz-grip'
+        });
+      });
+      if (answeredCurrent && currentQ.targetMidi) {
+        const leadCell = findCleanFretboardCellForMidi(psg, currentQ.targetMidi, g.fret);
+        badges.push({
+          stringIdx: leadCell.stringIdx,
+          fret: leadCell.fret,
+          label: '★ LEAD',
+          variant: 'quiz-target'
+        });
+      }
+    } else if (currentQ.tonicMidi) {
+      const tonicCell = findCleanFretboardCellForMidi(psg, currentQ.tonicMidi);
+      earFret = tonicCell.fret;
+      badges.push({
+        stringIdx: tonicCell.stringIdx,
+        fret: tonicCell.fret,
+        label: currentQ.tonicLabel || 'TONIC REF',
+        variant: 'quiz-grip'
+      });
+
+      if (answeredCurrent) {
+        if (currentQ.targetMidi) {
+          const targetCell = findCleanFretboardCellForMidi(psg, currentQ.targetMidi, tonicCell.fret);
+          earFret = targetCell.fret;
+          badges.push({
+            stringIdx: targetCell.stringIdx,
+            fret: targetCell.fret,
+            label: isCorrect ? '✓ TARGET' : '★ TARGET',
+            variant: isCorrect ? 'quiz-correct' : 'quiz-target'
+          });
+        } else if (currentQ.earSequenceNotes && currentQ.earSequenceNotes.length > 0) {
+          currentQ.earSequenceNotes.slice(0, 4).forEach((n, idx) => {
+            const c = findCleanFretboardCellForMidi(psg, n.midi, tonicCell.fret);
+            badges.push({
+              stringIdx: c.stringIdx,
+              fret: c.fret,
+              label: `♪ ${idx + 1}`,
+              variant: 'quiz-correct'
+            });
+          });
+        }
+      }
+    }
+
+    onSyncQuizNeckState({
+      actuated: earActuated,
+      highlightedFret: earFret,
+      activeGripOverride: answeredCurrent && currentQ.grip ? currentQ.grip : null,
+      quizFretboardConfig: {
+        blindMode: true,
+        isAnswered: answeredCurrent,
+        instructionBanner: answeredCurrent
+          ? `✓ EAR TRAINING REVEAL: ${currentQ.answer} displayed on the Fretboard Diagram & Pedal Bay`
+          : `🎧 FUNCTIONAL EAR TRAINING: Reference position is marked on the Fretboard above (note names hidden until answered). Listen and select below!`,
+        cellBadges: badges
+      },
+      quizInteractivePrompt: null
+    });
+  }, [
+    onSyncQuizNeckState,
+    sessionActive,
+    currentQ,
+    answeredCurrent,
+    lastFeedback,
+    userEngagedMechs,
+    userClickedCell,
+    psg,
+    evaluatePedalBaySelection
+  ]);
+
   const bestScore = scoreboard.reduce((max, s) => Math.max(max, s.score || 0), 0);
   const bestQpm = scoreboard.reduce((max, s) => Math.max(max, s.qpm || 0), 0);
   const bestHistoricalStreak = scoreboard.reduce((max, s) => Math.max(max, s.bestStreak || 0), 0);
@@ -1856,17 +2453,26 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       );
     }
 
-    // 2. Complete 13-Fret String Target Selector Board
+    // 2. Complete 13-Fret String Target Selector Board (Plus Direct Fretboard Click)
     if (q.type === 'fretboard-click' || boardType === 'fretboard-click') {
       return (
         <div
           data-testid="full-palette-answer-board"
           data-board-type="fretboard-13"
-          className="space-y-2"
+          className="space-y-2.5"
         >
+          <div className="p-2.5 rounded-xl bg-sky-950/40 border border-sky-500/40 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-sky-200">
+            <span>
+              🎯 <strong>Direct Fretboard Input Active:</strong> Click the target fret directly on{' '}
+              <strong>String {(q.targetStringIdx || 0) + 1}</strong> on the main Fretboard Diagram above, or select from the synchronized 13-Fret strip below.
+            </span>
+            <span className="px-2 py-0.5 rounded bg-sky-900/80 border border-sky-500/50 text-[10px] font-extrabold text-amber-300 uppercase">
+              Note Names Masked Until Answered
+            </span>
+          </div>
           <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
             <span className="font-bold uppercase text-sky-400">
-              Full 13-Fret String Selector Board — String {(q.targetStringIdx || 0) + 1}
+              Synchronized 13-Fret String Selector Board — String {(q.targetStringIdx || 0) + 1}
             </span>
             <span>Frets 0 – 12</span>
           </div>
@@ -2002,7 +2608,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       );
     }
 
-    // 5. Generic Full-Palette Static Contextual Board (6 to 12 static options)
+    // 5. Generic Full-Palette Static Contextual Board (with Interactive Pedal Bay / Fretboard Banner when applicable)
     const boardOptions = q.options || [];
     const gridColsClass =
       boardOptions.length >= 9
@@ -2011,12 +2617,72 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
         : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
 
+    const activeUserMechsList = Object.keys(userEngagedMechs)
+      .filter(k => userEngagedMechs[k])
+      .sort();
+
     return (
       <div
         data-testid="full-palette-answer-board"
         data-board-type={boardType || 'contextual-palette'}
-        className="space-y-2"
+        className="space-y-2.5"
       >
+        {(boardType === 'copedent-mech' || boardType === 'pedal-pivot') && (
+          <div
+            data-testid="quiz-card-pedal-bay-control"
+            className="p-3 rounded-xl bg-amber-950/35 border border-amber-500/50 flex flex-wrap items-center justify-between gap-2.5 text-xs font-mono"
+          >
+            <div className="space-y-0.5">
+              <div className="font-extrabold text-amber-300 uppercase">
+                🦿 Interactive Pedal &amp; Knee Lever Bay Input Active
+              </div>
+              <div className="text-[11px] text-slate-300">
+                Toggle the animated pedals/knee levers in the <strong>Pedal &amp; Knee Lever Bay</strong> directly under the Fretboard above (currently engaged:{' '}
+                <strong className="text-amber-300">
+                  {activeUserMechsList.length > 0 ? activeUserMechsList.join(' + ') : 'Open (None)'}
+                </strong>
+                ), then click Confirm — or click an option below:
+              </div>
+            </div>
+            {!answeredCurrent && (
+              <button
+                type="button"
+                data-testid="quiz-card-confirm-pedals-btn"
+                onClick={() => evaluatePedalBaySelection(userEngagedMechs, q)}
+                className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shadow cursor-pointer shrink-0"
+              >
+                ✓ Confirm Engaged Pedals ({activeUserMechsList.length > 0 ? activeUserMechsList.join('+') : 'Open'})
+              </button>
+            )}
+          </div>
+        )}
+
+        {q.type === 'staff-sightread' && (
+          <div
+            data-testid="quiz-card-staff-fretboard-control"
+            className="p-3 rounded-xl bg-sky-950/40 border border-sky-500/50 flex flex-wrap items-center justify-between gap-2.5 text-xs font-mono"
+          >
+            <div className="space-y-0.5">
+              <div className="font-extrabold text-sky-300 uppercase">
+                🎼 Interactive Fretboard &amp; Pedal Bay Sight-Reading Input Active
+              </div>
+              <div className="text-[11px] text-slate-300">
+                1) Optional: Engage any required pedals/knee levers in the <strong>Pedal Bay</strong> above (currently:{' '}
+                <strong className="text-amber-300">
+                  {activeUserMechsList.length > 0 ? activeUserMechsList.join(' + ') : 'Open'}
+                </strong>
+                ). 2) Click the matching <strong>(String, Fret)</strong> cell directly on the <strong>Fretboard Diagram</strong> above — or choose from the tab locations below:
+              </div>
+            </div>
+          </div>
+        )}
+
+        {boardType === 'harmonic-role' && (
+          <div className="p-2.5 rounded-xl bg-amber-950/30 border border-amber-500/40 text-xs font-mono text-amber-200">
+            🔍 <strong>Fretboard Grip Display Active:</strong> Inspect the active chord grip on the main <strong>Fretboard Diagram</strong> and <strong>Pedal Bay</strong> above. Identify the harmonic role of the string marked <strong className="text-amber-300">? ROLE</strong> on String {(q.targetStringIdx ?? 0) + 1}:
+          </div>
+        )}
+
         <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
           <span className="font-bold uppercase text-sky-400">
             Full Contextual Selector Board ({boardOptions.length} Complete Module Options)
@@ -2050,27 +2716,14 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     );
   };
 
-  if (engineVersion === 'v2') {
-    return (
-      <WoodshedCockpitV2
-        currentNeck={currentNeck}
-        psg={psg}
-        onSwitchToLegacyDrills={() => {
-          soundEngine.stopAllVoices();
-          setEngineVersion('v1');
-        }}
-      />
-    );
-  }
-
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="text-xs font-mono text-slate-400">
           <span className="text-emerald-400 font-bold">
-            EAR TRAINER &amp; APPLIED STUDIES (v1.0)
+            EAR TRAINER &amp; PEDAL STEEL APPLIED STUDIES
           </span>{' '}
-          — Cadential Priming • Full-Palette Answer Boards • Copedent Mechanics • Spaced Recall
+          — Interactive Fretboard &amp; Animated Pedal Bay • Blind Note Masking • Cadential Priming • Spaced Recall
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <ModuleLayoutToolbar
@@ -2078,18 +2731,6 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
             onCollapseAll={layout.collapseAll}
             onResetLayout={layout.resetLayout}
           />
-          <button
-            type="button"
-            data-testid="switch-to-v2-cockpit-btn"
-            onClick={() => {
-              soundEngine.stopAllVoices();
-              setEngineVersion('v2');
-            }}
-            title="Open experimental v2.0 Woodshed test mode"
-            className="px-2 py-1 rounded bg-slate-900/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-mono text-slate-500 hover:text-slate-300 transition-colors cursor-pointer"
-          >
-            v2.0 Shed (Test Mode)
-          </button>
         </div>
       </div>
 
@@ -2112,7 +2753,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               key={sectionId}
               id={sectionId}
               title="Ear Trainer & Pedal Steel Applied Studies Arena"
-              badge="8 Functional Ear Modules • 12 Procedural Applied Studies Categories"
+              badge="8 Functional Ear Modules • 6 Interactive Fretboard & Pedal Bay Applied Studies"
               isCollapsed={Boolean(layout.collapsed[sectionId])}
               onToggleCollapse={() => layout.toggleCollapse(sectionId)}
               onMoveUp={() => layout.moveSection(sectionId, 'up')}
@@ -2130,7 +2771,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       Ear Trainer &amp; Pedal Steel Applied Studies
                     </h2>
                     <p className="text-xs text-slate-400">
-                      Choose between general <strong className="text-emerald-300">Functional Ear Training</strong> (scale degrees, NNS harmony, intervals) and instrument-specific <strong className="text-sky-300">Pedal Steel Applied Studies</strong> (copedent mechanics, split tunings, bar pockets &amp; pivots).
+                      Fully integrated with the persistent <strong className="text-amber-300">Fretboard Diagram &amp; Animated Pedal/Knee Lever Bay</strong> above (with anti-spoiler note &amp; pull masking during active questions).
                     </p>
                   </div>
                   <div className="inline-flex flex-wrap rounded-sm bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
@@ -2205,15 +2846,6 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   </div>
                 </div>
 
-                {mode === 'levels' ? (
-                  <QuizWorkstationView
-                    currentNeck={currentNeck}
-                    psg={psg}
-                    onOpenCopedentStudio={onOpenCopedentStudio}
-                    initialFocusedCategory={focusedAppliedCategory}
-                  />
-                ) : (
-                  <>
                 {/* Compact Tonic Key & Cadence Reference Bar */}
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
                   <div className="flex items-center gap-3 flex-wrap">
@@ -2462,10 +3094,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           <div>
                             <span className="font-bold uppercase tracking-wider text-emerald-400 font-mono">
-                              Path A — Functional Ear Training Worlds (Relative Pitch &amp; NNS Harmony):
+                              Path A — Functional Ear Training Worlds (With Intelligent Fretboard &amp; Pedal Bay Display):
                             </span>
                             <p className="text-[11px] text-slate-400 mt-0.5">
-                              General functional ear training anchored by I–IV–V–I cadential priming and full-palette scale-degree, interval, and harmony answer boards.
+                              Tonic reference notes and chord grips are displayed on the Fretboard above (with note names hidden until you answer, then revealing the exact scale degree, interval, or chord voicing).
                             </p>
                           </div>
                         </div>
@@ -2530,43 +3162,45 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     )}
 
                     {mode === 'levels' && (
-                      <div className="space-y-3">
+                      <div className="space-y-4">
                         <div>
                           <span className="text-xs font-bold uppercase tracking-wider text-sky-400 font-mono">
-                            Path B — Pedal Steel Applied Studies (Instrument-Specific Mechanics &amp; Voicings):
+                            Path B — Pedal Steel Applied Studies (Interactive Fretboard &amp; Animated Pedal Bay):
                           </span>
                           <p className="text-[11px] text-slate-400 mt-0.5">
-                            Dedicated exclusively to physical pedal steel mastery: copedent pedal/lever changes, split-tuning identification, bar pocket voicings, and stationary-bar pivots on your active {currentNeck.toUpperCase()} neck.
+                            Every question drives and reads from the main <strong>Fretboard Diagram</strong> and animated <strong>Pedal &amp; Knee Lever Bay</strong> above (with note names and pedal functions masked until answered). Choose a Progressive Tier or focus a specific category below:
                           </p>
                         </div>
+
+                        {/* Progressive Tiers (Tiers 1–4) */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
                           {[
                             {
                               lvl: 1,
                               tag: 'Applied Tier 1 • Neck Geography',
                               title: 'Fretboard Radar & String Targets',
-                              desc: 'Frets 0–12 • 12-Pitch Chromatic Note Radar & 13-Fret String Target Finder on your active neck',
+                              desc: 'Fretboard Note Radar (? PITCH -> Chromatic Board) & String Target Finder (click target note directly on Fretboard)',
                               color: 'border-sky-500'
                             },
                             {
                               lvl: 2,
-                              tag: 'Applied Tier 2 • Copedent & Pockets',
-                              title: 'Pedals, Levers, Splits & Bar Pockets',
-                              desc: 'Copedent Pedal/Knee Lever Pulls, Split-Tuning Identification & Harmonized Bar Pocket Dyads',
+                              tag: 'Applied Tier 2 • Copedent Mechanics',
+                              title: 'Animated Pedal & Split Mechanics',
+                              desc: 'Click the correct animated pedal or knee lever toggle directly in the Pedal & Knee Lever Bay',
                               color: 'border-emerald-500'
                             },
                             {
                               lvl: 3,
                               tag: 'Applied Tier 3 • Grips & Engraving',
-                              title: 'Voicing Anatomy & Staff-to-Tab',
-                              desc: 'Multi-String Grip Interval Role Identification & Standard Staff Sight-Reading to Steel Tab',
+                              title: 'Grip Voicing Anatomy & Staff-to-Tab',
+                              desc: 'Identify ? ROLE in displayed Fretboard grips & sight-read engraved staff notes by clicking the Fretboard + Pedal Bay',
                               color: 'border-amber-500'
                             },
                             {
                               lvl: 4,
-                              tag: 'Applied Tier 4 • Pivots & Studio NNS',
-                              title: 'Stationary-Bar Pivots & Applied NNS',
-                              desc: 'Same-Fret Pedal/Lever Voice-Leading Pivots & Nashville Number Copedent Substitutions',
+                              tag: 'Applied Tier 4 • Stationary-Bar Pivots',
+                              title: 'Same-Fret Voice-Leading Pivots',
+                              desc: 'Toggle the exact pedal/knee lever combination in the Pedal Bay to pivot chords without moving the bar',
                               color: 'border-purple-500'
                             }
                           ].map(item => (
@@ -2574,9 +3208,12 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                               key={item.lvl}
                               type="button"
                               data-testid={`applied-tier-btn-${item.lvl}`}
-                              onClick={() => setLevel(item.lvl)}
+                              onClick={() => {
+                                setAppliedCategoryFilter('tier');
+                                setLevel(item.lvl);
+                              }}
                               className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
-                                level === item.lvl
+                                appliedCategoryFilter === 'tier' && level === item.lvl
                                   ? `${item.color} bg-sky-950/30 shadow-md`
                                   : 'border-slate-800 bg-slate-950 hover:border-slate-700'
                               }`}
@@ -2588,6 +3225,59 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                               <p className="text-[11px] text-slate-400 mt-1">{item.desc}</p>
                             </button>
                           ))}
+                        </div>
+
+                        {/* Direct 6-Category Applied Studies Selector */}
+                        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-mono font-bold uppercase text-amber-300">
+                              Or Focus a Single Applied Studies Category Directly (6 Interactive Categories):
+                            </span>
+                            <button
+                              type="button"
+                              data-testid="applied-category-all_applied"
+                              onClick={() => setAppliedCategoryFilter('all_applied')}
+                              className={`px-2.5 py-1 rounded text-[11px] font-mono font-extrabold cursor-pointer transition-colors ${
+                                appliedCategoryFilter === 'all_applied'
+                                  ? 'bg-amber-500 text-slate-950 shadow'
+                                  : 'bg-slate-900 text-amber-300 border border-slate-700 hover:border-amber-500/50'
+                              }`}
+                            >
+                              All 6 Applied Categories Mix
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                            {TRAINER_MODULES_META.filter(
+                              m => m.curriculumGroup === 'pedal_steel_applied'
+                            ).map(modItem => {
+                              const active = appliedCategoryFilter === modItem.id;
+                              return (
+                                <button
+                                  key={modItem.id}
+                                  type="button"
+                                  data-testid={`applied-category-${modItem.id}`}
+                                  onClick={() => setAppliedCategoryFilter(modItem.id)}
+                                  className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                                    active
+                                      ? 'bg-sky-950/50 border-sky-400 text-white shadow'
+                                      : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="text-xs font-bold text-white truncate">
+                                      {modItem.label}
+                                    </span>
+                                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 font-bold shrink-0">
+                                      {modItem.badge}
+                                    </span>
+                                  </div>
+                                  <div className="text-[10.5px] text-slate-400 mt-1 line-clamp-2">
+                                    {modItem.desc}
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
                     )}
@@ -2630,7 +3320,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                               }
                               className="px-2 py-0.5 rounded bg-sky-950/60 border border-sky-500/40 text-sky-300 hover:text-white font-semibold cursor-pointer"
                             >
-                              Pedal Steel Applied Studies Only (8)
+                              Pedal Steel Applied Studies Only (6)
                             </button>
                             <button
                               type="button"
@@ -2866,7 +3556,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                             <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
                               <div className="text-[11px] font-mono font-bold text-sky-400">
                                 {currentQ.type === 'staff-sightread'
-                                  ? '🎼 Sight-Read Engraved Pitch on Standard Staff:'
+                                  ? '🎼 Sight-Read Engraved Pitch on Standard Staff (Click Note on Fretboard & Pedal Bay Above):'
                                   : '🎼 Engraved Melodic Phrase Reveal:'}
                               </div>
                               <StandardStaffEngraver
@@ -2884,40 +3574,6 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                               />
                             </div>
                           )}
-
-                        {/* Grip Diagram Representation */}
-                        {currentQ.type === 'grip-diagram' && currentQ.grip && (
-                          <div className="max-w-xs mx-auto p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-                            {currentQ.grip.strings.map((role, sIdxItem) => {
-                              const isTarget = sIdxItem === currentQ.targetStringIdx;
-                              return (
-                                <div
-                                  key={sIdxItem}
-                                  className="flex items-center justify-between px-2.5 py-1 rounded bg-slate-900 border border-slate-800/80 text-xs font-mono"
-                                >
-                                  <span className="text-slate-300 font-bold">
-                                    String {sIdxItem + 1}
-                                  </span>
-                                  <span
-                                    className={`px-2 py-0.5 rounded font-bold ${
-                                      isTarget
-                                        ? 'bg-amber-400 text-slate-950'
-                                        : role
-                                        ? 'text-sky-300'
-                                        : 'text-slate-600'
-                                    }`}
-                                  >
-                                    {isTarget
-                                      ? '? (Identify Role)'
-                                      : role
-                                      ? 'Active Chord Voice'
-                                      : 'Muted'}
-                                  </span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
 
                         {/* Static Full-Palette Contextual Answer Board (Rendered BEFORE Feedback Slot so Coordinates Never Shift) */}
                         {renderFullPaletteAnswerBoard(currentQ)}
@@ -2975,7 +3631,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                           ) : (
                             <div className="w-full px-3.5 py-3 rounded-xl bg-slate-900/50 border border-slate-800/80 text-xs font-mono text-slate-400 flex items-center justify-between">
                               <span>
-                                Select your answer from the static full-palette board above.
+                                Use the interactive Fretboard Diagram &amp; Pedal Bay above or select from the answer board.
                               </span>
                               <span>
                                 Queue: {questions.length - currentIdx - 1} unique prompts remaining
@@ -2986,8 +3642,6 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       </div>
                     ) : null}
                   </div>
-                )}
-                  </>
                 )}
               </div>
             </ModularSection>
@@ -3010,7 +3664,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               key={sectionId}
               id={sectionId}
               title="Curriculum Mastery Matrix — Functional Ear vs. Pedal Steel Applied Studies"
-              badge="8 Functional Ear Modules • 12 Procedural Applied Studies Categories"
+              badge="8 Functional Ear Modules • 6 Interactive Pedal Steel Applied Studies"
               isCollapsed={Boolean(layout.collapsed[sectionId])}
               onToggleCollapse={() => layout.toggleCollapse(sectionId)}
               onMoveUp={() => layout.moveSection(sectionId, 'up')}
@@ -3075,66 +3729,48 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   </div>
                 </div>
 
-                {/* Section B: Pedal Steel Applied Studies (Quiz Engine v2.0 — 12 Categories) */}
+                {/* Section B: Pedal Steel Applied Studies (6 Interactive Fretboard & Pedal Bay Categories) */}
                 <div className="space-y-2.5">
                   <div className="pb-2 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="text-xs font-extrabold uppercase tracking-wider text-sky-400 font-mono">
-                        Track II — Pedal Steel Applied Studies v2.0 (12 Procedural Categories)
+                        Track II — Pedal Steel Applied Studies (6 Interactive Fretboard &amp; Pedal Bay Modules)
                       </h3>
                       <p className="text-[11px] text-slate-400">
-                        6 upgraded legacy fretboard/copedent categories + 6 multi-modal procedural categories (Fret-0 Math, Stationary-Bar Pivots, Bar Slant vs. Splits, Sight-Reading Routes, Aural Pedal Bends, and Cross-Neck Translation).
+                        Fretboard Note Radar, String Target Finder, Copedent Changer &amp; Split Mechanics, Grip Voicing Anatomy, Same-Fret Voice-Leading Pivots, and Standard Staff to Pedal Steel Tab.
                       </p>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                    {QUIZ_CATEGORIES_V2_META.map(cat => {
-                      const v2Ledger = loadQuizMasteryLedger();
-                      const catEntries = Object.values(v2Ledger).filter(
-                        n => n.neckId === currentNeck && n.category === cat.id
-                      );
-                      const totalAttempts = catEntries.reduce((acc, n) => acc + n.attempts, 0);
-                      const avgEwma =
-                        catEntries.length > 0
-                          ? Math.round(
-                              (catEntries.reduce((acc, n) => acc + n.ewmaAccuracy, 0) /
-                                catEntries.length) *
-                                100
-                            )
-                          : 0;
-                      const isNew = cat.group === 'suite_procedural';
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {appliedSteelMods.map(m => {
+                      const st = moduleStats[m.id] || { correct: 0, total: 0 };
+                      const pct = st.total > 0 ? Math.round((st.correct / st.total) * 100) : 0;
 
                       return (
                         <div
-                          key={cat.id}
+                          key={m.id}
                           className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col justify-between gap-2"
                         >
                           <div>
                             <div className="flex items-center justify-between gap-1">
-                              <span
-                                className={`text-[10px] font-mono font-bold uppercase ${
-                                  isNew ? 'text-amber-400' : 'text-sky-400'
-                                }`}
-                              >
-                                {cat.shortBadge}
+                              <span className="text-[10px] font-mono font-bold uppercase text-sky-400">
+                                {m.badge}
                               </span>
                               <span className="text-[10px] font-mono text-sky-300 font-bold">
-                                {totalAttempts > 0
-                                  ? `${avgEwma}% EWMA (${totalAttempts} tries)`
-                                  : 'Untested'}
+                                {st.total > 0 ? `${pct}% (${st.correct}/${st.total})` : 'Untested'}
                               </span>
                             </div>
                             <div className="text-xs font-bold text-white mt-0.5">
-                              {cat.title}
+                              {m.label}
                             </div>
-                            <p className="text-[10px] text-slate-400 mt-1">{cat.description}</p>
+                            <p className="text-[10px] text-slate-400 mt-1">{m.desc}</p>
                           </div>
                           <button
                             type="button"
-                            data-testid={`practice-applied-v2-${cat.id}`}
+                            data-testid={`practice-applied-${m.id}`}
                             onClick={() => {
-                              setFocusedAppliedCategory(cat.id);
+                              setAppliedCategoryFilter(m.id);
                               setMode('levels');
                               setSessionActive(false);
                               setSessionSummaryOpen(false);

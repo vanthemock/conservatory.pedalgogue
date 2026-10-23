@@ -44,6 +44,9 @@ test('getRecommendedLayoutForMode defaults Chords, Scales, and Chart Writer to v
   const chartLayout = getRecommendedLayoutForMode('nnschart');
   assert.equal(chartLayout.consoleMode, 'compact');
   assert.equal(chartLayout.fretboardCollapsed, false);
+
+  const quizLayout = getRecommendedLayoutForMode('quiz');
+  assert.equal(quizLayout.fretboardCollapsed, false);
 });
 
 test('searchStudioCommands parses chords, scales, fret jumps, and modes', () => {
