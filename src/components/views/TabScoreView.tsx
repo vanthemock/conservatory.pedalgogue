@@ -147,20 +147,13 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
     const normalized = normalizeKeySignatureRoot(rawKey);
     const spec = getKeySignatureSpec(normalized);
     setPreferFlats(spec.preferFlats);
+    Note.setGlobalPreferFlats(spec.preferFlats);
     onTabStateChange({
       ...tabState,
       keySignature: normalized
     });
     if (onGlobalRootNoteChange) {
-      // Map flat keys back to CHROMATIC_SHARP if global console expects sharp names, or pass directly
-      const consoleMap: Record<string, string> = {
-        Bb: 'A#',
-        Eb: 'D#',
-        Ab: 'G#',
-        Db: 'C#',
-        Gb: 'F#'
-      };
-      onGlobalRootNoteChange(consoleMap[normalized] || normalized);
+      onGlobalRootNoteChange(normalized);
     }
   };
 

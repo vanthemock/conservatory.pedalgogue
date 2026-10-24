@@ -115,8 +115,8 @@ export const VerticalGripSlice: React.FC<VerticalGripSliceProps> = ({
         else if (onStrum) onStrum();
       }}
       className={`vertical-steel-slice ${paperMode ? 'is-paper-slice' : ''} ${
-        compact ? 'w-full max-w-[164px]' : isSlant && maxFret !== minFret ? 'w-[196px]' : 'w-[148px]'
-      } shrink-0 p-2 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-1.5 select-none ${
+        compact ? 'w-full max-w-[184px]' : isSlant && maxFret !== minFret ? 'w-[216px]' : 'w-[184px]'
+      } shrink-0 p-2 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-1.5 select-none overflow-hidden ${
         paperMode
           ? isSelected
             ? 'bg-sky-50 border-sky-600 ring-1 ring-sky-500/50 text-slate-950'
@@ -365,12 +365,12 @@ export const VerticalGripSlice: React.FC<VerticalGripSliceProps> = ({
 
       {/* Footer matching Chords Mode GripCard */}
       <div
-        className={`flex items-center justify-between pt-1 border-t text-[10px] font-mono tabular-nums ${
+        className={`flex flex-wrap items-center justify-between gap-1 pt-1 border-t text-[9.5px] font-mono tabular-nums w-full ${
           paperMode ? 'border-slate-300' : 'border-slate-800/80'
         }`}
       >
         <span
-          className={`truncate ${paperMode ? 'text-slate-700' : 'text-slate-400'}`}
+          className={`truncate max-w-full ${paperMode ? 'text-slate-700' : 'text-slate-400'}`}
           title={`${activeVoiceCount} sounding strings · Lowest bass voice on String ${
             computedBassIdx >= 0 ? computedBassIdx + 1 : 1
           }`}
@@ -382,7 +382,7 @@ export const VerticalGripSlice: React.FC<VerticalGripSliceProps> = ({
           )}
         </span>
 
-        <div className="flex items-center gap-1 shrink-0 no-print">
+        <div className="flex flex-wrap items-center gap-1 shrink-0 no-print">
           {onStrum && !onApply && (
             <button
               type="button"

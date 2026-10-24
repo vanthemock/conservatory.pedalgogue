@@ -18,6 +18,9 @@ import {
   PedalSteelGuitar,
   CHROMATIC_SHARP,
   CHROMATIC_FLAT,
+  CHROMATIC_SMART,
+  getSmartKeySignatureMeta,
+  isSmartFlatKey,
   FUNCTION_NAMES
 } from '../../utils/musicTheory';
 import { soundEngine } from '../../services/soundEngine';
@@ -2432,15 +2435,26 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
             <span>All 12 Pitch Classes</span>
           </div>
           <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-1.5">
-            {CHROMATIC_SHARP.map((sName, cIdx) => {
+            {(Note.globalPreferFlats ? CHROMATIC_FLAT : CHROMATIC_SMART).map((sName, cIdx) => {
+              const altName = Note.globalPreferFlats ? CHROMATIC_SHARP[cIdx] : CHROMATIC_FLAT[cIdx];
               const isSelected = answeredCurrent && lastFeedback?.userChoice === sName;
-              const isCorrectAns = answeredCurrent && q.answer === sName;
+              const isCorrectAns =
+                answeredCurrent &&
+                (q.answer === sName ||
+                  Note.pitchClassFromName(q.answer) === Note.pitchClassFromName(sName));
               return (
                 <button
                   key={sName}
                   type="button"
                   data-testid={`quiz-option-${cIdx}`}
-                  onClick={() => handleAnswer(sName === q.answer, sName, q)}
+                  onClick={() =>
+                    handleAnswer(
+                      sName === q.answer ||
+                        Note.pitchClassFromName(sName) === Note.pitchClassFromName(q.answer),
+                      sName,
+                      q
+                    )
+                  }
                   className={`h-14 px-2 rounded-xl border font-mono text-xs font-extrabold transition-colors flex flex-col items-center justify-center cursor-pointer ${
                     isCorrectAns
                       ? 'bg-emerald-600 border-emerald-300 text-white shadow'
@@ -2450,9 +2464,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   }`}
                 >
                   <span>{sName}</span>
-                  {sName.includes('#') && (
+                  {altName !== sName && (
                     <span className="text-[10px] text-slate-300 font-normal">
-                      {CHROMATIC_FLAT[cIdx]}
+                      {altName}
                     </span>
                   )}
                 </button>
@@ -2952,14 +2966,21 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       aria-label="Ear Training Tonic Key"
                       data-testid="ear-tonic-key-select"
                       value={earTonicKey}
-                      onChange={e => setEarTonicKey(e.target.value)}
+                      onChange={e => {
+                        const nextK = e.target.value;
+                        Note.setGlobalPreferFlats(isSmartFlatKey(nextK));
+                        setEarTonicKey(nextK);
+                      }}
                       className="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-xs font-bold text-amber-300"
                     >
-                      {['C', 'G', 'D', 'A', 'E', 'F', 'Bb', 'Eb'].map(k => (
-                        <option key={k} value={k}>
-                          Key Center: {k}
-                        </option>
-                      ))}
+                      {CHROMATIC_SMART.map(k => {
+                        const kMeta = getSmartKeySignatureMeta(k);
+                        return (
+                          <option key={k} value={k}>
+                            Key Center: {k} ({kMeta.signatureBadge})
+                          </option>
+                        );
+                      })}
                     </select>
                     <button
                       type="button"

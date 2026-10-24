@@ -1,6 +1,6 @@
 import React from 'react';
 import { GripCandidate } from '../../types/pedalSteel';
-import { Chord, Note, PedalSteelGuitar, CHROMATIC_SHARP, chordSlotToNnsItem } from '../../utils/musicTheory';
+import { Chord, Note, PedalSteelGuitar, CHROMATIC_SMART, chordSlotToNnsItem, getChromaticScaleForKey, getSmartKeySignatureMeta, isSmartFlatKey } from '../../utils/musicTheory';
 import { getChromaticDegreeMeta } from '../../utils/chartStudioEngine';
 import { soundEngine } from '../../services/soundEngine';
 import { VerticalGripSlice } from '../VerticalGripSlice';
@@ -76,7 +76,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
     'm7b5', 'dim7', 'm(maj7)', '7sus4', 'dom9', 'maj9', 'm9', 'm11', 'dom13',
     'maj13', 'm13', '13sus4', 'maj7s11', 'maj7s5', '7b5', '7s5', '7b9', '7s9', '7s11', '7alt'
   ];
-  const CHROMATIC = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const CHROMATIC = getChromaticScaleForKey();
 
   if (activeEntries.length >= 2) {
     CHROMATIC.forEach(rName => {
@@ -585,15 +585,22 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               </span>
               <select
                 value={gripKeyCenter}
-                onChange={e => setGripKeyCenter(e.target.value)}
+                onChange={e => {
+                  const nextK = e.target.value;
+                  Note.setGlobalPreferFlats(isSmartFlatKey(nextK));
+                  setGripKeyCenter(nextK);
+                }}
                 aria-label="Song Key for Nashville Number and Roman Numeral Analysis"
                 className="px-1.5 py-0.5 rounded bg-slate-900 border border-amber-500/40 text-xs font-bold text-amber-300 cursor-pointer"
               >
-                {CHROMATIC_SHARP.map(k => (
-                  <option key={k} value={k}>
-                    Key of {k}
-                  </option>
-                ))}
+                {CHROMATIC_SMART.map(k => {
+                  const kMeta = getSmartKeySignatureMeta(k);
+                  return (
+                    <option key={k} value={k}>
+                      Key of {k} ({kMeta.signatureBadge})
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
@@ -730,7 +737,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               Solo Steel (No Bass)
             </button>
             <div className="inline-flex items-center gap-0.5 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
-              {CHROMATIC_SHARP.map(r => (
+              {getChromaticScaleForKey(gripKeyCenter).map(r => (
                 <button
                   key={r}
                   type="button"
@@ -744,7 +751,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                   }}
                   title={`Analyze active grip over a ${r} Bass / Rhythm Section root`}
                   className={`px-2 py-0.5 rounded text-xs font-bold cursor-pointer transition-colors ${
-                    bassContextRoot === r
+                    bassContextRoot !== null && Note.pitchClassFromName(bassContextRoot) === Note.pitchClassFromName(r)
                       ? 'bg-indigo-500 text-white shadow-xs'
                       : 'text-slate-400 hover:text-white'
                   }`}

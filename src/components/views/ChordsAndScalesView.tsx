@@ -19,7 +19,10 @@ import {
   chordSlotToNnsItem,
   nnsChordItemToChordSlot,
   PedalSteelGuitar,
-  CHROMATIC_SHARP
+  CHROMATIC_SMART,
+  getChromaticScaleForKey,
+  getSmartKeySignatureMeta,
+  Note
 } from '../../utils/musicTheory';
 import { getChromaticDegreeMeta } from '../../utils/chartStudioEngine';
 import {
@@ -106,7 +109,8 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
     const found: GripCandidate[] = [];
     const quals = ['M', 'm', '6', 'm6', 'dom7', 'M7', 'm7', 'm7b5', 'dim7', 'aug', 'dom9', 'maj9', 'm9', 'dom13'];
 
-    CHROMATIC_SHARP.forEach(rName => {
+    const activeRoots = getChromaticScaleForKey(rootNote);
+    activeRoots.forEach(rName => {
       quals.forEach(q => {
         const c = new Chord(rName, q, 'any');
         const ev = c.evaluateVoicingAtFret(notesData, mutedStrings);
@@ -238,11 +242,14 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                         title="Choose a Song Key Center (1 = I) to explore all diatonic, secondary dominant, and borrowed chords in that key"
                         className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-bold text-xs cursor-pointer"
                       >
-                        {CHROMATIC_SHARP.map(k => (
-                          <option key={k} value={k}>
-                            Song Key: {k} (1 = {k})
-                          </option>
-                        ))}
+                        {CHROMATIC_SMART.map(k => {
+                          const kMeta = getSmartKeySignatureMeta(k);
+                          return (
+                            <option key={k} value={k}>
+                              Song Key: {k} ({kMeta.signatureBadge} · 1 = {k})
+                            </option>
+                          );
+                        })}
                       </select>
                       {refKeyCenter !== rootNote && (
                         <button
@@ -330,9 +337,6 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 font-mono text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
-                        Step 3 · Grips
-                      </span>
                       <span
                         style={{ backgroundColor: activeDegMeta.colorHex, borderColor: activeDegMeta.borderHex }}
                         className="px-2 py-0.5 rounded-md border font-console font-black text-xs text-white shadow-xs"
@@ -766,9 +770,10 @@ const GripCard: React.FC<{
     <div
       onClick={() => onSelectGrip(grip)}
       title={cardTooltip}
+      data-testid={`grip-card-f${grip.fret}`}
       className={`${
-        grip.isSlant ? 'w-[196px]' : 'w-[148px]'
-      } shrink-0 p-2 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-1.5 ${
+        grip.isSlant ? 'w-[216px]' : 'w-[184px]'
+      } shrink-0 p-2 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-1.5 overflow-hidden ${
         isSelected
           ? 'bg-sky-950/35 border-sky-400 ring-1 ring-sky-400/50'
           : 'bg-slate-950 border-slate-800 hover:border-sky-500/70'
@@ -858,7 +863,7 @@ const GripCard: React.FC<{
                     className={`w-7 shrink-0 px-0.5 py-0.5 font-bold text-center border-r border-slate-800 ${
                       role ? 'text-slate-200' : 'text-slate-500'
                     }`}
-                    title={`String ${s + 1} (Open Tuning: ${psg.notes[s]})`}
+                    title={`String ${s + 1} (Open Tuning: ${Note.formatNoteString(psg.notes[s])})`}
                   >
                     S{s + 1}
                   </div>
@@ -911,14 +916,19 @@ const GripCard: React.FC<{
         </div>
       </div>
 
-      <div className="flex items-center justify-between pt-1 border-t border-slate-800/80 text-[10px] font-mono tabular-nums">
-        <span
-          className="text-slate-400 truncate"
-          title={`${activeVoices.length} sounding strings · Lowest bass voice on String ${(grip.bassStringIdx ?? 0) + 1}`}
-        >
-          {activeVoices.length}v · Bass S{(grip.bassStringIdx ?? 0) + 1}
-        </span>
-        <div className="flex items-center gap-1 shrink-0">
+      <div className="flex flex-col gap-1 pt-1.5 border-t border-slate-800/80 text-[10px] font-mono tabular-nums w-full">
+        <div className="flex items-center justify-between gap-1 w-full">
+          <span
+            className="text-slate-400 truncate text-[9.5px]"
+            title={`${activeVoices.length} sounding strings · Lowest bass voice on String ${(grip.bassStringIdx ?? 0) + 1}`}
+          >
+            {activeVoices.length}v · Bass S{(grip.bassStringIdx ?? 0) + 1}
+          </span>
+          <span className="text-[9px] text-slate-500 truncate">
+            F{grip.fret}
+          </span>
+        </div>
+        <div className="grid grid-cols-3 gap-1 w-full">
           {onSendGripToProgression && (
             <button
               type="button"
@@ -926,7 +936,7 @@ const GripCard: React.FC<{
                 e.stopPropagation();
                 onSendGripToProgression(grip, chordTitle);
               }}
-              className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 font-bold text-cyan-300 shrink-0 cursor-pointer"
+              className="px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 font-bold text-cyan-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer"
               title="Append this chord to Progression Lab"
             >
               + Prog
@@ -938,7 +948,7 @@ const GripCard: React.FC<{
               e.stopPropagation();
               onStampGripToTab(grip, chordTitle);
             }}
-            className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-amber-300 shrink-0 cursor-pointer"
+            className="px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-amber-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer"
             title="Stamp this chord voicing into the active beat column of the Tab Writer"
           >
             + Tab
@@ -950,7 +960,7 @@ const GripCard: React.FC<{
                 e.stopPropagation();
                 onStampGripToChart(grip, chordTitle);
               }}
-              className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-indigo-500/40 font-bold text-indigo-300 shrink-0 cursor-pointer"
+              className="px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-indigo-500/40 font-bold text-indigo-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer"
               title="Stamp this chord voicing into the active measure of Chart Writer"
             >
               + Chart

@@ -254,13 +254,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
     <section className="neck-cabinet-frame" aria-label="Pedal Steel Fretboard">
       {/* Unified Single-Row Fretboard Action & Navigation Bar */}
       <div className={`flex flex-wrap items-center justify-between gap-2.5 ${isCollapsed ? '' : 'pb-2.5 mb-2.5 border-b border-slate-800'}`}>
-        {/* Left: Step 2 Badge, Neck Title, Bar Fret Stepper & Quick Inlay Landmarks */}
+        {/* Left: Neck Title, Bar Fret Stepper & Quick Inlay Landmarks */}
         <div className="flex items-center gap-2 flex-wrap">
-          {!isQuizMode && (
-            <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 font-mono text-[10px] font-extrabold uppercase tracking-wider text-emerald-300 hidden sm:inline">
-              Step 2 · Neck
-            </span>
-          )}
           <h2 className="text-sm sm:text-base font-console font-bold text-white tracking-tight whitespace-nowrap">
             {neckTitle}
           </h2>

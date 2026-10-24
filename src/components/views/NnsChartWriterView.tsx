@@ -38,7 +38,10 @@ import {
   PedalSteelGuitar,
   Note,
   Chord,
-  CHROMATIC_SHARP,
+  CHROMATIC_SMART,
+  getSmartKeySignatureMeta,
+  isSmartFlatKey,
+  normalizeSmartKeyRoot,
   parseChordSymbolToken,
   nnsChordItemToChordSlot,
   chordSlotToNnsItem,
@@ -981,10 +984,11 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
     return () => clearInterval(interval);
   }, [isPlayingChart, doc.bpm, doc.timeSig, doc.keyRoot, doc.rows]);
 
-  // Transpose Chart Key
+  // Transpose Chart Key (using Smart Key Signatures: Db, Eb, Ab, Bb)
   const handleTransposeKey = (semitones: number) => {
     const curPC = Note.pitchClassFromName(doc.keyRoot);
-    const nextRoot = CHROMATIC_SHARP[((curPC + semitones) % 12 + 12) % 12];
+    const nextRoot = CHROMATIC_SMART[((curPC + semitones) % 12 + 12) % 12];
+    Note.setGlobalPreferFlats(isSmartFlatKey(nextRoot));
     updateDoc({ ...doc, keyRoot: nextRoot });
   };
 
@@ -2032,16 +2036,23 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900 border border-amber-500/40 font-mono text-xs">
               <span className="text-[10px] font-bold uppercase text-amber-400">Key:</span>
               <select
-                value={doc.keyRoot}
-                onChange={e => updateDoc({ ...doc, keyRoot: e.target.value })}
+                value={normalizeSmartKeyRoot(doc.keyRoot)}
+                onChange={e => {
+                  const nextK = e.target.value;
+                  Note.setGlobalPreferFlats(isSmartFlatKey(nextK));
+                  updateDoc({ ...doc, keyRoot: nextK });
+                }}
                 aria-label="Chart Key Center"
                 className="bg-transparent text-amber-300 font-bold text-xs focus:outline-none cursor-pointer"
               >
-                {CHROMATIC_SHARP.map(k => (
-                  <option key={k} value={k} className="bg-slate-900">
-                    {k}
-                  </option>
-                ))}
+                {CHROMATIC_SMART.map(k => {
+                  const kMeta = getSmartKeySignatureMeta(k);
+                  return (
+                    <option key={k} value={k} className="bg-slate-900">
+                      {k} ({kMeta.signatureBadge})
+                    </option>
+                  );
+                })}
               </select>
               <button
                 type="button"

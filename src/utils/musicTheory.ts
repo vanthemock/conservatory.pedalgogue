@@ -17,6 +17,90 @@ import {
 
 export const CHROMATIC_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export const CHROMATIC_FLAT  = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+/**
+ * Smart Chromatic Root list reflecting standard musical key signatures:
+ * Db (5b) over C# (7#), Eb (3b) over D# (9#), Ab (4b) over G# (8#), Bb (2b) over A# (10#).
+ */
+export const CHROMATIC_SMART = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+export interface SmartKeySignatureMeta {
+  root: string;
+  preferFlats: boolean;
+  accidentalsCount: number;
+  accidentalSymbol: 'b' | '#' | 'nat';
+  signatureBadge: string;
+  description: string;
+}
+
+export const SMART_KEY_SIGNATURES: Record<string, SmartKeySignatureMeta> = {
+  C:  { root: 'C',  preferFlats: false, accidentalsCount: 0, accidentalSymbol: 'nat', signatureBadge: '0#/b', description: 'Key of C (No sharps or flats)' },
+  Db: { root: 'Db', preferFlats: true,  accidentalsCount: 5, accidentalSymbol: 'b',   signatureBadge: '5b',   description: 'Key of Db (5 Flats: Bb, Eb, Ab, Db, Gb)' },
+  'C#': { root: 'Db', preferFlats: true, accidentalsCount: 5, accidentalSymbol: 'b',  signatureBadge: '5b',   description: 'Key of Db / C# (Spelled with Flats)' },
+  D:  { root: 'D',  preferFlats: false, accidentalsCount: 2, accidentalSymbol: '#',   signatureBadge: '2#',   description: 'Key of D (2 Sharps: F#, C#)' },
+  Eb: { root: 'Eb', preferFlats: true,  accidentalsCount: 3, accidentalSymbol: 'b',   signatureBadge: '3b',   description: 'Key of Eb (3 Flats: Bb, Eb, Ab)' },
+  'D#': { root: 'Eb', preferFlats: true, accidentalsCount: 3, accidentalSymbol: 'b',  signatureBadge: '3b',   description: 'Key of Eb / D# (Spelled with Flats)' },
+  E:  { root: 'E',  preferFlats: false, accidentalsCount: 4, accidentalSymbol: '#',   signatureBadge: '4#',   description: 'Key of E (4 Sharps: F#, C#, G#, D#)' },
+  F:  { root: 'F',  preferFlats: true,  accidentalsCount: 1, accidentalSymbol: 'b',   signatureBadge: '1b',   description: 'Key of F (1 Flat: Bb)' },
+  'F#': { root: 'F#', preferFlats: false, accidentalsCount: 6, accidentalSymbol: '#', signatureBadge: '6#',   description: 'Key of F# (6 Sharps)' },
+  Gb: { root: 'Gb', preferFlats: true,  accidentalsCount: 6, accidentalSymbol: 'b',   signatureBadge: '6b',   description: 'Key of Gb (6 Flats)' },
+  G:  { root: 'G',  preferFlats: false, accidentalsCount: 1, accidentalSymbol: '#',   signatureBadge: '1#',   description: 'Key of G (1 Sharp: F#)' },
+  Ab: { root: 'Ab', preferFlats: true,  accidentalsCount: 4, accidentalSymbol: 'b',   signatureBadge: '4b',   description: 'Key of Ab (4 Flats: Bb, Eb, Ab, Db)' },
+  'G#': { root: 'Ab', preferFlats: true, accidentalsCount: 4, accidentalSymbol: 'b',  signatureBadge: '4b',   description: 'Key of Ab / G# (Spelled with Flats)' },
+  A:  { root: 'A',  preferFlats: false, accidentalsCount: 3, accidentalSymbol: '#',   signatureBadge: '3#',   description: 'Key of A (3 Sharps: F#, C#, G#)' },
+  Bb: { root: 'Bb', preferFlats: true,  accidentalsCount: 2, accidentalSymbol: 'b',   signatureBadge: '2b',   description: 'Key of Bb (2 Flats: Bb, Eb)' },
+  'A#': { root: 'Bb', preferFlats: true, accidentalsCount: 2, accidentalSymbol: 'b',  signatureBadge: '2b',   description: 'Key of Bb / A# (Spelled with Flats)' },
+  B:  { root: 'B',  preferFlats: false, accidentalsCount: 5, accidentalSymbol: '#',   signatureBadge: '5#',   description: 'Key of B (5 Sharps: F#, C#, G#, D#, A#)' }
+};
+
+export function normalizeSmartKeyRoot(rawRoot: string): string {
+  const clean = String(rawRoot || 'C').trim().replace(/♭/g, 'b').replace(/♯/g, '#');
+  const map: Record<string, string> = {
+    'C#': 'Db',
+    'D#': 'Eb',
+    'G#': 'Ab',
+    'A#': 'Bb'
+  };
+  return map[clean] || clean || 'C';
+}
+
+export function isSmartFlatKey(root: string, qualityOrScale?: string): boolean {
+  const clean = String(root || 'C').trim().replace(/♭/g, 'b').replace(/♯/g, '#');
+  if (['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'A#', 'D#', 'G#', 'C#'].includes(clean)) {
+    return true;
+  }
+  if (qualityOrScale) {
+    const q = qualityOrScale.trim();
+    const isMinorOrFlatMode =
+      ['m', 'm7', 'm6', 'm9', 'm11', 'm13', 'm7b5', 'dim', 'dim7', 'm(maj7)', 'dorian', 'aeolian', 'minorPentatonic', 'blues', 'phrygian', 'locrian', 'harmonicMinor', 'melodicMinor'].includes(q);
+    if (isMinorOrFlatMode && ['C', 'D', 'G'].includes(clean)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function getSmartKeySignatureMeta(root: string, qualityOrScale?: string): SmartKeySignatureMeta {
+  const norm = normalizeSmartKeyRoot(root);
+  const base = SMART_KEY_SIGNATURES[root] || SMART_KEY_SIGNATURES[norm] || SMART_KEY_SIGNATURES.C;
+  const preferFlats = isSmartFlatKey(root, qualityOrScale);
+  if (preferFlats && !base.preferFlats) {
+    return {
+      ...base,
+      preferFlats: true,
+      accidentalSymbol: 'b',
+      signatureBadge: 'Flat Mode',
+      description: `${norm} (${qualityOrScale || 'Flat Mode'} — Spelled with Flats)`
+    };
+  }
+  return base;
+}
+
+export function getChromaticScaleForKey(keyRoot?: string, qualityOrScale?: string): string[] {
+  if (keyRoot !== undefined) {
+    return isSmartFlatKey(keyRoot, qualityOrScale) ? CHROMATIC_FLAT : CHROMATIC_SMART;
+  }
+  return Note.globalPreferFlats ? CHROMATIC_FLAT : CHROMATIC_SMART;
+}
 
 export const FRET_MARKERS = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
 
@@ -127,16 +211,22 @@ export function getRealisticFretWidths(maxFret = 24): number[] {
 }
 
 export class Note implements NoteLike {
+  static globalPreferFlats = false;
+
+  static setGlobalPreferFlats(preferFlats: boolean): void {
+    Note.globalPreferFlats = Boolean(preferFlats);
+  }
+
   num: number;
   name: string;
 
   constructor(nameOrMidi: string | number) {
     if (typeof nameOrMidi === 'string') {
       this.num = Note.parseToMidi(nameOrMidi);
-      this.name = Note.midiToSharpName(this.num);
+      this.name = Note.midiToName(this.num);
     } else if (typeof nameOrMidi === 'number' && !isNaN(nameOrMidi)) {
       this.num = Math.round(nameOrMidi);
-      this.name = Note.midiToSharpName(this.num);
+      this.name = Note.midiToName(this.num);
     } else {
       this.num = 48;
       this.name = 'C3';
@@ -162,6 +252,17 @@ export class Note implements NoteLike {
     return CHROMATIC_SHARP[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
   }
 
+  static midiToName(midi: number, preferFlats = Note.globalPreferFlats): string {
+    const scale = preferFlats ? CHROMATIC_FLAT : CHROMATIC_SHARP;
+    return scale[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
+  }
+
+  static formatNoteString(rawNoteStr: string, preferFlats = Note.globalPreferFlats): string {
+    const n = new Note(rawNoteStr);
+    const hasOctave = /-?\d+$/.test(String(rawNoteStr).trim());
+    return hasOctave ? n.getNameWithOctave(preferFlats) : n.getName(preferFlats);
+  }
+
   static pitchClassFromName(name: string): number {
     return ((Note.parseToMidi(name + '3') % 12) + 12) % 12;
   }
@@ -178,12 +279,12 @@ export class Note implements NoteLike {
     return other ? this.getPitchClass() === other.getPitchClass() : false;
   }
 
-  getName(preferFlats = false): string {
+  getName(preferFlats = Note.globalPreferFlats): string {
     const pc = this.getPitchClass();
     return preferFlats ? CHROMATIC_FLAT[pc] : CHROMATIC_SHARP[pc];
   }
 
-  getNameWithOctave(preferFlats = false): string {
+  getNameWithOctave(preferFlats = Note.globalPreferFlats): string {
     return this.getName(preferFlats) + (Math.floor(this.num / 12) - 1);
   }
 
@@ -387,10 +488,13 @@ export class Chord {
   name: string;
 
   constructor(root: string, type: string, bassSpec = 'any') {
-    this.rootName = root;
+    this.rootNote = new Note(root + '3');
+    const pc = this.rootNote.getPitchClass();
+    this.rootName = Note.globalPreferFlats
+      ? CHROMATIC_FLAT[pc]
+      : normalizeSmartKeyRoot(root);
     this.typeName = type;
     this.bassSpec = bassSpec || 'any';
-    this.rootNote = new Note(root + '3');
 
     const R = this.rootNote;
     const b9 = R.addHalfSteps(1);
@@ -577,9 +681,13 @@ export class Scale {
   tones: { note: Note; type: string }[] = [];
 
   constructor(root: string, scaleType: string) {
-    this.rootName = root;
-    this.type = scaleType;
     this.rootNote = new Note(root + '3');
+    const pc = this.rootNote.getPitchClass();
+    this.rootName =
+      Note.globalPreferFlats || isSmartFlatKey(root, scaleType)
+        ? CHROMATIC_FLAT[pc]
+        : normalizeSmartKeyRoot(root);
+    this.type = scaleType;
     const R = this.rootNote;
     const b2 = R.addHalfSteps(1);
     const M2 = R.addHalfSteps(2);
@@ -980,16 +1088,17 @@ export function parseChordSymbolToken(rawToken: string, activeRoot = 'C'): { roo
   const mainPart = mainPartRaw.trim();
 
   const keyPC = Note.pitchClassFromName(activeRoot || 'C');
+  const scaleArr = isSmartFlatKey(activeRoot) || Note.globalPreferFlats ? CHROMATIC_FLAT : CHROMATIC_SMART;
   let slashBassSpec = 'any';
   if (slashPart) {
     const sTrim = slashPart.trim().replace(/^[<>♦[\]()]+|[<>♦[\]()]+$/g, '');
     if (NNS_DEGREE_SEMITONES[sTrim] !== undefined) {
-      slashBassSpec = `note:${CHROMATIC_SHARP[((keyPC + NNS_DEGREE_SEMITONES[sTrim]) % 12 + 12) % 12]}`;
+      slashBassSpec = `note:${scaleArr[((keyPC + NNS_DEGREE_SEMITONES[sTrim]) % 12 + 12) % 12]}`;
     } else if (sTrim === 'R') {
       slashBassSpec = 'R';
     } else {
       const sm = sTrim.match(/^([A-Ga-g][#b]?)/);
-      if (sm) slashBassSpec = `note:${CHROMATIC_SHARP[Note.pitchClassFromName(sm[1])]}`;
+      if (sm) slashBassSpec = `note:${scaleArr[Note.pitchClassFromName(sm[1])]}`;
     }
   }
 
@@ -1000,7 +1109,7 @@ export function parseChordSymbolToken(rawToken: string, activeRoot = 'C'): { roo
   const nnsMatch = mainPart.match(/^([b#]?[1-7])(.*)$/);
   if (nnsMatch && NNS_DEGREE_SEMITONES[nnsMatch[1]] !== undefined) {
     const degSemis = NNS_DEGREE_SEMITONES[nnsMatch[1]];
-    rootName = CHROMATIC_SHARP[((keyPC + degSemis) % 12 + 12) % 12];
+    rootName = scaleArr[((keyPC + degSemis) % 12 + 12) % 12];
     qualRaw = (nnsMatch[2] || '').trim().replace(/\s+/g, '');
   } else {
     // 2. Check Roman Numeral token: e.g. I, ii, iii, IV, V7, vi, vii°
@@ -1010,7 +1119,7 @@ export function parseChordSymbolToken(rawToken: string, activeRoot = 'C'): { roo
       const rom = romanMatch[2];
       const isLower = rom === rom.toLowerCase();
       const romSteps: Record<string, number> = { i: 0, ii: 2, iii: 4, iv: 5, v: 7, vi: 9, vii: 11 };
-      rootName = CHROMATIC_SHARP[((keyPC + (romSteps[rom.toLowerCase()] || 0) + acc) % 12 + 12) % 12];
+      rootName = scaleArr[((keyPC + (romSteps[rom.toLowerCase()] || 0) + acc) % 12 + 12) % 12];
       qualRaw = (romanMatch[3] || '').trim().replace(/\s+/g, '');
       if (isLower && qualRaw === '7') qualRaw = 'm7';
       else if (!qualRaw && isLower) qualRaw = 'm';
@@ -1018,7 +1127,9 @@ export function parseChordSymbolToken(rawToken: string, activeRoot = 'C'): { roo
       // 3. Standard Letter Chord token: e.g. C, F#m7, Bbmaj7, G7sus4
       const rootMatch = mainPart.match(/^([A-Ga-g][#b]?)(.*)$/);
       if (!rootMatch) return null;
-      rootName = CHROMATIC_SHARP[Note.pitchClassFromName(rootMatch[1])];
+      const explicitRoot = rootMatch[1];
+      const explicitPreferFlat = explicitRoot.includes('b') || scaleArr === CHROMATIC_FLAT;
+      rootName = (explicitPreferFlat ? CHROMATIC_FLAT : CHROMATIC_SMART)[Note.pitchClassFromName(explicitRoot)];
       qualRaw = (rootMatch[2] || '').trim().replace(/\s+/g, '');
     }
   }

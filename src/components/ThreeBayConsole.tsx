@@ -2,13 +2,15 @@ import React from 'react';
 import { Sliders, ChevronDown, ChevronUp, Info } from 'lucide-react';
 import { NeckType, ScaleView, WorkstationMode } from '../types/pedalSteel';
 import {
-  CHROMATIC_SHARP,
+  CHROMATIC_SMART,
   CHORD_TYPES,
   SCALE_TYPES,
   FUNCTION_NAMES,
   Scale,
   Note,
-  PedalSteelGuitar
+  PedalSteelGuitar,
+  getSmartKeySignatureMeta,
+  normalizeSmartKeyRoot
 } from '../utils/musicTheory';
 import { COPEDENT_PRESETS } from '../constants/copedents';
 import { ConsoleLayoutMode } from '../utils/workspaceUxEngine';
@@ -171,44 +173,71 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
       aria-label="Target Chord and Scale Command Bar"
       data-testid="target-harmony-command-bar"
     >
-      {/* Row 1: Step 1 Header + Root Note Selector (C - B) + Quick Chord/Scale Pills + Full Dropdown */}
+      {/* Row 1: Target Harmony Header + Smart Key Signature Root Selector + Quick Chord/Scale Pills + Full Dropdown */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        {/* Left: Step Badge + Root Pitch Selector */}
+        {/* Left: Target Badge + Smart Key Signature Selector */}
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="inline-flex items-center gap-1.5">
-            <span className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/50 font-mono text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
-              Step 1 · Target {isScaleMode ? 'Scale' : 'Chord'}
-            </span>
-            <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 font-console font-extrabold text-xs text-amber-300">
-              {isScaleMode ? `${rootNote} ${scaleType}` : activeChordSymbol || `${rootNote} ${chordType}`}
-            </span>
-          </div>
+          {(() => {
+            const keyMeta = getSmartKeySignatureMeta(rootNote, isScaleMode ? scaleType : chordType);
+            const displayRoot = normalizeSmartKeyRoot(rootNote);
+            return (
+              <div className="inline-flex items-center gap-1.5">
+                <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 font-console font-extrabold text-xs text-amber-300">
+                  {isScaleMode ? `${displayRoot} ${scaleType}` : activeChordSymbol || `${displayRoot} ${chordType}`}
+                </span>
+                <span
+                  data-testid="smart-key-signature-badge"
+                  title={`${keyMeta.description} · Note names across the neck and cards are automatically spelled with ${keyMeta.preferFlats ? 'flats (b)' : 'sharps (#)'}`}
+                  className={`px-2 py-0.5 rounded border font-mono text-[10px] font-extrabold tracking-wide whitespace-nowrap ${
+                    keyMeta.preferFlats
+                      ? 'bg-indigo-500/20 border-indigo-400/50 text-indigo-200'
+                      : 'bg-sky-500/15 border-sky-400/40 text-sky-300'
+                  }`}
+                >
+                  {keyMeta.signatureBadge} · {keyMeta.preferFlats ? 'Flat Key (b)' : 'Sharp/Nat (#)'}
+                </span>
+              </div>
+            );
+          })()}
 
-          {/* 12 Chromatic Root Pitch Buttons */}
+          {/* 12 Smart Key Signature Root Pitch Buttons (Traditional Flat & Sharp Keys) */}
           <div
             className="inline-flex items-center gap-0.5 bg-slate-950/90 p-1 rounded-lg border border-slate-800 overflow-x-auto max-w-full"
             role="group"
-            aria-label="Root Pitch Selector"
+            aria-label="Key Signature and Root Pitch Selector"
           >
             <span className="text-[10px] font-mono uppercase text-slate-400 font-bold px-1.5 select-none hidden sm:inline">
-              Root:
+              Key / Root:
             </span>
-            {CHROMATIC_SHARP.map(r => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => onRootNoteChange(r)}
-                data-testid={`root-note-btn-${r}`}
-                title={`Select Root Note ${r}`}
-                className={`px-2 py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  rootNote === r
-                    ? 'bg-sky-500 text-slate-950 shadow-xs scale-105'
-                    : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800/80'
-                }`}
-              >
-                {r}
-              </button>
-            ))}
+            {CHROMATIC_SMART.map(r => {
+              const rMeta = getSmartKeySignatureMeta(r);
+              const isSelectedRoot = Note.pitchClassFromName(rootNote) === Note.pitchClassFromName(r);
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => onRootNoteChange(r)}
+                  data-testid={`root-note-btn-${r}`}
+                  title={`${rMeta.description}`}
+                  className={`px-2 py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-0.5 ${
+                    isSelectedRoot
+                      ? 'bg-sky-500 text-slate-950 shadow-xs scale-105'
+                      : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800/80'
+                  }`}
+                >
+                  <span>{r}</span>
+                  {rMeta.accidentalsCount > 0 && (
+                    <span
+                      className={`text-[8.5px] font-normal ${
+                        isSelectedRoot ? 'text-slate-900 font-bold' : rMeta.preferFlats ? 'text-indigo-300' : 'text-sky-400/80'
+                      }`}
+                    >
+                      {rMeta.signatureBadge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Note, Chord, Scale, PedalSteelGuitar, parseChordSymbolToken, computeProgressionVoiceLeading, applyAutoBarlines } from './musicTheory.ts';
+import { Note, Chord, Scale, PedalSteelGuitar, CHROMATIC_SMART, isSmartFlatKey, normalizeSmartKeyRoot, parseChordSymbolToken, computeProgressionVoiceLeading, applyAutoBarlines } from './musicTheory.ts';
 import { DEFAULT_C6_COPEDENT, DEFAULT_E9_COPEDENT, C6_EXCLUSIVITY, E9_EXCLUSIVITY } from '../constants/copedents.ts';
 
 test('Note class correctly parses pitch names and octaves', () => {
@@ -136,3 +136,41 @@ test('applyAutoBarlines organizes measures into 4-beat bars for 4/4 time', () =>
   assert.equal(res.steps.length, 6);
 });
 
+test('Smart Key Signatures spell flat keys and system-wide notes with flats (Bb, Eb, Ab, Db, Gb)', () => {
+  assert.deepEqual(CHROMATIC_SMART, ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']);
+  assert.equal(normalizeSmartKeyRoot('A#'), 'Bb');
+  assert.equal(normalizeSmartKeyRoot('D#'), 'Eb');
+  assert.equal(normalizeSmartKeyRoot('G#'), 'Ab');
+  assert.equal(normalizeSmartKeyRoot('C#'), 'Db');
+
+  assert.equal(isSmartFlatKey('Bb'), true);
+  assert.equal(isSmartFlatKey('Eb'), true);
+  assert.equal(isSmartFlatKey('F'), true);
+  assert.equal(isSmartFlatKey('Ab'), true);
+  assert.equal(isSmartFlatKey('Db'), true);
+  assert.equal(isSmartFlatKey('G'), false);
+  assert.equal(isSmartFlatKey('D'), false);
+
+  Note.setGlobalPreferFlats(true);
+  const bFlatNote = new Note(58); // MIDI 58 = Bb3
+  assert.equal(bFlatNote.getName(), 'Bb');
+  assert.equal(bFlatNote.getNameWithOctave(), 'Bb3');
+
+  const eFlatChord = new Chord('D#', 'M7');
+  assert.equal(eFlatChord.rootName, 'Eb');
+  assert.equal(eFlatChord.name, 'EbMaj7');
+
+  // NNS degree 4 in Key of F is Bb
+  const fourInF = parseChordSymbolToken('4', 'F');
+  assert.ok(fourInF);
+  assert.equal(fourInF.root, 'Bb');
+
+  // NNS degree 4 in Key of Bb is Eb
+  const fourInBb = parseChordSymbolToken('4', 'Bb');
+  assert.ok(fourInBb);
+  assert.equal(fourInBb.root, 'Eb');
+
+  // Reset to sharp/default
+  Note.setGlobalPreferFlats(false);
+  assert.equal(bFlatNote.getName(), 'A#');
+});

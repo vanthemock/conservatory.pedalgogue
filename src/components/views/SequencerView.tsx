@@ -4,7 +4,7 @@ import { ChordSlot, GripCandidate, MarkerStyle, ProgressionPathStep } from '../.
 import {
   Chord,
   PedalSteelGuitar,
-  CHROMATIC_SHARP,
+  getChromaticScaleForKey,
   parseChordSymbolToken,
   chordSlotToNnsItem,
   nnsChordItemToChordSlot,
@@ -238,13 +238,14 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
     const template = PRESETS[presetKey];
     if (!template) return;
     const keyPC = ((new Chord(rootKey || 'C', 'M').rootNote.num % 12) + 12) % 12;
+    const scaleArr = getChromaticScaleForKey(rootKey || 'C');
 
     const newSlots: ChordSlot[] = template.map(item => {
-      const rootName = CHROMATIC_SHARP[(keyPC + item.deg) % 12];
+      const rootName = scaleArr[(keyPC + item.deg) % 12];
       let bassSpec = item.bass || 'any';
       if (bassSpec.startsWith('deg:')) {
         const bOffset = parseInt(bassSpec.slice(4), 10) || 0;
-        bassSpec = `note:${CHROMATIC_SHARP[(keyPC + bOffset) % 12]}`;
+        bassSpec = `note:${scaleArr[(keyPC + bOffset) % 12]}`;
       }
       return { root: rootName, type: item.type, bass: bassSpec };
     });
@@ -267,13 +268,14 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
   };
 
   const handleTranspose = (semitones: number) => {
+    const scaleArr = getChromaticScaleForKey(rootKey || 'C');
     const nextSlots = slots.map(slot => {
       const rPC = ((new Chord(slot.root, 'M').rootNote.num % 12) + 12) % 12;
-      const nextRoot = CHROMATIC_SHARP[((rPC + semitones) % 12 + 12) % 12];
+      const nextRoot = scaleArr[((rPC + semitones) % 12 + 12) % 12];
       let nextBass = slot.bass;
       if (nextBass.startsWith('note:')) {
         const bPC = ((new Chord(nextBass.slice(5), 'M').rootNote.num % 12) + 12) % 12;
-        nextBass = `note:${CHROMATIC_SHARP[((bPC + semitones) % 12 + 12) % 12]}`;
+        nextBass = `note:${scaleArr[((bPC + semitones) % 12 + 12) % 12]}`;
       }
       return { ...slot, root: nextRoot, bass: nextBass };
     });
@@ -695,7 +697,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                       title={`Change Root Note for Step ${idx + 1}`}
                       className="p-1 rounded bg-slate-900 border border-slate-700 text-xs text-white font-mono"
                     >
-                      {CHROMATIC_SHARP.map(r => (
+                      {getChromaticScaleForKey(rootKey).map(r => (
                         <option key={r} value={r}>
                           {r}
                         </option>
@@ -751,7 +753,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                       <option value="3">1st Inv (3rd)</option>
                       <option value="5">2nd Inv (5th)</option>
                       <option value="7">3rd Inv (7th)</option>
-                      {CHROMATIC_SHARP.map(n => (
+                      {getChromaticScaleForKey(rootKey).map(n => (
                         <option key={n} value={`note:${n}`}>
                           /{n} Bass
                         </option>

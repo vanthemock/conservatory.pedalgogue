@@ -26,7 +26,9 @@ import {
   PedalSteelGuitar,
   exportTabToMidiFile,
   applyAutoBarlines,
-  computeProgressionVoiceLeading
+  computeProgressionVoiceLeading,
+  isSmartFlatKey,
+  normalizeSmartKeyRoot
 } from './utils/musicTheory';
 import { getTabNoteSoundingMidi } from './utils/notationEngravingEngine';
 import {
@@ -63,6 +65,7 @@ import { PrintSheetModal } from './components/modals/PrintSheetModal';
 import { HandbookModal } from './components/modals/HandbookModal';
 import { TermsModal } from './components/modals/TermsModal';
 import { StudioCommandModal } from './components/StudioCommandModal';
+import { InteractiveStudioTourModal, TourLiveDemoPayload } from './components/modals/InteractiveStudioTourModal';
 import { WorkflowPipelineBar } from './components/WorkflowPipelineBar';
 import {
   ConsoleLayoutMode,
@@ -206,10 +209,8 @@ export default function App() {
   const [isHandbookOpen, setIsHandbookOpen] = React.useState<boolean>(false);
   const [isTermsOpen, setIsTermsOpen] = React.useState<boolean>(false);
   const [isCommandModalOpen, setIsCommandModalOpen] = React.useState<boolean>(false);
-  const [showTutorialBanner, setShowTutorialBanner] = React.useState<boolean>(() => {
-    return !localStorage.getItem(STORAGE_KEY_TUTORIAL);
-  });
-  const [tourStep, setTourStep] = React.useState<1 | 2 | 3>(1);
+  const [showTutorialBanner, setShowTutorialBanner] = React.useState<boolean>(false);
+  const [tourStep, setTourStep] = React.useState<number>(0);
   const [densityMode, setDensityMode] = React.useState<WorkspaceDensityMode>(() => {
     return (localStorage.getItem(STORAGE_KEY_DENSITY) as WorkspaceDensityMode) || 'focused';
   });
@@ -1085,6 +1086,11 @@ export default function App() {
     } catch (e) {}
   }, []);
 
+  // Synchronize system-wide flat vs sharp note spelling based on the active Smart Key Signature
+  Note.setGlobalPreferFlats(
+    isSmartFlatKey(rootNote, activeMode === 'scale' ? scaleType : chordType)
+  );
+
   const activeChord = new Chord(rootNote, chordType, bassFilter);
   const activeScale = new Scale(rootNote, scaleType);
   const activeMusicalObj = activeMode === 'scale' ? activeScale : activeChord;
@@ -1494,9 +1500,8 @@ export default function App() {
         isAudioPlayingPulse={isAudioPlayingPulse}
         onClearTab={handleClearTabScratchpad}
         onStartTour={() => {
+          setTourStep(0);
           setShowTutorialBanner(true);
-          setTourStep(1);
-          localStorage.removeItem(STORAGE_KEY_TUTORIAL);
         }}
         isMobileMode={isMobileMode}
         onToggleMobileMode={() => {
@@ -1538,103 +1543,6 @@ export default function App() {
       />
 
       <main className="max-w-[1640px] mx-auto px-4 sm:px-6 pt-2.5 space-y-2.5">
-        {/* 3-Step Interactive Spotlight Tour Banner (Progressive Onboarding) */}
-        {showTutorialBanner && (
-          <section
-            aria-label="3-Step Quick-Start Tour"
-            data-testid="quick-start-goals-banner"
-            className="no-print console-surface rounded-xl border border-amber-500/40 bg-gradient-to-r from-slate-900/95 via-slate-900/90 to-amber-950/25 px-3.5 py-2.5 shadow-lg"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black uppercase tracking-widest whitespace-nowrap shrink-0">
-                  3-Step Steel Workflow
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    {
-                      step: 1 as const,
-                      title: '1. Choose Target Chord / Scale',
-                      desc: 'Pick Root (C–B) & Quality in Step 1 directly below.',
-                      action: () => {
-                        setTourStep(1);
-                        if (activeMode === 'quiz') handleWorkstationModeChange('chord');
-                      }
-                    },
-                    {
-                      step: 2 as const,
-                      title: '2. Audition 12F Neck & Pedals',
-                      desc: 'Click any fret bar, strum the grip, or engage P1–P8 / LKL–RKR.',
-                      action: () => {
-                        setTourStep(2);
-                        handleStrumActive(highlightedFret, null);
-                      }
-                    },
-                    {
-                      step: 3 as const,
-                      title: '3. Filter Grips & Stamp to Tab',
-                      desc: 'Filter grips by Voicing Size or Fret Zone and click + Tab or + Prog.',
-                      action: () => {
-                        setTourStep(3);
-                        if (activeMode !== 'chord' && activeMode !== 'scale') {
-                          handleWorkstationModeChange('chord');
-                        }
-                      }
-                    }
-                  ].map(item => {
-                    const isCurrent = (tourStep || 1) === item.step;
-                    return (
-                      <button
-                        key={item.step}
-                        type="button"
-                        onClick={item.action}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 border ${
-                          isCurrent
-                            ? 'bg-amber-500/20 border-amber-400 text-amber-200 shadow-sm'
-                            : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
-                        }`}
-                      >
-                        <span className="font-extrabold">{item.title}</span>
-                        {isCurrent && (
-                          <span className="hidden xl:inline text-[10px] font-normal text-amber-100/90">
-                            — {item.desc}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = ((tourStep || 1) % 3 + 1) as 1 | 2 | 3;
-                    setTourStep(next);
-                    if (next === 2) handleStrumActive(highlightedFret, null);
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-200 text-[10px] font-extrabold uppercase tracking-wider cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  Next Step →
-                </button>
-                <button
-                  type="button"
-                  data-testid="dismiss-quick-start-btn"
-                  onClick={() => {
-                    setShowTutorialBanner(false);
-                    setTourStep(null);
-                    localStorage.setItem(STORAGE_KEY_TUTORIAL, '1');
-                  }}
-                  className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-400 hover:text-white text-[10px] font-bold cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  Got It ×
-                </button>
-              </div>
-            </div>
-          </section>
-        )}
-
         {/* MIDI Converter Drawer */}
         <MidiConverterDrawer
           isOpen={isMidiOpen}
@@ -2800,12 +2708,59 @@ export default function App() {
         onTogglePipelineBar={() => setShowPipelineBar(prev => !prev)}
         onTogglePedalDock={() => setPedalDockVisible(prev => !prev)}
         onToggleQuickStartBanner={() => {
-          setShowTutorialBanner(prev => {
-            const next = !prev;
-            if (!next) localStorage.setItem(STORAGE_KEY_TUTORIAL, '1');
-            else localStorage.removeItem(STORAGE_KEY_TUTORIAL);
-            return next;
-          });
+          setIsCommandModalOpen(false);
+          setTourStep(0);
+          setShowTutorialBanner(true);
+        }}
+      />
+
+      <InteractiveStudioTourModal
+        isOpen={showTutorialBanner}
+        onClose={() => {
+          setShowTutorialBanner(false);
+          localStorage.setItem(STORAGE_KEY_TUTORIAL, '1');
+        }}
+        currentStepIdx={tourStep}
+        onStepChange={idx => setTourStep(idx)}
+        onTriggerLiveDemo={(payload: TourLiveDemoPayload) => {
+          soundEngine.init();
+          if (payload.neck && payload.neck !== currentNeck) {
+            setCurrentNeck(payload.neck);
+          }
+          if (payload.rootNote) {
+            const normRoot = normalizeSmartKeyRoot(payload.rootNote);
+            Note.setGlobalPreferFlats(isSmartFlatKey(normRoot, payload.chordType || chordType));
+            setRootNote(normRoot);
+            setActiveGripOverride(null);
+          }
+          if (payload.chordType) {
+            setChordType(payload.chordType);
+            setActiveGripOverride(null);
+          }
+          if (payload.mode) {
+            handleWorkstationModeChange(payload.mode);
+          }
+          const targetFret = typeof payload.fret === 'number' ? payload.fret : highlightedFret;
+          if (typeof payload.fret === 'number') {
+            setHighlightedFret(payload.fret);
+            setActiveGripOverride(null);
+          }
+          if (Array.isArray(payload.mechs)) {
+            const act: Record<string, boolean> = {};
+            payload.mechs.forEach(m => {
+              act[m] = true;
+            });
+            psg.applyActuatedState(act);
+            setPsg(psg.getCopy());
+          }
+          if (payload.strum) {
+            setTimeout(() => {
+              handleStrumActive(targetFret, null);
+            }, 60);
+          }
+          if (payload.toastText) {
+            showToast(payload.toastText);
+          }
         }}
       />
     </div>

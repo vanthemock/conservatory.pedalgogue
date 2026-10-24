@@ -1,5 +1,5 @@
 import { ChordSlot, GripCandidate, NeckType, TabStep, WorkstationMode } from '../types/pedalSteel';
-import { Chord, CHROMATIC_SHARP, Note, PedalSteelGuitar, chordSlotToNnsItem, parseChordSymbolToken } from './musicTheory';
+import { Chord, CHROMATIC_SHARP, Note, PedalSteelGuitar, chordSlotToNnsItem, getChromaticScaleForKey, normalizeSmartKeyRoot, parseChordSymbolToken } from './musicTheory';
 import { getChromaticDegreeMeta } from './chartStudioEngine';
 import { COPEDENT_PRESETS } from '../constants/copedents';
 
@@ -971,13 +971,18 @@ export function analyzeGripChordCandidates(params: {
     };
   };
 
+  const activeScaleRoots = getChromaticScaleForKey(keyRoot);
+
   // Evaluate over explicit external Bass / Rhythm Section Context if provided
-  if (bassContextRoot && CHROMATIC_SHARP.includes(bassContextRoot)) {
-    const bassRootPC = Note.pitchClassFromName(bassContextRoot);
+  if (bassContextRoot && String(bassContextRoot).trim().length > 0) {
+    const normBassRoot = Note.globalPreferFlats
+      ? getChromaticScaleForKey(bassContextRoot)[Note.pitchClassFromName(bassContextRoot)]
+      : normalizeSmartKeyRoot(bassContextRoot);
+    const bassRootPC = Note.pitchClassFromName(normBassRoot);
     const combinedPCs = [...new Set([bassRootPC, ...uniquePCs])];
 
     GRIP_MATCH_QUALITIES.forEach(q => {
-      const c = new Chord(bassContextRoot, q, 'R');
+      const c = new Chord(normBassRoot, q, 'R');
       const rolesForEntries = activeEntries.map(e => c.contains(e.note));
       if (rolesForEntries.some(r => !r)) return;
 
@@ -1001,37 +1006,37 @@ export function analyzeGripChordCandidates(params: {
           exactCompletenessBonus +
           rhythmTypeMatchBonus;
 
-        const ctx = computeContextualBonus(bassContextRoot, q, 'R', true);
+        const ctx = computeContextualBonus(normBassRoot, q, 'R', true);
         const roleListStr = activeEntries.map(e => stringRolesMap[e.stringIdx]).join(' - ');
         const invLabel = gripIncludesRoot
-          ? `Over ${bassContextRoot} Bass (${roleListStr})`
-          : `Rootless Upper-Structure over ${bassContextRoot} Bass (${roleListStr})`;
+          ? `Over ${normBassRoot} Bass (${roleListStr})`
+          : `Rootless Upper-Structure over ${normBassRoot} Bass (${roleListStr})`;
 
         bassContextOptions.push({
-          id: `bass_context:${bassContextRoot}:${q}:R`,
+          id: `bass_context:${normBassRoot}:${q}:R`,
           kind: 'bass_context',
-          root: bassContextRoot,
+          root: normBassRoot,
           type: q,
           bass: 'R',
-          chordSymbol: `${c.name}${gripIncludesRoot ? '' : ` (Rootless ${roleListStr} over ${bassContextRoot})`}`,
+          chordSymbol: `${c.name}${gripIncludesRoot ? '' : ` (Rootless ${roleListStr} over ${normBassRoot})`}`,
           nnsLabel: ctx.nnsLabel,
           romanLabel: ctx.romanLabel,
           functionalRole: ctx.functionalRole,
           invLabel,
-          dropdownLabel: `${c.name} over ${bassContextRoot} Bass — [${roleListStr}]`,
+          dropdownLabel: `${c.name} over ${normBassRoot} Bass — [${roleListStr}]`,
           score: baseScore + ctx.bonus,
           chord: c,
           stringRolesMap,
           contextSummary: gripIncludesRoot
-            ? `Functions as ${c.name} over ${bassContextRoot} bass (Strings voice ${roleListStr})`
-            : `Rootless upper-structure voicing of ${c.name} over ${bassContextRoot} bass (Strings voice ${roleListStr})`
+            ? `Functions as ${c.name} over ${normBassRoot} bass (Strings voice ${roleListStr})`
+            : `Rootless upper-structure voicing of ${c.name} over ${normBassRoot} bass (Strings voice ${roleListStr})`
         });
       }
     });
     bassContextOptions.sort((a, b) => b.score - a.score);
   }
 
-  CHROMATIC_SHARP.forEach(rName => {
+  activeScaleRoots.forEach(rName => {
     const rootPCVal = Note.pitchClassFromName(rName);
     const rootPresent = uniquePCs.includes(rootPCVal);
 
