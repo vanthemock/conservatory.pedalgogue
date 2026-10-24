@@ -239,6 +239,7 @@ export default function App() {
   // Tab Writer State
   const [tabWriterState, setTabWriterState] = React.useState<TabWriterState>(loadStoredTabState);
   const [isTabPlaying, setIsTabPlaying] = React.useState<boolean>(false);
+  const [tabPlaybackSpeed, setTabPlaybackSpeed] = React.useState<0.5 | 0.75 | 1.0>(1.0);
 
   // Sequencer State
   const [progressionSlots, setProgressionSlots] = React.useState<ChordSlot[]>([
@@ -259,6 +260,7 @@ export default function App() {
   const [progActiveStepIdx, setProgActiveStepIdx] = React.useState<number>(-1);
   const [progSelectedSlotIdx, setProgSelectedSlotIdx] = React.useState<number>(0);
   const [progStepOverrides, setProgStepOverrides] = React.useState<Record<number, number>>({});
+  const progAudibleSlotsRef = React.useRef<Set<number> | null>(null);
 
   // Chart Writer Fretboard Sync State
   const chartCommandRef = React.useRef<ChartFretboardExternalCommands | null>(null);
@@ -726,9 +728,9 @@ export default function App() {
     )
   );
 
-  // Sync main fingerboard to the active progression slot when in Progression Lab
+  // Sync main fingerboard to the active progression slot when in Progression Lab (both paused and during playback)
   React.useEffect(() => {
-    if (activeMode !== 'progression' || progPlaying) return;
+    if (activeMode !== 'progression') return;
     const step = computedProgressionPath[safeProgSlotIdx];
     if (!step) return;
     const act: Record<string, boolean> = {};
@@ -850,115 +852,159 @@ export default function App() {
     }
   }, [activeMode, activeTabRibbonIdx, tabFretboardSteps, isTabPlaying]);
 
-  // Progression Playback Loop with immediate Step 0 audition & AudioContext startup
+  // Progression Playback Loop via WebAudio Hardware-Clock Lookahead Scheduler + rAF Playhead Polling
   React.useEffect(() => {
     if (!progPlaying) {
+      soundEngine.stopSequenceScheduler();
       setProgActiveStepIdx(-1);
       return;
     }
 
     let isMounted = true;
-    let timer: any = null;
-    const intervalMs = Math.round((60 / Math.max(40, Math.min(220, progBpm))) * 2 * 1000);
+    let rafId = 0;
+    const stepDurationSec = Math.max(0.2, (60 / Math.max(40, Math.min(220, progBpm))) * 2);
 
     soundEngine.ensureRunning().then(() => {
       if (!isMounted) return;
-      setProgActiveStepIdx(0);
-      setProgSelectedSlotIdx(0);
-      let stepIdx = 1;
-
-      timer = setInterval(() => {
-        if (!isMounted) return;
-        if (stepIdx >= progressionSlots.length) {
-          if (progLoop) {
-            stepIdx = 0;
-          } else {
-            setProgPlaying(false);
-            setProgActiveStepIdx(-1);
-            clearInterval(timer);
-            return;
-          }
+      const scheduledEvents = computedProgressionPath.map((stepGrip, idx) => ({
+        stepIndex: idx,
+        durationSec: stepDurationSec,
+        triggerAudio: (audioTime: number, dur: number) => {
+          const audibleSet = progAudibleSlotsRef.current;
+          if (audibleSet && !audibleSet.has(idx)) return;
+          const notesData = stepGrip.notesData || psg.getNotesAt(stepGrip.fret);
+          soundEngine.strumGripAtAudioTime(
+            notesData,
+            stepGrip.strings,
+            audioTime,
+            Math.max(0.5, dur * 0.92)
+          );
         }
-        setProgActiveStepIdx(stepIdx);
-        setProgSelectedSlotIdx(stepIdx);
-        stepIdx++;
-      }, intervalMs);
+      }));
+
+      soundEngine.startSequenceScheduler(scheduledEvents, progLoop, () => {
+        if (!isMounted) return;
+        setProgPlaying(false);
+        setProgActiveStepIdx(-1);
+      });
+
+      let lastPolledStep = -1;
+      const pollProgressionPlayhead = () => {
+        if (!isMounted) return;
+        const currStep = soundEngine.getSequencePlayheadStep();
+        if (currStep >= 0 && currStep !== lastPolledStep) {
+          lastPolledStep = currStep;
+          setProgActiveStepIdx(currStep);
+          setProgSelectedSlotIdx(currStep);
+        }
+        if (soundEngine.isSequenceRunning()) {
+          rafId = requestAnimationFrame(pollProgressionPlayhead);
+        }
+      };
+      rafId = requestAnimationFrame(pollProgressionPlayhead);
     });
 
     return () => {
       isMounted = false;
-      if (timer) clearInterval(timer);
+      if (rafId) cancelAnimationFrame(rafId);
+      soundEngine.stopSequenceScheduler();
     };
-  }, [progPlaying, progLoop, progBpm, progressionSlots]);
+  }, [progPlaying, progLoop, progBpm, computedProgressionPath]);
 
-  // Tab Playback Loop with Guaranteed AudioContext startup & synchronization
+  // Tab Playback Loop via WebAudio Hardware-Clock Lookahead Scheduler + rAF Playhead Polling
   React.useEffect(() => {
     if (!isTabPlaying) {
+      soundEngine.stopSequenceScheduler();
       setTabWriterState(prev => (prev.playingIdx !== -1 ? { ...prev, playingIdx: -1 } : prev));
       return;
     }
 
     let isMounted = true;
-    let timerId: any = null;
+    let rafId = 0;
 
     soundEngine.ensureRunning().then(() => {
       if (!isMounted) return;
-      let idx = 0;
       const steps = tabWriterState.steps;
-      const secPerBeat = 60 / tabWriterState.bpm;
+      const effectiveBpm = Math.max(20, tabWriterState.bpm * tabPlaybackSpeed);
+      const secPerBeat = 60 / effectiveBpm;
       const useRhythm = Boolean(tabWriterState.rhythmEnabled);
 
-      const playNext = () => {
-        if (!isMounted) return;
-        // Advance over barlines and hidden rests
-        while (
-          idx < steps.length &&
-          (steps[idx].type === 'bar' || (!useRhythm && steps[idx].type === 'rest'))
-        ) {
-          idx++;
-        }
-        if (idx >= steps.length) {
-          setIsTabPlaying(false);
-          setTabWriterState(prev => ({ ...prev, playingIdx: -1 }));
-          return;
-        }
+      const scheduledEvents: {
+        stepIndex: number;
+        durationSec: number;
+        triggerAudio: (audioTime: number, durSec: number) => void;
+      }[] = [];
 
-        const currentIdx = idx;
-        const st = steps[currentIdx];
-
-        // Simultaneously set visual highlight and trigger audio for currentIdx
-        setTabWriterState(prev => ({ ...prev, playingIdx: currentIdx, cursorIdx: currentIdx }));
-
-        if (st.type === 'note' && st.notes && Object.keys(st.notes).length > 0) {
-          Object.entries(st.notes).forEach(([sKey, nInfo]) => {
-            const sIdx = parseInt(sKey, 10);
-            const soundingMidi = getTabNoteSoundingMidi(psg, sIdx, nInfo.fret, nInfo.mechs);
-            soundEngine.playNote(new Note(soundingMidi), {
-              stringIdx: sIdx,
-              fret: nInfo.fret,
-              duration: 1.1
-            });
-          });
-        }
-
+      steps.forEach((st, idx) => {
+        if (st.type === 'bar' || (!useRhythm && st.type === 'rest')) return;
         const durBeats = useRhythm
-          ? (st.duration === 'w' ? 4 : st.duration === 'h' ? 2 : st.duration === '8' ? 0.5 : st.duration === '16' ? 0.25 : 1) *
+          ? (st.duration === 'w'
+              ? 4
+              : st.duration === 'h'
+              ? 2
+              : st.duration === '8'
+              ? 0.5
+              : st.duration === '16'
+              ? 0.25
+              : 1) *
             (st.dotted ? 1.5 : 1) *
-            (st.triplet ? (2 / 3) : 1)
+            (st.triplet ? 2 / 3 : 1)
           : 1;
-        const waitMs = Math.max(120, Math.round(durBeats * secPerBeat * 1000));
-        idx++;
-        timerId = setTimeout(playNext, waitMs);
-      };
+        const durationSec = Math.max(0.08, durBeats * secPerBeat);
 
-      playNext();
+        scheduledEvents.push({
+          stepIndex: idx,
+          durationSec,
+          triggerAudio: (audioTime: number, durSec: number) => {
+            if (st.type === 'note' && st.notes && Object.keys(st.notes).length > 0) {
+              Object.entries(st.notes).forEach(([sKey, nInfo]) => {
+                const sIdx = parseInt(sKey, 10);
+                const soundingMidi = getTabNoteSoundingMidi(psg, sIdx, nInfo.fret, nInfo.mechs);
+                soundEngine.playNote(new Note(soundingMidi), {
+                  audioTime,
+                  stringIdx: sIdx,
+                  fret: nInfo.fret,
+                  duration: Math.max(0.35, durSec * 1.15)
+                });
+              });
+            }
+          }
+        });
+      });
+
+      if (scheduledEvents.length === 0) {
+        setIsTabPlaying(false);
+        setTabWriterState(prev => ({ ...prev, playingIdx: -1 }));
+        return;
+      }
+
+      soundEngine.startSequenceScheduler(scheduledEvents, false, () => {
+        if (!isMounted) return;
+        setIsTabPlaying(false);
+        setTabWriterState(prev => ({ ...prev, playingIdx: -1 }));
+      });
+
+      let lastStep = -1;
+      const pollTabPlayhead = () => {
+        if (!isMounted) return;
+        const currIdx = soundEngine.getSequencePlayheadStep();
+        if (currIdx >= 0 && currIdx !== lastStep) {
+          lastStep = currIdx;
+          setTabWriterState(prev => ({ ...prev, playingIdx: currIdx, cursorIdx: currIdx }));
+        }
+        if (soundEngine.isSequenceRunning()) {
+          rafId = requestAnimationFrame(pollTabPlayhead);
+        }
+      };
+      rafId = requestAnimationFrame(pollTabPlayhead);
     });
 
     return () => {
       isMounted = false;
-      if (timerId) clearTimeout(timerId);
+      if (rafId) cancelAnimationFrame(rafId);
+      soundEngine.stopSequenceScheduler();
     };
-  }, [isTabPlaying, tabWriterState.bpm, tabWriterState.steps, tabWriterState.rhythmEnabled]);
+  }, [isTabPlaying, tabWriterState.bpm, tabPlaybackSpeed, tabWriterState.steps, tabWriterState.rhythmEnabled]);
 
   // Share Link generator
   const handleShareLink = () => {
@@ -2240,6 +2286,9 @@ export default function App() {
                   }}
                   stepOverrides={progStepOverrides}
                   onStepOverridesChange={setProgStepOverrides}
+                  onAudibleSlotsChange={audibleSet => {
+                    progAudibleSlotsRef.current = audibleSet;
+                  }}
                   onTogglePlay={() => setProgPlaying(!progPlaying)}
                   onStampGripToTab={handleStampGripToTab}
                   onStampGripToChart={handleStampGripToChart}
@@ -2432,6 +2481,14 @@ export default function App() {
                   onTogglePlay={() => {
                     soundEngine.init();
                     setIsTabPlaying(!isTabPlaying);
+                  }}
+                  playbackSpeed={tabPlaybackSpeed}
+                  onPlaybackSpeedChange={setTabPlaybackSpeed}
+                  isSheetView={isFretboardCollapsed && consoleLayoutMode === 'compact'}
+                  onToggleSheetView={() => {
+                    const nextSheet = !(isFretboardCollapsed && consoleLayoutMode === 'compact');
+                    setIsFretboardCollapsed(nextSheet);
+                    setConsoleLayoutMode(nextSheet ? 'compact' : 'three_bay');
                   }}
                   onOpenPrintModal={() => setIsPrintModalOpen(true)}
                   onShareScore={handleShareLink}

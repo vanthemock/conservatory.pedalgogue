@@ -226,7 +226,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                 onDragOver={layout.handleDragOver}
                 onDrop={layout.handleDrop}
               >
-                <div className="p-3 space-y-2 font-mono text-xs">
+                <div className="p-3 space-y-2 font-mono text-xs min-h-[110px]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-[11px] font-bold uppercase text-amber-400">
@@ -326,7 +326,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
               onDragOver={layout.handleDragOver}
               onDrop={layout.handleDrop}
             >
-              <div className="p-4 space-y-3.5">
+              <div className="p-4 space-y-3.5 min-h-[420px]" data-testid="primary-voicings-container">
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">

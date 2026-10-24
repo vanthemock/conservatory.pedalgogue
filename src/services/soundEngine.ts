@@ -67,6 +67,22 @@ export class SoundEngine {
   private micAnalyser: AnalyserNode | null = null;
   private micPollTimer: ReturnType<typeof setInterval> | null = null;
 
+  // WebAudio Hardware Clock Lookahead Sequence Scheduler State
+  private seqLookaheadTimer: ReturnType<typeof setInterval> | null = null;
+  private seqRafId: number | null = null;
+  private seqStartTime = 0;
+  private seqTotalDuration = 0;
+  private seqLoop = false;
+  private seqEvents: Array<{
+    stepIndex: number;
+    timeOffsetSec: number;
+    durationSec: number;
+    scheduledInCycle: boolean;
+    triggerAudio?: (audioTime: number, durSec: number) => void;
+    onTriggerAudio?: (audioDelaySec: number) => void;
+  }> = [];
+  private seqLastVisualStep = -1;
+
   public audioEnabled = true;
   public bendGlissando = false;
   public useJustIntonation = false;
@@ -162,6 +178,7 @@ export class SoundEngine {
    * Immediately cancels any pending scheduled sequence timers and smoothly releases all active voices.
    */
   public stopAllVoices(): void {
+    this.stopSequenceScheduler();
     this.clearScheduledTimeouts();
     const copy = [...this.activeVoices];
     this.activeVoices = [];
@@ -246,6 +263,7 @@ export class SoundEngine {
       startNote?: NoteLike | null;
       duration?: number;
       delay?: number;
+      audioTime?: number;
       stringIdx?: number | null;
       fret?: number | null;
       role?: string | null;
@@ -260,28 +278,34 @@ export class SoundEngine {
       startNote = null,
       duration = 1.65,
       delay = 0,
+      audioTime,
       stringIdx = null,
       fret = null,
       role = null,
       centsOffset = 0
     } = options;
 
-    // Route sequence notes scheduled >220ms in the future through managed timeouts
-    // so future multi-chord progressions never pile into activeVoices and steal currently playing chords.
-    if (delay > 0.22) {
+    const effectiveDelay =
+      typeof audioTime === 'number'
+        ? Math.max(0, audioTime - this.ctx.currentTime)
+        : delay;
+
+    // Schedule notes within the 350ms WebAudio lookahead window directly onto AudioContext.currentTime
+    // so DOM re-renders never delay note-ons. Only route far-future (>350ms) standalone calls via timeout.
+    if (effectiveDelay > 0.35 && typeof audioTime !== 'number') {
       this.scheduleTimeout(() => {
         this.playNote(noteObj, {
           ...options,
           delay: 0
         });
-      }, Math.round(delay * 1000));
+      }, Math.max(0, Math.round((effectiveDelay - 0.12) * 1000)));
       return;
     }
 
     this.pruneExpiredVoices();
 
     // Same-string voice stealing: if the same physical string is re-plucked immediately, steal its previous voice
-    if (stringIdx !== null && delay <= 0.05) {
+    if (stringIdx !== null && effectiveDelay <= 0.05) {
       const sameStringVoice = this.activeVoices.find(v => v.stringIdx === stringIdx);
       if (sameStringVoice) {
         this.stealVoice(sameStringVoice);
@@ -295,7 +319,10 @@ export class SoundEngine {
       this.stealVoice(oldest);
     }
 
-    const now = this.ctx.currentTime + Math.max(0.002, delay || 0.002);
+    const now =
+      typeof audioTime === 'number'
+        ? Math.max(this.ctx.currentTime + 0.002, audioTime)
+        : this.ctx.currentTime + Math.max(0.002, effectiveDelay || 0.002);
 
     const jiCents =
       this.useJustIntonation && role && JI_ROLE_CENTS[role] !== undefined
@@ -471,6 +498,42 @@ export class SoundEngine {
       this.playNote(item.d.note, {
         startNote: item.d.openFretNote,
         delay: step * 0.036,
+        duration: durationSec,
+        stringIdx: item.idx,
+        role: item.role
+      });
+    });
+  }
+
+  strumGripAtAudioTime(
+    notesData: (NoteCellData | null)[],
+    stringMaskArray: (string | number | boolean)[] | null = null,
+    audioTime?: number,
+    durationSec: number = 1.65,
+    mutedSet = new Set<number>()
+  ) {
+    if (!this.audioEnabled || !notesData) return;
+    this.init();
+    const baseAudioTime =
+      typeof audioTime === 'number' ? audioTime : this.getCurrentAudioTime() + 0.005;
+    const playable: { idx: number; d: NoteCellData; midi: number; role: string | null }[] = [];
+
+    notesData.forEach((d, idx) => {
+      if (mutedSet.has(idx) || !d || !d.note) return;
+      if (stringMaskArray && !stringMaskArray[idx]) return;
+      const roleVal =
+        stringMaskArray && typeof stringMaskArray[idx] === 'string'
+          ? (stringMaskArray[idx] as string)
+          : null;
+      playable.push({ idx, d, midi: d.note.num, role: roleVal });
+    });
+
+    playable.sort((a, b) => a.midi - b.midi);
+    const capped = playable.slice(-6);
+    capped.forEach((item, step) => {
+      this.playNote(item.d.note, {
+        startNote: item.d.openFretNote,
+        audioTime: baseAudioTime + step * 0.032,
         duration: durationSec,
         stringIdx: item.idx,
         role: item.role
@@ -863,7 +926,230 @@ export class SoundEngine {
     this.micSource = null;
     this.micAnalyser = null;
   }
+
+  // ===========================================================================
+  // WEBAUDIO HARDWARE CLOCK LOOKAHEAD SEQUENCE SCHEDULER + RAF VISUAL SYNC
+  // ===========================================================================
+
+  public getCurrentAudioTime(): number {
+    this.init();
+    return this.ctx ? this.ctx.currentTime : performance.now() / 1000;
+  }
+
+  /**
+   * Plays a crisp woodblock/rim metronome click with optional subdivision accent
+   * (downbeat = 1180Hz, quarter beat = 880Hz, eighth/triplet subdivision = 640Hz softer).
+   */
+  public playMetronomeSubdivisionClick(kind: 'downbeat' | 'beat' | 'subdivision' = 'beat') {
+    if (!this.audioEnabled) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const env = this.ctx.createGain();
+    osc.type = 'triangle';
+    const freq = kind === 'downbeat' ? 1180 : kind === 'beat' ? 880 : 640;
+    const peakGain = kind === 'downbeat' ? 0.14 : kind === 'beat' ? 0.10 : 0.055;
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + 0.028);
+
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(peakGain, now + 0.002);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+
+    osc.connect(env);
+    if (this.masterBus) {
+      env.connect(this.masterBus);
+    } else {
+      env.connect(this.ctx.destination);
+    }
+    osc.start(now);
+    osc.stop(now + 0.038);
+  }
+
+  /**
+   * Starts a sample-accurate WebAudio lookahead sequence scheduler (25ms lookahead timer
+   * scheduling notes 135ms ahead on AudioContext.currentTime) paired with a requestAnimationFrame
+   * playhead poller so Fretboard and Tab/Score playheads stay locked to the audio clock even >180 BPM.
+   *
+   * Supports both calling styles:
+   * 1) `startSequenceScheduler(eventsArray, loop, onComplete)`
+   * 2) `startSequenceScheduler({ events, totalDurationSec, loop, onVisualStepChange, onComplete })`
+   */
+  public startSequenceScheduler(
+    eventsOrConfig:
+      | Array<{
+          stepIndex: number;
+          durationSec: number;
+          timeOffsetSec?: number;
+          triggerAudio?: (audioTime: number, durSec: number) => void;
+          onTriggerAudio?: (audioDelaySec: number) => void;
+        }>
+      | {
+          events: Array<{
+            stepIndex: number;
+            timeOffsetSec?: number;
+            durationSec: number;
+            triggerAudio?: (audioTime: number, durSec: number) => void;
+            onTriggerAudio?: (audioDelaySec: number) => void;
+          }>;
+          totalDurationSec?: number;
+          loop?: boolean;
+          onVisualStepChange?: (stepIndex: number) => void;
+          onComplete?: () => void;
+        },
+    loopArg?: boolean,
+    onCompleteArg?: () => void
+  ): void {
+    this.stopSequenceScheduler();
+    this.init();
+
+    const isArrayCall = Array.isArray(eventsOrConfig);
+    const rawEvents = isArrayCall
+      ? eventsOrConfig
+      : eventsOrConfig && Array.isArray(eventsOrConfig.events)
+      ? eventsOrConfig.events
+      : [];
+    const loopFlag = isArrayCall ? Boolean(loopArg) : Boolean(eventsOrConfig?.loop);
+    const onCompleteCb = isArrayCall ? onCompleteArg : eventsOrConfig?.onComplete;
+    const onVisualStepChangeCb = isArrayCall ? undefined : eventsOrConfig?.onVisualStepChange;
+
+    if (!rawEvents.length) {
+      onCompleteCb?.();
+      return;
+    }
+
+    let runningOffset = 0;
+    const normalizedEvents = rawEvents.map(ev => {
+      const dur = Math.max(0.04, Number(ev.durationSec) || 0.25);
+      const offset =
+        typeof ev.timeOffsetSec === 'number' && !Number.isNaN(ev.timeOffsetSec)
+          ? ev.timeOffsetSec
+          : runningOffset;
+      runningOffset = Math.max(runningOffset, offset + dur);
+      return {
+        stepIndex: ev.stepIndex,
+        timeOffsetSec: offset,
+        durationSec: dur,
+        scheduledInCycle: false,
+        triggerAudio: ev.triggerAudio,
+        onTriggerAudio: ev.onTriggerAudio
+      };
+    });
+
+    const explicitTotal =
+      !isArrayCall && typeof eventsOrConfig?.totalDurationSec === 'number'
+        ? eventsOrConfig.totalDurationSec
+        : runningOffset;
+    const totalDurationSec = Math.max(0.05, explicitTotal || runningOffset);
+
+    const baseNow = this.getCurrentAudioTime();
+    this.seqStartTime = baseNow + 0.015;
+    this.seqTotalDuration = totalDurationSec;
+    this.seqLoop = loopFlag;
+    this.seqEvents = normalizedEvents;
+    this.seqLastVisualStep = -1;
+
+    const SCHEDULE_AHEAD_SEC = 0.135; // 135ms hardware lookahead window
+    const LOOKAHEAD_INTERVAL_MS = 25; // 25ms scheduler tick
+
+    const scheduleLookaheadWindow = () => {
+      const now = this.getCurrentAudioTime();
+      let elapsed = now - this.seqStartTime;
+
+      // Handle loop wrap-around when reaching the end of the sequence cycle
+      if (elapsed >= this.seqTotalDuration) {
+        if (this.seqLoop) {
+          const cyclesPassed = Math.max(1, Math.floor(elapsed / this.seqTotalDuration));
+          this.seqStartTime += cyclesPassed * this.seqTotalDuration;
+          elapsed = now - this.seqStartTime;
+          for (const ev of this.seqEvents) {
+            ev.scheduledInCycle = false;
+          }
+        } else {
+          this.stopSequenceScheduler();
+          onCompleteCb?.();
+          return;
+        }
+      }
+
+      // Schedule all events falling within [elapsed, elapsed + SCHEDULE_AHEAD_SEC]
+      for (const ev of this.seqEvents) {
+        if (!ev.scheduledInCycle && ev.timeOffsetSec <= elapsed + SCHEDULE_AHEAD_SEC) {
+          ev.scheduledInCycle = true;
+          const targetAudioTime = Math.max(now + 0.002, this.seqStartTime + ev.timeOffsetSec);
+          const audioDelaySec = Math.max(0.002, targetAudioTime - now);
+          ev.triggerAudio?.(targetAudioTime, ev.durationSec);
+          ev.onTriggerAudio?.(audioDelaySec);
+        }
+      }
+    };
+
+    // Immediate first lookahead pass so Step 0 is scheduled on AudioContext immediately
+    scheduleLookaheadWindow();
+    if (this.seqEvents[0] && onVisualStepChangeCb) {
+      this.seqLastVisualStep = this.seqEvents[0].stepIndex;
+      onVisualStepChangeCb(this.seqEvents[0].stepIndex);
+    }
+
+    this.seqLookaheadTimer = setInterval(scheduleLookaheadWindow, LOOKAHEAD_INTERVAL_MS);
+
+    // Drive visual playhead updates via requestAnimationFrame polling AudioContext.currentTime
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      const pollVisualPlayhead = () => {
+        if (!this.seqLookaheadTimer) return;
+        const currentStep = this.getSequencePlayheadStep();
+        if (currentStep >= 0 && currentStep !== this.seqLastVisualStep) {
+          this.seqLastVisualStep = currentStep;
+          onVisualStepChangeCb?.(currentStep);
+        }
+        this.seqRafId = window.requestAnimationFrame(pollVisualPlayhead);
+      };
+      this.seqRafId = window.requestAnimationFrame(pollVisualPlayhead);
+    }
+  }
+
+  public isSequenceRunning(): boolean {
+    return this.seqLookaheadTimer !== null;
+  }
+
+  /**
+   * Returns the active stepIndex at the current hardware AudioContext.currentTime.
+   */
+  public getSequencePlayheadStep(): number {
+    if (!this.seqEvents.length || this.seqTotalDuration <= 0) return -1;
+    const now = this.getCurrentAudioTime();
+    let elapsed = now - this.seqStartTime;
+    if (elapsed < 0) return this.seqEvents[0]?.stepIndex ?? 0;
+    if (this.seqLoop && this.seqTotalDuration > 0) {
+      elapsed = elapsed % this.seqTotalDuration;
+    }
+    let activeStep = this.seqEvents[0].stepIndex;
+    for (let i = 0; i < this.seqEvents.length; i++) {
+      if (this.seqEvents[i].timeOffsetSec <= elapsed + 0.008) {
+        activeStep = this.seqEvents[i].stepIndex;
+      } else {
+        break;
+      }
+    }
+    return activeStep;
+  }
+
+  public stopSequenceScheduler(): void {
+    if (this.seqLookaheadTimer) {
+      clearInterval(this.seqLookaheadTimer);
+      this.seqLookaheadTimer = null;
+    }
+    if (this.seqRafId !== null && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(this.seqRafId);
+      this.seqRafId = null;
+    }
+    this.seqEvents = [];
+    this.seqLastVisualStep = -1;
+  }
 }
 
 export const soundEngine = new SoundEngine();
+
 

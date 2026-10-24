@@ -60,6 +60,7 @@ interface SequencerViewProps {
   onSelectSlotIdx?: (idx: number) => void;
   stepOverrides?: Record<number, number>;
   onStepOverridesChange?: (overrides: Record<number, number>) => void;
+  onAudibleSlotsChange?: (audibleSet: Set<number>) => void;
 }
 
 export const SequencerView: React.FC<SequencerViewProps> = ({
@@ -91,11 +92,42 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
   selectedSlotIdx,
   onSelectSlotIdx,
   stepOverrides: externalStepOverrides,
-  onStepOverridesChange
+  onStepOverridesChange,
+  onAudibleSlotsChange
 }) => {
   const [chartInput, setChartInput] = React.useState('');
   const [internalStepOverrides, setInternalStepOverrides] = React.useState<Record<number, number>>({});
   const [internalFocusedSlotIdx, setInternalFocusedSlotIdx] = React.useState<number | null>(0);
+  const [mutedSlotSet, setMutedSlotSet] = React.useState<Set<number>>(new Set());
+  const [soloSlotSet, setSoloSlotSet] = React.useState<Set<number>>(new Set());
+
+  const toggleSlotMute = (idx: number) => {
+    setMutedSlotSet(prev => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  };
+
+  const toggleSlotSolo = (idx: number) => {
+    setSoloSlotSet(prev => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  };
+
+  React.useEffect(() => {
+    if (!onAudibleSlotsChange) return;
+    const audible = new Set<number>();
+    slots.forEach((_, idx) => {
+      const isAudible = soloSlotSet.size > 0 ? soloSlotSet.has(idx) : !mutedSlotSet.has(idx);
+      if (isAudible) audible.add(idx);
+    });
+    onAudibleSlotsChange(audible);
+  }, [slots.length, mutedSlotSet, soloSlotSet, onAudibleSlotsChange]);
 
   const stepOverrides = externalStepOverrides !== undefined ? externalStepOverrides : internalStepOverrides;
   const setStepOverrides = (next: Record<number, number>) => {
@@ -124,21 +156,6 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
       stepOverrides
     );
   }, [externalComputedPath, slots, psg.notes.join(','), anchorZone, grabFilter, lockedFretAnchor, stepOverrides]);
-
-  // Synchronize audio playback and fretboard state whenever activeStepIdx advances during playback
-  const computedPathRef = React.useRef(computedPath);
-  computedPathRef.current = computedPath;
-  const onSelectGripRef = React.useRef(onSelectGrip);
-  onSelectGripRef.current = onSelectGrip;
-
-  React.useEffect(() => {
-    if (!isPlaying || activeStepIdx < 0) return;
-    const stepGrip = computedPathRef.current[activeStepIdx];
-    if (!stepGrip) return;
-    soundEngine.ensureRunning().then(() => {
-      onSelectGripRef.current(stepGrip);
-    });
-  }, [isPlaying, activeStepIdx]);
 
   let totalFretMovement = 0;
   let totalCommonTones = 0;
@@ -479,6 +496,9 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                 gripCandidates[0]?.id ||
                 '';
 
+              const isMutedSlot = mutedSlotSet.has(idx) || (soloSlotSet.size > 0 && !soloSlotSet.has(idx));
+              const isSoloSlot = soloSlotSet.has(idx);
+
               return (
                 <div
                   key={idx}
@@ -486,20 +506,33 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                   onClick={() => {
                     setFocusedSlotIdx(idx);
                     const st = computedPath[idx];
-                    if (st) {
+                    if (st && !isMutedSlot) {
                       soundEngine.init();
                       onSelectGrip(st);
                     }
                   }}
                   title={`Click card to focus Step #${idx + 1} (${displayChordName}) in Cadence Assistant & audition grip`}
-                  className={`p-2.5 rounded-lg border transition-all space-y-1.5 cursor-pointer ${
-                    isPlayingSlot
+                  className={`p-2.5 rounded-lg border transition-all space-y-1.5 cursor-pointer relative ${
+                    isMutedSlot ? 'opacity-45' : ''
+                  } ${
+                    isPlaying && isPlayingSlot
+                      ? 'bg-emerald-950/60 border-emerald-300 ring-2 ring-emerald-300 shadow-[0_0_18px_rgba(16,185,129,0.45)] scale-[1.02]'
+                      : isPlayingSlot
                       ? 'bg-emerald-950/40 border-emerald-400 ring-1 ring-emerald-400'
                       : isFocusedSlot
                       ? 'bg-amber-950/25 border-amber-400 ring-1 ring-amber-400/70'
                       : 'bg-slate-950 border-slate-800 hover:border-sky-500/60'
                   }`}
                 >
+                  {isPlaying && isPlayingSlot && (
+                    <div
+                      data-testid={`slot-now-playing-badge-${idx}`}
+                      className="px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-mono font-extrabold text-[9.5px] uppercase tracking-wider flex items-center justify-between"
+                    >
+                      <span>● NOW PLAYING ON NECK</span>
+                      <span>F{activeStepGrip?.fret ?? 0}</span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-1">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
@@ -517,6 +550,32 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                       </span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        data-testid={`slot-mute-btn-${idx}`}
+                        onClick={() => toggleSlotMute(idx)}
+                        title={mutedSlotSet.has(idx) ? 'Unmute this chord slot' : 'Mute this chord slot'}
+                        className={`px-1 py-0.2 rounded text-[9.5px] font-mono font-extrabold border cursor-pointer ${
+                          mutedSlotSet.has(idx)
+                            ? 'bg-rose-600 border-rose-400 text-white'
+                            : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        M
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`slot-solo-btn-${idx}`}
+                        onClick={() => toggleSlotSolo(idx)}
+                        title={isSoloSlot ? 'Unsolo this chord slot' : 'Solo this chord slot (isolate transition)'}
+                        className={`px-1 py-0.2 rounded text-[9.5px] font-mono font-extrabold border cursor-pointer ${
+                          isSoloSlot
+                            ? 'bg-amber-400 border-amber-200 text-slate-950'
+                            : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-amber-300'
+                        }`}
+                      >
+                        S
+                      </button>
                       {idx > 0 && (
                         <button
                           type="button"

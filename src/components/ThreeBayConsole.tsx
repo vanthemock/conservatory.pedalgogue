@@ -6,10 +6,13 @@ import {
   CHORD_TYPES,
   SCALE_TYPES,
   FUNCTION_NAMES,
+  Scale,
+  Note,
   PedalSteelGuitar
 } from '../utils/musicTheory';
 import { COPEDENT_PRESETS } from '../constants/copedents';
 import { ConsoleLayoutMode } from '../utils/workspaceUxEngine';
+import { soundEngine } from '../services/soundEngine';
 
 interface ThreeBayConsoleProps {
   currentNeck: NeckType;
@@ -55,15 +58,15 @@ interface ThreeBayConsoleProps {
   defaultRolesCollapsed?: boolean;
 }
 
-const QUICK_CHORD_PILLS: { id: string; label: string; tip: string }[] = [
-  { id: 'M', label: 'Maj', tip: 'Major Triad (Root, Major 3rd, Perfect 5th)' },
-  { id: 'm', label: 'Min', tip: 'Minor Triad (Root, Minor 3rd, Perfect 5th)' },
-  { id: 'dom7', label: '7', tip: 'Dominant 7th (Root, Major 3rd, Perfect 5th, Minor 7th)' },
-  { id: 'M7', label: 'Maj7', tip: 'Major 7th (Root, Major 3rd, Perfect 5th, Major 7th)' },
-  { id: 'm7', label: 'm7', tip: 'Minor 7th (Root, Minor 3rd, Perfect 5th, Minor 7th)' },
-  { id: '6', label: '6', tip: 'Major 6th (Root, Major 3rd, Perfect 5th, Major 6th — Classic C6 & Western Swing tonic)' },
-  { id: 'dom9', label: '9', tip: 'Dominant 9th (Root, Major 3rd, Perfect 5th, Minor 7th, Major 9th)' },
-  { id: 'm7b5', label: 'm7b5', tip: 'Half-Diminished / Minor 7th Flat-5 (Root, Minor 3rd, Diminished 5th, Minor 7th — C6 Open Pocket)' }
+const QUICK_CHORD_PILLS: { id: string; label: string; formula: string; tip: string }[] = [
+  { id: 'M', label: 'Maj', formula: '1 - 3 - 5', tip: 'Major Triad (Formula: 1 - 3 - 5 · Root, Major 3rd, Perfect 5th)' },
+  { id: 'm', label: 'Min', formula: '1 - b3 - 5', tip: 'Minor Triad (Formula: 1 - b3 - 5 · Root, Minor 3rd, Perfect 5th)' },
+  { id: 'dom7', label: '7', formula: '1 - 3 - 5 - b7', tip: 'Dominant 7th (Formula: 1 - 3 - 5 - b7 · Root, Major 3rd, Perfect 5th, Minor 7th)' },
+  { id: 'M7', label: 'Maj7', formula: '1 - 3 - 5 - 7', tip: 'Major 7th (Formula: 1 - 3 - 5 - 7 · Root, Major 3rd, Perfect 5th, Major 7th)' },
+  { id: 'm7', label: 'm7', formula: '1 - b3 - 5 - b7', tip: 'Minor 7th (Formula: 1 - b3 - 5 - b7 · Root, Minor 3rd, Perfect 5th, Minor 7th)' },
+  { id: '6', label: '6', formula: '1 - 3 - 5 - 6', tip: 'Major 6th (Formula: 1 - 3 - 5 - 6 · Root, Major 3rd, Perfect 5th, Major 6th — Classic C6 & Western Swing tonic)' },
+  { id: 'dom9', label: '9', formula: '1 - 3 - 5 - b7 - 9', tip: 'Dominant 9th (Formula: 1 - 3 - 5 - b7 - 9 · Root, Major 3rd, Perfect 5th, Minor 7th, Major 9th)' },
+  { id: 'm7b5', label: 'm7b5', formula: '1 - b3 - b5 - b7', tip: 'Half-Diminished / Minor 7th Flat-5 (Formula: 1 - b3 - b5 - b7 · Root, Minor 3rd, Diminished 5th, Minor 7th)' }
 ];
 
 const INVERSION_PILLS: { id: string; label: string; tip: string }[] = [
@@ -228,13 +231,16 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                     onClick={() => onChordTypeChange(q.id)}
                     data-testid={`quick-quality-btn-${q.id}`}
                     title={q.tip}
-                    className={`px-2 py-1 rounded text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`px-2 py-0.5 rounded text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex flex-col items-center leading-tight ${
                       chordType === q.id
                         ? 'bg-amber-500 text-slate-950 shadow-xs'
                         : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800'
                     }`}
                   >
-                    {q.label}
+                    <span>{q.label}</span>
+                    <span className={`text-[9px] font-normal tracking-tighter ${chordType === q.id ? 'text-slate-900 font-semibold' : 'text-slate-400'}`}>
+                      {q.formula}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -312,6 +318,35 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 </button>
               </div>
 
+              {/* Play Scale (Up/Down) Audition Button */}
+              <button
+                type="button"
+                data-testid="play-scale-up-down-btn"
+                onClick={() => {
+                  soundEngine.init();
+                  soundEngine.stopAllVoices();
+                  const sc = new Scale(rootNote, scaleType);
+                  const rootMidi = 60 + Note.pitchClassFromName(rootNote);
+                  const semitoneOffsets = sc.tones.map(t => {
+                    const diff = (t.note.getPitchClass() - sc.rootNote.getPitchClass() + 12) % 12;
+                    return diff;
+                  }).sort((a, b) => a - b);
+                  const ascMidis = [...semitoneOffsets.map(semi => rootMidi + semi), rootMidi + 12];
+                  const descMidis = [...ascMidis].slice(0, -1).reverse();
+                  const fullRun = [...ascMidis, ...descMidis];
+                  fullRun.forEach((m, idx) => {
+                    soundEngine.playNote(new Note(m), {
+                      delay: idx * 0.2,
+                      duration: 0.24
+                    });
+                  });
+                }}
+                title={`Audition ${rootNote} ${scaleType} ascending and descending (Up/Down)`}
+                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 border border-emerald-400 text-white text-xs font-mono font-bold cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
+              >
+                ▶ Play Scale (Up/Down)
+              </button>
+
               {scaleView === 'harmonized' && (
                 <select
                   value={harmonizedStrings}
@@ -374,19 +409,28 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               ))}
             </div>
 
-            {/* Bar Slants Toggle */}
+            {/* Bar Slants Stateful Pill Switch */}
             <div className="inline-flex items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
               <button
                 type="button"
+                role="switch"
+                aria-checked={includeSlants}
+                data-testid="toggle-bar-slants-switch"
                 onClick={() => onToggleSlants(!includeSlants)}
                 title="Include forward and reverse bar slants (angling the steel bar across adjacent frets) when searching for chord grips"
-                className={`px-2.5 py-0.5 rounded text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   includeSlants
                     ? 'bg-purple-600 text-white'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Bar Slants: {includeSlants ? 'On' : 'Off'}
+                <span
+                  aria-hidden="true"
+                  className={`inline-block w-2 h-2 rounded-full transition-colors ${
+                    includeSlants ? 'bg-white shadow-[0_0_6px_#fff]' : 'bg-slate-600'
+                  }`}
+                />
+                <span>Bar Slants: {includeSlants ? 'ON' : 'OFF'}</span>
               </button>
               {includeSlants && (
                 <select
@@ -402,19 +446,37 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               )}
             </div>
 
-            {/* Reverse Fret Scan Toggle */}
-            <button
-              type="button"
-              onClick={onToggleReverseLookup}
-              title="Reverse Fret Scan: Identify all chords playable at the currently highlighted fret with your active pedals"
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                isReverseLookup
-                  ? 'bg-amber-500 text-slate-950 border-amber-400'
-                  : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
-              }`}
-            >
-              {isReverseLookup ? `✓ Fret ${highlightedFret} Scan: On` : 'Reverse Fret Scan'}
-            </button>
+            {/* Reverse Fret Scan Stateful Pill Switch + Inline ? Tooltip Badge */}
+            <div className="inline-flex items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isReverseLookup}
+                data-testid="toggle-reverse-fret-scan-switch"
+                onClick={onToggleReverseLookup}
+                title="Scans the currently highlighted fret and lists all playable chords matching your engaged pedals/levers."
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  isReverseLookup
+                    ? 'bg-amber-500 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-block w-2 h-2 rounded-full transition-colors ${
+                    isReverseLookup ? 'bg-slate-950' : 'bg-slate-600'
+                  }`}
+                />
+                <span>Reverse Fret Scan: {isReverseLookup ? `ON (F${highlightedFret})` : 'OFF'}</span>
+              </button>
+              <span
+                data-testid="reverse-fret-scan-tooltip-badge"
+                title="Scans the currently highlighted fret and lists all playable chords matching your engaged pedals/levers."
+                className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-extrabold text-sky-300 cursor-help select-none"
+              >
+                ?
+              </span>
+            </div>
           </div>
 
           {/* Right Contextual Mode Guidance */}

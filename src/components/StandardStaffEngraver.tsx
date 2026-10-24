@@ -618,8 +618,23 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
     );
   };
 
+  const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    if (activeBeatIdx < 0 || !scrollContainerRef.current) return;
+    const container = scrollContainerRef.current;
+    const targetX = effectiveHeaderWidth + activeBeatIdx * columnWidth;
+    const viewW = container.clientWidth;
+    if (viewW > 0) {
+      const desiredLeft = Math.max(0, targetX - viewW * 0.35);
+      if (Math.abs(container.scrollLeft - desiredLeft) > columnWidth * 1.5) {
+        container.scrollTo({ left: desiredLeft, behavior: 'smooth' });
+      }
+    }
+  }, [activeBeatIdx, effectiveHeaderWidth, columnWidth]);
+
   return (
-    <div className="w-full overflow-x-auto select-none print:overflow-visible">
+    <div ref={scrollContainerRef} className="w-full overflow-x-auto select-none print:overflow-visible studio-scroll">
       <svg
         width={totalWidth}
         height={svgHeight}
@@ -748,22 +763,42 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
             <g key={layout?.beat.id || `col-${bIdx}`}>
               {/* Active / Selected / Range-Selected / Ghost Beat Column Background */}
               {(isPlaying || isSelected || isInSelectedRange) && (
-                <rect
-                  x={colX + 1}
-                  y={selectedBeatRange ? 16 : 4}
-                  width={columnWidth - 2}
-                  height={svgHeight - (selectedBeatRange ? 20 : 8)}
-                  rx={4}
-                  fill={
-                    isPlaying
-                      ? playingBg
-                      : isInSelectedRange
-                      ? rangeSelectedBg
-                      : selectedBg
-                  }
-                  stroke={isInSelectedRange ? 'rgba(16, 185, 129, 0.45)' : undefined}
-                  strokeWidth={isInSelectedRange ? 1 : undefined}
-                />
+                <g pointerEvents="none">
+                  <rect
+                    x={colX + 1}
+                    y={selectedBeatRange ? 16 : 4}
+                    width={columnWidth - 2}
+                    height={svgHeight - (selectedBeatRange ? 20 : 8)}
+                    rx={4}
+                    fill={
+                      isPlaying
+                        ? playingBg
+                        : isInSelectedRange
+                        ? rangeSelectedBg
+                        : selectedBg
+                    }
+                    stroke={
+                      isPlaying
+                        ? '#10b981'
+                        : isInSelectedRange
+                        ? 'rgba(16, 185, 129, 0.45)'
+                        : '#f59e0b'
+                    }
+                    strokeWidth={isPlaying ? 2 : 1}
+                  />
+                  {/* High-contrast synchronized vertical playhead line */}
+                  {(isPlaying || (isSelected && activeBeatIdx < 0)) && !paperMode && (
+                    <line
+                      data-testid="staff-playhead-line"
+                      x1={colX + 2}
+                      y1={selectedBeatRange ? 16 : 4}
+                      x2={colX + 2}
+                      y2={svgHeight - 4}
+                      stroke={isPlaying ? '#10b981' : '#f59e0b'}
+                      strokeWidth={isPlaying ? 3 : 2}
+                    />
+                  )}
+                </g>
               )}
               {isGhostColumn && (
                 <rect

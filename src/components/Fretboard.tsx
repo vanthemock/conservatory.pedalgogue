@@ -1074,16 +1074,38 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       const { role, isBassAnchor } = resolveCellRoleAndBass(s, f, cellD);
                       const isStrummedVoice = Boolean(activeAudioGlow && role && (isColHi || isSlantCell));
                       const pullArrow = cellD.delta > 0 ? '↑' : cellD.delta < 0 ? '↓' : '';
+
+                      const scaleDegreeNumberMap: Record<string, string> = {
+                        R: '1',
+                        m2: 'b2',
+                        M2: '2',
+                        m3: 'b3',
+                        M3: '3',
+                        P4: '4',
+                        d5: 'b5',
+                        P5: '5',
+                        A5: '#5',
+                        M6: '6',
+                        d7: 'bb7',
+                        m7: 'b7',
+                        M7: '7'
+                      };
+                      const displayRole =
+                        activeMode === 'scale' && role
+                          ? scaleDegreeNumberMap[String(role)] || String(role)
+                          : role;
+                      const isRootRole = role === 'R';
+
                       const labelText =
                         fbView === 'note'
                           ? `${nName}${pullArrow}`
                           : fbView === 'interval'
-                          ? `${role || nName}${pullArrow}`
-                          : `${nName}·${role || ''}${pullArrow}`;
+                          ? `${displayRole || nName}${pullArrow}`
+                          : `${nName}·${displayRole || ''}${pullArrow}`;
                       const cellTooltip = isBlindQuiz
                         ? `String ${s + 1}, Fret ${f}${quizBadge ? ` (${quizBadge.label})` : ''} — Click to select on fretboard`
                         : `String ${s + 1}, Fret ${f}: ${fullPitch}${
-                            role ? ` — Interval Role: ${role}` : ''
+                            role ? ` — Interval Role: ${role}${activeMode === 'scale' ? ` (Degree ${displayRole})` : ''}` : ''
                           }${
                             cellD.delta !== 0
                               ? ` [Pulled ${cellD.delta > 0 ? '+' : ''}${cellD.delta}st from ${cellD.openFretNote?.getNameWithOctave() || ''}]`
@@ -1141,7 +1163,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                   : ''
                               } ${
                                 role
-                                  ? `${role} ${isBassAnchor ? 'bass-anchor-ring' : ''}`
+                                  ? `${role} ${isRootRole ? 'ring-2 ring-white/90 font-extrabold' : ''} ${isBassAnchor ? 'bass-anchor-ring' : ''}`
                                   : isPluckedNow
                                   ? 'bg-emerald-500 text-slate-950 font-extrabold'
                                   : isPulled

@@ -31,6 +31,7 @@ import {
 } from '../ModularSection';
 import { Star, Check, X, RotateCcw } from 'lucide-react';
 import { WoodshedCockpitV2 } from './WoodshedCockpitV2';
+import { validateSameFretVoiceLeadingPivot } from '../../utils/ProceduralQuizEngine';
 
 export interface QuizNeckSyncPayload {
   actuated?: Record<string, boolean>;
@@ -1236,7 +1237,16 @@ export function buildSessionQuestionQueue(
             for (const q of quals) {
               const tc = new Chord(r, q, 'any');
               const ev = tc.evaluateVoicingAtFret(notesData, new Set());
-              if (ev) {
+              if (!ev) continue;
+              const check = validateSameFretVoiceLeadingPivot({
+                psg,
+                fret: pivotFret,
+                gripStrings: ev.strings,
+                startingMechs: [],
+                requiredMechs: combo,
+                targetChord: tc
+              });
+              if (check.valid) {
                 matchedChord = tc;
                 matchedStrings = ev.strings;
                 break;
@@ -1274,7 +1284,7 @@ export function buildSessionQuestionQueue(
               subPrompt: 'Toggle the target pedal and/or knee lever combination directly in the Pedal Bay above (or select below).',
               answer: cleanMech,
               options: pivotOptionPool,
-              explanation: `At Fret ${pivotFret}, engaging ${cleanMech} pivots the neck into ${matchedChord.name}.`,
+              explanation: `At Fret ${pivotFret}, engaging ${cleanMech} pivots the active grip strings into ${matchedChord.name}.`,
               strumNotesData: notesData,
               strumMask: matchedStrings
             });
@@ -2716,8 +2726,94 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     );
   };
 
+  const activeHudQuestion = sessionActive ? questions[currentIdx] : undefined;
+  const activeHudTonicMidi =
+    activeHudQuestion?.tonicMidi ?? 60 + Note.pitchClassFromName(earTonicKey || 'C');
+
   return (
     <div className="space-y-4">
+      {/* Sticky Quiz HUD Bar directly under the Pedal Bay / Neck */}
+      <div
+        data-testid="trainer-sticky-hud"
+        className="sticky top-12 z-30 rounded-xl bg-slate-950/95 backdrop-blur-md border border-slate-700/90 shadow-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
+      >
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <span className="px-2.5 py-1 rounded-md bg-emerald-950/80 border border-emerald-500/40 text-[11px] font-mono font-extrabold text-emerald-300 uppercase tracking-wider">
+            {sessionActive
+              ? `Active Drill Q${currentIdx + 1}/${questions.length || questionCount}`
+              : mode === 'ear_academy'
+              ? `Ear Training • World ${earWorld}`
+              : `Applied Studies • Tier ${level}`}
+          </span>
+          <span
+            data-testid="trainer-hud-score-streak"
+            className="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-700 text-xs font-mono text-slate-200"
+          >
+            Score: <strong className="text-emerald-400">{score}/{attempted}</strong>
+            {' · '}
+            Streak: <strong className="text-amber-300">🔥 {streak}</strong>
+          </span>
+          {activeHudQuestion && (
+            <span className="text-xs font-mono text-slate-300 hidden md:inline truncate max-w-[340px]">
+              {activeHudQuestion.module}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            data-testid="trainer-hud-replay-audio"
+            disabled={!activeHudQuestion}
+            onClick={() => {
+              if (activeHudQuestion) {
+                playQuestionAudio(activeHudQuestion);
+              }
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-colors ${
+              activeHudQuestion
+                ? 'bg-sky-600 hover:bg-sky-500 border-sky-400 text-white cursor-pointer shadow-sm'
+                : 'bg-slate-900 border-slate-800 text-slate-500 cursor-not-allowed'
+            }`}
+          >
+            🔊 Replay Question Audio
+          </button>
+
+          <button
+            type="button"
+            data-testid="trainer-hud-play-cadence"
+            onClick={() => playCadentialAnchorOnly(activeHudTonicMidi)}
+            className="px-3 py-1.5 rounded-lg text-xs font-mono font-bold bg-indigo-950/90 hover:bg-indigo-800 border border-indigo-500/50 text-indigo-200 cursor-pointer transition-colors"
+            title="Play I – IV – V7 – I cadential key anchor"
+          >
+            🎹 Play I–IV–V–I Cadence ({earTonicKey})
+          </button>
+
+          {sessionActive ? (
+            <button
+              type="button"
+              data-testid="trainer-hud-stop-session"
+              onClick={() => {
+                soundEngine.stopAllVoices();
+                setSessionActive(false);
+              }}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-mono font-extrabold bg-rose-600 hover:bg-rose-500 border border-rose-400 text-white cursor-pointer shadow-sm"
+            >
+              ⏹ Stop Training Session
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="trainer-hud-launch-session"
+              onClick={() => handleStartSession()}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-mono font-extrabold bg-emerald-600 hover:bg-emerald-500 border border-emerald-400 text-white cursor-pointer shadow-sm"
+            >
+              ▶ Launch Training Session
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="text-xs font-mono text-slate-400">
           <span className="text-emerald-400 font-bold">

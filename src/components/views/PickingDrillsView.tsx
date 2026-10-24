@@ -13,6 +13,7 @@ import {
   useModuleLayout,
   ModuleLayoutConfig
 } from '../ModularSection';
+import { soundEngine } from '../../services/soundEngine';
 
 const DEFAULT_PICKING_LAYOUT: ModuleLayoutConfig[] = [
   { id: 'workout_config', title: 'Right-Hand Picking Workout Configuration & Gallery Switcher', defaultCollapsed: false },
@@ -39,11 +40,13 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
   const [view, setView] = React.useState<'setup' | 'gallery'>('setup');
   const [mode, setMode] = React.useState<string>('seq4');
   const [stringGroup, setStringGroup] = React.useState<string>('8,7,6,5');
+  const [queuedStringGroup, setQueuedStringGroup] = React.useState<string | null>(null);
   const [totalMins, setTotalMins] = React.useState<number>(6);
   const [numDrills, setNumDrills] = React.useState<number>(12);
   const [multiPerm, setMultiPerm] = React.useState<boolean>(false);
   const [autoAudition, setAutoAudition] = React.useState<boolean>(false);
   const [metronome, setMetronome] = React.useState<boolean>(false);
+  const [metronomeSubdivision, setMetronomeSubdivision] = React.useState<'quarter' | 'eighth' | 'triplet'>('quarter');
   const [bpm, setBpm] = React.useState<number>(100);
   const [gallerySet, setGallerySet] = React.useState<string>('4str');
   const [customPlaylist, setCustomPlaylist] = React.useState<RightHandExercise[]>([]);
@@ -57,69 +60,102 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
 
   const timePerDrillSec = Math.max(5, Math.round((totalMins * 60) / numDrills));
 
-  const buildList = React.useCallback(() => {
-    let pool: RightHandExercise[] = [];
-    const is5 = mode.includes('5');
+  const generatePoolForGroup = React.useCallback(
+    (targetGroup: string): RightHandExercise[] => {
+      let pool: RightHandExercise[] = [];
+      const is5 = mode.includes('5');
 
-    if (mode === 'custom' && customPlaylist.length > 0) {
-      pool = [...customPlaylist];
-    } else if (mode === 'seq4' || mode === 'shuf4') {
-      pool = RH_PRESET_4STR.map(ex => transposeRhExerciseToGroup(ex, stringGroup, 4));
-    } else if (mode === 'seq5' || mode === 'shuf5') {
-      pool = RH_PRESET_5STR_4F.map(ex => transposeRhExerciseToGroup(ex, stringGroup, 5));
-    } else if (mode === 'seq5_3f' || mode === 'shuf5_3f') {
-      pool = RH_PRESET_5STR_3F.map(ex => transposeRhExerciseToGroup(ex, stringGroup, 5));
-    } else if (mode === 'rand4' || mode === 'rand5') {
-      const base = is5 ? RH_PRESET_5STR_4F : RH_PRESET_4STR;
-      for (let i = 0; i < numDrills; i++) {
-        const pick = base[Math.floor(Math.random() * base.length)];
-        pool.push({
-          ...transposeRhExerciseToGroup(pick, stringGroup, is5 ? 5 : 4),
-          exerciseNumber: i + 1,
-          isRandom: true
-        });
+      if (mode === 'custom' && customPlaylist.length > 0) {
+        pool = customPlaylist.map(ex => transposeRhExerciseToGroup(ex, targetGroup, ex.permutation.length));
+      } else if (mode === 'seq4' || mode === 'shuf4') {
+        pool = RH_PRESET_4STR.map(ex => transposeRhExerciseToGroup(ex, targetGroup, 4));
+      } else if (mode === 'seq5' || mode === 'shuf5') {
+        pool = RH_PRESET_5STR_4F.map(ex => transposeRhExerciseToGroup(ex, targetGroup, 5));
+      } else if (mode === 'seq5_3f' || mode === 'shuf5_3f') {
+        pool = RH_PRESET_5STR_3F.map(ex => transposeRhExerciseToGroup(ex, targetGroup, 5));
+      } else if (mode === 'rand4' || mode === 'rand5') {
+        const base = is5 ? RH_PRESET_5STR_4F : RH_PRESET_4STR;
+        for (let i = 0; i < numDrills; i++) {
+          const pick = base[Math.floor(Math.random() * base.length)];
+          pool.push({
+            ...transposeRhExerciseToGroup(pick, targetGroup, is5 ? 5 : 4),
+            exerciseNumber: i + 1,
+            isRandom: true
+          });
+        }
       }
-    }
 
-    if (mode.startsWith('shuf')) {
-      pool.sort(() => Math.random() - 0.5);
-    }
-    if (!pool.length) pool = [...RH_PRESET_4STR];
+      if (mode.startsWith('shuf')) {
+        pool.sort(() => Math.random() - 0.5);
+      }
+      if (!pool.length) pool = [...RH_PRESET_4STR];
 
-    const out: RightHandExercise[] = [];
-    while (out.length < numDrills) {
-      out.push(...pool);
-    }
-    setWorkoutList(out.slice(0, numDrills));
+      const out: RightHandExercise[] = [];
+      while (out.length < numDrills) {
+        out.push(...pool);
+      }
+      return out.slice(0, numDrills);
+    },
+    [mode, numDrills, customPlaylist]
+  );
+
+  const buildList = React.useCallback(() => {
+    const list = generatePoolForGroup(stringGroup);
+    setWorkoutList(list);
     setCurrentIdx(0);
     setRemainingSec(timePerDrillSec);
-  }, [mode, stringGroup, totalMins, numDrills, customPlaylist, timePerDrillSec]);
+  }, [generatePoolForGroup, stringGroup, timePerDrillSec]);
 
   React.useEffect(() => {
-    buildList();
-  }, [buildList]);
+    if (!isRunning) {
+      buildList();
+    }
+  }, [buildList, isRunning]);
 
-  // Metronome Timer
+  // Metronome Timer with Subdivision Support (Quarter = 1, Eighth = 2, Triplet = 3)
   React.useEffect(() => {
     if (!isRunning || isPaused || !metronome) return;
-    const intervalMs = Math.round((60 / Math.max(40, Math.min(240, bpm))) * 1000);
+    const subMult = metronomeSubdivision === 'triplet' ? 3 : metronomeSubdivision === 'eighth' ? 2 : 1;
+    const beatMs = (60 / Math.max(40, Math.min(240, bpm))) * 1000;
+    const intervalMs = Math.max(45, Math.round(beatMs / subMult));
+    let subStep = 0;
+    let beatStep = 0;
     const metTimer = setInterval(() => {
-      onPlayMetronomeTick();
+      if (subStep === 0) {
+        if (beatStep === 0) {
+          soundEngine.playMetronomeSubdivisionClick('downbeat');
+        } else {
+          onPlayMetronomeTick();
+        }
+        beatStep = (beatStep + 1) % 4;
+      } else {
+        soundEngine.playMetronomeSubdivisionClick('subdivision');
+      }
+      subStep = (subStep + 1) % subMult;
     }, intervalMs);
     return () => clearInterval(metTimer);
-  }, [isRunning, isPaused, metronome, bpm, onPlayMetronomeTick]);
+  }, [isRunning, isPaused, metronome, metronomeSubdivision, bpm, onPlayMetronomeTick]);
 
-  // Drill Countdown Timer
+  // Drill Countdown Timer (Applies queuedStringGroup at the start of the next cycle)
   React.useEffect(() => {
     if (!isRunning || isPaused) return;
     const timer = setInterval(() => {
       setRemainingSec(prev => {
         if (prev <= 1) {
           const step = multiPerm ? 2 : 1;
+          let activeList = workoutList;
+          if (queuedStringGroup) {
+            setStringGroup(queuedStringGroup);
+            activeList = workoutList.map(ex =>
+              transposeRhExerciseToGroup(ex, queuedStringGroup, ex.permutation.length)
+            );
+            setWorkoutList(activeList);
+            setQueuedStringGroup(null);
+          }
           setCurrentIdx(ci => {
-            if (ci + step < workoutList.length) {
-              if (autoAudition && workoutList[ci + step]) {
-                onAuditionExercise(workoutList[ci + step]);
+            if (ci + step < activeList.length) {
+              if (autoAudition && activeList[ci + step]) {
+                onAuditionExercise(activeList[ci + step]);
               }
               return ci + step;
             } else {
@@ -133,7 +169,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [isRunning, isPaused, multiPerm, workoutList, timePerDrillSec, autoAudition, onAuditionExercise]);
+  }, [isRunning, isPaused, multiPerm, workoutList, queuedStringGroup, timePerDrillSec, autoAudition, onAuditionExercise]);
 
   const ex1 = workoutList[currentIdx] || RH_PRESET_4STR[0];
   const ex2 = multiPerm && currentIdx + 1 < workoutList.length ? workoutList[currentIdx + 1] : null;
@@ -267,13 +303,22 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-base font-console font-bold text-white">
               Right-Hand Picking Permutation Drills
             </h2>
             <span aria-hidden="true" className="text-slate-600">·</span>
-            <span className="text-xs font-mono text-amber-400 tabular-nums">
-              Custom Playlist: {customPlaylist.length}
+            <span
+              data-testid="picking-custom-playlist-chip"
+              title="Click + on any permutation card below to build a custom workout playlist"
+              onClick={() => setView('gallery')}
+              className={`px-2.5 py-0.5 rounded-full text-xs font-mono tabular-nums border cursor-pointer transition-colors ${
+                customPlaylist.length === 0
+                  ? 'bg-slate-900/90 border-dashed border-slate-700 text-slate-400 hover:border-amber-500/60 hover:text-amber-300'
+                  : 'bg-amber-950/60 border-amber-500/60 text-amber-300 font-bold'
+              }`}
+            >
+              Custom Playlist: {customPlaylist.length} {customPlaylist.length === 0 ? '(Empty — Click + in Gallery)' : 'Queued'}
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -441,11 +486,30 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
             </div>
 
             <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">String Group on Neck</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[10px] font-bold uppercase text-slate-400">String Group on Neck</label>
+                {queuedStringGroup && (
+                  <span
+                    data-testid="picking-queued-group-badge"
+                    className="text-[10px] font-mono font-bold text-amber-300 bg-amber-950/60 border border-amber-500/40 px-1.5 py-0.5 rounded"
+                  >
+                    Queued for next cycle: {queuedStringGroup}
+                  </span>
+                )}
+              </div>
               <select
-                value={stringGroup}
-                onChange={e => setStringGroup(e.target.value)}
-                title="Choose which strings on your active neck are targeted by the picking drill"
+                data-testid="picking-string-group-select"
+                value={queuedStringGroup || stringGroup}
+                onChange={e => {
+                  const val = e.target.value;
+                  if (isRunning && !isPaused) {
+                    setQueuedStringGroup(val === stringGroup ? null : val);
+                  } else {
+                    setQueuedStringGroup(null);
+                    setStringGroup(val);
+                  }
+                }}
+                title="Choose which strings on your active neck are targeted by the picking drill (queues for the next bar/cycle while timer is running)"
                 className="w-full p-1.5 rounded bg-slate-800 border border-slate-700 text-white font-mono"
               >
                 <option value="8,7,6,5">Strings 8·7·6·5 (Core Grips)</option>
@@ -516,7 +580,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                 </label>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <label
                   className="flex items-center gap-1.5 cursor-pointer select-none"
                   title="Enable an audible metronome click track during the drill"
@@ -536,8 +600,19 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                   value={bpm}
                   onChange={e => setBpm(Math.max(40, Math.min(240, parseInt(e.target.value, 10) || 100)))}
                   title="Metronome Tempo in Beats Per Minute (40–240 BPM)"
-                  className="w-16 p-1 rounded bg-slate-800 border border-slate-700 text-center font-mono text-amber-300"
+                  className="w-14 p-1 rounded bg-slate-800 border border-slate-700 text-center font-mono text-amber-300"
                 />
+                <select
+                  data-testid="picking-metronome-subdivision"
+                  value={metronomeSubdivision}
+                  onChange={e => setMetronomeSubdivision(e.target.value as 'quarter' | 'eighth' | 'triplet')}
+                  title="Metronome Subdivision Click (Quarter, Eighth, or Triplet)"
+                  className="p-1 rounded bg-slate-800 border border-slate-700 text-[11px] font-mono text-sky-300"
+                >
+                  <option value="quarter">♩ Quarter</option>
+                  <option value="eighth">♫ Eighth</option>
+                  <option value="triplet">³ Triplet</option>
+                </select>
               </div>
             </div>
           </div>

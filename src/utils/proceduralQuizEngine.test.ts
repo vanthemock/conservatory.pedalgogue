@@ -205,3 +205,47 @@ test('StaffAndMidiBridge round-trips VexFlow keys and builds multi-modal payload
   });
   assert.equal(chord.midiPayload.events[0].midiNotes.length, 3);
 });
+
+test('validateSameFretVoiceLeadingPivot enforces distinct pitches and rejects irrelevant mechanisms on inactive strings', async () => {
+  const { validateSameFretVoiceLeadingPivot } = await import('./ProceduralQuizEngine');
+  const e9 = new PedalSteelGuitar(DEFAULT_E9_COPEDENT);
+
+  // On E9 Fret 0: S3 (G#4, idx 2), S4 (E4, idx 3), S5 (B3, idx 4) -> E Major triad
+  // Engaging A+B raises S5 (B->C#) and S3 (G#->A) -> A Major triad (Fret 0, strings 2, 3, 4)
+  const validPivot = validateSameFretVoiceLeadingPivot({
+    psg: e9,
+    fret: 0,
+    gripStrings: [0, 0, 'M3', 'R', 'P5', 0, 0, 0, 0, 0],
+    startingMechs: [],
+    requiredMechs: ['A', 'B'],
+    targetChord: new Chord('A', 'M')
+  });
+  assert.equal(validPivot.valid, true);
+  assert.ok(validPivot.mutatedActiveStringIndices.length >= 2);
+  assert.equal(validPivot.irrelevantMechs.length, 0);
+
+  // If starting state equals required state, must be invalid
+  const sameState = validateSameFretVoiceLeadingPivot({
+    psg: e9,
+    fret: 0,
+    gripStrings: [0, 0, 'M3', 'R', 'P5', 0, 0, 0, 0, 0],
+    startingMechs: ['A', 'B'],
+    requiredMechs: ['A', 'B'],
+    targetChord: new Chord('A', 'M')
+  });
+  assert.equal(sameState.valid, false);
+
+  // If a required mechanism only mutates strings that are NOT highlighted in gripStrings, must be rejected
+  // On C6, P8 alters S9/S10 (indices 8, 9), so if only S3, S4, S5 (indices 2, 3, 4) are highlighted, P8 is irrelevant
+  const c6 = new PedalSteelGuitar(DEFAULT_C6_COPEDENT);
+  const irrelevantMech = validateSameFretVoiceLeadingPivot({
+    psg: c6,
+    fret: 0,
+    gripStrings: [0, 0, 'R', 'M6', 'P5', 0, 0, 0, 0, 0],
+    startingMechs: [],
+    requiredMechs: ['P5', 'P8']
+  });
+  assert.equal(irrelevantMech.valid, false);
+  assert.ok(irrelevantMech.irrelevantMechs.includes('P8'));
+});
+

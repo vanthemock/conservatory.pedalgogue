@@ -61,6 +61,66 @@ export const MidiConverterDrawer: React.FC<MidiConverterDrawerProps> = ({
   const [activeMidiNotes, setActiveMidiNotes] = React.useState<Set<number>>(new Set());
   const [candidates, setCandidates] = React.useState<any[]>([]);
   const [selectedCandidateIdx, setSelectedCandidateIdx] = React.useState<number>(0);
+  const [midiSequenceSteps, setMidiSequenceSteps] = React.useState<{ notes: number[]; durationSec: number; label: string }[]>([]);
+  const [midiSeqPlaying, setMidiSeqPlaying] = React.useState<boolean>(false);
+  const [midiSeqActiveIdx, setMidiSeqActiveIdx] = React.useState<number>(0);
+  const [midiSeqWindowStart, setMidiSeqWindowStart] = React.useState<number>(0);
+
+  // Stop sequence scheduler when drawer closes or unmounts
+  React.useEffect(() => {
+    if (!isOpen && midiSeqPlaying) {
+      soundEngine.stopSequenceScheduler();
+      setMidiSeqPlaying(false);
+    }
+  }, [isOpen, midiSeqPlaying]);
+
+  React.useEffect(() => {
+    if (!midiSeqPlaying || midiSequenceSteps.length === 0) return;
+
+    const scheduledEvents = midiSequenceSteps.map((st, idx) => ({
+      stepIndex: idx,
+      durationSec: Math.max(0.08, st.durationSec || 0.35),
+      triggerAudio: (audioTime: number, dur: number) => {
+        st.notes.forEach((m, nIdx) => {
+          soundEngine.playNote(new Note(m), {
+            audioTime: audioTime + nIdx * 0.012,
+            duration: Math.max(0.18, dur * 0.92)
+          });
+        });
+      }
+    }));
+
+    soundEngine.startSequenceScheduler(scheduledEvents, true, () => {
+      setMidiSeqPlaying(false);
+    });
+
+    let rafId = 0;
+    let lastStep = -1;
+    const pollPlayhead = () => {
+      const currentStep = soundEngine.getSequencePlayheadStep();
+      if (currentStep >= 0 && currentStep !== lastStep) {
+        lastStep = currentStep;
+        setMidiSeqActiveIdx(currentStep);
+        const stepObj = midiSequenceSteps[currentStep];
+        if (stepObj && stepObj.notes.length > 0) {
+          setActiveMidiNotes(new Set(stepObj.notes));
+        }
+        // Auto-window chunked step view so long MIDI files never render > 60 DOM pills at once
+        if (currentStep < midiSeqWindowStart || currentStep >= midiSeqWindowStart + 48) {
+          setMidiSeqWindowStart(Math.floor(currentStep / 48) * 48);
+        }
+      }
+      if (soundEngine.isSequenceRunning()) {
+        rafId = requestAnimationFrame(pollPlayhead);
+      }
+    };
+    rafId = requestAnimationFrame(pollPlayhead);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      soundEngine.stopSequenceScheduler();
+    };
+  }, [midiSeqPlaying, midiSequenceSteps]);
 
   const selectedDeviceRef = React.useRef<string>(selectedDevice);
   React.useEffect(() => {

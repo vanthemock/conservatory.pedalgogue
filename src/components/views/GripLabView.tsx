@@ -1,10 +1,11 @@
 import React from 'react';
 import { GripCandidate } from '../../types/pedalSteel';
-import { Chord, PedalSteelGuitar, CHROMATIC_SHARP, chordSlotToNnsItem } from '../../utils/musicTheory';
+import { Chord, Note, PedalSteelGuitar, CHROMATIC_SHARP, chordSlotToNnsItem } from '../../utils/musicTheory';
 import { getChromaticDegreeMeta } from '../../utils/chartStudioEngine';
 import { soundEngine } from '../../services/soundEngine';
 import { VerticalGripSlice } from '../VerticalGripSlice';
 import { ModularSection, ModuleLayoutToolbar, useModuleLayout } from '../ModularSection';
+import { analyzeGripChordCandidates } from '../../utils/workspaceUxEngine';
 
 interface GripLabViewProps {
   psg: PedalSteelGuitar;
@@ -16,6 +17,12 @@ interface GripLabViewProps {
   onSelectLensChord: (chord: Chord) => void;
   onStampGripToTab: (grip: GripCandidate, label?: string) => void;
   onStampGripToChart?: (grip: GripCandidate, label?: string) => void;
+}
+
+interface QueuedGripItem {
+  id: string;
+  label: string;
+  grip: GripCandidate;
 }
 
 const DEFAULT_GRIP_LAB_MODULES = ['selected_grip', 'direct_matches', 'rootless_matches'];
@@ -32,6 +39,11 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
   onStampGripToChart
 }) => {
   const [gripKeyCenter, setGripKeyCenter] = React.useState<string>('G');
+  const [bassContextRoot, setBassContextRoot] = React.useState<string | null>(null);
+  const [rhythmChordType, setRhythmChordType] = React.useState<string>('M');
+  const [playBassRootWithGrip, setPlayBassRootWithGrip] = React.useState<boolean>(true);
+  const [queuedGrips, setQueuedGrips] = React.useState<QueuedGripItem[]>([]);
+  const [dragQueueIdx, setDragQueueIdx] = React.useState<number | null>(null);
   const layout = useModuleLayout('grip_lab', DEFAULT_GRIP_LAB_MODULES);
 
   const sKeys = Object.keys(selectedStrings).map(Number).sort((a, b) => a - b);
@@ -117,7 +129,6 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
     rootlessMatches.sort((a, b) => b.score - a.score);
   }
 
-  const effectiveLens = activeLensChord || directMatches[0]?.chord || rootlessMatches[0]?.chord || null;
   const activeMechs = Object.keys(psg.actuated).filter(m => psg.actuated[m]);
   const activeMechLabel = activeMechs.join(' + ') || 'Open';
 
@@ -150,16 +161,49 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
     };
   };
 
+  // Compute Bass / Rhythm Section Context harmonic interpretations when bassContextRoot is set
+  const rawGripForContext = buildGripCandidateForLens(activeLensChord);
+  const bassContextCandidates = React.useMemo(() => {
+    if (!bassContextRoot || !rawGripForContext || activeEntries.length < 2) return [];
+    return analyzeGripChordCandidates({
+      grip: rawGripForContext,
+      psg,
+      keyRoot: gripKeyCenter,
+      bassContextRoot,
+      rhythmChordType
+    }).filter(opt => opt.kind === 'bass_context');
+  }, [bassContextRoot, rhythmChordType, rawGripForContext, psg, gripKeyCenter, activeEntries.length]);
+
+  const effectiveLens =
+    (bassContextRoot && bassContextCandidates[0]?.chord) ||
+    activeLensChord ||
+    directMatches[0]?.chord ||
+    rootlessMatches[0]?.chord ||
+    null;
+
   const activeGripCandidate = buildGripCandidateForLens(effectiveLens);
 
+  const auditionGripWithOptionalBass = (cand: GripCandidate) => {
+    soundEngine.init();
+    if (bassContextRoot && playBassRootWithGrip) {
+      soundEngine.playWalkingBassNote(new Note(`${bassContextRoot}2`), 1.15);
+    }
+    soundEngine.strumGrip(cand.notesData || psg.getNotesAt(cand.fret), cand.strings);
+  };
+
+  // Nudge fret -1f / +1f smoothly across the 12th-fret boundary (0..24) while preserving actuated pedals/levers
   const handleSlideGrip = (delta: number) => {
-    if (!sKeys.length) return;
-    const nextMap: Record<number, number> = {};
-    sKeys.forEach(k => {
-      nextMap[k] = Math.max(0, Math.min(24, selectedStrings[k] + delta));
-    });
-    onSelectStrings(nextMap);
-    onFretChange(Math.max(0, Math.min(24, highlightedFret + delta)));
+    const preservedActuated = { ...psg.actuated };
+    const nextFret = Math.max(0, Math.min(24, highlightedFret + delta));
+    if (sKeys.length > 0) {
+      const nextMap: Record<number, number> = {};
+      sKeys.forEach(k => {
+        nextMap[k] = Math.max(0, Math.min(24, selectedStrings[k] + delta));
+      });
+      onSelectStrings(nextMap);
+    }
+    psg.applyActuatedState(preservedActuated);
+    onFretChange(nextFret);
   };
 
   const handleQuickGrab = (indices: number[]) => {
@@ -168,6 +212,63 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
       if (idx < psg.notes.length) nextMap[idx] = highlightedFret;
     });
     onSelectStrings(nextMap);
+  };
+
+  const handleQueueCurrentGrip = () => {
+    if (!activeGripCandidate) return;
+    const label = bassContextRoot && bassContextCandidates[0]
+      ? bassContextCandidates[0].chordSymbol
+      : effectiveLens?.name || `F${activeGripCandidate.fret} (${activeGripCandidate.mechLabel})`;
+    setQueuedGrips(prev => [
+      ...prev,
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        label,
+        grip: {
+          ...activeGripCandidate,
+          strings: [...activeGripCandidate.strings],
+          stringFrets: activeGripCandidate.stringFrets ? [...activeGripCandidate.stringFrets] : undefined,
+          mechList: [...activeGripCandidate.mechList]
+        }
+      }
+    ]);
+  };
+
+  const renderStringSparkline = (grip: GripCandidate) => {
+    const total = psg.notes.length;
+    return (
+      <svg
+        viewBox={`0 0 64 ${total * 4 + 4}`}
+        className="w-16 h-10 rounded bg-slate-950 border border-slate-800 shrink-0"
+        aria-label="10-line string voicing sparkline"
+      >
+        {Array.from({ length: total }, (_, sIdx) => {
+          const y = 3 + sIdx * 4;
+          const role = grip.strings[sIdx];
+          const isActive = Boolean(role);
+          return (
+            <g key={sIdx}>
+              <line
+                x1={4}
+                y1={y}
+                x2={60}
+                y2={y}
+                stroke={isActive ? '#38bdf8' : '#334155'}
+                strokeWidth={isActive ? 1.8 : 0.75}
+              />
+              {isActive && (
+                <circle
+                  cx={32}
+                  cy={y}
+                  r={2.1}
+                  fill={role === 'R' ? '#f59e0b' : '#10b981'}
+                />
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    );
   };
 
   const renderModule = (modId: string, idx: number) => {
@@ -223,14 +324,14 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                   bassStringIdx={activeGripCandidate.bassStringIdx}
                   compact={false}
                   isSelected={true}
-                  label={effectiveLens ? effectiveLens.name : 'Custom Grip'}
-                  onStrum={() => {
-                    soundEngine.init();
-                    soundEngine.strumGrip(
-                      activeGripCandidate.notesData || psg.getNotesAt(activeGripCandidate.fret),
-                      activeGripCandidate.strings
-                    );
-                  }}
+                  label={
+                    bassContextRoot && bassContextCandidates[0]
+                      ? bassContextCandidates[0].chordSymbol
+                      : effectiveLens
+                      ? effectiveLens.name
+                      : 'Custom Grip'
+                  }
+                  onStrum={() => auditionGripWithOptionalBass(activeGripCandidate)}
                   onStampToTab={() => onStampGripToTab(activeGripCandidate, effectiveLens?.name)}
                   onStampToChart={
                     onStampGripToChart
@@ -238,6 +339,56 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                       : undefined
                   }
                 />
+              )}
+
+              {/* Bass / Rhythm Section Context Live Harmonic Function Readout */}
+              {bassContextRoot && (
+                <div
+                  data-testid="grip-lab-bass-context-results"
+                  className="flex-1 min-w-[260px] p-3.5 rounded-xl bg-indigo-950/35 border border-indigo-500/50 space-y-2 font-mono text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-indigo-300 uppercase tracking-wider">
+                      🎸 Over {bassContextRoot} Bass / Rhythm Context
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-indigo-900/70 text-[10px] text-amber-300 font-bold">
+                      Band Root: {bassContextRoot}
+                    </span>
+                  </div>
+                  {bassContextCandidates.length === 0 ? (
+                    <p className="text-slate-300 text-[11px]">
+                      Selected grip pitches form a polychord / tension cluster against {bassContextRoot} bass.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="text-sm font-extrabold text-white">
+                        {bassContextCandidates[0].chordSymbol}
+                      </div>
+                      <p className="text-[11px] text-indigo-200">
+                        {bassContextCandidates[0].contextSummary}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {bassContextCandidates.slice(0, 4).map(opt => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              onSelectLensChord(opt.chord);
+                              if (activeGripCandidate) auditionGripWithOptionalBass(activeGripCandidate);
+                            }}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                              effectiveLens?.name === opt.chord.name
+                                ? 'bg-indigo-600 border-indigo-300 text-white'
+                                : 'bg-slate-900 hover:bg-indigo-900/60 border-slate-700 text-indigo-200'
+                            }`}
+                          >
+                            {opt.dropdownLabel}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -302,13 +453,11 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                     label={m.chord.name}
                     onSelect={() => {
                       onSelectLensChord(m.chord);
-                      soundEngine.init();
-                      soundEngine.strumGrip(matchCand.notesData || psg.getNotesAt(matchCand.fret), matchCand.strings);
+                      auditionGripWithOptionalBass(matchCand);
                     }}
                     onStrum={() => {
                       onSelectLensChord(m.chord);
-                      soundEngine.init();
-                      soundEngine.strumGrip(matchCand.notesData || psg.getNotesAt(matchCand.fret), matchCand.strings);
+                      auditionGripWithOptionalBass(matchCand);
                     }}
                     onStampToTab={() => onStampGripToTab(matchCand, m.chord.name)}
                     onStampToChart={
@@ -382,13 +531,11 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                     label={`${m.chord.name} (no R)`}
                     onSelect={() => {
                       onSelectLensChord(m.chord);
-                      soundEngine.init();
-                      soundEngine.strumGrip(matchCand.notesData || psg.getNotesAt(matchCand.fret), matchCand.strings);
+                      auditionGripWithOptionalBass(matchCand);
                     }}
                     onStrum={() => {
                       onSelectLensChord(m.chord);
-                      soundEngine.init();
-                      soundEngine.strumGrip(matchCand.notesData || psg.getNotesAt(matchCand.fret), matchCand.strings);
+                      auditionGripWithOptionalBass(matchCand);
                     }}
                     onStampToTab={() => onStampGripToTab(matchCand, m.chord.name)}
                     onStampToChart={
@@ -428,13 +575,13 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap font-mono">
+          <div className="flex items-center gap-2 flex-wrap font-mono">
             <div
-              className="flex items-center gap-1.5 mr-2 px-2 py-0.5 rounded-md bg-amber-950/30 border border-amber-500/30"
+              className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-amber-950/30 border border-amber-500/30"
               title="Select the Song Key to see how each matched grip functions as a Nashville Number (1–7) and Roman Numeral (I–vii°)"
             >
               <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                Song Key (NNS / Roman):
+                Song Key:
               </span>
               <select
                 value={gripKeyCenter}
@@ -449,41 +596,82 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                 ))}
               </select>
             </div>
-            <span className="text-xs font-semibold text-slate-400 mr-1" title="1-click right-hand string grab presets at the highlighted fret">
-              Quick Grabs:
-            </span>
-            {[
-              { label: 'S3·4·5', str: [2, 3, 4], tip: 'Select upper 3-string triad grab (Strings 3, 4, 5)' },
-              { label: 'S4·5·6', str: [3, 4, 5], tip: 'Select mid-register 3-string triad grab (Strings 4, 5, 6)' },
-              { label: 'S5·6·8', str: [4, 5, 7], tip: 'Select classic open-voiced triad grab (Strings 5, 6, 8)' },
-              { label: 'S3·4·5·6', str: [2, 3, 4, 5], tip: 'Select adjacent 4-string right-hand grab (Strings 3, 4, 5, 6)' },
-              { label: 'S3·5·6·8', str: [2, 4, 5, 7], tip: 'Select wide 4-string chord grab (Strings 3, 5, 6, 8)' }
-            ].map(qg => (
-              <button
-                key={qg.label}
-                type="button"
-                onClick={() => handleQuickGrab(qg.str)}
-                title={qg.tip}
-                className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-emerald-300 cursor-pointer"
-              >
-                {qg.label}
-              </button>
-            ))}
+
+            {/* Distinct 3-String Triads vs 4-String Voicings Quick Grabs */}
+            <div
+              data-testid="grip-lab-triad-grabs"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800"
+            >
+              <span className="text-[10px] font-bold uppercase text-emerald-400 mr-0.5">
+                3-Str Triads:
+              </span>
+              {[
+                { label: 'S3·4·5', str: [2, 3, 4], tip: 'Select upper 3-string triad grab (Strings 3, 4, 5)' },
+                { label: 'S4·5·6', str: [3, 4, 5], tip: 'Select mid-register 3-string triad grab (Strings 4, 5, 6)' },
+                { label: 'S5·6·8', str: [4, 5, 7], tip: 'Select classic open-voiced triad grab (Strings 5, 6, 8)' }
+              ].map(qg => (
+                <button
+                  key={qg.label}
+                  type="button"
+                  onClick={() => handleQuickGrab(qg.str)}
+                  title={qg.tip}
+                  className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-emerald-900/50 border border-emerald-500/30 text-xs font-bold text-emerald-300 cursor-pointer"
+                >
+                  {qg.label}
+                </button>
+              ))}
+            </div>
+
+            <div
+              data-testid="grip-lab-4note-grabs"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800"
+            >
+              <span className="text-[10px] font-bold uppercase text-sky-400 mr-0.5">
+                4-Str Voicings:
+              </span>
+              {[
+                { label: 'S3·4·5·6', str: [2, 3, 4, 5], tip: 'Select adjacent 4-string right-hand grab (Strings 3, 4, 5, 6)' },
+                { label: 'S3·5·6·8', str: [2, 4, 5, 7], tip: 'Select wide 4-string chord grab (Strings 3, 5, 6, 8)' }
+              ].map(qg => (
+                <button
+                  key={qg.label}
+                  type="button"
+                  onClick={() => handleQuickGrab(qg.str)}
+                  title={qg.tip}
+                  className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-sky-900/50 border border-sky-500/30 text-xs font-bold text-sky-300 cursor-pointer"
+                >
+                  {qg.label}
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
+              data-testid="grip-lab-nudge-down"
               onClick={() => handleSlideGrip(-1)}
               className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-sky-300 cursor-pointer"
-              title="Slide selected grip down 1 fret"
+              title="Slide selected grip down 1 fret (preserves active pedals across 12th fret)"
             >
               ◀ -1f
             </button>
             <button
               type="button"
+              data-testid="grip-lab-nudge-up"
               onClick={() => handleSlideGrip(1)}
               className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-sky-300 cursor-pointer"
-              title="Slide selected grip up 1 fret"
+              title="Slide selected grip up 1 fret (preserves active pedals across 12th fret)"
             >
               +1f ▶
+            </button>
+            <button
+              type="button"
+              data-testid="grip-lab-queue-grip-btn"
+              onClick={handleQueueCurrentGrip}
+              disabled={!activeGripCandidate}
+              title="Save/Queue this grip card below to compare sparklines or reorder before stamping to Tab Writer"
+              className="px-2.5 py-1 rounded-md bg-emerald-950/80 hover:bg-emerald-800 disabled:opacity-40 border border-emerald-500/40 text-xs font-bold text-emerald-300 cursor-pointer"
+            >
+              + Queue Grip ({queuedGrips.length})
             </button>
             <button
               type="button"
@@ -520,6 +708,174 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
           </div>
         </div>
 
+        {/* Manual Bass / Rhythm Section Context Bar */}
+        <div
+          data-testid="grip-lab-bass-context-bar"
+          className="pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs font-mono"
+        >
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-300 px-2 py-0.5 rounded bg-indigo-950/60 border border-indigo-500/40">
+              Bass / Rhythm Section Context:
+            </span>
+            <button
+              type="button"
+              data-testid="bass-context-none-btn"
+              onClick={() => setBassContextRoot(null)}
+              className={`px-2.5 py-1 rounded text-xs font-bold cursor-pointer transition-colors ${
+                bassContextRoot === null
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+              }`}
+            >
+              Solo Steel (No Bass)
+            </button>
+            <div className="inline-flex items-center gap-0.5 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+              {CHROMATIC_SHARP.map(r => (
+                <button
+                  key={r}
+                  type="button"
+                  data-testid={`bass-context-root-${r}`}
+                  onClick={() => {
+                    setBassContextRoot(r);
+                    if (playBassRootWithGrip) {
+                      soundEngine.init();
+                      soundEngine.playWalkingBassNote(new Note(`${r}2`), 0.85);
+                    }
+                  }}
+                  title={`Analyze active grip over a ${r} Bass / Rhythm Section root`}
+                  className={`px-2 py-0.5 rounded text-xs font-bold cursor-pointer transition-colors ${
+                    bassContextRoot === r
+                      ? 'bg-indigo-500 text-white shadow-xs'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+
+            {bassContextRoot && (
+              <>
+                <select
+                  data-testid="bass-context-rhythm-quality"
+                  value={rhythmChordType}
+                  onChange={e => setRhythmChordType(e.target.value)}
+                  className="px-2 py-1 rounded bg-slate-900 border border-indigo-500/40 text-indigo-200 text-xs"
+                  title="Optional Rhythm Section Chord Quality"
+                >
+                  <option value="M">{bassContextRoot} Major</option>
+                  <option value="m">{bassContextRoot} Minor</option>
+                  <option value="dom7">{bassContextRoot}7 (Dom7)</option>
+                  <option value="M7">{bassContextRoot}Maj7</option>
+                  <option value="m7">{bassContextRoot}m7</option>
+                  <option value="maj9">{bassContextRoot}Maj9</option>
+                  <option value="dom9">{bassContextRoot}9</option>
+                  <option value="m9">{bassContextRoot}m9</option>
+                </select>
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-indigo-200 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={playBassRootWithGrip}
+                    onChange={e => setPlayBassRootWithGrip(e.target.checked)}
+                    className="rounded text-indigo-500"
+                  />
+                  <span>Sound {bassContextRoot}2 Bass Note on Strum</span>
+                </label>
+              </>
+            )}
+          </div>
+          <span className="text-[11px] text-slate-400 hidden xl:inline">
+            See how rootless upper-structure triads (e.g. Em over C bass = CMaj7) function over the band
+          </span>
+        </div>
+
+        {/* Saved / Queued Grips Tray with 10-Line Sparkline & Drag-and-Drop Reordering */}
+        {queuedGrips.length > 0 && (
+          <div
+            data-testid="grip-lab-saved-queue"
+            className="pt-2.5 border-t border-slate-800/80 space-y-2 font-mono text-xs"
+          >
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[11px] font-bold uppercase text-emerald-300">
+                Queued Grip Lab Voicings ({queuedGrips.length}) — Drag cards to reorder before stamping to Tab:
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="stamp-all-queued-grips-btn"
+                  onClick={() => {
+                    queuedGrips.forEach(item => onStampGripToTab(item.grip, item.label));
+                  }}
+                  className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold cursor-pointer"
+                >
+                  + Stamp All ({queuedGrips.length}) to Tab
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQueuedGrips([])}
+                  className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-400 hover:text-rose-300 cursor-pointer"
+                >
+                  Clear Queue
+                </button>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              {queuedGrips.map((item, qIdx) => (
+                <div
+                  key={item.id}
+                  data-testid={`queued-grip-card-${qIdx}`}
+                  draggable
+                  onDragStart={() => setDragQueueIdx(qIdx)}
+                  onDragOver={e => e.preventDefault()}
+                  onDrop={() => {
+                    if (dragQueueIdx === null || dragQueueIdx === qIdx) return;
+                    setQueuedGrips(prev => {
+                      const next = [...prev];
+                      const [moved] = next.splice(dragQueueIdx, 1);
+                      next.splice(qIdx, 0, moved);
+                      return next;
+                    });
+                    setDragQueueIdx(null);
+                  }}
+                  className="p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-emerald-500/60 flex items-center gap-2.5 cursor-grab active:cursor-grabbing"
+                  title="Drag to reorder queued grip, or click to audition"
+                >
+                  {renderStringSparkline(item.grip)}
+                  <div className="space-y-0.5">
+                    <div className="font-bold text-white">{qIdx + 1}. {item.label}</div>
+                    <div className="text-[10px] text-amber-300">
+                      Fret {item.grip.fret} · {item.grip.mechLabel}
+                    </div>
+                    <div className="flex items-center gap-1 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => auditionGripWithOptionalBass(item.grip)}
+                        className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-sky-600 text-[10px] text-white cursor-pointer"
+                      >
+                        Hear
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onStampGripToTab(item.grip, item.label)}
+                        className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-[10px] text-amber-300 cursor-pointer"
+                      >
+                        +Tab
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQueuedGrips(prev => prev.filter((_, i) => i !== qIdx))}
+                        className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-rose-900 text-[10px] text-slate-400 hover:text-white cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <ModuleLayoutToolbar
           label="Grip Lab Modules"
           onExpandAll={layout.expandAll}
@@ -535,3 +891,4 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
     </div>
   );
 };
+

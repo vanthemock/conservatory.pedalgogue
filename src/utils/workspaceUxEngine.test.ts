@@ -265,12 +265,48 @@ test('frozen Progression Lab voicing editor activates/deactivates voices, alters
   });
   const syncedPedal = syncSlotChordFromAlteredGrip({
     grip: rawPedalGrip,
-    currentSlot: slot,
+    slot,
     psg,
     keyRoot: 'C'
   });
   assert.equal(syncedPedal.nextSlot.root, 'C');
   assert.equal(syncedPedal.nextSlot.type, 'm');
+});
+
+test('analyzeGripChordCandidates computes functional upper-structure chord and interval roles over external Bass / Rhythm Section Context', () => {
+  const psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT);
+  // On C6 Fret 0, S2 (E4, idx 1), S4 (A3, idx 3), S5 (G3, idx 4), S6 (E3, idx 5):
+  // Let's pick an E minor triad on C6 Fret 7: or on Fret 0 let's pick C-E-G-A (Am7 / C6) over F bass -> FMaj9!
+  const grip = {
+    fret: 0,
+    isSlant: false,
+    mechList: [] as string[],
+    mechLabel: 'Open',
+    strings: [0, 0, 'R', 'M6', 'P5', 'M3', 0, 0, 0, 0] as (string | number)[],
+    stringFrets: [null, null, 0, 0, 0, 0, null, null, null, null] as (number | null)[],
+    notesData: psg.getNotesAt(0),
+    bassStringIdx: 5
+  };
+
+  // C4, A3, G3, E3 over an F Bass Root -> F Major 9 (F - A - C - E - G -> M3, P5, M7, M9)
+  const overFBass = analyzeGripChordCandidates({
+    grip,
+    psg,
+    keyRoot: 'F',
+    bassContextRoot: 'F',
+    rhythmChordType: 'maj9'
+  });
+
+  assert.ok(overFBass.length > 0);
+  const topMatch = overFBass[0];
+  assert.equal(topMatch.kind, 'bass_context');
+  assert.equal(topMatch.root, 'F');
+  assert.equal(topMatch.type, 'maj9');
+  assert.ok(topMatch.stringRolesMap);
+  assert.equal(topMatch.stringRolesMap?.[2], 'P5'); // C4 is P5 of F
+  assert.equal(topMatch.stringRolesMap?.[3], 'M3'); // A3 is M3 of F
+  assert.equal(topMatch.stringRolesMap?.[4], 'M9'); // G3 is M9 of F
+  assert.equal(topMatch.stringRolesMap?.[5], 'M7'); // E3 is M7 of F
 });
 
 

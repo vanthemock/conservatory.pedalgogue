@@ -815,6 +815,86 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
     }
   }, [chartFretboardSteps, activeMeasureIdx, isPlayingChart]);
 
+  const [draggedGripMeasureId, setDraggedGripMeasureId] = React.useState<string | null>(null);
+  const [dragOverMeasureId, setDragOverMeasureId] = React.useState<string | null>(null);
+
+  const handleMoveOrSwapStampedGrip = React.useCallback(
+    (sourceMeasureId: string, targetMeasureId: string) => {
+      if (!sourceMeasureId || !targetMeasureId || sourceMeasureId === targetMeasureId) return;
+      let sourceGrip: NnsStampedGrip | null = null;
+      let targetGrip: NnsStampedGrip | null = null;
+      for (const r of doc.rows) {
+        for (const m of r.measures) {
+          if (m.id === sourceMeasureId) sourceGrip = m.stampedGrip || null;
+          if (m.id === targetMeasureId) targetGrip = m.stampedGrip || null;
+        }
+      }
+      if (!sourceGrip) return;
+      const updatedRows = doc.rows.map(r => ({
+        ...r,
+        measures: r.measures.map(m => {
+          if (m.id === sourceMeasureId) {
+            return { ...m, stampedGrip: targetGrip };
+          }
+          if (m.id === targetMeasureId) {
+            return { ...m, stampedGrip: sourceGrip };
+          }
+          return m;
+        })
+      }));
+      updateDoc({ ...doc, rows: updatedRows });
+      setSelectedMeasureId(targetMeasureId);
+      const targetMeas = flatMeasures.find(m => m.id === targetMeasureId);
+      if (targetMeas) {
+        setSelectedChordId(targetMeas.chords[0]?.id || null);
+      }
+      flashLibraryStatus(
+        targetGrip
+          ? 'Swapped stamped grips between measures.'
+          : 'Moved stamped grip to target measure.'
+      );
+    },
+    [doc, flatMeasures]
+  );
+
+  // Keyboard arrow-key navigation across NnsMeasures (syncs Fretboard & Pedal Bay automatically)
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (isInspectorModalOpen) return;
+      const activeEl = document.activeElement;
+      if (
+        activeEl &&
+        (activeEl.tagName === 'INPUT' ||
+          activeEl.tagName === 'TEXTAREA' ||
+          activeEl.tagName === 'SELECT' ||
+          (activeEl as HTMLElement).isContentEditable)
+      ) {
+        return;
+      }
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      if (flatMeasures.length === 0) return;
+
+      e.preventDefault();
+      let nextIdx = activeMeasureIdx;
+      if (e.key === 'ArrowLeft') {
+        nextIdx = Math.max(0, activeMeasureIdx - 1);
+      } else if (e.key === 'ArrowRight') {
+        nextIdx = Math.min(flatMeasures.length - 1, activeMeasureIdx + 1);
+      } else if (e.key === 'ArrowUp') {
+        nextIdx = Math.max(0, activeMeasureIdx - 4);
+      } else if (e.key === 'ArrowDown') {
+        nextIdx = Math.min(flatMeasures.length - 1, activeMeasureIdx + 4);
+      }
+      const nextMeas = flatMeasures[nextIdx];
+      if (nextMeas) {
+        setSelectedMeasureId(nextMeas.id);
+        setSelectedChordId(nextMeas.chords[0]?.id || null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [flatMeasures, activeMeasureIdx, isInspectorModalOpen]);
+
   // Sync main fingerboard when selecting a measure in Chart Writer (while frozen)
   React.useEffect(() => {
     if (isPlayingChart) return;
@@ -2980,19 +3060,45 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                           )}
 
                           <div
+                            data-testid={`nns-measure-cell-${rIdx * 4 + mIdx + 1}`}
                             onClick={() => {
                               setSelectedMeasureId(meas.id);
                               setSelectedChordId(meas.chords[0]?.id || null);
                             }}
+                            onDragOver={e => {
+                              if (draggedGripMeasureId && draggedGripMeasureId !== meas.id) {
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = 'move';
+                                if (dragOverMeasureId !== meas.id) {
+                                  setDragOverMeasureId(meas.id);
+                                }
+                              }
+                            }}
+                            onDragLeave={() => {
+                              if (dragOverMeasureId === meas.id) {
+                                setDragOverMeasureId(null);
+                              }
+                            }}
+                            onDrop={e => {
+                              e.preventDefault();
+                              const srcId = draggedGripMeasureId || e.dataTransfer.getData('text/plain');
+                              if (srcId && srcId !== meas.id) {
+                                handleMoveOrSwapStampedGrip(srcId, meas.id);
+                              }
+                              setDraggedGripMeasureId(null);
+                              setDragOverMeasureId(null);
+                            }}
                             className={`nns-measure-cell flex-1 min-w-0 relative px-2 py-2.5 rounded-lg flex flex-col justify-between min-h-[108px] cursor-pointer transition-all ${
-                              isPlayingThis
+                              dragOverMeasureId === meas.id
+                                ? 'bg-emerald-950/50 border-2 border-dashed border-emerald-400 ring-2 ring-emerald-400/70'
+                                : isPlayingThis
                                 ? 'bg-emerald-950/40 border border-emerald-400 shadow-lg ring-1 ring-emerald-400'
                                 : isPaperPreview
                                 ? isSel
-                                  ? 'bg-amber-50/70 border border-dashed border-amber-500'
+                                  ? 'bg-amber-50/70 border-2 border-dashed border-amber-500'
                                   : 'bg-transparent border border-transparent hover:border-slate-300'
                                 : isSel
-                                ? 'bg-slate-900 border border-amber-500 shadow-md ring-1 ring-amber-500/50'
+                                ? 'bg-slate-900 border-2 border-amber-400 shadow-[0_0_16px_rgba(245,158,11,0.28)] ring-2 ring-amber-400/70'
                                 : 'bg-slate-950/90 border border-slate-800 hover:border-slate-700'
                             } ${
                               meas.boxed
@@ -3002,6 +3108,15 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                 : ''
                             }`}
                           >
+                            {/* Floating "Linked to Neck" Badge on Selected Measure */}
+                            {isSel && !isPaperPreview && (
+                              <div
+                                data-testid="nns-linked-to-neck-badge"
+                                className="no-print absolute -top-2.5 left-2 z-20 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[8.5px] font-mono font-black uppercase tracking-wider shadow-sm pointer-events-none"
+                              >
+                                <span>● Linked to Neck</span>
+                              </div>
+                            )}
                             {/* Engraved Rehearsal Mark [A], 1st/2nd Ending Volta Bracket, Tempo Text & Roadmap Mark */}
                             {(meas.rehearsalMark || meas.endingNum || meas.tempoText || meas.roadmapMark) && (
                               <div className="flex items-center justify-between gap-1 -mt-1.5 mb-1 flex-wrap">
@@ -3667,9 +3782,29 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                             {meas.stampedGrip &&
                               (scoreViewFilter === 'full' || scoreViewFilter === 'steel_arranger') && (
                                 <div
-                                  className="mt-2 flex justify-center"
+                                  data-testid={`nns-stamped-grip-${meas.id}`}
+                                  draggable={!isPaperPreview}
+                                  onDragStart={e => {
+                                    e.stopPropagation();
+                                    setDraggedGripMeasureId(meas.id);
+                                    e.dataTransfer.effectAllowed = 'move';
+                                    e.dataTransfer.setData('text/plain', meas.id);
+                                  }}
+                                  onDragEnd={() => {
+                                    setDraggedGripMeasureId(null);
+                                    setDragOverMeasureId(null);
+                                  }}
+                                  className={`mt-2 flex flex-col items-center cursor-grab active:cursor-grabbing transition-opacity ${
+                                    draggedGripMeasureId === meas.id ? 'opacity-50' : 'opacity-100'
+                                  }`}
                                   onClick={e => e.stopPropagation()}
+                                  title="Drag to move or swap this stamped chord grip onto another measure"
                                 >
+                                  {!isPaperPreview && (
+                                    <div className="no-print mb-0.5 text-[8px] font-mono font-bold text-slate-400 hover:text-amber-300 uppercase tracking-wider select-none">
+                                      ⠿ Drag Grip
+                                    </div>
+                                  )}
                                   <VerticalGripSlice
                                     fret={meas.stampedGrip.fret}
                                     isSlant={meas.stampedGrip.isSlant}

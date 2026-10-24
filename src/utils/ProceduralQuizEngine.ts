@@ -1098,10 +1098,10 @@ export function generateProceduralQuizQuestion(params: {
     const chord1 = new Chord(keyCenter, 'M');
     const subdomRoot = new Note(`${keyCenter}3`).addHalfSteps(5).getName();
     const relMinRoot = new Note(`${keyCenter}3`).addHalfSteps(9).getName();
-    const targetSpec =
-      Math.random() < 0.5
-        ? { chord: new Chord(subdomRoot, 'M'), roleLabel: `IV (${subdomRoot} Major)` }
-        : { chord: new Chord(relMinRoot, 'm'), roleLabel: `vi (${relMinRoot} Minor)` };
+    const candidateTargets = shuffle([
+      { chord: new Chord(subdomRoot, 'M'), roleLabel: `IV (${subdomRoot} Major)` },
+      { chord: new Chord(relMinRoot, 'm'), roleLabel: `vi (${relMinRoot} Minor)` }
+    ]);
 
     const openPositions = findErgonomicQuizChordPositions(chord1, psg, 11).filter(
       p => p.actuators.length === 0
@@ -1114,13 +1114,56 @@ export function generateProceduralQuizQuestion(params: {
       return generateProceduralQuizQuestion({ ...params, category: 'dynamic-grip' });
     }
 
-    // Find a target chord voicing within ±1 fret of startPos.fret that uses at least 1 pedal/lever
-    const allTargetPos = findErgonomicQuizChordPositions(targetSpec.chord, psg, 12);
-    const stationaryMatches = allTargetPos.filter(
-      tp => Math.abs(tp.fret - startPos.fret) <= 1 && tp.actuators.length > 0
-    );
-    const chosenTarget =
-      stationaryMatches.length > 0 ? stationaryMatches[0] : allTargetPos[0];
+    let targetSpec = candidateTargets[0];
+    let chosenTarget: ErgonomicQuizChordVoicing | undefined;
+
+    for (const candSpec of candidateTargets) {
+      const allTargetPos = findErgonomicQuizChordPositions(candSpec.chord, psg, 12);
+      const validStationaryMatches = allTargetPos.filter(tp => {
+        if (Math.abs(tp.fret - startPos.fret) > 1 || tp.actuators.length === 0) return false;
+        const stringsMask: (string | number)[] = Array(psg.notes.length).fill(0);
+        tp.activeStringIndices.forEach(sIdx => {
+          stringsMask[sIdx] = 'R';
+        });
+        return validateSameFretVoiceLeadingPivot({
+          psg,
+          fret: tp.fret,
+          gripStrings: stringsMask,
+          startingMechs: startPos.actuators,
+          requiredMechs: tp.actuators,
+          targetChord: candSpec.chord
+        }).valid;
+      });
+
+      if (validStationaryMatches.length > 0) {
+        // Prefer exact same-fret stationary pivots first
+        const exactSameFret = validStationaryMatches.filter(tp => tp.fret === startPos.fret);
+        chosenTarget = exactSameFret.length > 0 ? exactSameFret[0] : validStationaryMatches[0];
+        targetSpec = candSpec;
+        break;
+      }
+
+      const fallbackValidated = allTargetPos.filter(tp => {
+        if (tp.actuators.length === 0) return false;
+        const stringsMask: (string | number)[] = Array(psg.notes.length).fill(0);
+        tp.activeStringIndices.forEach(sIdx => {
+          stringsMask[sIdx] = 'R';
+        });
+        return validateSameFretVoiceLeadingPivot({
+          psg,
+          fret: tp.fret,
+          gripStrings: stringsMask,
+          startingMechs: startPos.actuators,
+          requiredMechs: tp.actuators,
+          targetChord: candSpec.chord
+        }).valid;
+      });
+      if (fallbackValidated.length > 0 && !chosenTarget) {
+        chosenTarget = fallbackValidated[0];
+        targetSpec = candSpec;
+      }
+    }
+
     if (!chosenTarget) {
       return generateProceduralQuizQuestion({ ...params, category: 'dynamic-grip' });
     }
@@ -1695,3 +1738,162 @@ export function createDefaultQuizPsg(neckId: 'c6' | 'e9' = 'c6'): PedalSteelGuit
   }
   return new PedalSteelGuitar(DEFAULT_C6_COPEDENT, C6_EXCLUSIVITY);
 }
+
+/**
+ * Validates that a same-fret voice-leading pivot drill satisfies:
+ * a) The sounding pitches on the active highlighted strings (`grip.strings` where role is truthy)
+ *    in `startingMechs` are strictly different from `requiredMechs`, and do not already form `targetChord`.
+ * b) Every mechanism in the symmetric difference between `startingMechs` and `requiredMechs`
+ *    mutates at least one string index `sIdx` that is actively highlighted in `grip.strings[sIdx]`.
+ */
+export function validateSameFretVoiceLeadingPivot(params: {
+  psg: PedalSteelGuitar;
+  fret: number;
+  gripStrings?: (string | number)[];
+  strings?: (string | number)[];
+  stringFrets?: (number | null)[];
+  startingMechs: string[];
+  requiredMechs: string[];
+  targetChord?: Chord;
+}): {
+  valid: boolean;
+  startPitchClasses: number[];
+  targetPitchClasses: number[];
+  mutatedActiveStringIndices: number[];
+  irrelevantMechs: string[];
+} {
+  const {
+    psg,
+    fret,
+    gripStrings,
+    strings,
+    stringFrets,
+    startingMechs,
+    requiredMechs,
+    targetChord
+  } = params;
+
+  const resolvedStrings = gripStrings || strings || [];
+  const activeStringIndices: number[] = [];
+  resolvedStrings.forEach((role, sIdx) => {
+    if (role !== 0 && role !== '' && role !== null && role !== undefined) {
+      activeStringIndices.push(sIdx);
+    }
+  });
+
+  if (activeStringIndices.length === 0) {
+    return {
+      valid: false,
+      startPitchClasses: [],
+      targetPitchClasses: [],
+      mutatedActiveStringIndices: [],
+      irrelevantMechs: [...requiredMechs]
+    };
+  }
+
+  const startSet = new Set(startingMechs);
+  const reqSet = new Set(requiredMechs);
+  const diffMechs = [
+    ...startingMechs.filter(m => !reqSet.has(m)),
+    ...requiredMechs.filter(m => !startSet.has(m))
+  ];
+
+  // Must require at least one mechanism toggle
+  if (diffMechs.length === 0) {
+    return {
+      valid: false,
+      startPitchClasses: [],
+      targetPitchClasses: [],
+      mutatedActiveStringIndices: [],
+      irrelevantMechs: []
+    };
+  }
+
+  const startPsg = psg.getCopy();
+  const startAct: Record<string, boolean> = {};
+  startingMechs.forEach(m => { startAct[m] = true; });
+  startPsg.applyActuatedState(startAct);
+
+  const targetPsg = psg.getCopy();
+  const targetAct: Record<string, boolean> = {};
+  requiredMechs.forEach(m => { targetAct[m] = true; });
+  targetPsg.applyActuatedState(targetAct);
+
+  const startPitchClasses: number[] = [];
+  const targetPitchClasses: number[] = [];
+  const mutatedActiveStringIndices: number[] = [];
+
+  for (const sIdx of activeStringIndices) {
+    const f = stringFrets && stringFrets[sIdx] !== null && stringFrets[sIdx] !== undefined
+      ? stringFrets[sIdx]!
+      : fret;
+    const sNote = startPsg.getNoteAt(sIdx, f)?.note;
+    const tNote = targetPsg.getNoteAt(sIdx, f)?.note;
+    const sMidi = sNote ? sNote.num : -1;
+    const tMidi = tNote ? tNote.num : -1;
+    startPitchClasses.push(sNote ? sNote.getPitchClass() : -1);
+    targetPitchClasses.push(tNote ? tNote.getPitchClass() : -1);
+    if (sMidi !== tMidi) {
+      mutatedActiveStringIndices.push(sIdx);
+    }
+  }
+
+  // Every mechanism in diffMechs (and in requiredMechs) must affect at least one active string
+  const mechsToInspect = new Set([...diffMechs, ...requiredMechs]);
+  const irrelevantMechs: string[] = [];
+  const pedalMap = (psg as any).pedals || (psg as any).modifications || {};
+
+  mechsToInspect.forEach(mechId => {
+    const modDef = pedalMap[mechId];
+    if (!modDef) {
+      irrelevantMechs.push(mechId);
+      return;
+    }
+    const affectsActiveString = activeStringIndices.some(sIdx => {
+      const single = psg.getCopy();
+      single.applyActuatedState({ [mechId]: true });
+      const openCell = psg.getCopy();
+      openCell.applyActuatedState({});
+      const delta = (single.getNoteAt(sIdx, 0)?.delta ?? 0) - (openCell.getNoteAt(sIdx, 0)?.delta ?? 0);
+      return delta !== 0;
+    });
+    if (!affectsActiveString) {
+      irrelevantMechs.push(mechId);
+    }
+  });
+
+  // Check if starting state already voices targetChord on the active strings
+  let startAlreadyFormsTargetChord = false;
+  if (targetChord && typeof targetChord.contains === 'function') {
+    const startRoles = activeStringIndices.map(sIdx => {
+      const f = stringFrets && stringFrets[sIdx] !== null && stringFrets[sIdx] !== undefined
+        ? stringFrets[sIdx]!
+        : fret;
+      const cell = startPsg.getNoteAt(sIdx, f);
+      return cell?.note ? targetChord.contains(cell.note) : false;
+    });
+    const startRoleSet = new Set(startRoles.filter(Boolean));
+    const hasAllRoles = startRoles.every(Boolean);
+    const hasEssentials = (targetChord.essentialTones || []).every((t: string) => startRoleSet.has(t));
+    if (hasAllRoles && hasEssentials) {
+      startAlreadyFormsTargetChord = true;
+    }
+  }
+
+  const pitchesDiffer = mutatedActiveStringIndices.length > 0 &&
+    startPitchClasses.join(',') !== targetPitchClasses.join(',');
+
+  const valid =
+    pitchesDiffer &&
+    !startAlreadyFormsTargetChord &&
+    irrelevantMechs.length === 0;
+
+  return {
+    valid,
+    startPitchClasses,
+    targetPitchClasses,
+    mutatedActiveStringIndices,
+    irrelevantMechs
+  };
+}
+

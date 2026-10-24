@@ -787,7 +787,7 @@ export function formatHighlightedSelectionSummary(params: {
 
 export interface GripChordMatchOption {
   id: string;
-  kind: 'direct' | 'implied';
+  kind: 'direct' | 'implied' | 'bass_context';
   root: string;
   type: string;
   bass: string;
@@ -799,6 +799,8 @@ export interface GripChordMatchOption {
   dropdownLabel: string;
   score: number;
   chord: Chord;
+  stringRolesMap?: Record<number, string>;
+  contextSummary?: string;
 }
 
 const GRIP_MATCH_QUALITIES = [
@@ -819,7 +821,8 @@ const DIATONIC_DEGREE_QUALITIES: Record<string, string[]> = {
 
 /**
  * Analyzes an active GripCandidate using the same Direct + Rootless/Implied chord engine
- * as Grip Lab, enhanced with contextual harmonic scoring in the key and progression context.
+ * as Grip Lab, enhanced with contextual harmonic scoring in the key, progression context,
+ * or an explicit external Bass / Rhythm Section Context (`bassContextRoot`, `rhythmChordType`).
  */
 export function analyzeGripChordCandidates(params: {
   grip: GripCandidate;
@@ -828,8 +831,19 @@ export function analyzeGripChordCandidates(params: {
   currentSlot?: ChordSlot;
   prevSlot?: ChordSlot;
   nextSlot?: ChordSlot;
+  bassContextRoot?: string | null;
+  rhythmChordType?: string | null;
 }): GripChordMatchOption[] {
-  const { grip, psg, keyRoot = 'C', currentSlot, prevSlot, nextSlot } = params;
+  const {
+    grip,
+    psg,
+    keyRoot = 'C',
+    currentSlot,
+    prevSlot,
+    nextSlot,
+    bassContextRoot,
+    rhythmChordType
+  } = params;
   const tempPsg = psg.getCopy();
   const act: Record<string, boolean> = {};
   (grip.mechList || []).forEach(m => {
@@ -867,8 +881,8 @@ export function analyzeGripChordCandidates(params: {
     }
   });
 
-  // Single-note fallback
-  if (activeEntries.length === 1) {
+  // Single-note fallback when no external bass context is provided
+  if (activeEntries.length === 1 && !bassContextRoot) {
     const rName = activeEntries[0].note.getName();
     const c = new Chord(rName, 'M', 'R');
     const nns = chordSlotToNnsItem({ root: rName, type: 'M', bass: 'R' }, keyRoot);
@@ -888,7 +902,8 @@ export function analyzeGripChordCandidates(params: {
         invLabel: 'Root Note',
         dropdownLabel: `${c.name} — ${nnsLabel} (${degMeta.romanLabel} · ${degMeta.functionalRole})`,
         score: 50,
-        chord: c
+        chord: c,
+        stringRolesMap: { [activeEntries[0].stringIdx]: 'R' }
       }
     ];
   }
@@ -896,6 +911,7 @@ export function analyzeGripChordCandidates(params: {
   const uniquePCs = [...new Set(activeEntries.map(e => e.note.getPitchClass()))];
   const directOptions: GripChordMatchOption[] = [];
   const impliedOptions: GripChordMatchOption[] = [];
+  const bassContextOptions: GripChordMatchOption[] = [];
 
   const prevRootPC = prevSlot ? Note.pitchClassFromName(prevSlot.root) : null;
   const nextRootPC = nextSlot ? Note.pitchClassFromName(nextSlot.root) : null;
@@ -907,7 +923,8 @@ export function analyzeGripChordCandidates(params: {
     bassSpec: string,
     isRootInBass: boolean
   ): { bonus: number; nnsLabel: string; romanLabel: string; functionalRole: string } => {
-    const nns = chordSlotToNnsItem({ root: rootName, type: qual, bass: bassSpec }, keyRoot);
+    const effectiveKey = bassContextRoot || keyRoot;
+    const nns = chordSlotToNnsItem({ root: rootName, type: qual, bass: bassSpec }, effectiveKey);
     const degMeta = getChromaticDegreeMeta(nns.degree, nns.quality);
     const nnsLabel = `${nns.degree}${nns.quality}${nns.bassDegree ? `/${nns.bassDegree}` : ''}`;
     let bonus = 0;
@@ -919,7 +936,6 @@ export function analyzeGripChordCandidates(params: {
         bonus += 12;
       }
     } else if (['dom7', 'dom9', '7b9', '7alt'].includes(qual)) {
-      // Secondary dominant bonus
       bonus += 6;
     }
 
@@ -935,7 +951,7 @@ export function analyzeGripChordCandidates(params: {
       bonus += 7;
     }
 
-    // 4. Functional voice-leading with adjacent progression slots (circle of 5ths or stepwise)
+    // 4. Functional voice-leading with adjacent progression slots
     if (prevRootPC !== null) {
       const intervalFromPrev = ((prevRootPC - candRootPC) % 12 + 12) % 12;
       if (intervalFromPrev === 7 || intervalFromPrev === 5) bonus += 6;
@@ -943,7 +959,7 @@ export function analyzeGripChordCandidates(params: {
     }
     if (nextRootPC !== null) {
       const intervalToNext = ((candRootPC - nextRootPC) % 12 + 12) % 12;
-      if (intervalToNext === 7) bonus += 8; // V -> I resolution into next chord
+      if (intervalToNext === 7) bonus += 8;
       else if (intervalToNext === 5) bonus += 4;
     }
 
@@ -955,6 +971,66 @@ export function analyzeGripChordCandidates(params: {
     };
   };
 
+  // Evaluate over explicit external Bass / Rhythm Section Context if provided
+  if (bassContextRoot && CHROMATIC_SHARP.includes(bassContextRoot)) {
+    const bassRootPC = Note.pitchClassFromName(bassContextRoot);
+    const combinedPCs = [...new Set([bassRootPC, ...uniquePCs])];
+
+    GRIP_MATCH_QUALITIES.forEach(q => {
+      const c = new Chord(bassContextRoot, q, 'R');
+      const rolesForEntries = activeEntries.map(e => c.contains(e.note));
+      if (rolesForEntries.some(r => !r)) return;
+
+      const stringRolesMap: Record<number, string> = {};
+      activeEntries.forEach((e, idx) => {
+        stringRolesMap[e.stringIdx] = rolesForEntries[idx] as string;
+      });
+
+      const presentRoleSet = new Set(['R', ...(rolesForEntries as string[])]);
+      const hitEssentials = c.essentialTones.filter(req => presentRoleSet.has(req));
+      const totalTonesInDef = c.tones.length;
+
+      if (hitEssentials.length === c.essentialTones.length || (combinedPCs.length <= 3 && hitEssentials.length >= Math.min(2, c.essentialTones.length))) {
+        const gripIncludesRoot = uniquePCs.includes(bassRootPC);
+        const exactCompletenessBonus = presentRoleSet.size === totalTonesInDef ? 26 : 0;
+        const rhythmTypeMatchBonus = rhythmChordType && rhythmChordType === q ? 35 : 0;
+        const baseScore =
+          120 +
+          presentRoleSet.size * 24 -
+          (totalTonesInDef - presentRoleSet.size) * 10 +
+          exactCompletenessBonus +
+          rhythmTypeMatchBonus;
+
+        const ctx = computeContextualBonus(bassContextRoot, q, 'R', true);
+        const roleListStr = activeEntries.map(e => stringRolesMap[e.stringIdx]).join(' - ');
+        const invLabel = gripIncludesRoot
+          ? `Over ${bassContextRoot} Bass (${roleListStr})`
+          : `Rootless Upper-Structure over ${bassContextRoot} Bass (${roleListStr})`;
+
+        bassContextOptions.push({
+          id: `bass_context:${bassContextRoot}:${q}:R`,
+          kind: 'bass_context',
+          root: bassContextRoot,
+          type: q,
+          bass: 'R',
+          chordSymbol: `${c.name}${gripIncludesRoot ? '' : ` (Rootless ${roleListStr} over ${bassContextRoot})`}`,
+          nnsLabel: ctx.nnsLabel,
+          romanLabel: ctx.romanLabel,
+          functionalRole: ctx.functionalRole,
+          invLabel,
+          dropdownLabel: `${c.name} over ${bassContextRoot} Bass — [${roleListStr}]`,
+          score: baseScore + ctx.bonus,
+          chord: c,
+          stringRolesMap,
+          contextSummary: gripIncludesRoot
+            ? `Functions as ${c.name} over ${bassContextRoot} bass (Strings voice ${roleListStr})`
+            : `Rootless upper-structure voicing of ${c.name} over ${bassContextRoot} bass (Strings voice ${roleListStr})`
+        });
+      }
+    });
+    bassContextOptions.sort((a, b) => b.score - a.score);
+  }
+
   CHROMATIC_SHARP.forEach(rName => {
     const rootPCVal = Note.pitchClassFromName(rName);
     const rootPresent = uniquePCs.includes(rootPCVal);
@@ -963,6 +1039,11 @@ export function analyzeGripChordCandidates(params: {
       const c = new Chord(rName, q, 'any');
       const rolesForEntries = activeEntries.map(e => c.contains(e.note));
       if (rolesForEntries.some(r => !r)) return;
+
+      const stringRolesMap: Record<number, string> = {};
+      activeEntries.forEach((e, idx) => {
+        stringRolesMap[e.stringIdx] = rolesForEntries[idx] as string;
+      });
 
       const presentRoleSet = new Set(rolesForEntries);
       const hitEssentials = c.essentialTones.filter(req => presentRoleSet.has(req));
@@ -1008,7 +1089,8 @@ export function analyzeGripChordCandidates(params: {
           invLabel,
           dropdownLabel: `${fullChord.name} — ${ctx.nnsLabel} (${ctx.romanLabel} · ${ctx.functionalRole} · ${invLabel})`,
           score,
-          chord: fullChord
+          chord: fullChord,
+          stringRolesMap
         });
       } else if (!rootPresent && uniquePCs.length >= 3) {
         const nonRootEssentials = c.essentialTones.filter(t => t !== 'R');
@@ -1041,7 +1123,8 @@ export function analyzeGripChordCandidates(params: {
             invLabel,
             dropdownLabel: `${chordSymbol} — ${ctx.nnsLabel} (${ctx.romanLabel} · ${ctx.functionalRole} · Implied)`,
             score,
-            chord: baseChord
+            chord: baseChord,
+            stringRolesMap
           });
         }
       }
@@ -1051,7 +1134,11 @@ export function analyzeGripChordCandidates(params: {
   directOptions.sort((a, b) => b.score - a.score);
   impliedOptions.sort((a, b) => b.score - a.score);
 
-  return [...directOptions.slice(0, 12), ...impliedOptions.slice(0, 8)];
+  return [
+    ...bassContextOptions.slice(0, 6),
+    ...directOptions.slice(0, 12),
+    ...impliedOptions.slice(0, 8)
+  ];
 }
 
 /**

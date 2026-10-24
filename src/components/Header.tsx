@@ -342,13 +342,13 @@ export const Header: React.FC<HeaderProps> = ({
                                 ? 'bg-amber-400 text-slate-950'
                                 : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                             }`}
-                            title={`${tabCount} active beat ${tabCount === 1 ? 'step' : 'steps'} in Tab Writer`}
+                            title={`Saved in Browser — ${tabCount} active beat ${tabCount === 1 ? 'step' : 'steps'} in Tab Writer`}
                           >
                             {tabCount}
                           </span>
                         )}
                       </button>
-                      {isTab && tabCount > 1 && onClearTab && (
+                      {isTab && tabCount > 0 && onClearTab && (
                         <button
                           type="button"
                           onClick={e => {

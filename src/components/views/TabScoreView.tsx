@@ -23,6 +23,7 @@ import {
   normalizeKeySignatureRoot,
   getKeySignatureSpec,
   convertTabStepsToEngravedBeats,
+  paginateEngravedScoreSystems,
   findOptimalPedalSteelTabForPitch,
   findAllPedalSteelTabCandidatesForPitch,
   solveOptimalPedalSteelBeatVoicing,
@@ -71,6 +72,10 @@ interface TabScoreViewProps {
   onStepClick: (stepIdx: number) => void;
   onExportMidi: () => void;
   onSendToChart?: (payload?: ChartStampSelectionPayload) => void;
+  playbackSpeed?: 0.5 | 0.75 | 1.0;
+  onPlaybackSpeedChange?: (speed: 0.5 | 0.75 | 1.0) => void;
+  isSheetView?: boolean;
+  onToggleSheetView?: () => void;
 }
 
 export const TabScoreView: React.FC<TabScoreViewProps> = ({
@@ -85,7 +90,11 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   onShareScore,
   onStepClick,
   onExportMidi,
-  onSendToChart
+  onSendToChart,
+  playbackSpeed = 1.0,
+  onPlaybackSpeedChange,
+  isSheetView = false,
+  onToggleSheetView
 }) => {
   const [history, setHistory] = React.useState<string[]>([]);
   const [redoStack, setRedoStack] = React.useState<string[]>([]);
@@ -93,6 +102,10 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   const [showFigureDrawer, setShowFigureDrawer] = React.useState<boolean>(false);
   const [staffClefMode, setStaffClefMode] = React.useState<StaffClefMode>('grand');
   const [accidentalInput, setAccidentalInput] = React.useState<StaffAccidentalInputMode>('key');
+  const [viewLayoutMode, setViewLayoutMode] = React.useState<'scroll' | 'page'>('scroll');
+  const [currentPageIdx, setCurrentPageIdx] = React.useState<number>(0);
+  const tabScrollRef = React.useRef<HTMLDivElement | null>(null);
+  const [tabScrollColIdx, setTabScrollColIdx] = React.useState<number>(0);
 
   // Key Signature: synced with tabState.keySignature and globalRootNote
   const tabKeyRoot = React.useMemo(
@@ -432,6 +445,51 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
     const mapped = engravedConversion.stepToBeatIdx[tabState.playingIdx];
     return mapped !== undefined ? mapped : -1;
   }, [engravedConversion, tabState.playingIdx]);
+
+  // Paginated 4-bar systems layout for 'page' view mode
+  const scorePagination = React.useMemo(
+    () => paginateEngravedScoreSystems(tabState.steps, tabState.timeSig || '4/4', 4, 3),
+    [tabState.steps, tabState.timeSig]
+  );
+
+  const totalPages = Math.max(1, scorePagination.pages.length);
+  const clampedPageIdx = Math.max(0, Math.min(currentPageIdx, totalPages - 1));
+
+  // Auto-follow playingIdx across pages in 'page' mode and auto-scroll in 'scroll' mode
+  React.useEffect(() => {
+    const targetStepIdx =
+      tabState.playingIdx !== undefined && tabState.playingIdx >= 0
+        ? tabState.playingIdx
+        : tabState.cursorIdx;
+
+    if (viewLayoutMode === 'page') {
+      // Find which page contains targetStepIdx
+      let stepCounter = 0;
+      for (let p = 0; p < scorePagination.pages.length; p++) {
+        const page = scorePagination.pages[p];
+        const pageStepsCount = page.systems.reduce((acc, s) => acc + s.steps.length, 0);
+        if (targetStepIdx >= stepCounter && targetStepIdx < stepCounter + pageStepsCount) {
+          if (p !== currentPageIdx) {
+            setCurrentPageIdx(p);
+          }
+          break;
+        }
+        stepCounter += pageStepsCount;
+      }
+    } else if (tabScrollRef.current && tabState.playingIdx !== undefined && tabState.playingIdx >= 0) {
+      const container = tabScrollRef.current;
+      const approxColW = 48;
+      const targetX = 56 + tabState.playingIdx * approxColW;
+      const viewW = container.clientWidth;
+      if (viewW > 0) {
+        const desiredLeft = Math.max(0, targetX - viewW * 0.35);
+        if (Math.abs(container.scrollLeft - desiredLeft) > approxColW * 1.5) {
+          container.scrollTo({ left: desiredLeft, behavior: 'smooth' });
+        }
+      }
+      setTabScrollColIdx(tabState.playingIdx);
+    }
+  }, [tabState.playingIdx, tabState.cursorIdx, viewLayoutMode, scorePagination.pages]);
 
   // Handle selecting a beat or Shift+Clicking / Range-Selecting a section on the Staff or Tab
   const handleSelectOrRangeBeat = (beatIdx: number, isRangeAction = false) => {
@@ -1873,6 +1931,250 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
     }
 
     if (modId === 'tab_score_canvas') {
+      const isVirtualized = viewLayoutMode === 'scroll' && tabState.steps.length > 80;
+      const anchorCol =
+        tabState.playingIdx !== undefined && tabState.playingIdx >= 0
+          ? tabState.playingIdx
+          : Math.max(tabScrollColIdx, tabState.cursorIdx);
+      const virtStartIdx = isVirtualized ? Math.max(0, anchorCol - 35) : 0;
+      const virtEndIdx = isVirtualized
+        ? Math.min(tabState.steps.length, virtStartIdx + 90)
+        : tabState.steps.length;
+      const visibleTabSteps = tabState.steps.slice(virtStartIdx, virtEndIdx);
+      const leftSpacerPx = isVirtualized ? virtStartIdx * 46 : 0;
+      const rightSpacerPx = isVirtualized ? Math.max(0, (tabState.steps.length - virtEndIdx) * 46) : 0;
+
+      const renderStepColumn = (step: TabStep, idx: number) => {
+        const isPlayingStep =
+          tabState.playingIdx !== undefined && tabState.playingIdx >= 0
+            ? idx === tabState.playingIdx
+            : false;
+        const isCursor =
+          tabState.playingIdx !== undefined && tabState.playingIdx >= 0
+            ? false
+            : idx === tabState.cursorIdx;
+        const isInSelectedRange = selectedStepIndicesSet.has(idx);
+        const cursorClass = isPlayingStep
+          ? 'playing-cursor'
+          : isInSelectedRange
+          ? 'bg-emerald-950/35 border-emerald-500/50'
+          : isCursor
+          ? 'active-cursor'
+          : 'hover:bg-slate-900/60';
+
+        const parsedSlot = step.chordLabel
+          ? parseChordSymbolToken(step.chordLabel.split('(')[0].trim())
+          : null;
+        const nnsItem = parsedSlot ? chordSlotToNnsItem(parsedSlot, tabKeyRoot) : null;
+        const degMeta = nnsItem
+          ? getChromaticDegreeMeta(nnsItem.degree, nnsItem.quality)
+          : null;
+
+        const sourceStepNotes =
+          useRawUnpruned && step.rawNotes ? step.rawNotes : step.notes || {};
+
+        const computedVoiceMap: Record<number, number> = {};
+        if (step.type === 'note' && sourceStepNotes) {
+          const entries = Object.entries(sourceStepNotes)
+            .map(([sKey, nObj]) => {
+              const sNum = parseInt(sKey, 10);
+              const midiVal =
+                typeof nObj.midi === 'number'
+                  ? nObj.midi
+                  : getTabNoteSoundingMidi(psg, sNum, nObj.fret, nObj.mechs);
+              return { sNum, nObj, midiVal };
+            })
+            .sort((a, b) => b.midiVal - a.midiVal || a.sNum - b.sNum);
+          entries.forEach((item, rankIdx) => {
+            computedVoiceMap[item.sNum] =
+              item.nObj.voiceIndex !== undefined ? item.nObj.voiceIndex : rankIdx;
+          });
+        }
+
+        const stepErgoEval =
+          step.type === 'note'
+            ? evaluateTabGripErgonomics(sourceStepNotes, psg)
+            : { feasible: true };
+        const isStepUnplayable =
+          step.type === 'note' &&
+          (!stepErgoEval.feasible ||
+            (useRawUnpruned && step.ergonomicStatus === 'unplayable'));
+        const isStepPruned =
+          step.type === 'note' &&
+          !useRawUnpruned &&
+          ((step.droppedVoices && step.droppedVoices.length > 0) ||
+            step.ergonomicStatus === 'pruned');
+
+        return (
+          <div
+            key={idx}
+            data-testid={`tab-step-col-${idx}`}
+            onClick={e => {
+              const mappedBeat = engravedConversion.stepToBeatIdx[idx];
+              if ((e.shiftKey || rangeSelectMode) && mappedBeat !== undefined) {
+                handleSelectOrRangeBeat(mappedBeat, true);
+                return;
+              }
+              onStepClick(idx);
+            }}
+            title={`Step ${idx + 1}${
+              step.chordLabel ? ` (${step.chordLabel})` : ''
+            }${
+              isStepUnplayable
+                ? ` — ⚠ UNPLAYABLE VOICING: ${stepErgoEval.reason || step.ergonomicReason || 'Exceeds physical bar slant/fret span'}`
+                : isStepPruned
+                ? ` — ✂ PRIORITY PRUNED: ${step.ergonomicReason || 'Dropped low-priority voices to fit bar geometry'}`
+                : ''
+            } — Click to select cursor, Shift+Click to select section range`}
+            className={`tab-col relative px-2 flex flex-col cursor-pointer border-r border-slate-900 transition-colors ${
+              step.type === 'bar' ? 'barline-col' : ''
+            } ${cursorClass} ${
+              isStepUnplayable ? 'bg-rose-950/30 border-rose-500/40' : ''
+            }`}
+          >
+            {/* High-Contrast Synchronized Vertical Playhead Rule */}
+            {(isPlayingStep || isCursor) && (
+              <div
+                data-testid="tab-playhead-line"
+                className={`pointer-events-none absolute inset-y-0 left-0 w-[3px] z-20 ${
+                  isPlayingStep
+                    ? 'bg-emerald-400 shadow-[0_0_8px_#10b981]'
+                    : 'bg-amber-400 shadow-[0_0_6px_#f59e0b]'
+                }`}
+              />
+            )}
+            {/* Functional Scale-Degree, Chord Label & Ergonomic Warning Header */}
+            <div className="h-6 flex items-center justify-center gap-1 truncate">
+              {isInSelectedRange && step.type !== 'bar' && (
+                <span className="text-[8px] font-extrabold text-emerald-400">●</span>
+              )}
+              {isStepUnplayable && (
+                <span
+                  data-testid={`tab-ergo-flag-${idx}`}
+                  className="px-1 py-0.2 rounded bg-rose-600 text-white text-[8.5px] font-extrabold leading-tight"
+                  title={
+                    stepErgoEval.reason ||
+                    step.ergonomicReason ||
+                    'Physically unplayable fret stretch'
+                  }
+                >
+                  ⚠ STRETCH
+                </span>
+              )}
+              {!isStepUnplayable && isStepPruned && (
+                <span
+                  data-testid={`tab-ergo-flag-${idx}`}
+                  className="px-1 py-0.2 rounded bg-amber-500 text-slate-950 text-[8.5px] font-extrabold leading-tight"
+                  title={
+                    step.ergonomicReason ||
+                    `Pruned ${step.droppedVoices?.length || 1} low-priority voice(s)`
+                  }
+                >
+                  ✂ -{step.droppedVoices?.length || 1}V
+                </span>
+              )}
+              {degMeta && nnsItem ? (
+                <span
+                  style={{ backgroundColor: degMeta.colorHex }}
+                  className="px-1.5 py-0.2 rounded text-[10px] font-console font-black text-white leading-tight"
+                  title={`${nnsItem.degree}${nnsItem.quality} (${degMeta.romanLabel} — ${degMeta.functionalRole}) in Key of ${tabKeyRoot}`}
+                >
+                  {nnsItem.degree}
+                  {nnsItem.quality}
+                </span>
+              ) : null}
+              <span className="text-amber-300 font-bold text-center truncate">
+                {step.chordLabel || ''}
+              </span>
+            </div>
+
+            {/* Engraved Rhythmic Stem, Flag/Beam, Dot, Triplet & Rest Staff Row */}
+            {rhythmEnabled && (
+              <div className="h-9 flex flex-col items-center justify-center border-b border-slate-800/70 mb-0.5 text-sky-300">
+                {step.type === 'bar' ? (
+                  <span className="text-sky-400 font-black">||</span>
+                ) : (
+                  <div className="flex flex-col items-center leading-none">
+                    <EngravedRhythmSvg
+                      duration={(step.duration || 'q') as any}
+                      dotted={Boolean(step.dotted)}
+                      triplet={Boolean(step.triplet)}
+                      isRest={step.type === 'rest'}
+                      beamInfo={beamGroups ? tabBeams[idx] : undefined}
+                      width={32}
+                      height={24}
+                    />
+                    <span className="text-[9px] text-slate-400 font-bold">
+                      {getStepRhythmCode(step)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+            {Array.from({ length: numStrings }, (_, s) => {
+              const rawNote = sourceStepNotes?.[s];
+              const vIdx = computedVoiceMap[s] ?? rawNote?.voiceIndex ?? 0;
+              const clampedVIdx = Math.min(VOICE_COLOR_PALETTE.length - 1, Math.max(0, vIdx));
+              const voiceVisible =
+                voiceFilter === 'all' || clampedVIdx === voiceFilter;
+              const n = voiceVisible ? rawNote : undefined;
+              const voiceColorMeta = VOICE_COLOR_PALETTE[clampedVIdx];
+
+              return (
+                <div
+                  key={s}
+                  className="tab-string-line h-6 flex items-center justify-center"
+                >
+                  {step.type === 'bar' ? (
+                    <span className="text-sky-400 font-black">|</span>
+                  ) : step.type === 'rest' ? (
+                    s === 4 ? (
+                      <span className="px-1 rounded bg-amber-950 text-amber-300 text-[10px]">
+                        Rest
+                      </span>
+                    ) : (
+                      <span className="text-transparent">·</span>
+                    )
+                  ) : n ? (
+                    <span
+                      data-voice-idx={clampedVIdx}
+                      style={
+                        voiceColorCoding
+                          ? {
+                              borderColor: voiceColorMeta.hex,
+                              color: voiceColorMeta.hex
+                            }
+                          : undefined
+                      }
+                      className={`px-1 rounded bg-slate-900 font-bold ${
+                        voiceColorCoding ? 'border' : 'text-white'
+                      }`}
+                      title={`String ${s + 1} (${voiceColorMeta.label}): Fret ${n.fret}${
+                        n.mechs?.length ? ` (${n.mechs.join('+')})` : ''
+                      }`}
+                    >
+                      {formatTabNoteCell(n)}
+                    </span>
+                  ) : (
+                    <span className="text-transparent">·</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        );
+      };
+
+      // Compute starting global step index for the active page in 'page' mode
+      let pageStartGlobalStepIdx = 0;
+      for (let p = 0; p < clampedPageIdx; p++) {
+        const pg = scorePagination.pages[p];
+        if (pg) {
+          pageStartGlobalStepIdx += pg.systems.reduce((acc, s) => acc + s.steps.length, 0);
+        }
+      }
+      const activePageObj = scorePagination.pages[clampedPageIdx] || scorePagination.pages[0];
+
       return (
         <ModularSection
           key={modId}
@@ -1880,7 +2182,33 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           title={`3. Interactive ${numStrings}-String Tab Writer Staff & Synchronized Rhythm Score`}
           subtitle="Shortcuts: ←/→ Move · Shift+Click Select Range · 1-5 Duration · . Dot · G Triplet · R Rest · Del Delete"
           rightSlot={
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap font-mono">
+              <div className="inline-flex rounded bg-slate-900 p-0.5 border border-slate-700 text-[10px]">
+                <button
+                  type="button"
+                  data-testid="tab-view-mode-scroll"
+                  onClick={() => setViewLayoutMode('scroll')}
+                  className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                    viewLayoutMode === 'scroll'
+                      ? 'bg-sky-600 text-white shadow'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  ⇄ Horizontal Scroll
+                </button>
+                <button
+                  type="button"
+                  data-testid="tab-view-mode-page"
+                  onClick={() => setViewLayoutMode('page')}
+                  className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                    viewLayoutMode === 'page'
+                      ? 'bg-amber-500 text-slate-950 shadow'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  📄 Paginated Sheet ({totalPages}p)
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={handleDeleteStep}
@@ -1900,241 +2228,137 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             </div>
           }
         >
-          <div className="studio-scroll overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-3">
-            <div className="inline-flex items-stretch min-w-full font-mono text-xs">
-              {/* Left String Header Column */}
-              <div className="pr-2.5 mr-1 border-r border-slate-800 flex flex-col shrink-0 select-none">
-                <div className="h-6 flex items-center justify-end text-[9.5px] font-bold text-slate-500">
-                  CHORD
-                </div>
-                {rhythmEnabled && (
-                  <div className="h-9 flex items-center justify-end border-b border-slate-800/70 mb-0.5 text-[9.5px] font-bold text-sky-400">
-                    RHYTHM
-                  </div>
-                )}
-                {Array.from({ length: numStrings }, (_, s) => (
-                  <div
-                    key={s}
-                    className="tab-string-line h-6 flex items-center justify-end gap-1.5 text-[10px] font-bold text-slate-400"
+          {viewLayoutMode === 'page' && activePageObj ? (
+            <div data-testid="tab-paginated-view" className="space-y-3">
+              {/* Page Navigation Bar */}
+              <div className="p-2.5 rounded-lg bg-slate-900/95 border border-amber-500/40 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+                <div className="flex items-center gap-2">
+                  <span
+                    data-testid="tab-page-indicator"
+                    className="px-2.5 py-1 rounded bg-amber-500 text-slate-950 font-black uppercase tracking-wider"
                   >
-                    <span className="text-slate-500">S{s + 1}</span>
-                    <span className="text-amber-300/90 w-7 text-right">{psg.notes[s]}</span>
-                  </div>
-                ))}
+                    Page {clampedPageIdx + 1} of {totalPages}
+                  </span>
+                  <span className="text-slate-300 text-[11px]">
+                    Showing 4-Bar Stacked Systems (Measures {(activePageObj.systems[0]?.startMeasureIdx ?? 0) + 1}–
+                    {(activePageObj.systems[activePageObj.systems.length - 1]?.endMeasureIdx ?? 0) + 1})
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="tab-prev-page-btn"
+                    disabled={clampedPageIdx <= 0}
+                    onClick={() => setCurrentPageIdx(p => Math.max(0, p - 1))}
+                    className="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 font-bold text-slate-200 cursor-pointer"
+                  >
+                    ← Previous Page
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="tab-next-page-btn"
+                    disabled={clampedPageIdx >= totalPages - 1}
+                    onClick={() => setCurrentPageIdx(p => Math.min(totalPages - 1, p + 1))}
+                    className="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-700 font-bold text-slate-200 cursor-pointer"
+                  >
+                    Next Page →
+                  </button>
+                </div>
               </div>
 
-              {tabState.steps.map((step, idx) => {
-                const isPlayingStep =
-                  tabState.playingIdx !== undefined && tabState.playingIdx >= 0
-                    ? idx === tabState.playingIdx
-                    : false;
-                const isCursor =
-                  tabState.playingIdx !== undefined && tabState.playingIdx >= 0
-                    ? false
-                    : idx === tabState.cursorIdx;
-                const isInSelectedRange = selectedStepIndicesSet.has(idx);
-                const cursorClass = isPlayingStep
-                  ? 'playing-cursor'
-                  : isInSelectedRange
-                  ? 'bg-emerald-950/35 border-emerald-500/50'
-                  : isCursor
-                  ? 'active-cursor'
-                  : 'hover:bg-slate-900/60';
-
-                // Compute functional scale-degree badge if chordLabel is present
-                const parsedSlot = step.chordLabel
-                  ? parseChordSymbolToken(step.chordLabel.split('(')[0].trim())
-                  : null;
-                const nnsItem = parsedSlot ? chordSlotToNnsItem(parsedSlot, tabKeyRoot) : null;
-                const degMeta = nnsItem
-                  ? getChromaticDegreeMeta(nnsItem.degree, nnsItem.quality)
-                  : null;
-
-                const sourceStepNotes =
-                  useRawUnpruned && step.rawNotes ? step.rawNotes : step.notes || {};
-
-                // Assign deterministic voice indices (0 = highest melody pitch -> 3 = lowest bass)
-                const computedVoiceMap: Record<number, number> = {};
-                if (step.type === 'note' && sourceStepNotes) {
-                  const entries = Object.entries(sourceStepNotes)
-                    .map(([sKey, nObj]) => {
-                      const sNum = parseInt(sKey, 10);
-                      const midiVal =
-                        typeof nObj.midi === 'number'
-                          ? nObj.midi
-                          : getTabNoteSoundingMidi(psg, sNum, nObj.fret, nObj.mechs);
-                      return { sNum, nObj, midiVal };
-                    })
-                    .sort((a, b) => b.midiVal - a.midiVal || a.sNum - b.sNum);
-                  entries.forEach((item, rankIdx) => {
-                    computedVoiceMap[item.sNum] =
-                      item.nObj.voiceIndex !== undefined ? item.nObj.voiceIndex : rankIdx;
-                  });
-                }
-
-                // Evaluate ergonomic stretch / pruning status for this beat column
-                const stepErgoEval =
-                  step.type === 'note'
-                    ? evaluateTabGripErgonomics(sourceStepNotes, psg)
-                    : { feasible: true };
-                const isStepUnplayable =
-                  step.type === 'note' &&
-                  (!stepErgoEval.feasible ||
-                    (useRawUnpruned && step.ergonomicStatus === 'unplayable'));
-                const isStepPruned =
-                  step.type === 'note' &&
-                  !useRawUnpruned &&
-                  ((step.droppedVoices && step.droppedVoices.length > 0) ||
-                    step.ergonomicStatus === 'pruned');
-
-                return (
-                  <div
-                    key={idx}
-                    data-testid={`tab-step-col-${idx}`}
-                    onClick={e => {
-                      const mappedBeat = engravedConversion.stepToBeatIdx[idx];
-                      if ((e.shiftKey || rangeSelectMode) && mappedBeat !== undefined) {
-                        handleSelectOrRangeBeat(mappedBeat, true);
-                        return;
-                      }
-                      onStepClick(idx);
-                    }}
-                    title={`Step ${idx + 1}${
-                      step.chordLabel ? ` (${step.chordLabel})` : ''
-                    }${
-                      isStepUnplayable
-                        ? ` — ⚠ UNPLAYABLE VOICING: ${stepErgoEval.reason || step.ergonomicReason || 'Exceeds physical bar slant/fret span'}`
-                        : isStepPruned
-                        ? ` — ✂ PRIORITY PRUNED: ${step.ergonomicReason || 'Dropped low-priority voices to fit bar geometry'}`
-                        : ''
-                    } — Click to select cursor, Shift+Click to select section range`}
-                    className={`tab-col px-2 flex flex-col cursor-pointer border-r border-slate-900 transition-colors ${cursorClass} ${
-                      isStepUnplayable ? 'bg-rose-950/30 border-rose-500/40' : ''
-                    }`}
-                  >
-                    {/* Functional Scale-Degree, Chord Label & Ergonomic Warning Header */}
-                    <div className="h-6 flex items-center justify-center gap-1 truncate">
-                      {isInSelectedRange && step.type !== 'bar' && (
-                        <span className="text-[8px] font-extrabold text-emerald-400">●</span>
-                      )}
-                      {isStepUnplayable && (
-                        <span
-                          data-testid={`tab-ergo-flag-${idx}`}
-                          className="px-1 py-0.2 rounded bg-rose-600 text-white text-[8.5px] font-extrabold leading-tight"
-                          title={
-                            stepErgoEval.reason ||
-                            step.ergonomicReason ||
-                            'Physically unplayable fret stretch'
-                          }
-                        >
-                          ⚠ STRETCH
+              {/* Stacked 4-Bar Systems for Active Page */}
+              {(() => {
+                let runningSysStepOffset = pageStartGlobalStepIdx;
+                return activePageObj.systems.map((sys, sysLocalIdx) => {
+                  const sysStartStepIdx = sys.startStepIdx ?? runningSysStepOffset;
+                  runningSysStepOffset += sys.steps.length;
+                  return (
+                    <div
+                      key={sys.systemIndex ?? sysLocalIdx}
+                      className="rounded-xl border border-slate-800 bg-slate-950 p-3 space-y-2"
+                    >
+                      <div className="flex items-center justify-between text-[10.5px] font-mono text-slate-400 border-b border-slate-800/80 pb-1">
+                        <span className="font-bold text-amber-300">
+                          System {(sys.systemIndex ?? sysLocalIdx) + 1} · Measures {(sys.startMeasureIdx ?? 0) + 1}–{(sys.endMeasureIdx ?? 0) + 1}
                         </span>
-                      )}
-                      {!isStepUnplayable && isStepPruned && (
-                        <span
-                          data-testid={`tab-ergo-flag-${idx}`}
-                          className="px-1 py-0.2 rounded bg-amber-500 text-slate-950 text-[8.5px] font-extrabold leading-tight"
-                          title={
-                            step.ergonomicReason ||
-                            `Pruned ${step.droppedVoices?.length || 1} low-priority voice(s)`
-                          }
-                        >
-                          ✂ -{step.droppedVoices?.length || 1}V
-                        </span>
-                      )}
-                      {degMeta && nnsItem ? (
-                        <span
-                          style={{ backgroundColor: degMeta.colorHex }}
-                          className="px-1.5 py-0.2 rounded text-[10px] font-console font-black text-white leading-tight"
-                          title={`${nnsItem.degree}${nnsItem.quality} (${degMeta.romanLabel} — ${degMeta.functionalRole}) in Key of ${tabKeyRoot}`}
-                        >
-                          {nnsItem.degree}
-                          {nnsItem.quality}
-                        </span>
-                      ) : null}
-                      <span className="text-amber-300 font-bold text-center truncate">
-                        {step.chordLabel || ''}
-                      </span>
-                    </div>
-
-                    {/* Engraved Rhythmic Stem, Flag/Beam, Dot, Triplet & Rest Staff Row */}
-                    {rhythmEnabled && (
-                      <div className="h-9 flex flex-col items-center justify-center border-b border-slate-800/70 mb-0.5 text-sky-300">
-                        {step.type === 'bar' ? (
-                          <span className="text-slate-500 font-black">|</span>
-                        ) : (
-                          <div className="flex flex-col items-center leading-none">
-                            <EngravedRhythmSvg
-                              duration={(step.duration || 'q') as any}
-                              dotted={Boolean(step.dotted)}
-                              triplet={Boolean(step.triplet)}
-                              isRest={step.type === 'rest'}
-                              beamInfo={beamGroups ? tabBeams[idx] : undefined}
-                              width={32}
-                              height={24}
-                            />
-                            <span className="text-[9px] text-slate-400 font-bold">
-                              {getStepRhythmCode(step)}
-                            </span>
-                          </div>
-                        )}
+                        <span>{sys.steps.filter(s => s.type !== 'bar').length} beats</span>
                       </div>
-                    )}
-                    {Array.from({ length: numStrings }, (_, s) => {
-                      const rawNote = sourceStepNotes?.[s];
-                      const vIdx = computedVoiceMap[s] ?? rawNote?.voiceIndex ?? 0;
-                      const clampedVIdx = Math.min(VOICE_COLOR_PALETTE.length - 1, Math.max(0, vIdx));
-                      const voiceVisible =
-                        voiceFilter === 'all' || clampedVIdx === voiceFilter;
-                      const n = voiceVisible ? rawNote : undefined;
-                      const voiceColorMeta = VOICE_COLOR_PALETTE[clampedVIdx];
-
-                      return (
-                        <div
-                          key={s}
-                          className="tab-string-line h-6 flex items-center justify-center"
-                        >
-                          {step.type === 'bar' ? (
-                            <span className="text-slate-500">|</span>
-                          ) : step.type === 'rest' ? (
-                            s === 4 ? (
-                              <span className="px-1 rounded bg-amber-950 text-amber-300 text-[10px]">
-                                Rest
-                              </span>
-                            ) : (
-                              <span className="text-transparent">·</span>
-                            )
-                          ) : n ? (
-                            <span
-                              data-voice-idx={clampedVIdx}
-                              style={
-                                voiceColorCoding
-                                  ? {
-                                      borderColor: voiceColorMeta.hex,
-                                      color: voiceColorMeta.hex
-                                    }
-                                  : undefined
-                              }
-                              className={`px-1 rounded bg-slate-900 font-bold ${
-                                voiceColorCoding ? 'border' : 'text-white'
-                              }`}
-                              title={`String ${s + 1} (${voiceColorMeta.label}): Fret ${n.fret}${
-                                n.mechs?.length ? ` (${n.mechs.join('+')})` : ''
-                              }`}
-                            >
-                              {formatTabNoteCell(n)}
-                            </span>
-                          ) : (
-                            <span className="text-transparent">·</span>
+                      <div className="overflow-x-auto studio-scroll">
+                        <div className="inline-flex items-stretch min-w-full font-mono text-xs">
+                          <div className="pr-2.5 mr-1 border-r border-slate-800 flex flex-col shrink-0 select-none">
+                            <div className="h-6 flex items-center justify-end text-[9.5px] font-bold text-slate-500">
+                              CHORD
+                            </div>
+                            {rhythmEnabled && (
+                              <div className="h-9 flex items-center justify-end border-b border-slate-800/70 mb-0.5 text-[9.5px] font-bold text-sky-400">
+                                RHYTHM
+                              </div>
+                            )}
+                            {Array.from({ length: numStrings }, (_, s) => (
+                              <div
+                                key={s}
+                                className="tab-string-line h-6 flex items-center justify-end gap-1.5 text-[10px] font-bold text-slate-400"
+                              >
+                                <span className="text-slate-500">S{s + 1}</span>
+                                <span className="text-amber-300/90 w-7 text-right">{psg.notes[s]}</span>
+                              </div>
+                            ))}
+                          </div>
+                          {sys.steps.map((st, localIdx) =>
+                            renderStepColumn(st, sysStartStepIdx + localIdx)
                           )}
                         </div>
-                      );
-                    })}
-                  </div>
-                );
-              })}
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
             </div>
-          </div>
+          ) : (
+            <div
+              ref={tabScrollRef}
+              onScroll={e => {
+                if (isVirtualized) {
+                  const sl = (e.currentTarget as HTMLDivElement).scrollLeft;
+                  setTabScrollColIdx(Math.max(0, Math.floor(sl / 46)));
+                }
+              }}
+              className="studio-scroll overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-3"
+            >
+              <div className="inline-flex items-stretch min-w-full font-mono text-xs">
+                {/* Left String Header Column */}
+                <div className="pr-2.5 mr-1 border-r border-slate-800 flex flex-col shrink-0 select-none">
+                  <div className="h-6 flex items-center justify-end text-[9.5px] font-bold text-slate-500">
+                    CHORD
+                  </div>
+                  {rhythmEnabled && (
+                    <div className="h-9 flex items-center justify-end border-b border-slate-800/70 mb-0.5 text-[9.5px] font-bold text-sky-400">
+                      RHYTHM
+                    </div>
+                  )}
+                  {Array.from({ length: numStrings }, (_, s) => (
+                    <div
+                      key={s}
+                      className="tab-string-line h-6 flex items-center justify-end gap-1.5 text-[10px] font-bold text-slate-400"
+                    >
+                      <span className="text-slate-500">S{s + 1}</span>
+                      <span className="text-amber-300/90 w-7 text-right">{psg.notes[s]}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {leftSpacerPx > 0 && (
+                  <div style={{ width: `${leftSpacerPx}px` }} className="shrink-0" />
+                )}
+                {visibleTabSteps.map((step, localIdx) =>
+                  renderStepColumn(step, virtStartIdx + localIdx)
+                )}
+                {rightSpacerPx > 0 && (
+                  <div style={{ width: `${rightSpacerPx}px` }} className="shrink-0" />
+                )}
+              </div>
+            </div>
+          )}
         </ModularSection>
       );
     }
@@ -2580,6 +2804,74 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 className="w-11 bg-transparent text-xs font-mono font-bold text-amber-300 text-center"
               />
             </div>
+
+            {/* Playback Speed Multipliers (0.5x / 0.75x / 1.0x) */}
+            <div
+              className="inline-flex rounded-sm bg-slate-900 p-0.5 border border-slate-700 text-[10.5px]"
+              title="Practice Playback Speed Multiplier (scales BPM without altering score tempo)"
+            >
+              {([0.5, 0.75, 1.0] as const).map(spd => (
+                <button
+                  key={spd}
+                  type="button"
+                  data-testid={`tab-speed-${spd}`}
+                  onClick={() => onPlaybackSpeedChange && onPlaybackSpeedChange(spd)}
+                  className={`px-1.5 py-0.5 rounded-xs font-bold cursor-pointer ${
+                    playbackSpeed === spd
+                      ? 'bg-amber-500 text-slate-950 shadow'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {spd === 1.0 ? '1.0x' : `${spd}x`}
+                </button>
+              ))}
+            </div>
+
+            {/* Scroll vs Page Display Toggle */}
+            <div
+              className="inline-flex rounded-sm bg-slate-900 p-0.5 border border-slate-700 text-[10.5px]"
+              title="Switch between Horizontal Scroll View and Paginated 4-Bar System Sheet View"
+            >
+              <button
+                type="button"
+                onClick={() => setViewLayoutMode('scroll')}
+                className={`px-2 py-0.5 rounded-xs font-bold cursor-pointer ${
+                  viewLayoutMode === 'scroll'
+                    ? 'bg-sky-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Scroll
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewLayoutMode('page')}
+                className={`px-2 py-0.5 rounded-xs font-bold cursor-pointer ${
+                  viewLayoutMode === 'page'
+                    ? 'bg-amber-500 text-slate-950'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Page ({totalPages}p)
+              </button>
+            </div>
+
+            {/* Sheet View Toggle (Collapses Top Fretboard & Console) */}
+            {onToggleSheetView && (
+              <button
+                type="button"
+                data-testid="tab-sheet-view-toggle"
+                onClick={onToggleSheetView}
+                title="Sheet View: Collapse or expand the top Fretboard and Console to maximize vertical space for Staff & Tablature"
+                className={`px-2.5 py-1 rounded-sm text-xs font-bold border transition-colors cursor-pointer ${
+                  isSheetView
+                    ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
+                    : 'bg-slate-900 text-amber-300 border-amber-500/40 hover:bg-slate-800'
+                }`}
+              >
+                {isSheetView ? '📐 Exit Sheet View' : '📐 Sheet View'}
+              </button>
+            )}
 
             {/* Quick Load MIDI File Button */}
             <button
