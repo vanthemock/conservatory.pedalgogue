@@ -52,31 +52,29 @@ interface TourLessonSpec {
 const TOUR_LESSONS: TourLessonSpec[] = [
   {
     id: 'neck_and_smart_keys',
-    badge: 'Lesson 1 of 5 · Neck & Smart Keys',
-    title: 'The 24-Fret Neck, Suit Landmarks & Smart Key Signatures',
-    subtitle:
-      'Navigate the steel guitar fretboard by harmonic intervals, suit inlays, and intelligent flat/sharp key signatures.',
+    badge: '1 / 5 · Neck & Keys',
+    title: '24-Fret Neck, Suit Landmarks & Smart Key Signatures',
+    subtitle: 'Navigate by harmonic intervals, suit inlays, and automatic flat/sharp key spelling.',
     icon: <Compass className="w-5 h-5 text-sky-400" />,
     highlights: [
       {
-        heading: 'Smart Flat & Sharp Key Signatures',
-        body: 'Selecting traditional flat keys (F, Bb, Eb, Ab, Db, Gb) in the Key/Root bar automatically spells all note names, open tunings, chord symbols, and Nashville degrees with flats (b) system-wide.'
+        heading: 'Smart Flat & Sharp Keys',
+        body: 'Flat keys (F, Bb, Eb, Ab, Db) automatically spell all notes, tunings, and chords with flats (b).'
       },
       {
-        heading: 'Playing-Card Suit Inlay Landmarks',
-        body: 'Pedal steel necks use card suits to mark harmonic intervals above the nut: Fret 3 ♦ (Minor 3rd), Fret 5 ♠ (Perfect 4th / IV), Fret 7 ♣ (Perfect 5th / V), Fret 9 ♥ (Major 6th / vi), and Fret 12 ♠♠ (Octave).'
+        heading: 'Suit Inlay Landmarks',
+        body: 'Fret 3 ♦ (b3), Fret 5 ♠ (4th / IV), Fret 7 ♣ (5th / V), Fret 9 ♥ (6th / vi), Fret 12 ♠♠ (Octave).'
       },
       {
-        heading: 'Direct Fret Audition & String Muting',
-        body: 'Click any fret column header (0–24) to slide the tone bar and strum the active grip, or click any individual string/fret cell to pluck that single voice.'
+        heading: 'Audition & Mute',
+        body: 'Click any fret header (0–24) to strum the grip, click a cell to pluck a string, or mute strings on the left.'
       }
     ],
-    proTip:
-      'Use the [ and ] keys on your keyboard to slide the steel bar down or up 1 fret at any time, or press Space to strum the active fret.',
+    proTip: 'Use [ and ] to slide the bar down/up 1 fret, or press Space to strum.',
     demos: [
       {
         label: 'Load Key of Bb Major (2b Flat Spelling)',
-        description: 'Switches to Key of Bb so notes across the entire neck and grip cards spell with flats (Bb, Eb, D, F).',
+        description: 'Switches to Key of Bb so notes across the neck and grip cards spell with flats.',
         payload: {
           mode: 'chord',
           rootNote: 'Bb',
@@ -84,7 +82,7 @@ const TOUR_LESSONS: TourLessonSpec[] = [
           fret: 6,
           mechs: [],
           strum: true,
-          toastText: 'Loaded Bb Major (2b Flat Key) — notice flat note spellings across the neck!'
+          toastText: 'Loaded Bb Major (2b Flat Key)!'
         }
       },
       {
@@ -104,31 +102,29 @@ const TOUR_LESSONS: TourLessonSpec[] = [
   },
   {
     id: 'pedals_and_knee_levers',
-    badge: 'Lesson 2 of 5 · Pedals & Levers',
-    title: 'Floor Pedals, Knee Levers & Stationary Voice-Leading Pivots',
-    subtitle:
-      'Bend specific strings by +1, +2, -1, or -2 semitones to morph chords without moving the tone bar.',
+    badge: '2 / 5 · Pedals & Levers',
+    title: 'Floor Pedals, Knee Levers & Stationary Pivots',
+    subtitle: 'Bend specific strings by ±1 or ±2 semitones to morph chords without moving the bar.',
     icon: <Sliders className="w-5 h-5 text-amber-400" />,
     highlights: [
       {
-        heading: 'E9 Nashville vs. C6 Texas Swing Copedents',
-        body: 'Switch between C6 (10-string swing/jazz), E9 (10-string Nashville country), and U12 (12-string universal) in the top header. Each neck loads its authentic floor pedals and knee levers.'
+        heading: 'E9, C6 & U12 Copedents',
+        body: 'Switch between C6 (swing/jazz), E9 (Nashville country), and U12 (universal) in the top header.'
       },
       {
-        heading: 'Stationary Pedal Pivots (Zero Bar Travel)',
-        body: 'On E9, engaging Pedals A + B raises Strings 5 & 10 (+2st) and Strings 3 & 6 (+1st), turning an open I chord into a IV chord at the exact same fret.'
+        heading: 'Stationary Pedal Pivots',
+        body: 'On E9, engaging Pedals A + B turns an open I chord into a IV chord at the exact same fret.'
       },
       {
-        heading: 'Adjacent Dual-Pedal Combos & Half-Stops',
-        body: 'Click combo pills like A+B or B+C (or P5+P6 on C6) to engage two adjacent pedals with one foot, or toggle ½-stop levers where supported.'
+        heading: 'Dual-Pedal Combos',
+        body: 'Click combo buttons like A+B or P5+P6 to engage adjacent floor pedals with one click.'
       }
     ],
-    proTip:
-      'Enable "Pedal Bend Gliss: On" in the Roles & Tuning drawer below the pedal bay to hear the smooth pitch bend as pedals engage.',
+    proTip: 'Toggle "Gliss" in Roles & Tuning to hear smooth pitch bends as pedals engage.',
     demos: [
       {
         label: 'Hear E9 Pedals A+B Pivot (C → F @ Fret 8)',
-        description: 'Switches to E9 Neck at Fret 8 and engages Pedals A + B to morph C Major into F Major.',
+        description: 'Switches to E9 at Fret 8 and engages Pedals A + B to morph C Major into F Major.',
         payload: {
           neck: 'e9',
           mode: 'chord',
@@ -137,12 +133,12 @@ const TOUR_LESSONS: TourLessonSpec[] = [
           fret: 8,
           mechs: ['A', 'B'],
           strum: true,
-          toastText: 'E9 Neck @ Fret 8 with Pedals A+B engaged (F Major IV Pivot)!'
+          toastText: 'E9 Neck @ Fret 8 with Pedals A+B engaged!'
         }
       },
       {
         label: 'Hear C6 Swing Pedals P5+P6 @ Fret 5♠',
-        description: 'Switches to C6 Neck at Fret 5 and engages P5 + P6 for a rich Western Swing 6/9 change.',
+        description: 'Switches to C6 at Fret 5 and engages P5 + P6 for a Western Swing 6/9 change.',
         payload: {
           neck: 'c6',
           mode: 'chord',
@@ -158,31 +154,29 @@ const TOUR_LESSONS: TourLessonSpec[] = [
   },
   {
     id: 'grips_and_grip_lab',
-    badge: 'Lesson 3 of 5 · Voicings & Grip Lab',
+    badge: '3 / 5 · Voicings & Grip Lab',
     title: 'Available Grips, Bar Slants & Grip Lab Bass Context',
-    subtitle:
-      'Inspect vertical fretboard slices, stamp chords to your arrangement, or analyze upper-structure triads over a bass player.',
+    subtitle: 'Inspect vertical fretboard slices, stamp chords, or analyze upper-structure triads.',
     icon: <Layers className="w-5 h-5 text-emerald-400" />,
     highlights: [
       {
-        heading: 'Vertical Fretboard Slice Cards',
-        body: 'Every card in Available Grips shows the exact strings (S1–S10), harmonic interval roles (R, M3, P5, m7), and active pedal pulls (+2A, -1LKR). Click any card to latch it onto the neck and hear it.'
+        heading: 'Vertical Fretboard Slices',
+        body: 'Each grip card shows exact strings, interval roles (R, 3, 5, b7), and active pedal pulls.'
       },
       {
-        heading: '1-Click Stamping (+ Prog, + Tab, + Chart)',
-        body: 'Each grip card has dedicated action buttons at the bottom: send the voicing straight into Progression Lab (+ Prog), Tab Writer (+ Tab), or Chart Writer (+ Chart).'
+        heading: '1-Click Stamping',
+        body: 'Send any grip straight into Progression Lab (+ Prog), Tab Writer (+ Tab), or Chart Writer (+ Chart).'
       },
       {
-        heading: 'Grip Lab Bass / Rhythm Section Context',
-        body: 'In Grip Lab, pick an underlying Bass Root (C–B) to see how a simple 3-string triad on the steel functions as a lush rootless 9th, 11th, or Maj7 chord over the band.'
+        heading: 'Bass Root Context',
+        body: 'In Grip Lab, pick a Bass Root (C–B) to hear how a 3-string grip functions as a rootless 9th or 13th chord.'
       }
     ],
-    proTip:
-      'Toggle "Reverse Fret Scan" in the Chords bar to list every chord playable at your current fret with your currently engaged pedals.',
+    proTip: 'Toggle "Fret Lookup" in the Chords bar to list every chord playable at your active fret.',
     demos: [
       {
         label: 'Explore Eb Major7 Voicings in Chords Explorer',
-        description: 'Loads EbMaj7 (3♭ Flat Key) in Chords Explorer so you can audition and stamp grip cards.',
+        description: 'Loads EbMaj7 (3b Flat Key) in Chords Explorer to audition and stamp grip cards.',
         payload: {
           mode: 'chord',
           rootNote: 'Eb',
@@ -195,41 +189,39 @@ const TOUR_LESSONS: TourLessonSpec[] = [
       },
       {
         label: 'Open Grip Lab Analyzer',
-        description: 'Switches to Grip Lab where you can click any strings on the neck and test Bass Context roots.',
+        description: 'Switches to Grip Lab where you can click strings on the neck and test Bass Roots.',
         payload: {
           mode: 'gripanalyzer',
           rootNote: 'C',
           fret: 0,
           mechs: [],
           strum: true,
-          toastText: 'Opened Grip Lab — try selecting a Bass Root under the neck!'
+          toastText: 'Opened Grip Lab!'
         }
       }
     ]
   },
   {
     id: 'progression_chart_and_tab',
-    badge: 'Lesson 4 of 5 · Arrange & Write',
-    title: 'Progression Lab, Nashville Chart Writer & Tab Engraving',
-    subtitle:
-      'Solve minimal-bar-movement chord paths, write Nashville Number charts, and engrave synchronized staff & tablature.',
+    badge: '4 / 5 · Arrange & Write',
+    title: 'Progression Lab, Chart Writer & Tab Engraving',
+    subtitle: 'Solve minimal-bar-travel chord paths, write Nashville charts, and engrave staff + tab.',
     icon: <FileSpreadsheet className="w-5 h-5 text-indigo-400" />,
     highlights: [
       {
-        heading: 'Progression Lab (Minimal Bar Travel Solver)',
-        body: 'Enter any chord sequence or load a classic turnaround. Pedalgogue computes the smoothest voice-led path across the neck, complete with per-card Solo/Mute toggles and a synchronized neck playhead.'
+        heading: 'Progression Lab',
+        body: 'Computes the smoothest voice-led path across the neck with per-slot Solo/Mute toggles.'
       },
       {
-        heading: 'Nashville Number Chart Writer (Drag-and-Drop Grips)',
-        body: 'Build 1–7 Nashville Number charts that transpose instantaneously to any key. Stamp chord grips into measures and drag-and-drop grip cards freely from measure to measure.'
+        heading: 'Nashville Chart Writer',
+        body: 'Build 1–7 Nashville Number charts that transpose instantaneously and support draggable grip stamps.'
       },
       {
-        heading: 'Tablature & Grand Staff Engraver (Scroll & Page Views)',
-        body: 'View and edit 10/12-string pedal steel tab alongside standard staff notation. Toggle between continuous Horizontal Scroll and Paginated 4-bar printed system views.'
+        heading: 'Tab & Grand Staff',
+        body: 'Edit 10/12-string pedal steel tab alongside standard staff notation in Scroll or Page views.'
       }
     ],
-    proTip:
-      'During Tab or Progression playback, a high-contrast playhead tracks the hardware WebAudio clock so the fretboard and score stay locked in sync.',
+    proTip: 'During playback, a synchronized playhead tracks the WebAudio clock across the neck and score.',
     demos: [
       {
         label: 'Open Progression Lab',
@@ -237,67 +229,65 @@ const TOUR_LESSONS: TourLessonSpec[] = [
         payload: {
           mode: 'progression',
           rootNote: 'C',
-          toastText: 'Opened Progression Lab — click Play Progression to watch the neck follow each chord!'
+          toastText: 'Opened Progression Lab!'
         }
       },
       {
         label: 'Open Nashville Chart Writer',
-        description: 'Switches to Chart Writer to edit Nashville Number measures and draggable grip stamps.',
+        description: 'Switches to Chart Writer to edit Nashville Number measures and grip stamps.',
         payload: {
           mode: 'nnschart',
           rootNote: 'G',
-          toastText: 'Opened Nashville Number Chart Writer!'
+          toastText: 'Opened Chart Writer!'
         }
       },
       {
         label: 'Open Tab & Staff Writer',
-        description: 'Switches to Tab Writer with synchronized Grand Staff engraving and Scroll/Page view toggle.',
+        description: 'Switches to Tab Writer with synchronized Grand Staff engraving.',
         payload: {
           mode: 'tabwriter',
           rootNote: 'C',
-          toastText: 'Opened Tab & Staff Writer!'
+          toastText: 'Opened Tab Writer!'
         }
       }
     ]
   },
   {
     id: 'trainer_and_picking_drills',
-    badge: 'Lesson 5 of 5 · Practice & Ear',
-    title: 'Woodshed Trainer, Same-Fret Pivots & Picking Drills',
-    subtitle:
-      'Master blind neck geometry, stationary pedal/lever pivots, cadential ear training, and right-hand rolls.',
+    badge: '5 / 5 · Practice & Ear',
+    title: 'Trainer, Same-Fret Pivots & Picking Drills',
+    subtitle: 'Master neck geometry, stationary pedal pivots, cadential ear training, and rolls.',
     icon: <Award className="w-5 h-5 text-rose-400" />,
     highlights: [
       {
-        heading: 'Sticky Trainer HUD & 5 Curriculum Worlds',
-        body: 'Launch progressive drills covering Open String Geometry,Copendent Pulls, Same-Fret Voice-Leading Pivots, Nashville Number fluency, and Cadential Ear Training.'
+        heading: 'Ear Training & Applied Steel',
+        body: 'Practice cadence-primed scale degrees, NNS progressions, copedent pulls, and same-fret pivots.'
       },
       {
-        heading: 'Verified Same-Fret Voice-Leading Pivot Drills',
-        body: 'See a starting grip on the neck and engage the exact floor pedals or knee levers required to morph the highlighted strings into the target chord.'
+        heading: 'Interactive Neck & Pedal Drills',
+        body: 'Answer Applied Steel prompts directly on the fretboard or pedal bay with blind anti-spoiler masking.'
       },
       {
-        heading: 'Right-Hand Picking Drills & Subdivided Metronome',
-        body: 'Practice 3-finger rolls, blocking, and string-skipping permutations with Quarter, Eighth, or Triplet metronome subdivisions and queued string-group switching.'
+        heading: 'Picking Drills & Metronome',
+        body: 'Practice T·I·M·R rolls and string-skipping permutations with subdivided metronome auto-advance.'
       }
     ],
-    proTip:
-      'In Trainer mode, use the sticky top HUD bar to replay question audio or hear a I–IV–V–I cadential anchor in your active key at any time.',
+    proTip: 'In Trainer mode, use the sticky HUD bar to replay audio or hear a I–IV–V–I cadence anytime.',
     demos: [
       {
-        label: 'Open Woodshed Trainer & Quiz',
-        description: 'Switches to Trainer mode with the sticky Quiz HUD and 5 curriculum worlds.',
+        label: 'Open Trainer & Quiz',
+        description: 'Switches to Trainer mode with Ear Training and Applied Steel drills.',
         payload: {
           mode: 'quiz',
-          toastText: 'Opened Woodshed Trainer — pick a Curriculum World or launch a session!'
+          toastText: 'Opened Trainer!'
         }
       },
       {
-        label: 'Open Right-Hand Picking Drills',
-        description: 'Switches to Picking Drills to practice rolls and permutations with subdivided metronome clicks.',
+        label: 'Open Picking Drills',
+        description: 'Switches to Picking Drills to practice rolls with subdivided metronome clicks.',
         payload: {
           mode: 'righthand',
-          toastText: 'Opened Right-Hand Picking Drills!'
+          toastText: 'Opened Picking Drills!'
         }
       }
     ]
@@ -318,7 +308,7 @@ export const InteractiveStudioTourModal: React.FC<InteractiveStudioTourModalProp
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/85 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-labelledby="studio-tour-modal-title"
@@ -326,7 +316,7 @@ export const InteractiveStudioTourModal: React.FC<InteractiveStudioTourModalProp
       onClick={onClose}
     >
       <div
-        className="w-full max-w-4xl rounded-2xl bg-slate-900 border border-sky-500/40 shadow-2xl overflow-hidden text-slate-100 flex flex-col max-h-[90vh]"
+        className="w-full max-w-4xl rounded-2xl bg-slate-900 border border-sky-500/40 shadow-[0_0_40px_rgba(14,165,233,0.2)] overflow-hidden text-slate-100 flex flex-col max-h-[90vh]"
         onClick={e => e.stopPropagation()}
       >
         {/* Top Modal Header */}

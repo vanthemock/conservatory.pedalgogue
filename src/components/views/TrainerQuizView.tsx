@@ -58,6 +58,7 @@ interface TrainerQuizViewProps {
   onOpenCopedentStudio?: () => void;
   onSyncQuizNeckState?: (state: QuizNeckSyncPayload) => void;
   quizInteractionRef?: React.MutableRefObject<QuizExternalInteractionHandlers | null>;
+  onRequestFretboardCollapsed?: (collapsed: boolean) => void;
 }
 
 export const TRAINER_MODULES_META: {
@@ -1150,8 +1151,8 @@ export function buildSessionQuestionQueue(
             targetFret: 0,
             mechKey: targetMech,
             requiredMechs: [targetMech],
-            prompt: `On the ${currentNeck.toUpperCase()} neck (Open Fret 0), click the animated pedal or knee lever toggle in the Pedal Bay above that ${dirWord} String ${targetStrIdx + 1} by ${delta > 0 ? '+' : ''}${delta} semitone${Math.abs(delta) > 1 ? 's' : ''} (${openNote.getName()} → ${bentNote.getName()}):`,
-            subPrompt: `Click the appropriate animated Pedal or Knee Lever toggle directly in the Pedal Bay above (or select from the Copedent Board below).`,
+            prompt: `On ${currentNeck.toUpperCase()} (Open Fret 0), which pedal/lever pull ${dirWord} String ${targetStrIdx + 1} by ${delta > 0 ? '+' : ''}${delta} semitone${Math.abs(delta) > 1 ? 's' : ''} (${openNote.getName()} → ${bentNote.getName()})?`,
+            subPrompt: `Which pedal/lever pull is engaged?`,
             answer: cleanMech,
             options: activeMechsPool,
             explanation: `${cleanMech} ${dirWord} String ${targetStrIdx + 1} (${openNote.getNameWithOctave()} → ${bentNote.getNameWithOctave()}).`,
@@ -1456,10 +1457,15 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   onStrumGrip,
   onOpenCopedentStudio,
   onSyncQuizNeckState,
-  quizInteractionRef
+  quizInteractionRef,
+  onRequestFretboardCollapsed
 }) => {
   const [engineVersion, setEngineVersion] = React.useState<'v2' | 'v1'>('v1');
   const [mode, setMode] = React.useState<'ear_academy' | 'levels' | 'custom' | 'timetrial'>('ear_academy');
+
+  React.useEffect(() => {
+    onRequestFretboardCollapsed?.(mode === 'ear_academy');
+  }, [mode, onRequestFretboardCollapsed]);
   const [appliedCategoryFilter, setAppliedCategoryFilter] = React.useState<string>('tier');
   const [earWorld, setEarWorld] = React.useState<number>(1);
   const [level, setLevel] = React.useState<number>(1);
@@ -2746,10 +2752,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Sticky Quiz HUD Bar directly under the Pedal Bay / Neck */}
+      {/* Quiz HUD Bar directly under the Pedal Bay / Neck */}
       <div
         data-testid="trainer-sticky-hud"
-        className="sticky top-12 z-30 rounded-xl bg-slate-950/95 backdrop-blur-md border border-slate-700/90 shadow-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
+        className="relative z-20 rounded-xl bg-slate-950/95 backdrop-blur-md border border-slate-700/90 shadow-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
       >
         <div className="flex items-center gap-2.5 flex-wrap">
           <span className="px-2.5 py-1 rounded-md bg-emerald-950/80 border border-emerald-500/40 text-[11px] font-mono font-extrabold text-emerald-300 uppercase tracking-wider">
@@ -2790,7 +2796,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                 : 'bg-slate-900 border-slate-800 text-slate-500 cursor-not-allowed'
             }`}
           >
-            🔊 Replay Question Audio
+            🔊 Replay
           </button>
 
           <button
@@ -2800,7 +2806,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
             className="px-3 py-1.5 rounded-lg text-xs font-mono font-bold bg-indigo-950/90 hover:bg-indigo-800 border border-indigo-500/50 text-indigo-200 cursor-pointer transition-colors"
             title="Play I – IV – V7 – I cadential key anchor"
           >
-            🎹 Play I–IV–V–I Cadence ({earTonicKey})
+            🎹 Cadence ({earTonicKey})
           </button>
 
           {sessionActive ? (
@@ -2813,7 +2819,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               }}
               className="px-3.5 py-1.5 rounded-lg text-xs font-mono font-extrabold bg-rose-600 hover:bg-rose-500 border border-rose-400 text-white cursor-pointer shadow-sm"
             >
-              ⏹ Stop Training Session
+              ⏹ Stop
             </button>
           ) : (
             <button
@@ -2822,19 +2828,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               onClick={() => handleStartSession()}
               className="px-3.5 py-1.5 rounded-lg text-xs font-mono font-extrabold bg-emerald-600 hover:bg-emerald-500 border border-emerald-400 text-white cursor-pointer shadow-sm"
             >
-              ▶ Launch Training Session
+              ▶ Start
             </button>
           )}
         </div>
       </div>
 
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div className="text-xs font-mono text-slate-400">
-          <span className="text-emerald-400 font-bold">
-            EAR TRAINER &amp; PEDAL STEEL APPLIED STUDIES
-          </span>{' '}
-          — Interactive Fretboard &amp; Animated Pedal Bay • Blind Note Masking • Cadential Priming • Spaced Recall
-        </div>
+      <div className="flex items-center justify-end flex-wrap gap-2">
         <div className="flex items-center gap-2 flex-wrap">
           <ModuleLayoutToolbar
             onExpandAll={layout.expandAll}
@@ -2862,8 +2862,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
             <ModularSection
               key={sectionId}
               id={sectionId}
-              title="Ear Trainer & Pedal Steel Applied Studies Arena"
-              badge="8 Functional Ear Modules • 6 Interactive Fretboard & Pedal Bay Applied Studies"
+              title="Trainer"
               isCollapsed={Boolean(layout.collapsed[sectionId])}
               onToggleCollapse={() => layout.toggleCollapse(sectionId)}
               onMoveUp={() => layout.moveSection(sectionId, 'up')}
@@ -2878,11 +2877,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
                   <div>
                     <h2 className="text-base font-console uppercase tracking-wider font-bold text-white">
-                      Ear Trainer &amp; Pedal Steel Applied Studies
+                      Trainer
                     </h2>
-                    <p className="text-xs text-slate-400">
-                      Fully integrated with the persistent <strong className="text-amber-300">Fretboard Diagram &amp; Animated Pedal/Knee Lever Bay</strong> above (with anti-spoiler note &amp; pull masking during active questions).
-                    </p>
                   </div>
                   <div className="inline-flex flex-wrap rounded-sm bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
                     <button
@@ -2900,7 +2896,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                           : 'text-emerald-300 hover:text-white'
                       }`}
                     >
-                      🎧 FUNCTIONAL EAR TRAINING
+                      Ear Training
                     </button>
                     <button
                       type="button"
@@ -2917,7 +2913,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                           : 'text-sky-300 hover:text-white'
                       }`}
                     >
-                      🎸 PEDAL STEEL APPLIED STUDIES
+                      Applied Steel
                     </button>
                     <button
                       type="button"
@@ -2934,7 +2930,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                           : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      CUSTOM DRILLS ({TRAINER_MODULES_META.length})
+                      Custom ({TRAINER_MODULES_META.length})
                     </button>
                     <button
                       type="button"
@@ -2951,7 +2947,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                           : 'text-amber-300 hover:text-white'
                       }`}
                     >
-                      ⏱️ TIME TRIAL BLITZ
+                      Blitz
                     </button>
                   </div>
                 </div>
@@ -2960,7 +2956,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                 <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
                   <div className="flex items-center gap-3 flex-wrap">
                     <span className="font-bold text-emerald-400 uppercase">
-                      Tonal Center &amp; Cadential Anchor:
+                      Key:
                     </span>
                     <select
                       aria-label="Ear Training Tonic Key"
@@ -2977,7 +2973,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                         const kMeta = getSmartKeySignatureMeta(k);
                         return (
                           <option key={k} value={k}>
-                            Key Center: {k} ({kMeta.signatureBadge})
+                            {k} ({kMeta.signatureBadge})
                           </option>
                         );
                       })}
@@ -2990,7 +2986,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       }
                       className="px-3 py-1 rounded-lg bg-sky-600/30 hover:bg-sky-600/50 border border-sky-400/50 text-xs font-bold text-sky-200 cursor-pointer"
                     >
-                      🎹 Audition I–IV–V–I Cadence ({earTonicKey})
+                      ▶ Hear Cadence ({earTonicKey})
                     </button>
                   </div>
 
@@ -3003,7 +2999,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                         onChange={e => setCadentialPrimingEnabled(e.target.checked)}
                         className="rounded text-amber-500"
                       />
-                      <span>Cadential Priming (I–IV–V–I First)</span>
+                      <span>Play Cadence First</span>
                     </label>
                     <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer">
                       <input
@@ -3012,7 +3008,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                         onChange={e => setAutoPlayEarAudio(e.target.checked)}
                         className="rounded text-emerald-500"
                       />
-                      <span>Auto-Play Question Audio</span>
+                      <span>Auto-Play</span>
                     </label>
                   </div>
                 </div>

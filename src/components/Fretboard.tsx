@@ -313,25 +313,29 @@ export const Fretboard: React.FC<FretboardProps> = ({
           </div>
 
           {/* Live Audio & Pulled String Readout */}
-          <div className="hidden md:flex items-center gap-2 text-xs font-mono text-slate-400 tabular-nums">
-            <span aria-hidden="true" className="text-slate-700">|</span>
-            <span
-              data-testid="fretboard-live-audio-status"
-              className={`transition-colors ${
-                activeAudioGlow ? 'text-emerald-300 font-bold' : 'text-sky-300'
-              }`}
-            >
-              {liveAudioText || 'Click any string cell to audition or Fret # to strum'}
-            </span>
-            {!isBlindQuiz && pulledStringsCount > 0 && (
-              <>
-                <span aria-hidden="true" className="text-slate-700">·</span>
-                <span className="text-amber-300 font-semibold">
-                  {pulledStringsCount} {pulledStringsCount === 1 ? 'string' : 'strings'} pulled
+          {(liveAudioText || (!isBlindQuiz && pulledStringsCount > 0)) && (
+            <div className="hidden md:flex items-center gap-2 text-xs font-mono text-slate-400 tabular-nums">
+              <span aria-hidden="true" className="text-slate-700">|</span>
+              {liveAudioText && (
+                <span
+                  data-testid="fretboard-live-audio-status"
+                  className={`transition-colors ${
+                    activeAudioGlow ? 'text-emerald-300 font-bold' : 'text-sky-300'
+                  }`}
+                >
+                  {liveAudioText}
                 </span>
-              </>
-            )}
-          </div>
+              )}
+              {!isBlindQuiz && pulledStringsCount > 0 && (
+                <>
+                  {liveAudioText && <span aria-hidden="true" className="text-slate-700">·</span>}
+                  <span className="text-amber-300 font-semibold">
+                    {pulledStringsCount} {pulledStringsCount === 1 ? 'string' : 'strings'} pulled
+                  </span>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right: Unified Strum/Audition Cluster + Send/Stamp Split Action + Display Switches */}
@@ -350,7 +354,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
             title={`Strum & audition active grip at Fret ${highlightedFret} (Spacebar)`}
           >
             <Volume2 className={`w-3.5 h-3.5 ${activeAudioGlow ? 'animate-bounce' : ''}`} />
-            <span>STRUM F{highlightedFret}</span>
+            <span>▶ Strum</span>
             <span aria-hidden="true" className="inline-flex items-end gap-0.5 h-3 ml-0.5">
               <span
                 className={`w-0.5 rounded-full transition-all duration-150 ${
@@ -381,7 +385,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 title="Stamp the currently highlighted notes on the fretboard into Tab Writer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>STAMP TO TAB</span>
+                <span>Tab</span>
               </button>
               <button
                 type="button"
@@ -395,9 +399,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-200'
                 }`}
               >
-                <Send className="w-3 h-3" />
-                <span className="hidden sm:inline">Send To</span>
-                <ChevronDown className="w-3 h-3" />
+                <ChevronDown className="w-3.5 h-3.5" />
               </button>
 
               {isSendMenuOpen && (
@@ -560,7 +562,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
               }`}
               title={isCollapsed ? 'Expand full interactive Pedal Steel Neck Fretboard' : 'Collapse Neck Fretboard to maximize workspace below'}
             >
-              <span>{isCollapsed ? '▼ Show Fretboard' : '▲ Hide Fretboard'}</span>
+              <span>{isCollapsed ? 'v Show' : '^ Hide'}</span>
             </button>
           )}
         </div>
@@ -1119,6 +1121,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           : 'bg-sky-500 text-slate-950 ring-1 ring-sky-200 font-extrabold shadow-xs'
                         : '';
 
+                      const hasActiveVoicingContext = !isBlindQuiz && (Boolean(effectiveGripOverride) || Boolean(musicalObject));
+
                       return (
                         <td
                           key={f}
@@ -1152,7 +1156,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             </span>
                           ) : (
                             <span
-                              className={`note-pill inline-block px-2 py-0.5 rounded font-bold text-[10.5px] leading-tight whitespace-nowrap transition-transform ${
+                              className={`note-pill inline-block px-2 py-0.5 rounded font-bold text-[10.5px] leading-tight whitespace-nowrap transition-all ${
                                 isPluckedNow || isStrummedVoice
                                   ? 'ring-2 ring-white scale-110 shadow-[0_0_10px_rgba(56,189,248,0.85)]'
                                   : ''
@@ -1162,8 +1166,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                   : isPluckedNow
                                   ? 'bg-emerald-500 text-slate-950 font-extrabold'
                                   : isPulled
-                                  ? 'text-amber-300/90 hover:text-white'
-                                  : 'text-slate-500 hover:text-white'
+                                  ? `text-amber-300/90 hover:text-white ${hasActiveVoicingContext ? 'opacity-35 hover:opacity-95' : ''}`
+                                  : `text-slate-500 hover:text-white ${hasActiveVoicingContext ? 'opacity-25 hover:opacity-90' : ''}`
                               }`}
                             >
                               {role ? labelText : `${nName}${pullArrow}`}

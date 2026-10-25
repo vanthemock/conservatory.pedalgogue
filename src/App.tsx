@@ -233,7 +233,9 @@ export default function App() {
 
   React.useEffect(() => {
     const rec = getRecommendedLayoutForMode(activeMode, densityMode);
-    setIsFretboardCollapsed(rec.fretboardCollapsed);
+    setIsFretboardCollapsed(
+      activeMode === 'righthand' || activeMode === 'quiz' ? true : rec.fretboardCollapsed
+    );
     setConsoleLayoutMode(rec.consoleMode);
   }, [activeMode, densityMode]);
 
@@ -1124,7 +1126,9 @@ export default function App() {
     setActiveMode(mode);
     const rec = getRecommendedLayoutForMode(mode, densityMode);
     setConsoleLayoutMode(rec.consoleMode);
-    setIsFretboardCollapsed(rec.fretboardCollapsed);
+    setIsFretboardCollapsed(
+      mode === 'righthand' || mode === 'quiz' ? true : rec.fretboardCollapsed
+    );
   };
 
   const handleToggleDensityMode = (nextDensity?: WorkspaceDensityMode) => {
@@ -1993,6 +1997,7 @@ export default function App() {
           <PedalKneeLeverBay
             currentNeck={currentNeck}
             psg={psg}
+            activeMode={activeMode}
             activePresetKey={selectedPresetKeys[currentNeck]}
             onSelectPresetKey={pk => {
               setSelectedPresetKeys(prev => ({ ...prev, [currentNeck]: pk }));
@@ -2527,6 +2532,7 @@ export default function App() {
                   onOpenCopedentStudio={() => setIsCopedentStudioOpen(true)}
                   onSyncQuizNeckState={handleSyncQuizNeckState}
                   quizInteractionRef={quizInteractionRef}
+                  onRequestFretboardCollapsed={setIsFretboardCollapsed}
                 />
               ) : null}
             </div>

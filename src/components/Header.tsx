@@ -285,88 +285,90 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex items-center gap-1.5 overflow-x-auto max-w-full py-0.5 studio-scroll"
             aria-label="Workstation Mode Navigation"
           >
-            {MODE_GROUPS.map(group => (
-              <div
-                key={group.groupId}
-                className="inline-flex items-center gap-0.5 bg-slate-900/90 p-0.5 rounded-lg border border-slate-800 shrink-0"
-                role="group"
-                aria-label={`${group.groupLabel} Tools`}
-              >
-                <span className="px-1.5 text-[9.5px] font-mono font-extrabold uppercase tracking-wider text-slate-500 select-none hidden xl:inline">
-                  {group.groupLabel}
-                </span>
-                {group.items.map(m => {
-                  const isActive = activeMode === m.id;
-                  const isTab = m.id === 'tabwriter';
-                  const isProg = m.id === 'progression';
-                  const isPulsing = pulsingModeBadge === m.id;
+            {MODE_GROUPS.map((group, gIdx) => (
+              <React.Fragment key={group.groupId}>
+                {gIdx > 0 && (
+                  <span aria-hidden="true" className="h-4 w-px bg-slate-800 mx-0.5 shrink-0" />
+                )}
+                <div
+                  className="inline-flex items-center gap-0.5 bg-slate-900/90 p-0.5 rounded-lg border border-slate-800 shrink-0"
+                  role="group"
+                  aria-label={`${group.groupLabel} Tools`}
+                >
+                  {group.items.map(m => {
+                    const isActive = activeMode === m.id;
+                    const isTab = m.id === 'tabwriter';
+                    const isProg = m.id === 'progression';
+                    const isPulsing = pulsingModeBadge === m.id;
+                    const showProgBadge = isProg && progressionCount > 0 && (progressionCount !== 7 || isPulsing);
 
-                  return (
-                    <div key={m.id} className="inline-flex items-center">
-                      <button
-                        type="button"
-                        onClick={() => onModeChange(m.id)}
-                        title={m.tip}
-                        data-testid={`nav-mode-${m.id}`}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                          isActive
-                            ? 'bg-sky-600 text-white shadow-xs'
-                            : isPulsing
-                            ? 'bg-amber-500/25 text-amber-200 ring-2 ring-amber-400 animate-pulse'
-                            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-                        }`}
-                      >
-                        <span>{m.label}</span>
-                        {isProg && progressionCount > 0 && (
-                          <span
-                            data-testid="nav-progression-count-badge"
-                            className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold tabular-nums transition-transform ${
-                              isPulsing
-                                ? 'bg-amber-400 text-slate-950 scale-110 ring-2 ring-white'
-                                : isActive
-                                ? 'bg-sky-900/90 text-sky-200 border border-sky-300/40'
-                                : 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
-                            }`}
-                            title={`${progressionCount} chord slots in Progression Lab`}
-                          >
-                            {progressionCount}
-                          </span>
-                        )}
-                        {isTab && tabCount > 0 && (
-                          <span
-                            data-testid="nav-tab-count-badge"
-                            className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold tabular-nums transition-transform ${
-                              isPulsing
-                                ? 'bg-amber-400 text-slate-950 scale-110 ring-2 ring-white'
-                                : isActive
-                                ? 'bg-amber-400 text-slate-950'
-                                : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                            }`}
-                            title={`Saved in Browser — ${tabCount} active beat ${tabCount === 1 ? 'step' : 'steps'} in Tab Writer`}
-                          >
-                            {tabCount}
-                          </span>
-                        )}
-                      </button>
-                      {isTab && tabCount > 0 && onClearTab && (
+                    return (
+                      <div key={m.id} className="inline-flex items-center">
                         <button
                           type="button"
-                          onClick={e => {
-                            e.stopPropagation();
-                            onClearTab();
-                          }}
-                          data-testid="header-clear-tab-btn"
-                          title={`Clear all ${tabCount} steps in Tab Writer and start a fresh blank tab`}
-                          className="ml-0.5 px-1 py-0.5 rounded text-[10px] font-mono text-slate-500 hover:text-rose-300 hover:bg-rose-950/50 transition-colors cursor-pointer"
-                          aria-label="Clear Tab Writer steps"
+                          onClick={() => onModeChange(m.id)}
+                          title={m.tip}
+                          data-testid={`nav-mode-${m.id}`}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                            isActive
+                              ? 'bg-sky-600 text-white shadow-xs'
+                              : isPulsing
+                              ? 'bg-amber-500/25 text-amber-200 ring-2 ring-amber-400 animate-pulse'
+                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                          }`}
                         >
-                          ×
+                          <span>{m.label}</span>
+                          {showProgBadge && (
+                            <span
+                              data-testid="nav-progression-count-badge"
+                              className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold tabular-nums transition-transform ${
+                                isPulsing
+                                  ? 'bg-amber-400 text-slate-950 scale-110 ring-2 ring-white'
+                                  : isActive
+                                  ? 'bg-sky-900/90 text-sky-200 border border-sky-300/40'
+                                  : 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 opacity-60'
+                              }`}
+                              title={`${progressionCount} chord slots in Progression Lab`}
+                            >
+                              {progressionCount}
+                            </span>
+                          )}
+                          {isTab && tabCount > 0 && (
+                            <span
+                              data-testid="nav-tab-count-badge"
+                              className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold tabular-nums transition-transform ${
+                                isPulsing
+                                  ? 'bg-amber-400 text-slate-950 scale-110 ring-2 ring-white'
+                                  : isActive
+                                  ? 'bg-amber-400 text-slate-950'
+                                  : 'bg-amber-500/20 text-amber-300 border border-amber-500/40 opacity-60'
+                              }`}
+                              title={`Saved in Browser — ${tabCount} active beat ${tabCount === 1 ? 'step' : 'steps'} in Tab Writer`}
+                            >
+                              {tabCount}
+                            </span>
+                          )}
                         </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                        {isTab && tabCount > 0 && onClearTab && (
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              onClearTab();
+                            }}
+                            data-testid="header-clear-tab-btn"
+                            title={`Clear all ${tabCount} steps in Tab Writer and start a fresh blank tab`}
+                            className="ml-0.5 px-1 py-0.5 rounded text-[10px] font-mono text-slate-500 hover:text-rose-300 hover:bg-rose-950/50 transition-colors cursor-pointer"
+                            aria-label="Clear Tab Writer steps"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </React.Fragment>
             ))}
           </nav>
 
@@ -409,7 +411,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               {audioEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-              <span>{audioEnabled ? 'Synth: On' : 'Muted'}</span>
+              <span>{audioEnabled ? 'Synth' : 'Muted'}</span>
               {audioEnabled && (
                 <span
                   aria-hidden="true"
@@ -435,30 +437,16 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </button>
 
-            {/* 3-Step Guided Tour Trigger */}
-            {onStartTour && (
-              <button
-                type="button"
-                onClick={onStartTour}
-                data-testid="header-guided-tour-btn"
-                title="Launch the 3-Step Interactive Spotlight Tour of Pedalgogue"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono text-sky-300 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Compass className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">Tour</span>
-              </button>
-            )}
-
-            {/* Studio Manual Quick Button */}
+            {/* Studio Manual Quick Button (?) */}
             <button
               type="button"
               onClick={onOpenManual}
               data-testid="header-manual-btn"
-              title="Open Pedalgogue Studio Manual, Jargon Glossary & Feature Guide (?)"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
+              title="Open Pedalgogue Studio Manual, Guided Tour & Jargon Glossary (?)"
+              aria-label="Open Studio Manual (?)"
+              className="inline-flex items-center justify-center px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono font-extrabold text-amber-300 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Manual</span>
+              <span>?</span>
             </button>
 
             {/* Consolidated Studio Utilities & Appearance Drawer Button */}
@@ -468,7 +456,7 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={() => setIsSettingsOpen(prev => !prev)}
                 data-testid="header-settings-menu-btn"
                 aria-expanded={isSettingsOpen}
-                title="Open Studio Settings: Theme Palettes, Light/Dark Mode, MIDI Input, Mobile/Music Stand Mode, Console Density & Share Link"
+                title="Open Studio Options: Theme Palettes, Light/Dark Mode, MIDI Input, Mobile/Music Stand Mode, Console Density & Share Link"
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-mono font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isSettingsOpen
                     ? 'bg-sky-600 text-white border-sky-400'
@@ -476,7 +464,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <Settings className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Studio Options</span>
+                <span className="hidden sm:inline">Options</span>
               </button>
 
               {isSettingsOpen && (
@@ -665,56 +653,6 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
               )}
             </div>
-          </div>
-        </div>
-
-        {/* Tier 2: Compact Contextual Status Bar */}
-        <div
-          className="pt-1 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums"
-          aria-label="Active Instrument Status Bar"
-        >
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-amber-400 font-bold">{neckShortLabel}</span>
-            {presetLabel && (
-              <>
-                <span aria-hidden="true" className="text-slate-700">·</span>
-                <span className="text-slate-300">{presetLabel}</span>
-              </>
-            )}
-            <span aria-hidden="true" className="text-slate-700">|</span>
-            <span className="text-slate-400">
-              Target:{' '}
-              <strong className="text-white">
-                {activeMode === 'quiz' ? 'Blind / Interactive Quiz' : activeContextLabel || 'C Major'}
-              </strong>
-            </span>
-            <span aria-hidden="true" className="text-slate-700">·</span>
-            <span className="text-slate-400">
-              Bar:{' '}
-              <strong className="text-sky-300">Fret {highlightedFret}</strong>
-            </span>
-            <span aria-hidden="true" className="text-slate-700">·</span>
-            <span className="text-slate-400">
-              Pedals/Levers:{' '}
-              <strong className={engagedMechsLabel !== 'Open' ? 'text-orange-300' : 'text-emerald-300'}>
-                {activeMode === 'quiz' ? 'Interactive' : engagedMechsLabel}
-              </strong>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {liveAudioText && (
-              <span
-                data-testid="header-live-audio-readout"
-                className={`px-2 py-0.5 rounded border font-semibold transition-all ${
-                  isAudioPlayingPulse
-                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200 shadow-xs'
-                    : 'bg-sky-950/60 border-sky-500/30 text-sky-300'
-                }`}
-              >
-                {liveAudioText}
-              </span>
-            )}
           </div>
         </div>
       </div>

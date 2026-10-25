@@ -375,6 +375,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
   const [showQuickEntryDrawer, setShowQuickEntryDrawer] = React.useState<boolean>(false);
   const [showTravelRulerDrawer, setShowTravelRulerDrawer] = React.useState<boolean>(false);
   const [showLibraryDrawer, setShowLibraryDrawer] = React.useState<boolean>(false);
+  const [showViewMenuPopover, setShowViewMenuPopover] = React.useState<boolean>(false);
   const [isInspectorModalOpen, setIsInspectorModalOpen] = React.useState<boolean>(false);
   const [staffMelodyMode, setStaffMelodyMode] = React.useState<boolean>(true);
   const [libraryStatusMsg, setLibraryStatusMsg] = React.useState<string>('');
@@ -2030,7 +2031,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 flex-wrap">
             <h2 className="text-base font-console font-bold text-white tracking-tight">
-              Chart Writer — Nashville Number Studio
+              Chart Writer
             </h2>
             {/* Inline Key & Instant Transpose Pill */}
             <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900 border border-amber-500/40 font-mono text-xs">
@@ -2085,7 +2086,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               title="Clear the current workspace and create a fresh, blank Nashville Number Chart"
             >
               <FilePlus2 className="w-3.5 h-3.5" />
-              <span>New / Clear Chart</span>
+              <span>New</span>
             </button>
 
             {/* Quick Save to Local Chart Library Button */}
@@ -2096,7 +2097,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               title="Save current chart to your browser's Local Chart Library"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>Save Chart</span>
+              <span>Save</span>
             </button>
 
             {/* Open Local Chart Library & JSON Import/Export Manager */}
@@ -2123,7 +2124,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               title="Load a Nashville Number System studio chart template"
               className="p-1.5 rounded-md bg-slate-900 border border-slate-700 text-slate-200 font-mono"
             >
-              <option value="">— Load Studio Template —</option>
+              <option value="">Templates...</option>
               <option value="default">Heartaches &amp; Steel Strings (Ballad)</option>
               <option value="swing_low_pdf">Swing Low, Sweet Chariot (Gospel Standard)</option>
               <option value="whats_my_name_pdf">Studio Shuffle Etude (Boxed Bars &amp; Walk-Ups)</option>
@@ -2142,7 +2143,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               title="Open the Functional Harmony & Cadence Assistant Modal for the selected chord (Shortcut: F2)"
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              <span>Functional Harmony</span>
+              <span>Harmony</span>
             </button>
 
             {/* Undo / Redo History Buttons */}
@@ -2177,7 +2178,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               title="Play through the chart in real time through the Pedal Steel Audio Synthesizer"
             >
               {isPlayingChart ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{isPlayingChart ? 'Stop' : 'Play Chart'}</span>
+              <span>{isPlayingChart ? 'Stop' : 'Play'}</span>
             </button>
 
             {/* Print Button */}
@@ -2235,7 +2236,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               }`}
               title="Edit Song Title, Reference Artist, Time Signature, Tempo Feel, and Pickup Box"
             >
-              {showSongSetupDrawer ? '▾' : '▸'} Song Setup &amp; Feel
+              {showSongSetupDrawer ? 'v' : '>'} Song Setup &amp; Feel
             </button>
 
             <button
@@ -2248,7 +2249,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               }`}
               title="Type a line of Nashville numbers (e.g. <1> | 4 | 1 5/7 | 6- ^57) to append a 4-bar row"
             >
-              {showQuickEntryDrawer ? '▾' : '▸'} Quick Text Entry
+              {showQuickEntryDrawer ? 'v' : '>'} Quick Text Entry
             </button>
 
             <button
@@ -2261,7 +2262,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               }`}
               title="Show horizontal Pedal Steel Voice-Leading & Fretboard Travel Ruler across all measures"
             >
-              {showTravelRulerDrawer ? '▾' : '▸'} Voice-Leading Ruler
+              {showTravelRulerDrawer ? 'v' : '>'} Voice-Leading Ruler
             </button>
 
             <ModuleLayoutToolbar
@@ -2271,99 +2272,133 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             />
           </div>
 
-          {/* Right: View Layer, Layout, Color/Letter Toggles & Cross-Mode Export */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {/* Studio Score Layer View Filter */}
-            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700">
-              <Eye className="w-3 h-3 text-sky-400" />
-              <select
-                value={scoreViewFilter}
-                onChange={e =>
-                  updateDoc({
-                    ...doc,
-                    scoreViewFilter: e.target.value as 'full' | 'lead_sheet' | 'rhythm' | 'steel_arranger'
-                  })
-                }
-                title="Score Layer Filter: Choose which engraving layers are displayed on the score"
-                className="bg-transparent text-slate-200 font-bold text-[11px] focus:outline-none cursor-pointer"
-              >
-                <option value="full" className="bg-slate-900">View: Full Score</option>
-                <option value="lead_sheet" className="bg-slate-900">View: Lead Sheet</option>
-                <option value="rhythm" className="bg-slate-900">View: NNS Only</option>
-                <option value="steel_arranger" className="bg-slate-900">View: Steel Arranger</option>
-              </select>
-            </div>
-
-            {/* 1-Column vs 2-Column Song Flow Toggle */}
-            <div
-              className="inline-flex items-center p-0.5 rounded-md bg-slate-900 border border-slate-700"
-              role="group"
-              aria-label="Chart Column Layout"
-            >
+          {/* Right: Consolidated View Popover Menu, Auto-Grip & Cross-Mode Export */}
+          <div className="flex items-center gap-1.5 flex-wrap relative">
+            {/* Consolidated View ▾ Popover Menu */}
+            <div className="relative">
               <button
                 type="button"
-                onClick={() => updateDoc({ ...doc, columnLayout: 1 })}
-                className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${
-                  columnLayout === 1 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-white'
+                data-testid="chart-view-menu-btn"
+                onClick={() => setShowViewMenuPopover(prev => !prev)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-bold cursor-pointer transition-colors ${
+                  showViewMenuPopover
+                    ? 'bg-sky-600/30 border-sky-400 text-sky-200'
+                    : 'bg-slate-900 border-slate-700 text-slate-200 hover:text-white'
                 }`}
+                title="Configure Score Layer, Column Layout, Staff Melody, Colors, Letter Chord Hints, and Paper Preview"
               >
-                1 Col
+                <Eye className="w-3 h-3 text-sky-400" />
+                <span>View {showViewMenuPopover ? '^' : 'v'}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => updateDoc({ ...doc, columnLayout: 2 })}
-                className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${
-                  columnLayout === 2 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                2 Col
-              </button>
+
+              {showViewMenuPopover && (
+                <div
+                  data-testid="chart-view-menu-popover"
+                  className="absolute right-0 mt-1.5 w-64 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl p-3 z-50 space-y-2.5 text-xs font-mono"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase text-slate-400">Score Layer</span>
+                    <select
+                      value={scoreViewFilter}
+                      onChange={e =>
+                        updateDoc({
+                          ...doc,
+                          scoreViewFilter: e.target.value as 'full' | 'lead_sheet' | 'rhythm' | 'steel_arranger'
+                        })
+                      }
+                      aria-label="Score Layer Filter"
+                      className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200 font-bold text-[11px] focus:outline-none cursor-pointer"
+                    >
+                      <option value="full" className="bg-slate-900">Full Score</option>
+                      <option value="lead_sheet" className="bg-slate-900">Lead Sheet</option>
+                      <option value="rhythm" className="bg-slate-900">NNS Only</option>
+                      <option value="steel_arranger" className="bg-slate-900">Steel Arranger</option>
+                    </select>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase text-slate-400">Columns</span>
+                    <div
+                      className="inline-flex items-center p-0.5 rounded-md bg-slate-900 border border-slate-700"
+                      role="group"
+                      aria-label="Chart Column Layout"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => updateDoc({ ...doc, columnLayout: 1 })}
+                        className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                          columnLayout === 1 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        1 Col
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateDoc({ ...doc, columnLayout: 2 })}
+                        className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                          columnLayout === 2 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        2 Col
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setStaffMelodyMode(prev => !prev)}
+                      className={`px-2 py-1 rounded-md font-bold border cursor-pointer text-left ${
+                        staffMelodyMode
+                          ? 'bg-sky-950/80 text-sky-300 border-sky-500/60'
+                          : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+                      }`}
+                    >
+                      Staff: {staffMelodyMode ? 'ON' : 'OFF'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => updateDoc({ ...doc, chromaticColorMode: !chromaticColorMode })}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-md font-bold border cursor-pointer ${
+                        chromaticColorMode
+                          ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/60'
+                          : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+                      }`}
+                    >
+                      <Palette className="w-3 h-3" />
+                      <span>Colors: {chromaticColorMode ? 'ON' : 'OFF'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowLetterHints(!showLetterHints)}
+                      className={`px-2 py-1 rounded-md font-bold border cursor-pointer text-left ${
+                        showLetterHints
+                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                          : 'bg-slate-900 text-slate-400 border-slate-700'
+                      }`}
+                    >
+                      Letters: {showLetterHints ? 'ON' : 'OFF'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsPaperPreview(!isPaperPreview)}
+                      className={`px-2 py-1 rounded-md font-bold border cursor-pointer text-left ${
+                        isPaperPreview
+                          ? 'bg-white text-slate-950 border-amber-400'
+                          : 'bg-slate-900 text-slate-300 border-slate-700 hover:text-white'
+                      }`}
+                    >
+                      Paper: {isPaperPreview ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Staff Melody Engraving Toggle */}
-            <button
-              type="button"
-              onClick={() => setStaffMelodyMode(prev => !prev)}
-              title="Toggle rendering stamped melody lines & chord melodies as Engraved Treble/Bass Staff Notation vs Compact Numbers"
-              className={`px-2 py-1 rounded-md font-bold border cursor-pointer ${
-                staffMelodyMode
-                  ? 'bg-sky-950/80 text-sky-300 border-sky-500/60'
-                  : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
-              }`}
-            >
-              𝄞 Staff Melody: {staffMelodyMode ? 'ON' : 'OFF'}
-            </button>
-
-            {/* Chromatic Scale-Degree Color Mode Toggle */}
-            <button
-              type="button"
-              onClick={() => updateDoc({ ...doc, chromaticColorMode: !chromaticColorMode })}
-              title="Toggle Chromatic Functional Scale-Degree Color Blocks & Proportional Beat Ruler"
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md font-bold border cursor-pointer ${
-                chromaticColorMode
-                  ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/60'
-                  : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
-              }`}
-            >
-              <Palette className="w-3 h-3" />
-              <span>Colors: {chromaticColorMode ? 'ON' : 'OFF'}</span>
-            </button>
-
-            {/* Letter Chord Hints Toggle */}
-            <button
-              type="button"
-              onClick={() => setShowLetterHints(!showLetterHints)}
-              title="Toggle showing translated concert chord symbols (e.g. G, C, D7) beneath Nashville numbers"
-              className={`px-2 py-1 rounded-md font-bold border cursor-pointer ${
-                showLetterHints
-                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                  : 'bg-slate-900 text-slate-400 border-slate-700'
-              }`}
-            >
-              Letters: {showLetterHints ? 'ON' : 'OFF'}
-            </button>
-
-            {/* Paper Sheet Preview Toggle */}
+            {/* Quick Paper Preview Pill */}
             <button
               type="button"
               onClick={() => setIsPaperPreview(!isPaperPreview)}
@@ -2396,8 +2431,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                 title="Send this chart's chord progression to Progression Lab"
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-sky-500/40 text-sky-300 font-bold cursor-pointer"
               >
-                <ArrowRight className="w-3 h-3" />
-                <span>To Prog Lab</span>
+                <span>→ Prog Lab</span>
               </button>
             )}
 
@@ -2409,8 +2443,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                 title="Convert this Nashville chart into a Tab Writer score"
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300 font-bold cursor-pointer"
               >
-                <FileSpreadsheet className="w-3 h-3" />
-                <span>To Tab</span>
+                <span>→ Tab</span>
               </button>
             )}
           </div>

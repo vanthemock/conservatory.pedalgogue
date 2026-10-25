@@ -1,6 +1,6 @@
 import React from 'react';
 import { RotateCcw, Sliders, ChevronDown, ChevronUp, Check } from 'lucide-react';
-import { NeckType, QuizPedalBayPrompt } from '../types/pedalSteel';
+import { NeckType, QuizPedalBayPrompt, WorkstationMode } from '../types/pedalSteel';
 import { PedalSteelGuitar } from '../utils/musicTheory';
 import { COPEDENT_PRESETS } from '../constants/copedents';
 import {
@@ -20,7 +20,33 @@ interface PedalKneeLeverBayProps {
   highlightedFret?: number;
   hideFunctions?: boolean;
   quizInteractivePrompt?: QuizPedalBayPrompt | null;
+  activeMode?: WorkstationMode;
 }
+
+const renderPullSummaryTokens = (summary: string | undefined, hideFunctions: boolean, isFull: boolean, isHalf: boolean) => {
+  if (hideFunctions) return <span className="text-slate-300">?</span>;
+  if (!summary) return <span className="text-slate-500">—</span>;
+  const tokens = summary.split(/\s+/).filter(Boolean);
+  return tokens.map((tok, i) => {
+    const isRaise = tok.includes('↑');
+    const isLower = tok.includes('↓');
+    const tokColor = isFull
+      ? 'text-orange-300 font-bold'
+      : isHalf
+      ? 'text-amber-300 font-bold'
+      : isRaise
+      ? 'text-amber-300/95 font-semibold'
+      : isLower
+      ? 'text-sky-300/95 font-semibold'
+      : 'text-slate-300';
+    return (
+      <React.Fragment key={i}>
+        {i > 0 && ' '}
+        <span className={tokColor}>{tok}</span>
+      </React.Fragment>
+    );
+  });
+};
 
 /**
  * Cast-metal Floor Pedal Treadle with 4 oval traction ribs ("0000")
@@ -192,15 +218,9 @@ const FloorPedalUnit: React.FC<{
       {/* String Pull Readout */}
       <span
         data-testid={`rack-pedal-summary-${item.baseId}`}
-        className={`mt-0.5 text-[9.5px] font-mono leading-tight tabular-nums whitespace-nowrap ${
-          isFull
-            ? 'text-orange-300 font-bold'
-            : isHalf
-            ? 'text-amber-300 font-bold'
-            : 'text-slate-400'
-        }`}
+        className="mt-0.5 text-[9.5px] font-mono leading-tight tabular-nums whitespace-nowrap"
       >
-        {hideFunctions ? '?' : item.pullSummary || '—'}
+        {renderPullSummaryTokens(item.pullSummary, hideFunctions, isFull, isHalf)}
       </span>
 
       {/* Direct Half-Stop / Full-Stop Quick Buttons when Pedal has a Half-Stop */}
@@ -499,15 +519,9 @@ const KneeLeverUnit: React.FC<{
       {/* String Pull Summary Below Paddle */}
       <span
         data-testid={`rack-lever-summary-${item.baseId}`}
-        className={`mt-0.5 text-[9.5px] font-mono leading-tight tabular-nums whitespace-nowrap ${
-          isFull
-            ? 'text-orange-300 font-bold'
-            : isHalf
-            ? 'text-amber-300 font-bold'
-            : 'text-slate-400'
-        }`}
+        className="mt-0.5 text-[9.5px] font-mono leading-tight tabular-nums whitespace-nowrap"
       >
-        {hideFunctions ? '?' : item.pullSummary || '—'}
+        {renderPullSummaryTokens(item.pullSummary, hideFunctions, isFull, isHalf)}
       </span>
 
       {/* Direct Half-Stop / Full-Stop Quick Buttons when Knee Lever has a Half-Stop */}
@@ -591,9 +605,20 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
   onReleaseAllMechs,
   onOpenCopedentStudio,
   hideFunctions = false,
-  quizInteractivePrompt = null
+  quizInteractivePrompt = null,
+  activeMode
 }) => {
   const [isCollapsed, setIsCollapsed] = React.useState(false);
+
+  React.useEffect(() => {
+    if (quizInteractivePrompt?.active) {
+      setIsCollapsed(false);
+    } else if (activeMode === 'righthand' || activeMode === 'quiz') {
+      setIsCollapsed(true);
+    } else if (activeMode === 'chord' || activeMode === 'scale' || activeMode === 'gripanalyzer') {
+      setIsCollapsed(false);
+    }
+  }, [activeMode, quizInteractivePrompt?.active]);
 
   const rack = React.useMemo(() => buildCopedentMechanicalRack(psg), [psg]);
   const presetsForNeck = React.useMemo(
@@ -620,7 +645,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
       <div className="px-3.5 py-2 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2 bg-slate-950/60">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="font-console text-xs font-bold text-amber-400 tracking-wide">
-            Pedal &amp; Knee Lever Bay
+            Pedals &amp; Levers
           </span>
           <span aria-hidden="true" className="text-slate-600">·</span>
           <span
@@ -632,10 +657,6 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
             data-testid="rack-engaged-summary"
           >
             {rack.engagedSummaryLabel}
-          </span>
-          <span className="text-[11px] font-mono text-slate-400 hidden sm:inline">
-            {rack.pedals.length} {rack.pedals.length === 1 ? 'Pedal' : 'Pedals'} ·{' '}
-            {rack.levers.length} {rack.levers.length === 1 ? 'Knee Lever' : 'Knee Levers'}
           </span>
           {hideFunctions && (
             <span
@@ -673,7 +694,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
               }`}
               title="Engage the U12 B6 Mode Lever"
             >
-              {isU12B6Locked ? `B6 Lock (${u12B6Lever}): On` : `B6 Lock (${u12B6Lever}): Off`}
+              B6 Lock ({u12B6Lever})
             </button>
           )}
 
@@ -689,7 +710,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
             title="Release all engaged pedals and knee levers"
           >
             <RotateCcw className="w-3 h-3" />
-            <span>Release ({rack.engagedCount})</span>
+            <span>{rack.engagedCount > 0 ? `Release (${rack.engagedCount})` : 'Release'}</span>
           </button>
 
           {onOpenCopedentStudio && (
@@ -700,7 +721,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
               title="Open Copedent Studio to customize pedals, knee levers, half-stops, and string pulls"
             >
               <Sliders className="w-3 h-3 text-amber-400" />
-              <span className="hidden md:inline">Edit Matrix</span>
+              <span className="hidden md:inline">Edit</span>
             </button>
           )}
 
@@ -771,7 +792,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
                     title="Left Knee Levers: LKL = Left Knee Left · LKV = Left Knee Vertical (Upward) · LKR = Left Knee Right"
                   >
                     <span className="font-bold text-sky-400 uppercase">Left Knee:</span>
-                    <span>LKL (← Left) · LKV (↑ Up) · LKR (→ Right)</span>
+                    <span>← LKL ↑ LKV → LKR</span>
                   </div>
                   <div
                     className="flex items-start gap-1 shrink-0"
@@ -822,7 +843,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
                     title="Right Knee Levers: RKL = Right Knee Left · RKV = Right Knee Vertical (Upward) · RKR = Right Knee Right"
                   >
                     <span className="font-bold text-amber-400 uppercase">Right Knee:</span>
-                    <span>RKL (← Left) · RKV (↑ Up) · RKR (→ Right)</span>
+                    <span>← RKL ↑ RKV → RKR</span>
                   </div>
                   <div
                     className="flex items-start gap-1 shrink-0"

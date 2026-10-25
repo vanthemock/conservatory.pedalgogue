@@ -434,47 +434,37 @@ interface ModuleLayoutToolbarProps {
 }
 
 export const ModuleLayoutToolbar: React.FC<ModuleLayoutToolbarProps> = ({
-  label = 'Workspace Modules',
   onExpandAll,
   onCollapseAll,
   onResetLayout
 }) => {
   return (
-    <div className="no-print flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800/80 text-[11px] font-mono">
-      <div className="flex items-center gap-2 text-slate-400">
-        <GripVertical className="w-3.5 h-3.5 text-amber-400" />
-        <span className="font-semibold text-slate-300">{label}:</span>
-        <span className="hidden sm:inline text-[10.5px]">
-          Drag any module header or use ↑ / ↓ arrows to reorder vertically · Click Hide/Expand to collapse
-        </span>
-      </div>
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={onExpandAll}
-          className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-300 font-bold cursor-pointer"
-          title="Expand all modules in this view"
-        >
-          Expand All
-        </button>
-        <button
-          type="button"
-          onClick={onCollapseAll}
-          className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-bold cursor-pointer"
-          title="Collapse all modules in this view"
-        >
-          Collapse All
-        </button>
-        <button
-          type="button"
-          onClick={onResetLayout}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 font-bold cursor-pointer"
-          title="Restore default vertical module order and expansion state"
-        >
-          <RotateCcw className="w-2.5 h-2.5" />
-          <span>Reset Layout</span>
-        </button>
-      </div>
+    <div className="no-print flex items-center justify-end gap-1.5 text-[11px] font-mono">
+      <button
+        type="button"
+        onClick={onExpandAll}
+        className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-300 font-bold cursor-pointer"
+        title="Expand all modules in this view"
+      >
+        Expand All
+      </button>
+      <button
+        type="button"
+        onClick={onCollapseAll}
+        className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-bold cursor-pointer"
+        title="Collapse all modules in this view"
+      >
+        Collapse All
+      </button>
+      <button
+        type="button"
+        onClick={onResetLayout}
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 font-bold cursor-pointer"
+        title="Restore default vertical module order and expansion state"
+      >
+        <RotateCcw className="w-2.5 h-2.5" />
+        <span>Reset</span>
+      </button>
     </div>
   );
 };

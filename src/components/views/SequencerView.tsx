@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Square, Plus } from 'lucide-react';
+import { Play, Square, Plus, Trash2 } from 'lucide-react';
 import { ChordSlot, GripCandidate, MarkerStyle, ProgressionPathStep } from '../../types/pedalSteel';
 import {
   Chord,
@@ -24,10 +24,10 @@ import {
 } from '../../utils/workspaceUxEngine';
 
 const DEFAULT_SEQ_MODULES = [
-  'presets_and_parser',
-  'chord_slots',
-  'voice_leading_path',
-  'cadence_assistant'
+  { id: 'presets_and_parser', defaultCollapsed: false },
+  { id: 'chord_slots', defaultCollapsed: false },
+  { id: 'voice_leading_path', defaultCollapsed: false },
+  { id: 'cadence_assistant', defaultCollapsed: true }
 ];
 
 interface SequencerViewProps {
@@ -283,7 +283,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
     onSlotsChange(nextSlots);
   };
 
-  const layout = useModuleLayout('progression_lab', DEFAULT_SEQ_MODULES);
+  const layout = useModuleLayout('progression_lab_v2', DEFAULT_SEQ_MODULES);
   const safeFocusIdx = focusedSlotIdx !== null && focusedSlotIdx < slots.length ? focusedSlotIdx : Math.max(0, slots.length - 1);
 
   const renderModule = (modId: string, modIdx: number) => {
@@ -315,14 +315,13 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
         <ModularSection
           key={modId}
           {...commonProps}
-          title="Preset Loader, Neck Zone Constraints & Quick Chart Parser"
-          subtitle={`Load classic changes in Key of ${rootKey} or type NNS / chord symbols`}
+          title="Preset, Fret Zone & Quick Chart"
           accentColor="sky"
         >
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 p-3 console-well text-xs">
             <div className="md:col-span-4">
               <label className="block text-xs font-semibold text-sky-400 mb-1.5">
-                1. Load Preset (In Key of {rootKey})
+                Preset (Key of {rootKey})
               </label>
               <select
                 defaultValue=""
@@ -330,7 +329,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                 title="Load a classic country, Western swing, jazz, or pedal-pivot progression in your active key"
                 className="w-full p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono"
               >
-                <option value="">— Select a Classic Progression Preset —</option>
+                <option value="">Select preset...</option>
                 <option value="walkdown">Line Cliché / Slash Walkdown (Imaj7 → Imaj7/7 → vi7 → vi7/5 → iim7/4 → V7/7 → I6)</option>
                 <option value="turnaround">Classic Country / Jazz Turnaround (Imaj7 → vi7 → iim7 → V7 → I6)</option>
                 <option value="pedal_pivot">Stationary Pedal Pivot Study (I → IV → V7 → I → vi7 → iim7 → V7 → I)</option>
@@ -343,7 +342,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
 
             <div className="md:col-span-4">
               <label className="block text-xs font-semibold text-amber-400 mb-1.5">
-                2. Anchor Fret Zone / Bar Constraint
+                Fret Zone
               </label>
               <select
                 value={anchorZone}
@@ -351,7 +350,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                 title="Constrain the voice-leading solver to a specific fret region on the neck"
                 className="w-full p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono"
               >
-                <option value="any">Entire Neck (Optimal Minimal Bar Travel)</option>
+                <option value="any">Entire Neck</option>
                 <option value="0-4">Open / Low Pocket (Frets 0–4)</option>
                 <option value="3-7">Lower-Mid Pocket (Frets 3–7)</option>
                 <option value="5-9">Pedals-Down / Mid Pocket (Frets 5–9)</option>
@@ -362,7 +361,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
 
             <div className="md:col-span-4 flex flex-col justify-between gap-1.5">
               <span className="block text-xs font-semibold text-emerald-400">
-                3. Voicing Grab &amp; Tab Export Options
+                Voicing
               </span>
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <select
@@ -386,7 +385,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                     onChange={e => onExportTiesChange(e.target.checked)}
                     className="rounded text-amber-500"
                   />
-                  <span className="font-semibold text-amber-300">Auto-Tie / Morph in Tab</span>
+                  <span className="font-semibold text-amber-300">Auto-Tie in Tab</span>
                 </label>
               </div>
             </div>
@@ -397,7 +396,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               className="font-semibold text-slate-400"
               title="Type a chord chart using Nashville Numbers (1, 4, 57, 6m), Roman numerals (I, IV, V7, vi), or standard chord symbols (G, C, D7, Em)"
             >
-              Quick Chart Input:
+              Chart:
             </span>
             <input
               type="text"
@@ -406,7 +405,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               onKeyDown={e => {
                 if (e.key === 'Enter') handleParseChart();
               }}
-              placeholder="e.g. 1 6m 2m7 57  or  Gmaj7 Gmaj7/F# Em7 Em7/D Am7/C D7/F# G6"
+              placeholder="e.g. 1 6m 2m7 57 or Gmaj7"
               className="flex-1 min-w-[240px] p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono"
             />
             <button
@@ -446,7 +445,6 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
           key={modId}
           {...commonProps}
           title={`Chord Progression Slots (${slots.length})`}
-          subtitle={`Click any chord card to focus Step #${safeFocusIdx + 1} & audition on fretboard`}
           accentColor="amber"
           rightControls={
             <button
@@ -621,9 +619,10 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                             onSlotsChange(next);
                           }}
                           title="Remove this chord slot"
-                          className="text-xs text-slate-500 hover:text-red-400 px-0.5 font-bold cursor-pointer"
+                          aria-label="Remove chord slot"
+                          className="p-0.5 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer"
                         >
-                          ×
+                          <Trash2 className="w-3 h-3" />
                         </button>
                       )}
                     </div>
@@ -808,8 +807,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
         <ModularSection
           key={modId}
           {...commonProps}
-          title="Optimal Voice-Leading Path — Full Vertical Fretboard Slices"
-          subtitle="Click any slice to audition · Swap voicings via dropdown"
+          title="Voice-Leading Path"
           accentColor="emerald"
           badge={
             <span
@@ -950,8 +948,8 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
         <ModularSection
           key={modId}
           {...commonProps}
-          title="Functional Harmony Cadence Assistant"
-          subtitle={`Analyzing Step #${safeFocusIdx + 1}: ${refConcert} (${refNns.degree}${refNns.quality} in Key of ${rootKey || 'C'})`}
+          title="Cadence Assistant"
+          badge={`Step #${safeFocusIdx + 1}: ${refConcert} (${refNns.degree}${refNns.quality})`}
           accentColor="amber"
           rightControls={
             <div className="flex items-center gap-1 text-[10px] text-slate-400 font-mono">
@@ -1066,19 +1064,14 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
       {/* Header & Controls */}
       <div className="console-unit p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base font-console font-bold text-white">
-                Progression Lab &amp; Voice-Leading
-              </h2>
-              <span aria-hidden="true" className="text-slate-600">·</span>
-              <span className="text-xs font-mono text-sky-400 tabular-nums">
-                {computedPath.length} steps · {totalFretMovement}f total bar travel · {stationaryPivots} stationary pivots
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Voice-Leading &amp; Chord Sequence Lab: Click any chord slot card to focus that step, compute minimal-bar-travel paths, and reorder modules vertically.
-            </p>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-base font-console font-bold text-white">
+              Progression Lab
+            </h2>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className="text-xs font-mono text-sky-400 tabular-nums">
+              {computedPath.length} steps · {totalFretMovement}f total bar travel · {stationaryPivots} stationary pivots
+            </span>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap font-mono">
@@ -1120,7 +1113,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               }`}
             >
               {isPlaying ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{isPlaying ? 'Stop Progression' : 'Play Progression'}</span>
+              <span>{isPlaying ? 'Stop' : 'Play'}</span>
             </button>
             <button
               type="button"
@@ -1129,7 +1122,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               title="Export the computed voice-leading progression path into the Tab Writer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Send to Tab Writer</span>
+              <span>To Tab</span>
             </button>
             {onExportToChart && (
               <button
@@ -1139,14 +1132,13 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                 title="Send this progression and its voice-led grips into the Chart Writer as a Nashville Number chart"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Send to Chart Writer</span>
+                <span>To Chart</span>
               </button>
             )}
           </div>
         </div>
 
         <ModuleLayoutToolbar
-          label="Progression Lab Modules"
           onExpandAll={layout.expandAll}
           onCollapseAll={layout.collapseAll}
           onResetLayout={layout.resetLayout}

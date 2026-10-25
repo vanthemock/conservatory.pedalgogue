@@ -1,0 +1,273 @@
+﻿Pedalgogue — Live Site UI, UX & Copy Tightening Audit
+Audited Live URL: https://pedalgogue.mickholdsworth.com/ Scope: Comprehensive aesthetic and practical UI/UX improvements and a complete, module-by-module audit of redundant, wordy, or unnecessary descriptions, instructions, and display text across the live application.
+1. Aesthetic & Practical UI Improvements
+1.1 Global Header, Category Navigation & Status Bar (De-crowding the Top 4 Rows)
+* Eliminate the Redundant Status Bar Indicator: Directly beneath the header, the full-width status bar reads: C6 (10-Str) · Studio Default - C6th (4P / 2K) | Target: C · Bar: Fret 0 · Pedals/Levers: Open. Every single piece of information in this bar is already displayed in the active controls immediately above and below it (C6 in the tuning switcher, Studio Default - C6th in the Pedal Bay dropdown, C in the Root bar, Bar @ Fret 0 on the fretboard, and Open in the Pedal Bay header). Removing this status bar saves vertical space and eliminates duplicate readouts.
+* Remove Inline Category Labels (EXPLORE, LABS, WRITE) from the Tab Bar: The category labels sit inside the navigation bar alongside the 8 module tabs (Chords, Scales, Grip Lab, Progression Lab 7, Picking Drills, Trainer, Chart Writer, Tab Writer), crowding click targets on tablet and laptop screens. Replace the EXPLORE, LABS, and WRITE text labels with subtle 1px vertical dividers (|) between the three tab groups.
+* Tone Down Static Count Badges on Navigation Tabs: Badges like Progression Lab 7 (indicating 7 default chord slots), CUSTOM DRILLS (14), and Library (1) compete visually with the active tab fill color. Style count badges as muted pills (opacity-60) or hide them when showing default state counts.
+* Consolidate Header Utility Buttons: The right cluster (Quick Find Ctrl+K, Synth: On, Tour, Manual, Studio Options) can be tightened by moving Tour inside the Manual (?) modal header and converting Synth: On (🔊), Manual (?), and Studio Options (⚙) into compact icon buttons.
+* Remove the Permanent Workspace Layout Instruction Banner: The bar reading Workspace Modules: Drag any module header or use ↑ / ↓ arrows to reorder vertically · Click Hide/Expand to collapse | Expand All | Collapse All | Reset Layout takes up an entire horizontal row. Move Expand All, Collapse All, and Reset Layout into Studio Options (or a compact right-aligned button group), and let the ⋮⋮ drag handle and ↑/↓ arrows speak for themselves.
+1.2 Root/Key Bar, Fretboard Cabinet & Action Toolbar
+* Separate Key-Signature Counts from Root Note Names: In the KEY / ROOT bar (C, Db5b, D2#, Eb3b, E4#, F1b, F#6#, G1#, Ab4b, A3#, Bb2b, B5#), concatenating the accidental count onto the root name makes buttons read like cramped chord symbols (Db5b looks like "D-flat five flat" rather than Db with 5♭). Display only the clean root pitch (C, Db, D, Eb...) on the primary text line, and either move the accidental count (5♭) into a tiny muted subscript or show it only once next to the 0#/b · Sharp/Nat (#) toggle.
+* Consolidate + STAMP TO TAB and Send To v into One Split Button: Having both + STAMP TO TAB and Send To v side-by-side in the fretboard toolbar is redundant. Combine them into a single split button ([ + Stamp to Tab | ▾ ]) where the dropdown routes to Chart Writer, Grip Queue, or Progression Lab.
+* Dim Inactive Fretboard Cells When Inspecting Grips or Pockets: When a chord voicing or 5-fret scale pocket is active on the 24-fret neck, reduce non-participating string/fret cells to opacity-25 so the active grip geometry and suit landmarks (3♦, 5♠, 7♣, 9♥, 12♠♠) stand out at music-stand distance.
+1.3 Pedal & Knee Lever Bay & Roles/Tuning Drawer
+* Fix Low-Contrast Dark Green Pills in the 8-Ball Theme: In the Pedal & Knee Lever Bay, string-pull indicators (S5↓ S9↑ S10↑) and secondary text rendered in dark green on dark charcoal/emerald pills lack sufficient contrast. Use high-contrast warm amber (#fbbf24) for raises (↑) and sky cyan (#38bdf8) for lowers (↓).
+* Spatial Knee Lever Grouping Without Redundant Words: Replace the text-heavy labels LEFT KNEE: LKL (~ Left) · LKV (^ Up) · LKR (~ Right) and RIGHT KNEE: RKL (~ Left) · RKV (^ Up) · RKR (~ Right) with two clean physical paddle clusters ([ ← LKL | ↑ LKV | → LKR ] and [ ← RKL | ↑ RKV | → RKR ]).
+* Remove Hardcoded Section Numbers (02. Roles, Pulls & Tuning Reference, Module 1:, Module 2:): Because modules can be reordered vertically (↑ / ↓), hardcoded prefixes like 02. immediately fall out of sequence when moved.
+1.4 Chords & Scales Views (EXPLORE)
+* Strip Interval Formulas Out of Quick-Chord Buttons: The 8 chord quality buttons currently read Maj (1 - 3 - 5), Min (1 - b3 - 5), 7 (1 - 3 - 5 - b7), Maj7 (1 - 3 - 5 - 7), m7 (1 - b3 - 5 - b7), 6 (1 - 3 - 5 - 6), 9 (1 - 3 - 5 - b7 - 9), m7b5 (1 - b3 - b5 - b7). Putting parenthetical formulas inside every button doubles button width and creates visual noise. Keep the buttons clean (Maj, Min, 7, Maj7, m7, 6, 9, m7♭5) and display the active chord's formula (1 – 3 – 5 – ♭7) in a single header badge.
+* Streamline the 3-Group Filter Bar in Available Fretboard Grips: The filter bar repeats ALL three times (VOICING SIZE: ALL..., MECHANICS: ALL..., FRET ZONE: All (F0-11)...). Use compact segmented pills where clicking an active filter toggles it off, or replace All (F0-11) with All.
+1.5 Grip Lab (LABS > Grip Lab)
+* Hide Chord-Explorer Filters When in Grip Lab: INVERSION: Any Bass | Root | 1st Inv | 2nd Inv | 3rd Inv, Bar Slants: OFF, and Reverse Fret Scan: OFF remain visible at the top of Grip Lab even though Grip Lab builds voicings directly from clicked fretboard notes. Hide those Chord Explorer controls when Grip Lab is active.
+* Eliminate the Duplicate 10-String Vertical Slice Table: Below the fretboard, Grip Lab renders Selected Grip Voices (10 Strings) — Active Vertical Fretboard Slice — Live harmonic lens & right-hand grab inspector in addition to the main 10-string fretboard above and the vertical slice diagrams on each match card below. Remove the standalone Selected Grip Voices (10 Strings) block (or condense it into a 1-line inline chip summary) so harmonic match cards appear immediately below the fretboard.
+1.6 Progression Lab (LABS > Progression Lab)
+* Move Functional Harmony / Cadence Assistant Below Optimal Voice-Leading Path: Currently, Functional Harmony / Cadence Assistant sits between the chord slots and the Optimal Voice-Leading Path, pushing the actual playable voice-leading path down the page. Move Functional Harmony / Cadence Assistant beneath Optimal Voice-Leading Path and make it collapsed by default.
+* Whole-Card Click Target on Chord Progression Slots: Make clicking anywhere on a chord slot card body focus that step on the fretboard and highlight its corresponding grip card in Optimal Voice-Leading Path.
+1.7 Picking Drills & Trainer (LABS > Picking Drills & Trainer)
+* Auto-Collapse Upper Reference Bays in Practice Modes: When switching to Picking Drills or Trainer, automatically collapse the Roles, Pulls & Tuning Reference and Pedal & Knee Lever Bay (and collapse the Fretboard in FUNCTIONAL EAR TRAINING) so the active drill timer or Trainer question prompt + answer grid fits comfortably within a single non-scrolling viewport.
+1.8 Chart Writer & Tab Writer (WRITE)
+* Consolidate Chart Writer's 17 Top-Level Toolbar Controls: Group display toggles (Staff Melody: ON, Colors: ON, Letters: ON, Paper: OFF, Full Score | 1 Col | 2 Col) into a single View & Layout ▾ popover so primary actions (New, Save, Library, ▶ Play, Print, To Prog Lab, To Tab) have clean breathing room.
+* Merge Note & Rest Duration Buttons in Tab Writer: Instead of 5 Note duration buttons (1/1 (1) through 1/16 (5)) plus 5 separate Rest buttons (W Rest, H Rest, Q Rest, 8th Rest, 16th Rest), keep the 5 duration buttons and use a single + Rest (R) button that inserts a rest of the active duration—removing 4 redundant buttons from Module 1.
+* Collapse the 16-Button Pattern Stamper & Section Slicer by Default: In Tab Writer, place the 16 rhythm pattern presets and the ✂ Select Section range controls inside collapsible drawers so the core note-entry toolbar sits directly above the Grand Staff and Tab Canvas.
+1.9 Modals & Overlays (Copedent Studio, Tour, Manual, Studio Options)
+* Increase Modal Backdrop & Border Contrast: In Copedent Configuration Studio and Manual, darken the backdrop overlay (bg-black/80 backdrop-blur-md) and add a distinct outer border glow so modals clearly separate from the dark console behind them.
+* Differentiate Row-Delete Icons from Modal-Close × Buttons: Replace × on mechanism rows and filter resets with a trash icon (🗑) or Clear label so users never confuse a row/filter reset with closing the modal.
+2. Exhaustive Copy Audit: Eliminating Redundant Words, Exposition & Information Overload
+Core Copy Tightening Rules Applied Below
+1. No Self-Describing UI Anatomy: Cut banners and subtitles that explain where panels sit on screen or how clicking a button works.
+2. No ": ON" / ": OFF" Text Suffixes on Toggle Pills: Let pill fill color and active border communicate state instead of appending : ON and : OFF to 10+ buttons across the UI.
+3. One Short Title Per Module: Strip multi-clause titles (Selected Grip Voices (10 Strings) — Active Vertical Fretboard Slice — Live harmonic lens & right-hand grab inspector) down to a single 2–3 word label.
+4. Delete Redundant Instructional Subtitles: Remove the 15–25 word explanatory sentences beneath every module header.
+2.1 Global Header, Status Bar & Workspace Chrome
+Location
+	Current Verbatim Text on Live Site
+	Why It's Redundant / Overloaded
+	Tightened Replacement
+	Main Nav Categories
+	EXPLORE / LABS / WRITE
+	Category words inside the tab bar crowd the 8 module names.
+	Remove text (use | dividers between groups).
+	Nav Tab (Progression Lab)
+	Progression Lab 7
+	Static 7 badge competes with active tab state.
+	Progression Lab
+	Nav Tab (Trainer)
+	CUSTOM DRILLS (14)
+	(14) is unnecessary in the tab title.
+	Custom Drills
+	Header Utilities
+	Synth: On | Tour | Manual | Studio Options
+	Text-heavy utility bar; Tour duplicates the walkthrough inside Manual.
+	🔊 Synth | ? (with Restart Tour inside) | ⚙ Options
+	Status Bar
+	C6 (10-Str) · Studio Default - C6th (4P / 2K) | Target: C · Bar: Fret 0 · Pedals/Levers: Open
+	100% duplicated by the active controls immediately above and below it.
+	Remove entire bar.
+	Workspace Module Bar
+	Workspace Modules: Drag any module header or use ↑ / ↓ arrows to reorder vertically · Click Hide/Expand to collapse
+	19-word permanent instruction explaining standard ⋮⋮, ↑/↓, and collapse icons.
+	Remove instruction text; keep only Expand All | Collapse All | Reset in Studio Options or right corner.
+	2.2 Chords View & Scales View (EXPLORE)
+Location
+	Current Verbatim Text on Live Site
+	Why It's Redundant / Overloaded
+	Tightened Replacement
+	Key / Root Bar
+	0#/b · Sharp/Nat (#) and root buttons C, Db5b, D2#, Eb3b, E4#, F1b, F#6#, G1#, Ab4b, A3#, Bb2b, B5#
+	Appending 5b, 2#, 6# to every root button creates visual noise (Db5b reads like a chord symbol).
+	Toggle: ♯ / ♭ · Root buttons: C, Db, D, Eb, E, F, F#, G, Ab, A, Bb, B (show key sig 5♭ once in header badge).
+	Quick Chord Buttons
+	Maj (1 - 3 - 5), Min (1 - b3 - 5), 7 (1 - 3 - 5 - b7), Maj7 (1 - 3 - 5 - 7), m7 (1 - b3 - 5 - b7), 6 (1 - 3 - 5 - 6), 9 (1 - 3 - 5 - b7 - 9), m7b5 (1 - b3 - b5 - b7)
+	Repeating 1 - 3 - 5... inside all 8 buttons doubles their width and clutters the selector.
+	Maj, Min, 7, Maj7, m7, 6, 9, m7♭5 (show active formula 1–3–5–♭7 once in the header).
+	Chord Toggles
+	Bar Slants: OFF | Reverse Fret Scan: OFF
+	: OFF text suffix is redundant with button styling; "Reverse Fret Scan" is jargon.
+	Bar Slants | Fret Lookup
+	Fretboard Helper Text
+	Click any string cell to audition or Fret # to strum
+	Permanent 10-word instruction stating the obvious on the main neck.
+	Remove.
+	Fretboard Buttons
+	STRUM F0 | + STAMP TO TAB | Send To v | ^ Hide Fretboard
+	Redundant actions (+ STAMP TO TAB and Send To v).
+	▶ Strum | [ + Tab | ▾ ] | ^ Hide
+	Pedal Bay Header
+	Pedal & Knee Lever Bay · Open · 7 Pedals · 5 Knee Levers
+	Counting 7 Pedals · 5 Knee Levers in the header adds zero practical value when the buttons are right below.
+	Pedals & Levers · Open
+	Pedal Bay Controls
+	B6 Lock (LKR): Off | Release (0) | Edit Matrix
+	: Off and (0) when open add clutter; Edit Matrix duplicates Copedent Studio.
+	B6 Lock (LKR) | Release | Edit
+	Knee Lever Labels
+	LEFT KNEE: LKL (~ Left) · LKV (^ Up) · LKR (~ Right) / RIGHT KNEE: RKL (~ Left) · RKV (^ Up) · RKR (~ Right)
+	(~ Left), (^ Up), (~ Right) spell out what L, V, R and arrows already mean.
+	Left Knee: ← LKL ↑ LKV → LKR / Right Knee: ← RKL ↑ RKV → RKR
+	Reference Drawer
+	02. Roles, Pulls & Tuning Reference | 3 Interval Roles · All Pedals Up | v Expand Guide & Tuning | Pedal Bend Gliss: Off | Tuning: ET 440 Hz | (i) Steel Glossary (LKL/RKR)
+	02. breaks when reordered; Expand Guide & Tuning is redundant with the chevron; Pedal Bend Gliss: Off is wordy.
+	Roles & Tuning | Gliss | ET 440 Hz | ⓘ Glossary
+	Chords Module 1
+	Song Key Chord Family (Nashville 1–7 Explorer in Key of C) 1 (I)
+	11-word header with parenthetical explanation.
+	Key of C — Diatonic Chords (1–7)
+	Chords Module 2
+	v C — Available Fretboard Grips 39 of 39 voicings / Subtitle: In Song Key of C: functions as Tonic (I) · Pedal Steel Pivot: E9: Open Home Fret or +7 Frets (A+B)
+	"39 of 39 voicings" when unfiltered is wordy; subtitle mixes NNS role and E9 tip even when on C6 neck.
+	Header: C Maj — 39 Grips · Badge: Tonic (I)
+	Voicing Filter Bar
+	VOICING SIZE: ALL 4-Note 3-Note Shell | MECHANICS: ALL Open Pedals Active Pedals | FRET ZONE: All (F0-11) Low (F0-4) Mid (F5-8) High (F9+)
+	Verbose group labels and (F0-11) range repetition.
+	Size: All | 4 | 3 | Shell · Pulls: All | Open | Pedals | Active · Zone: All | Low | Mid | High
+	Scales View Controls
+	Full Neck (Single-Note) | ► Play Scale (Up/Down)
+	Parenthetical additions make buttons wide.
+	Full Neck | ▶ Play Scale
+	2.3 Grip Lab View (LABS > Grip Lab)
+Location
+	Current Verbatim Text on Live Site
+	Why It's Redundant / Overloaded
+	Tightened Replacement
+	Grip Lab Header
+	Interactive Grip & Voicing Lab · Active Lens: EMaj9
+	"Interactive ... & Voicing" is filler; the tab is already named Grip Lab.
+	Grip Lab · Lens: EMaj9
+	Grip Lab Subtitle
+	Latch pedals/levers in Bay 2, then click individual notes on the fretboard to inspect your grip and harmonic matches as full vertical fretboard slices.
+	24-word instructional paragraph that repeats the helper blurb right below it.
+	Remove subtitle.
+	Fretboard Helper Blurb
+	Grip Lab: Click individual string cells on the neck below to build or analyze a custom voicing
+	Duplicates the Grip Lab subtitle above.
+	Show only when 0 notes are selected: Click notes on the fretboard (or pick a preset above) to analyze a grip.
+	Bass Context Header & Blurb
+	BASS / RHYTHM SECTION CONTEXT: Solo Steel (No Bass) — See how rootless upper-structure triads (e.g. Em over C bass = CMaj7) function over the band
+	15-word music theory explanation permanently occupying toolbar space.
+	Label: Bass Root: (None | C..B); move the Em/C = CMaj7 example into a ? tooltip.
+	Vertical Slice Header
+	Selected Grip Voices (10 Strings) — Active Vertical Fretboard Slice — Live harmonic lens & right-hand grab inspector
+	3-clause, 16-word title for a single panel.
+	Remove panel (or title simply Selected Voices).
+	Cleared State Readout
+	Active Lens: Cleared / EMaj9 (0 notes selected)
+	Contradictory readout (Cleared / EMaj9).
+	No notes selected
+	2.4 Progression Lab View (LABS > Progression Lab)
+Location
+	Current Verbatim Text on Live Site
+	Why It's Redundant / Overloaded
+	Tightened Replacement
+	Main Header & Subtitle
+	Progression Lab (7 Chords Max) · Cadence & Voice-Leading Assistant — Build, analyze, and audition pedal steel voice leading across custom chord sequences
+	Overloaded header + 12-word generic subtitle.
+	Header: Progression Lab (keep telemetry pills: 7 steps · 2f travel · 5 pivots); Remove subtitle.
+	Playback Toolbar
+	▶ Play Progression | + Send to Tab Writer | + Send to Chart Writer
+	"Progression" and "Writer" are repeated unnecessarily on action buttons.
+	▶ Play | + To Tab | + To Chart
+	Setup Row Labels
+	1. Load Preset (In Key of C) (— Select a Classic Progression Preset —) / 2. Anchor Fret Zone / Bar Constraint (Entire Neck (Optimal Minimal Bar Travel)) / 3. Voicing Grab & Tab Export Options / Auto-Tie / Morph in Tab
+	Numbered multi-word labels and parenthetical dropdown text add clutter.
+	Preset (Key of C) (Select preset...) / Fret Zone (Entire Neck) / Voicing / Auto-Tie in Tab
+	Quick Chart Input
+	Quick Chart Input: (e.g. 1 6m 2m7 57 or Gmaj7 Gmaj7/F# Em7 Em7/D Am7/C D7/F# G6) + Parse Chart
+	62-character placeholder and "Input" label wordiness.
+	Label: Chart: · Placeholder: `e.g. 1 6m 2m7 57 or Gmaj7
+	Cadence Assistant
+	Functional Harmony / Cadence Assistant — Analyzes chord movement (I-IV-V, ii-V-I, turnaround) and suggests copedent pedal combinations for zero-bar-travel transitions.
+	19-word explanatory subtitle; placed above the primary output.
+	Header: Cadence Assistant (move below Voice-Leading Path and collapse by default); Remove subtitle.
+	Voice-Leading Path
+	Optimal Voice-Leading Path — Minimizes total bar travel and mechanical pedal switches across progression steps.
+	11-word subtitle restating what "Optimal Voice-Leading Path" already means.
+	Header: Voice-Leading Path; Remove subtitle.
+	2.5 Picking Drills View (LABS > Picking Drills)
+Location
+	Current Verbatim Text on Live Site
+	Why It's Redundant / Overloaded
+	Tightened Replacement
+	Header, Subtitle & Instructions
+	Pedal Steel Right-Hand Picking Drills & Mechanics / Right-Hand Picking Permutation Drills (T · I · M · R) Custom Playlist: 0 / Master thumb/index/middle/ring finger isolation, roll patterns, and string skip accuracy across C6, E9, and U12 copedents. / Select a drill routine, set your target BPM metronome, and execute right-hand finger assignments (T=Thumb, I=Index, M=Middle, R=Ring) matching the illuminated string targets.
+	Four layers of titles, subtitles, and 40 words of instructions before the user reaches a single control.
+	Header: Picking Drills · Badge: Playlist: 0; Remove both instructional paragraphs.
+	Sub-Tabs
+	WORKOUT & DRILLS | PERMUTATION GALLERY
+	"WORKOUT &" and "PERMUTATION" are redundant.
+	Workout | Gallery
+	Control Labels
+	WORKOUT MODE: / STRING GROUP ON NECK: / ▶ START DRILL / AUDITION ROLL / + STAMP TO TAB
+	Verbose labels and buttons.
+	Pattern Set: / Strings: / ▶ Start / ▶ Hear / + Tab
+	2.6 Trainer View (LABS > Trainer)
+Location
+	Current Verbatim Text on Live Site
+	Why It's Redundant / Overloaded
+	Tightened Replacement
+	Header & Subtitle
+	Ear Trainer & Pedal Steel Applied Studies Arena / Pedalgogue Steel Harmony Trainer — Interactive audio ear training, copedent identification, and interval recognition games.
+	Duplicate titles ("Arena", "Pedalgogue Steel Harmony Trainer") and 10-word subtitle.
+	Header: Trainer; Remove subtitle.
+	Sub-Navigation Tabs
+	FUNCTIONAL EAR TRAINING | PEDAL STEEL APPLIED STUDIES | CUSTOM DRILLS (14) | TIME TRIAL BLITZ
+	Long all-caps tab labels wrap on smaller screens.
+	Ear Training | Applied Steel | Custom | Blitz
+	Priming Toolbar
+	🎹 Audition I-IV-V-I Cadence (C) | Cadential Priming (I-IV-V-I First) | Auto-Play Question Audio
+	Overly wordy labels for simple audio controls.
+	▶ Hear Cadence (C) | Play Cadence First | Auto-Play
+	Launch Button
+	▶ Launch Training Session
+	3 words where 1–2 suffice.
+	▶ Start
+	Question Prompt
+	Identify the pedal pull applied to the chord prompt
+	"applied to the chord prompt" is awkward phrasing.
+	Which pedal/lever pull is engaged?
+	2.7 Chart Writer & Tab Writer Views (WRITE)
+Location
+	Current Verbatim Text on Live Site
+	Why It's Redundant / Overloaded
+	Tightened Replacement
+	Chart Writer Header & Subtitle
+	Chart Writer & Lead Sheet Builder — Create Nashville Number System (NNS) charts and pedal steel tab lead sheets.
+	Redundant title and 12-word subtitle.
+	Header: Chart Writer; Remove subtitle.
+	Chart Writer Toolbar
+	New / Clear Chart | Save Chart | — Load Studio Template — | Staff Melody: ON | Colors: ON | Letters: ON | Paper: OFF | -> To Prog Lab
+	"Chart" repeated on buttons; : ON / : OFF suffixes crowd the bar.
+	New | Save | Templates ▾ | Move Melody, Colors, Letters, Paper into View ▾ | → Prog Lab
+	Tab Writer Header & Subtitle
+	Pedal Steel Tablature & Engraver Studio — Interactive multi-track pedal steel tab writer with copedent pull indicators and grand staff engraving.
+	14-word marketing subtitle inside the workspace.
+	Header: Tab Writer; Remove subtitle.
+	Tab Writer Arrangement Bar
+	🎵 Untitled Pedalgogue Arrangement (1 beats · 100 BPM · 4/4) | ▶ PLAY TAB | 🖨 Print Score | ♩ Rhythm: ON | ⏐ Auto-Bar: ON | CARRY TIED (+MORPH)
+	Verbose default title; : ON suffixes; "1 beats" grammar bug.
+	Placeholder: Untitled (1 beat · 100 BPM · 4/4) | ▶ Play | 🖨 Print | ♩ Rhythm | ⏐ Auto-Bar | Carry Tied
+	Tab Writer Module Headers
+	Module 1: Articulation, Rhythmic Subdivisions & Pattern Figure Stamper / Module 2: Grand Staff & Tablature Engraver Studio / Interactive Tablature Grid & Note Matrix
+	Numbered Module 1: / Module 2: headers with 6–8 word titles add visual weight without helping the user enter notes.
+	Remove Module 1 / Module 2 banners; use compact section labels: Rhythm & Articulation, Notation Staff, Tablature.
+	Tab Writer Rest Buttons
+	W Rest | H Rest | Q Rest | 8th Rest | 16th Rest
+	5 separate buttons duplicating the 5 duration buttons right next to them.
+	Replace all 5 with a single + Rest (R) button that uses the selected duration.
+	Tab Writer Ergonomic Modes
+	✓ Playable Priority-Pruned | ⚠ Raw Transcription + Flags
+	Overly technical phrasing.
+	✓ Playable Fit | ⚠ Raw MIDI
+	2.8 Walkthrough Tour & Copedent Studio Modals
+Location
+	Current Verbatim Text on Live Site
+	Why It's Redundant / Overloaded
+	Tightened Replacement
+	Walkthrough Modal (Tour)
+	Pedalgogue Interactive Studio Walkthrough — 5 multi-card lessons with headers, subtitles, 3 paragraph cards each, TRY IT LIVE – LOAD & HEAR ON THE WORKSPACE subheaders, and STUDIO SHORTCUT banners (~220 words per lesson).
+	Reads like a dense textbook rather than a quick interactive tour.
+	Cut card body copy by 60% into 1-line bullet points (e.g., Fret 3 ♦ m3 · Fret 5 ♠ P4 · Fret 7 ♣ P5 · Fret 9 ♥ M6 · Fret 12 ♠♠ Oct) and keep the ► Try It Live buttons front and center.
+	Copedent Studio Modal
+	⚙ Copedent Configuration Studio / C6 Neck | E9 Neck | U12 Neck / 📋 EXPORT / IMPORT COPEDENT JSON
+	Repeats "Configuration" and "Neck".
+	Copedent Studio / C6 | E9 | U12 / Export / Import JSON

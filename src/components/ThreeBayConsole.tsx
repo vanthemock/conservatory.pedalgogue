@@ -166,6 +166,22 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
     );
   }
 
+  const activeQualityFormula = React.useMemo(() => {
+    const q = QUICK_CHORD_PILLS.find(p => p.id === chordType);
+    if (q) return q.formula;
+    const def = CHORD_TYPES[chordType];
+    if (def && Array.isArray(def.intervals)) {
+      return def.intervals.join(' - ');
+    }
+    return '';
+  }, [chordType]);
+
+  React.useEffect(() => {
+    if (activeMode === 'righthand' || activeMode === 'quiz') {
+      setIsRolesDrawerCollapsed(true);
+    }
+  }, [activeMode]);
+
   // Render Target Harmony & Scale Command Bar (Placed ABOVE the Fretboard)
   const renderTargetHarmonyBar = () => (
     <section
@@ -185,6 +201,15 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 font-console font-extrabold text-xs text-amber-300">
                   {isScaleMode ? `${displayRoot} ${scaleType}` : activeChordSymbol || `${displayRoot} ${chordType}`}
                 </span>
+                {!isScaleMode && activeQualityFormula && (
+                  <span
+                    data-testid="active-chord-formula-badge"
+                    title={`Active chord interval formula: ${activeQualityFormula}`}
+                    className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[10px] font-bold text-slate-300 whitespace-nowrap"
+                  >
+                    {activeQualityFormula}
+                  </span>
+                )}
                 <span
                   data-testid="smart-key-signature-badge"
                   title={`${keyMeta.description} · Note names across the neck and cards are automatically spelled with ${keyMeta.preferFlats ? 'flats (b)' : 'sharps (#)'}`}
@@ -194,13 +219,13 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                       : 'bg-sky-500/15 border-sky-400/40 text-sky-300'
                   }`}
                 >
-                  {keyMeta.signatureBadge} · {keyMeta.preferFlats ? 'Flat Key (b)' : 'Sharp/Nat (#)'}
+                  {keyMeta.signatureBadge} · {keyMeta.preferFlats ? 'b' : '#'}
                 </span>
               </div>
             );
           })()}
 
-          {/* 12 Smart Key Signature Root Pitch Buttons (Traditional Flat & Sharp Keys) */}
+          {/* 12 Smart Key Signature Root Pitch Buttons (Clean note names without accidental counts) */}
           <div
             className="inline-flex items-center gap-0.5 bg-slate-950/90 p-1 rounded-lg border border-slate-800 overflow-x-auto max-w-full"
             role="group"
@@ -219,22 +244,13 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                   onClick={() => onRootNoteChange(r)}
                   data-testid={`root-note-btn-${r}`}
                   title={`${rMeta.description}`}
-                  className={`px-2 py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-0.5 ${
+                  className={`px-2 py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center ${
                     isSelectedRoot
                       ? 'bg-sky-500 text-slate-950 shadow-xs scale-105'
                       : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800/80'
                   }`}
                 >
                   <span>{r}</span>
-                  {rMeta.accidentalsCount > 0 && (
-                    <span
-                      className={`text-[8.5px] font-normal ${
-                        isSelectedRoot ? 'text-slate-900 font-bold' : rMeta.preferFlats ? 'text-indigo-300' : 'text-sky-400/80'
-                      }`}
-                    >
-                      {rMeta.signatureBadge}
-                    </span>
-                  )}
                 </button>
               );
             })}
@@ -260,16 +276,13 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                     onClick={() => onChordTypeChange(q.id)}
                     data-testid={`quick-quality-btn-${q.id}`}
                     title={q.tip}
-                    className={`px-2 py-0.5 rounded text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex flex-col items-center leading-tight ${
+                    className={`px-2.5 py-1 rounded text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       chordType === q.id
                         ? 'bg-amber-500 text-slate-950 shadow-xs'
                         : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800'
                     }`}
                   >
                     <span>{q.label}</span>
-                    <span className={`text-[9px] font-normal tracking-tighter ${chordType === q.id ? 'text-slate-900 font-semibold' : 'text-slate-400'}`}>
-                      {q.formula}
-                    </span>
                   </button>
                 ))}
               </div>
@@ -343,11 +356,11 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                     scaleView === 'single' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Full Neck (Single-Note)
+                  Full Neck
                 </button>
               </div>
 
-              {/* Play Scale (Up/Down) Audition Button */}
+              {/* Play Scale Audition Button */}
               <button
                 type="button"
                 data-testid="play-scale-up-down-btn"
@@ -373,7 +386,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 title={`Audition ${rootNote} ${scaleType} ascending and descending (Up/Down)`}
                 className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 border border-emerald-400 text-white text-xs font-mono font-bold cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
               >
-                ▶ Play Scale (Up/Down)
+                ▶ Play Scale
               </button>
 
               {scaleView === 'harmonized' && (
@@ -408,8 +421,8 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
         </div>
       </div>
 
-      {/* Row 2 (Chords Mode): Inversion Filter + Bar Slants + Reverse Fret Scan + Contextual Hint */}
-      {!isScaleMode && (
+      {/* Row 2 (Chords Mode, hidden in Grip Lab): Inversion Filter + Bar Slants + Fret Lookup */}
+      {!isScaleMode && !isGripMode && (
         <div className="pt-2 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
           <div className="flex items-center gap-2 flex-wrap">
             {/* Inversion Pills */}
@@ -459,7 +472,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                     includeSlants ? 'bg-white shadow-[0_0_6px_#fff]' : 'bg-slate-600'
                   }`}
                 />
-                <span>Bar Slants: {includeSlants ? 'ON' : 'OFF'}</span>
+                <span>Bar Slants</span>
               </button>
               {includeSlants && (
                 <select
@@ -475,7 +488,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               )}
             </div>
 
-            {/* Reverse Fret Scan Stateful Pill Switch + Inline ? Tooltip Badge */}
+            {/* Fret Lookup Stateful Pill Switch + Inline ? Tooltip Badge */}
             <div className="inline-flex items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
               <button
                 type="button"
@@ -496,7 +509,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                     isReverseLookup ? 'bg-slate-950' : 'bg-slate-600'
                   }`}
                 />
-                <span>Reverse Fret Scan: {isReverseLookup ? `ON (F${highlightedFret})` : 'OFF'}</span>
+                <span>{isReverseLookup ? `Fret Lookup (F${highlightedFret})` : 'Fret Lookup'}</span>
               </button>
               <span
                 data-testid="reverse-fret-scan-tooltip-badge"
@@ -507,27 +520,12 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               </span>
             </div>
           </div>
-
-          {/* Right Contextual Mode Guidance */}
-          <div className="text-[11px] text-slate-400 hidden lg:block">
-            {isGripMode
-              ? 'Grip Lab: Click individual string cells on the neck below to build or analyze a custom voicing'
-              : isProgressionMode
-              ? 'Progression Lab: Click any step pill on the fretboard to freeze/edit voices or add chords below'
-              : isChartMode
-              ? 'Chart Writer: Click any measure below to inspect voicings on the neck'
-              : isTabMode
-              ? 'Tab Writer: Click fretboard cells to enter tab notes or stamp full grips'
-              : isRightHandMode
-              ? 'Picking Drills: Select a right-hand roll or blocking pattern below'
-              : 'Select Root & Quality above → Audition on the neck or click any playable Grip Card below'}
-          </div>
         </div>
       )}
     </section>
   );
 
-  // Render 02. Interval Roles, Active String Pulls & Tuning Reference Drawer (Placed BELOW the Pedal Bay)
+  // Render Interval Roles, Active String Pulls & Tuning Reference Drawer (Placed BELOW the Pedal Bay)
   const renderRolesAndTuningDrawer = () => (
     <section
       className="console-unit overflow-hidden"
@@ -544,7 +542,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
           className="flex items-center gap-2 text-left cursor-pointer group"
         >
           <span className="text-xs font-console font-bold text-emerald-400 tracking-wide group-hover:underline">
-            02. Roles, Pulls &amp; Tuning Reference
+            Roles &amp; Tuning
           </span>
           <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-[10.5px] font-mono text-slate-300">
             {activeToneTypes.length} Interval Roles ·{' '}
@@ -552,17 +550,11 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               ? `${pulledStringEntries.length} Active Pull${pulledStringEntries.length === 1 ? '' : 's'}`
               : 'All Pedals Up'}
           </span>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono font-bold text-sky-300 group-hover:text-white">
+          <span className="inline-flex items-center justify-center p-1 rounded bg-slate-900 border border-slate-700 text-sky-300 group-hover:text-white">
             {isRolesDrawerCollapsed ? (
-              <>
-                <ChevronDown className="w-3 h-3" />
-                <span>Expand Guide &amp; Tuning</span>
-              </>
+              <ChevronDown className="w-3 h-3" />
             ) : (
-              <>
-                <ChevronUp className="w-3 h-3" />
-                <span>Collapse</span>
-              </>
+              <ChevronUp className="w-3 h-3" />
             )}
           </span>
         </button>
@@ -579,7 +571,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
             }`}
           >
-            Pedal Bend Gliss: {bendGlissando ? 'On' : 'Off'}
+            Gliss
           </button>
           <button
             type="button"
@@ -595,7 +587,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
             }`}
           >
-            Tuning: {useJustIntonation ? 'JI Sweetened' : 'ET 440 Hz'}
+            {useJustIntonation ? 'JI Sweetened' : 'ET 440 Hz'}
           </button>
           <button
             type="button"
@@ -612,7 +604,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
             }`}
           >
             <Info className="w-3 h-3" />
-            <span>Steel Glossary (LKL/RKR)</span>
+            <span>Glossary</span>
           </button>
         </div>
       </div>

@@ -218,7 +218,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
               <ModularSection
                 key={sectionId}
                 id={sectionId}
-                title={`Song Key Chord Family (Nashville 1–7 Explorer in Key of ${refKeyCenter})`}
+                title={`Key of ${refKeyCenter} — Diatonic Chords (1–7)`}
                 badge={`${activeNns.degree}${activeNns.quality} (${activeDegMeta.romanLabel})`}
                 isCollapsed={Boolean(layout.collapsed[sectionId])}
                 onToggleCollapse={() => layout.toggleCollapse(sectionId)}
@@ -230,12 +230,9 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                 onDragOver={layout.handleDragOver}
                 onDrop={layout.handleDrop}
               >
-                <div className="p-3 space-y-2 font-mono text-xs min-h-[110px]">
+                <div className="p-3 space-y-2 font-mono text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[11px] font-bold uppercase text-amber-400">
-                        Song Key Chord Family (Nashville 1–7 Explorer):
-                      </span>
                       <select
                         value={refKeyCenter}
                         onChange={e => setPinnedSongKey(e.target.value)}
@@ -262,10 +259,6 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                         </button>
                       )}
                     </div>
-                    <span className="text-[10.5px] text-slate-400">
-                      Click any degree below to load that chord&apos;s voicings onto the neck while keeping{' '}
-                      <strong className="text-amber-300">{refKeyCenter}</strong> as your home key:
-                    </span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -321,8 +314,8 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
             <ModularSection
               key={sectionId}
               id={sectionId}
-              title={`${chord.name} — Available Fretboard Grips`}
-              badge={`${positions.length} of ${allPositions.length} voicings`}
+              title={`${chord.name} — ${positions.length} Grips`}
+              badge={`${activeDegMeta.functionalRole} (${activeDegMeta.romanLabel})`}
               isCollapsed={Boolean(layout.collapsed[sectionId])}
               onToggleCollapse={() => layout.toggleCollapse(sectionId)}
               onMoveUp={() => layout.moveSection(sectionId, 'up')}
@@ -335,41 +328,33 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
             >
               <div className="p-4 space-y-3.5 min-h-[420px]" data-testid="primary-voicings-container">
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span
-                        style={{ backgroundColor: activeDegMeta.colorHex, borderColor: activeDegMeta.borderHex }}
-                        className="px-2 py-0.5 rounded-md border font-console font-black text-xs text-white shadow-xs"
-                        title={`Scale Degree ${activeNns.degree}${activeNns.quality} (${activeDegMeta.romanLabel} — ${activeDegMeta.functionalRole}) in Song Key of ${refKeyCenter}`}
-                      >
-                        {activeNns.degree}{activeNns.quality} ({activeDegMeta.romanLabel})
-                      </span>
-                      <h2
-                        className="text-base font-console font-bold text-white"
-                        title={`All playable fretboard positions and pedal/lever combinations for ${chord.name}`}
-                      >
-                        {chord.name} — Available Grips
-                      </h2>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span
+                      style={{ backgroundColor: activeDegMeta.colorHex, borderColor: activeDegMeta.borderHex }}
+                      className="px-2 py-0.5 rounded-md border font-console font-black text-xs text-white shadow-xs"
+                      title={`Scale Degree ${activeNns.degree}${activeNns.quality} (${activeDegMeta.romanLabel} — ${activeDegMeta.functionalRole}) in Song Key of ${refKeyCenter} · Pivot: ${activeDegMeta.steelPivotHint}`}
+                    >
+                      {activeNns.degree}{activeNns.quality} ({activeDegMeta.romanLabel})
+                    </span>
+                    <h2
+                      className="text-base font-console font-bold text-white"
+                      title={`All playable fretboard positions and pedal/lever combinations for ${chord.name}`}
+                    >
+                      {chord.name} — {positions.length} Grips
+                    </h2>
+                    {positions.length !== allPositions.length && (
                       <span
                         className="text-xs font-mono text-slate-400 tabular-nums"
                         title={`Displaying ${positions.length} filtered voicings out of ${allPositions.length} total positions`}
                       >
-                        ({positions.length} of {allPositions.length} voicings)
+                        (of {allPositions.length})
                       </span>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      In Song Key of <strong className="text-amber-300">{refKeyCenter}</strong>: functions as{' '}
-                      <strong className="text-sky-300">
-                        {activeDegMeta.functionalRole} ({activeDegMeta.romanLabel})
-                      </strong>{' '}
-                      · Pedal Steel Pivot:{' '}
-                      <strong className="text-emerald-300">{activeDegMeta.steelPivotHint}</strong>
-                    </p>
+                    )}
                   </div>
 
-                  {/* Three Labeled Segmented Controls: Voicing Size | Mechanics | Fret Zone */}
+                  {/* Three Labeled Segmented Controls: Size | Pulls | Zone */}
                   <div className="flex items-center gap-2.5 flex-wrap font-mono">
-                    {/* 1. Voicing Size */}
+                    {/* 1. Size */}
                     <div
                       className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs"
                       role="group"
@@ -377,18 +362,18 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                       data-testid="filter-group-voicing-size"
                     >
                       <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
-                        Voicing Size:
+                        Size:
                       </span>
                       {[
                         { id: 'all', label: 'All', tip: 'Show full multi-string chord grips across all available strings' },
-                        { id: '4', label: '4-Note', tip: 'Trim each grip to a 4-string right-hand grab (Thumb, Index, Middle, Ring)' },
-                        { id: '3', label: '3-Note', tip: 'Trim each grip to a 3-string right-hand triad grab (Thumb, Index, Middle)' },
+                        { id: '4', label: '4', tip: 'Trim each grip to a 4-string right-hand grab (Thumb, Index, Middle, Ring)' },
+                        { id: '3', label: '3', tip: 'Trim each grip to a 3-string right-hand triad grab (Thumb, Index, Middle)' },
                         { id: 'shell', label: 'Shell', tip: 'Isolate essential harmonic shell tones (Root, 3rd, and 7th/6th)' }
                       ].map(b => (
                         <button
                           key={b.id}
                           type="button"
-                          onClick={() => onGrabFilterChange(b.id as GrabFilter)}
+                          onClick={() => onGrabFilterChange((grabFilter === b.id && b.id !== 'all' ? 'all' : b.id) as GrabFilter)}
                           title={b.tip}
                           className={`px-2 py-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                             grabFilter === b.id ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
@@ -399,7 +384,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                       ))}
                     </div>
 
-                    {/* 2. Mechanics */}
+                    {/* 2. Pulls */}
                     <div
                       className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs"
                       role="group"
@@ -407,18 +392,18 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                       data-testid="filter-group-mechanics"
                     >
                       <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
-                        Mechanics:
+                        Pulls:
                       </span>
                       {[
                         { id: 'all', label: 'All', tip: 'Show all open and pedal/lever voicings across the neck' },
                         { id: 'open', label: 'Open', tip: 'Show only pedals-up (no floor pedals or knee levers engaged) positions' },
                         { id: 'pedals', label: 'Pedals', tip: 'Show only voicings that use floor pedals or knee levers' },
-                        { id: 'latched', label: 'Active Pedals', tip: 'Filter strictly to voicings matching your currently engaged pedals/levers in the Pedal Bay' }
+                        { id: 'latched', label: 'Active', tip: 'Filter strictly to voicings matching your currently engaged pedals/levers in the Pedal Bay' }
                       ].map(p => (
                         <button
                           key={p.id}
                           type="button"
-                          onClick={() => setPedalFilter(p.id as any)}
+                          onClick={() => setPedalFilter((pedalFilter === p.id && p.id !== 'all' ? 'all' : p.id) as any)}
                           title={p.tip}
                           className={`px-2 py-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                             pedalFilter === p.id ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-slate-200'
@@ -429,7 +414,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                       ))}
                     </div>
 
-                    {/* 3. Fret Zone */}
+                    {/* 3. Zone */}
                     <div
                       className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs tabular-nums"
                       role="group"
@@ -437,18 +422,18 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                       data-testid="filter-group-fret-zone"
                     >
                       <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
-                        Fret Zone:
+                        Zone:
                       </span>
                       {[
-                        { id: 'all', label: 'All (F0–11)', tip: 'Show voicings across the full first octave (Frets 0–11)' },
-                        { id: 'low', label: 'Low (F0–4)', tip: 'Filter to low-register voicings (Frets 0–4)' },
-                        { id: 'mid', label: 'Mid (F5–8)', tip: 'Filter to mid-neck sweet spot voicings (Frets 5–8)' },
-                        { id: 'high', label: 'High (F9+)', tip: 'Filter to upper-register voicings (Fret 9 and above)' }
+                        { id: 'all', label: 'All', tip: 'Show voicings across the full first octave (Frets 0–11)' },
+                        { id: 'low', label: 'Low', tip: 'Filter to low-register voicings (Frets 0–4)' },
+                        { id: 'mid', label: 'Mid', tip: 'Filter to mid-neck sweet spot voicings (Frets 5–8)' },
+                        { id: 'high', label: 'High', tip: 'Filter to upper-register voicings (Fret 9 and above)' }
                       ].map(z => (
                         <button
                           key={z.id}
                           type="button"
-                          onClick={() => setFretZoneFilter(z.id as any)}
+                          onClick={() => setFretZoneFilter((fretZoneFilter === z.id && z.id !== 'all' ? 'all' : z.id) as any)}
                           title={z.tip}
                           className={`px-2 py-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                             fretZoneFilter === z.id ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-slate-200'

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Trash2 } from 'lucide-react';
 import { CopedentData, NeckType } from '../../types/pedalSteel';
 import { COPEDENT_PRESETS, DEFAULT_C6_COPEDENT, DEFAULT_E9_COPEDENT, DEFAULT_U12_COPEDENT } from '../../constants/copedents';
 
@@ -126,12 +127,12 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
   const presetsForNeck = Object.entries(COPEDENT_PRESETS).filter(([, p]) => p.neck === modalNeck);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6">
+      <div className="bg-slate-900 border border-sky-500/40 rounded-2xl shadow-[0_0_40px_rgba(14,165,233,0.2)] w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <h2 className="text-base font-extrabold text-white">⚙️ Copedent Configuration Studio</h2>
+            <h2 className="text-base font-extrabold text-white">Copedent Studio</h2>
             <div className="inline-flex rounded-lg bg-slate-800 p-0.5 border border-slate-700">
               <button
                 type="button"
@@ -140,7 +141,7 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
                   modalNeck === 'c6' ? 'bg-sky-600 text-white' : 'text-slate-300'
                 }`}
               >
-                C6 Neck
+                C6
               </button>
               <button
                 type="button"
@@ -149,7 +150,7 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
                   modalNeck === 'e9' ? 'bg-sky-600 text-white' : 'text-slate-300'
                 }`}
               >
-                E9 Neck
+                E9
               </button>
               <button
                 type="button"
@@ -158,7 +159,7 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
                   modalNeck === 'u12' ? 'bg-sky-600 text-white' : 'text-slate-300'
                 }`}
               >
-                U12 Neck
+                U12
               </button>
             </div>
           </div>
@@ -282,10 +283,11 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleDeleteMech(mName)}
-                      className="px-2 py-1 rounded bg-red-950/50 hover:bg-red-900/70 text-red-300 text-xs font-bold cursor-pointer"
+                      aria-label={`Delete ${mName}`}
+                      className="p-1.5 rounded bg-red-950/50 hover:bg-red-900/70 text-red-300 text-xs font-bold cursor-pointer flex items-center justify-center"
                       title="Delete Mechanism"
                     >
-                      ×
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 ))}
@@ -296,7 +298,7 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
           {/* JSON Export/Import */}
           <details className="rounded-xl bg-slate-950 border border-slate-800 p-3">
             <summary className="cursor-pointer text-xs font-extrabold uppercase tracking-wider text-amber-400 select-none flex items-center justify-between">
-              <span>📋 Export / Import Copedent JSON</span>
+              <span>Export / Import JSON</span>
               <span className="text-slate-400 text-xs">▼</span>
             </summary>
             <div className="pt-3 mt-2 border-t border-slate-800 space-y-2">

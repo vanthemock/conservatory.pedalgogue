@@ -196,19 +196,16 @@ export const HandbookModal: React.FC<HandbookModalProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6">
+      <div className="bg-slate-900 border border-sky-500/40 rounded-2xl shadow-[0_0_40px_rgba(14,165,233,0.2)] w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span className="text-lg">📖</span>
             <div>
               <h2 className="text-base font-extrabold text-white">
-                PEDALGOGUE — Comprehensive Studio Handbook &amp; Walkthrough
+                Pedalgogue Studio Manual
               </h2>
-              <p className="text-[11px] text-slate-400">
-                Updated guide to 53 Artist Copedents, Bi-Directional Grand Staff Engraving, Nashville Chart Library, Complete Ear Trainer &amp; Modular UI
-              </p>
             </div>
           </div>
           <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
@@ -221,10 +218,11 @@ export const HandbookModal: React.FC<HandbookModalProps> = ({
             />
             <button
               type="button"
+              data-testid="handbook-restart-tour-btn"
               onClick={onRestoreWelcomeTip}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-sky-300 whitespace-nowrap cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 border border-sky-400/50 text-xs font-bold text-white whitespace-nowrap cursor-pointer shadow-xs"
             >
-              Restore Tutorial Splash Bar
+              Restart Tour
             </button>
             <button
               type="button"
