@@ -73,7 +73,12 @@ import {
 import { convertTabStepsToEngravedBeats } from '../../utils/notationEngravingEngine';
 import { soundEngine } from '../../services/soundEngine';
 import { VerticalGripSlice } from '../VerticalGripSlice';
-import { EngravedRhythmSvg, EngravedMelodyStaffSnippetSvg } from '../EngravedRhythmSvg';
+import {
+  EngravedRhythmSvg,
+  EngravedRhythmFigureSvg,
+  EngravedMelodyStaffSnippetSvg,
+  convertBuilderEventsToRhythmEvents
+} from '../EngravedRhythmSvg';
 import { StandardStaffEngraver } from '../StandardStaffEngraver';
 import { ModularSection, ModuleLayoutToolbar, useModuleLayout } from '../ModularSection';
 import { ChartStudioInspector, StudioKeypadTab } from './ChartStudioInspector';
@@ -855,16 +860,65 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
   }, [chartFretboardSteps, activeMeasureIdx, isPlayingChart]);
 
   const [draggedGripMeasureId, setDraggedGripMeasureId] = React.useState<string | null>(null);
-  const [draggedStampType, setDraggedStampType] = React.useState<'grip' | 'tab' | 'notation' | 'chord_grip' | null>(null);
+  const [draggedStampType, setDraggedStampType] = React.useState<
+    'grip' | 'tab' | 'notation' | 'chord_grip' | 'rhythm_fig' | null
+  >(null);
   const [draggedSourceChordId, setDraggedSourceChordId] = React.useState<string | null>(null);
   const [dragOverMeasureId, setDragOverMeasureId] = React.useState<string | null>(null);
+  const [dragOverChordId, setDragOverChordId] = React.useState<string | null>(null);
+
+  const serializeDragPayload = (
+    measureId: string,
+    type: 'grip' | 'tab' | 'notation' | 'chord_grip' | 'rhythm_fig',
+    chordId?: string | null
+  ) => JSON.stringify({ measureId, type, chordId: chordId || null });
+
+  const parseDragPayload = (
+    raw: string
+  ): {
+    measureId: string;
+    type: 'grip' | 'tab' | 'notation' | 'chord_grip' | 'rhythm_fig';
+    chordId: string | null;
+  } | null => {
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.measureId === 'string') {
+        return {
+          measureId: parsed.measureId,
+          type: parsed.type || draggedStampType || 'grip',
+          chordId: parsed.chordId || null
+        };
+      }
+    } catch {
+      // Legacy plainmeasureId fallback
+    }
+    return {
+      measureId: raw,
+      type: draggedStampType || 'grip',
+      chordId: draggedSourceChordId || null
+    };
+  };
 
   const handleMoveOrSwapStampedGrip = React.useCallback(
-    (sourceMeasureId: string, targetMeasureId: string, explicitType?: 'grip' | 'tab' | 'notation' | 'chord_grip' | null) => {
-      if (!sourceMeasureId || !targetMeasureId || sourceMeasureId === targetMeasureId) return;
+    (
+      sourceMeasureId: string,
+      targetMeasureId: string,
+      explicitType?: 'grip' | 'tab' | 'notation' | 'chord_grip' | 'rhythm_fig' | null,
+      explicitSourceChordId?: string | null,
+      targetChordId?: string | null
+    ) => {
+      const srcChordId =
+        explicitSourceChordId !== undefined ? explicitSourceChordId : draggedSourceChordId;
+      const tgtChordId = targetChordId || null;
+
+      if (!sourceMeasureId || !targetMeasureId) return;
+      if (sourceMeasureId === targetMeasureId && srcChordId === tgtChordId) return;
+
       const mode = explicitType || draggedStampType || 'grip';
 
       if (mode === 'tab') {
+        if (sourceMeasureId === targetMeasureId) return;
         let srcSteps: TabStep[] | null = null;
         let srcLabel: string | undefined;
         let srcLayer: 'notation' | 'tab' | 'both' | undefined;
@@ -921,75 +975,227 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
         return;
       }
 
-      if (mode === 'notation') {
-        let srcNot: any = null;
-        let srcMel: string | undefined;
-        let tgtNot: any = null;
-        let tgtMel: string | undefined;
+      if (mode === 'rhythm_fig') {
+        let srcFigId: string | undefined;
         for (const r of doc.rows) {
           for (const m of r.measures) {
             if (m.id === sourceMeasureId) {
-              srcNot = m.stampedNotation || null;
-              srcMel = m.melodyNumbers;
-            }
-            if (m.id === targetMeasureId) {
-              tgtNot = m.stampedNotation || null;
-              tgtMel = m.melodyNumbers;
+              if (srcChordId) {
+                const ch = m.chords.find(c => c.id === srcChordId);
+                srcFigId = ch?.rhythmStampId;
+              } else {
+                srcFigId = m.rhythmFigureId || m.chords[0]?.rhythmStampId;
+              }
             }
           }
         }
+        if (!srcFigId) return;
+
         const updatedRows = doc.rows.map(r => ({
           ...r,
           measures: r.measures.map(m => {
+            let nextChords = m.chords.map(c => ({ ...c }));
+            let nextMeas = { ...m, chords: nextChords };
+
             if (m.id === sourceMeasureId) {
-              return { ...m, stampedNotation: tgtNot, melodyNumbers: tgtMel };
+              if (srcChordId) {
+                nextMeas.chords = nextMeas.chords.map(c =>
+                  c.id === srcChordId ? { ...c, rhythmStampId: undefined } : c
+                );
+              } else {
+                nextMeas.rhythmFigureId = undefined;
+              }
             }
+
             if (m.id === targetMeasureId) {
-              return { ...m, stampedNotation: srcNot, melodyNumbers: srcMel };
+              const resolvedTgtChordId = tgtChordId || nextMeas.chords[0]?.id;
+              if (resolvedTgtChordId && (tgtChordId || srcChordId)) {
+                nextMeas.chords = nextMeas.chords.map(c =>
+                  c.id === resolvedTgtChordId ? { ...c, rhythmStampId: srcFigId } : c
+                );
+              } else {
+                nextMeas.rhythmFigureId = srcFigId;
+              }
             }
-            return m;
+            return nextMeas;
           })
         }));
         updateDoc({ ...doc, rows: updatedRows });
         setSelectedMeasureId(targetMeasureId);
-        flashLibraryStatus('Moved engraved notation stamp to target measure.');
+        if (tgtChordId) setSelectedChordId(tgtChordId);
+        flashLibraryStatus('Moved rhythmic figure stamp.');
         return;
       }
 
+      if (mode === 'notation') {
+        let srcNot: any = null;
+        let srcMel: string | undefined;
+        let srcClef: 'treble' | 'bass' | 'none' | undefined;
+
+        for (const r of doc.rows) {
+          for (const m of r.measures) {
+            if (m.id === sourceMeasureId) {
+              if (srcChordId) {
+                const ch = m.chords.find(c => c.id === srcChordId);
+                if (ch) {
+                  srcNot = ch.stampedNotation || null;
+                  srcMel = ch.chordMelodyNumbers;
+                  srcClef = ch.chordMelodyClef;
+                }
+              }
+              if (!srcNot && !srcMel) {
+                srcNot = m.stampedNotation || null;
+                srcMel = m.melodyNumbers;
+                srcClef = m.melodyClef;
+              }
+            }
+          }
+        }
+
+        if (!srcNot && !srcMel) return;
+
+        // Determine if dropping onto a specific chord or a measure
+        const dropToChord = Boolean(tgtChordId || srcChordId);
+
+        const updatedRows = doc.rows.map(r => ({
+          ...r,
+          measures: r.measures.map(m => {
+            let nextMeas: NnsMeasure = {
+              ...m,
+              chords: m.chords.map(c => ({ ...c }))
+            };
+
+            // Clear from source
+            if (m.id === sourceMeasureId) {
+              if (srcChordId) {
+                nextMeas.chords = nextMeas.chords.map(c =>
+                  c.id === srcChordId
+                    ? {
+                        ...c,
+                        stampedNotation: null,
+                        chordMelodyNumbers: undefined,
+                        chordMelodyClef: undefined
+                      }
+                    : c
+                );
+              } else {
+                nextMeas.stampedNotation = null;
+                nextMeas.melodyNumbers = undefined;
+              }
+            }
+
+            // Apply to target
+            if (m.id === targetMeasureId) {
+              if (dropToChord) {
+                const destChordId = tgtChordId || nextMeas.chords[0]?.id;
+                if (destChordId) {
+                  nextMeas.chords = nextMeas.chords.map(c =>
+                    c.id === destChordId
+                      ? {
+                          ...c,
+                          stampedNotation: srcNot,
+                          chordMelodyNumbers: srcMel,
+                          chordMelodyClef: srcClef
+                        }
+                      : c
+                  );
+                }
+              } else {
+                nextMeas.stampedNotation = srcNot;
+                nextMeas.melodyNumbers = srcMel;
+                if (srcClef) nextMeas.melodyClef = srcClef;
+              }
+            }
+
+            return nextMeas;
+          })
+        }));
+
+        updateDoc({ ...doc, rows: updatedRows });
+        setSelectedMeasureId(targetMeasureId);
+        if (tgtChordId) {
+          setSelectedChordId(tgtChordId);
+        } else {
+          const targetMeas = flatMeasures.find(m => m.id === targetMeasureId);
+          if (targetMeas) setSelectedChordId(targetMeas.chords[0]?.id || null);
+        }
+        flashLibraryStatus(
+          dropToChord
+            ? 'Moved stamped notation to target chord.'
+            : 'Moved engraved notation stamp to target measure.'
+        );
+        return;
+      }
+
+      // 'grip' or 'chord_grip'
       let sourceGrip: NnsStampedGrip | null = null;
-      let targetGrip: NnsStampedGrip | null = null;
       for (const r of doc.rows) {
         for (const m of r.measures) {
-          if (m.id === sourceMeasureId) sourceGrip = m.stampedGrip || null;
-          if (m.id === targetMeasureId) targetGrip = m.stampedGrip || null;
+          if (m.id === sourceMeasureId) {
+            if (srcChordId) {
+              const ch = m.chords.find(c => c.id === srcChordId);
+              sourceGrip = ch?.stampedGrip || null;
+            }
+            if (!sourceGrip) {
+              sourceGrip = m.stampedGrip || null;
+            }
+          }
         }
       }
       if (!sourceGrip) return;
+
+      const dropToChordGrip = Boolean(tgtChordId || (mode === 'chord_grip' && srcChordId));
+
       const updatedRows = doc.rows.map(r => ({
         ...r,
         measures: r.measures.map(m => {
+          let nextMeas: NnsMeasure = {
+            ...m,
+            chords: m.chords.map(c => ({ ...c }))
+          };
+
           if (m.id === sourceMeasureId) {
-            return { ...m, stampedGrip: targetGrip };
+            if (srcChordId) {
+              nextMeas.chords = nextMeas.chords.map(c =>
+                c.id === srcChordId ? { ...c, stampedGrip: null } : c
+              );
+            } else {
+              nextMeas.stampedGrip = null;
+            }
           }
+
           if (m.id === targetMeasureId) {
-            return { ...m, stampedGrip: sourceGrip };
+            if (dropToChordGrip) {
+              const destChordId = tgtChordId || nextMeas.chords[0]?.id;
+              if (destChordId) {
+                nextMeas.chords = nextMeas.chords.map(c =>
+                  c.id === destChordId ? { ...c, stampedGrip: sourceGrip } : c
+                );
+              }
+            } else {
+              nextMeas.stampedGrip = sourceGrip;
+            }
           }
-          return m;
+          return nextMeas;
         })
       }));
       updateDoc({ ...doc, rows: updatedRows });
       setSelectedMeasureId(targetMeasureId);
-      const targetMeas = flatMeasures.find(m => m.id === targetMeasureId);
-      if (targetMeas) {
-        setSelectedChordId(targetMeas.chords[0]?.id || null);
+      if (tgtChordId) {
+        setSelectedChordId(tgtChordId);
+      } else {
+        const targetMeas = flatMeasures.find(m => m.id === targetMeasureId);
+        if (targetMeas) {
+          setSelectedChordId(targetMeas.chords[0]?.id || null);
+        }
       }
       flashLibraryStatus(
-        targetGrip
-          ? 'Swapped stamped grips between measures.'
+        dropToChordGrip
+          ? 'Moved stamped grip to target chord.'
           : 'Moved stamped grip to target measure.'
       );
     },
-    [doc, flatMeasures, draggedStampType]
+    [doc, flatMeasures, draggedStampType, draggedSourceChordId]
   );
 
   // Keyboard arrow-key navigation across NnsMeasures (syncs Fretboard & Pedal Bay automatically)
@@ -3406,12 +3612,10 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                               setSelectedChordId(meas.chords[0]?.id || null);
                             }}
                             onDragOver={e => {
-                              if (draggedGripMeasureId && draggedGripMeasureId !== meas.id) {
-                                e.preventDefault();
-                                e.dataTransfer.dropEffect = 'move';
-                                if (dragOverMeasureId !== meas.id) {
-                                  setDragOverMeasureId(meas.id);
-                                }
+                              e.preventDefault();
+                              e.dataTransfer.dropEffect = 'move';
+                              if (dragOverMeasureId !== meas.id) {
+                                setDragOverMeasureId(meas.id);
                               }
                             }}
                             onDragLeave={() => {
@@ -3421,12 +3625,19 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                             }}
                             onDrop={e => {
                               e.preventDefault();
-                              const srcId = draggedGripMeasureId || e.dataTransfer.getData('text/plain');
-                              if (srcId && srcId !== meas.id) {
-                                handleMoveOrSwapStampedGrip(srcId, meas.id);
+                              const payload = parseDragPayload(e.dataTransfer.getData('text/plain'));
+                              const srcId = payload?.measureId || draggedGripMeasureId;
+                              const srcChId =
+                                payload?.chordId !== undefined ? payload.chordId : draggedSourceChordId;
+                              const sType = payload?.type || draggedStampType;
+                              if (srcId && (srcId !== meas.id || srcChId)) {
+                                handleMoveOrSwapStampedGrip(srcId, meas.id, sType, srcChId, null);
                               }
                               setDraggedGripMeasureId(null);
+                              setDraggedSourceChordId(null);
+                              setDraggedStampType(null);
                               setDragOverMeasureId(null);
+                              setDragOverChordId(null);
                             }}
                             className={`nns-measure-cell flex-1 min-w-0 relative px-2 py-2.5 rounded-lg flex flex-col justify-between min-h-[108px] cursor-pointer transition-all ${
                               dragOverMeasureId === meas.id
@@ -3668,11 +3879,53 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                     return (
                                       <div
                                         key={ch.id}
+                                        data-testid={`nns-chord-token-${ch.id}`}
                                         onClick={e => {
                                           e.stopPropagation();
                                           setSelectedMeasureId(meas.id);
                                           setSelectedChordId(ch.id);
                                           handleAuditionChord(ch, meas);
+                                        }}
+                                        onDragOver={e => {
+                                          e.preventDefault();
+                                          e.stopPropagation();
+                                          e.dataTransfer.dropEffect = 'move';
+                                          if (dragOverChordId !== ch.id) {
+                                            setDragOverChordId(ch.id);
+                                          }
+                                        }}
+                                        onDragLeave={e => {
+                                          e.stopPropagation();
+                                          if (dragOverChordId === ch.id) {
+                                            setDragOverChordId(null);
+                                          }
+                                        }}
+                                        onDrop={e => {
+                                          e.preventDefault();
+                                          e.stopPropagation();
+                                          const payload = parseDragPayload(
+                                            e.dataTransfer.getData('text/plain')
+                                          );
+                                          const srcMeasId = payload?.measureId || draggedGripMeasureId;
+                                          const srcChId =
+                                            payload?.chordId !== undefined
+                                              ? payload.chordId
+                                              : draggedSourceChordId;
+                                          const sType = payload?.type || draggedStampType;
+                                          if (srcMeasId && (srcMeasId !== meas.id || srcChId !== ch.id)) {
+                                            handleMoveOrSwapStampedGrip(
+                                              srcMeasId,
+                                              meas.id,
+                                              sType,
+                                              srcChId,
+                                              ch.id
+                                            );
+                                          }
+                                          setDraggedGripMeasureId(null);
+                                          setDraggedSourceChordId(null);
+                                          setDraggedStampType(null);
+                                          setDragOverMeasureId(null);
+                                          setDragOverChordId(null);
                                         }}
                                         style={
                                           chromaticColorMode && !isPaperPreview
@@ -3685,7 +3938,9 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                         className={`nns-chord-token relative ${
                                           isDenseSplit ? 'px-1' : 'px-1.5'
                                         } py-0.5 rounded text-center cursor-pointer transition-colors ${
-                                          isChSel
+                                          dragOverChordId === ch.id
+                                            ? 'bg-emerald-950/70 ring-2 ring-emerald-400 border border-dashed border-emerald-400'
+                                            : isChSel
                                             ? isPaperPreview
                                               ? 'bg-amber-200/70 ring-1 ring-amber-600'
                                               : 'bg-amber-500/20 ring-1 ring-amber-400/60'
@@ -3706,10 +3961,29 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                         {/* Engraved Rhythmic Figure Stamp above chord (when ch.rhythmStampId is set) */}
                                         {ch.rhythmStampId && (
                                           <div
-                                            className={`flex justify-center mb-0.5 ${
+                                            draggable={!isPaperPreview}
+                                            onDragStart={e => {
+                                              e.stopPropagation();
+                                              setDraggedGripMeasureId(meas.id);
+                                              setDraggedStampType('rhythm_fig');
+                                              setDraggedSourceChordId(ch.id);
+                                              e.dataTransfer.effectAllowed = 'move';
+                                              e.dataTransfer.setData(
+                                                'text/plain',
+                                                serializeDragPayload(meas.id, 'rhythm_fig', ch.id)
+                                              );
+                                            }}
+                                            onDragEnd={() => {
+                                              setDraggedGripMeasureId(null);
+                                              setDraggedSourceChordId(null);
+                                              setDraggedStampType(null);
+                                              setDragOverMeasureId(null);
+                                              setDragOverChordId(null);
+                                            }}
+                                            className={`flex justify-center mb-0.5 cursor-grab active:cursor-grabbing ${
                                               isPaperPreview ? 'text-slate-950' : 'text-sky-300'
                                             }`}
-                                            title="Stamped Rhythmic Figure"
+                                            title="Stamped Rhythmic Figure (Drag to move to another chord or bar)"
                                           >
                                             <EngravedRhythmSvg
                                               figureId={ch.rhythmStampId}
@@ -3938,9 +4212,10 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                           </div>
                                         )}
 
-                                        {/* Stamped Notation-Driven Chord Melody Snippet (Treble/Bass/Grand Staff or Rhythm) */}
+                                        {/* Stamped Notation-Driven Chord Melody or Rhythmic Slash Snippet */}
                                         {(ch.chordMelodyNumbers || ch.stampedNotation) && (
                                           <div
+                                            data-testid={`nns-chord-stamped-notation-${ch.id}`}
                                             draggable={!isPaperPreview}
                                             onDragStart={e => {
                                               e.stopPropagation();
@@ -3948,7 +4223,17 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                               setDraggedStampType('notation');
                                               setDraggedSourceChordId(ch.id);
                                               e.dataTransfer.effectAllowed = 'move';
-                                              e.dataTransfer.setData('text/plain', meas.id);
+                                              e.dataTransfer.setData(
+                                                'text/plain',
+                                                serializeDragPayload(meas.id, 'notation', ch.id)
+                                              );
+                                            }}
+                                            onDragEnd={() => {
+                                              setDraggedGripMeasureId(null);
+                                              setDraggedSourceChordId(null);
+                                              setDraggedStampType(null);
+                                              setDragOverMeasureId(null);
+                                              setDragOverChordId(null);
                                             }}
                                             onClick={e => {
                                               e.stopPropagation();
@@ -3959,22 +4244,31 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                                 layout.setModuleCollapsed('studio_inspector', false);
                                               }
                                             }}
-                                            className="mt-1 flex flex-col items-center justify-center cursor-pointer group/notstamp"
-                                            title="Click to load into Free-Input Notation Engraver (Deck 2) · Drag to move"
+                                            className="mt-1 flex flex-col items-center justify-center cursor-grab active:cursor-grabbing group/notstamp"
+                                            title="Click to load into Free-Input Notation Engraver (Deck 2) · Drag to move to any chord or measure"
                                           >
                                             {!isPaperPreview && (
                                               <span className="no-print text-[7.5px] font-mono text-slate-400 group-hover/notstamp:text-sky-300 select-none">
                                                 ⋮⋮ Edit / Drag
                                               </span>
                                             )}
-                                            {staffMelodyMode && ch.chordMelodyClef !== 'none' ? (
+                                            {ch.stampedNotation?.mode === 'slash' ||
+                                            ch.stampedNotation?.mode === 'rhythm' ? (
+                                              <EngravedRhythmFigureSvg
+                                                events={convertBuilderEventsToRhythmEvents(
+                                                  ch.stampedNotation.events || []
+                                                )}
+                                                paperMode={isPaperPreview}
+                                                compact={true}
+                                              />
+                                            ) : staffMelodyMode && ch.chordMelodyClef !== 'none' ? (
                                               <EngravedMelodyStaffSnippetSvg
                                                 melodyString={
                                                   ch.chordMelodyNumbers ||
-                                                  (ch.stampedNotation?.events || [])
-                                                    .map(ev => (ev.isRest ? 'R' : `${ev.degree || '1'}${ev.pedalLabel ? `[${ev.pedalLabel}]` : ''}`))
-                                                    .join(' ')
+                                                  ch.stampedNotation?.rawSummary ||
+                                                  ''
                                                 }
+                                                events={ch.stampedNotation?.events}
                                                 keyRoot={doc.keyRoot}
                                                 clef={ch.chordMelodyClef || ch.stampedNotation?.clef || 'treble'}
                                                 paperMode={isPaperPreview}
@@ -3989,8 +4283,13 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                                 }`}
                                               >
                                                 {ch.chordMelodyNumbers ||
+                                                  ch.stampedNotation?.rawSummary ||
                                                   (ch.stampedNotation?.events || [])
-                                                    .map(ev => (ev.isRest ? 'R' : `${ev.degree || '1'}${ev.pedalLabel ? `[${ev.pedalLabel}]` : ''}`))
+                                                    .map(ev =>
+                                                      ev.isRest || ev.degree === 'R'
+                                                        ? 'R'
+                                                        : `${ev.degree || '1'}${ev.pedalLabel ? `[${ev.pedalLabel}]` : ''}`
+                                                    )
                                                     .join(' ')}
                                               </span>
                                             )}
@@ -4000,6 +4299,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                         {/* Chord-Level Stamped Grip Slice (when stamped onto a specific split chord) */}
                                         {ch.stampedGrip && (scoreViewFilter === 'full' || scoreViewFilter === 'steel_arranger') && (
                                           <div
+                                            data-testid={`nns-chord-stamped-grip-${ch.id}`}
                                             draggable={!isPaperPreview}
                                             onDragStart={e => {
                                               e.stopPropagation();
@@ -4007,11 +4307,21 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                               setDraggedStampType('chord_grip');
                                               setDraggedSourceChordId(ch.id);
                                               e.dataTransfer.effectAllowed = 'move';
-                                              e.dataTransfer.setData('text/plain', meas.id);
+                                              e.dataTransfer.setData(
+                                                'text/plain',
+                                                serializeDragPayload(meas.id, 'chord_grip', ch.id)
+                                              );
+                                            }}
+                                            onDragEnd={() => {
+                                              setDraggedGripMeasureId(null);
+                                              setDraggedSourceChordId(null);
+                                              setDraggedStampType(null);
+                                              setDragOverMeasureId(null);
+                                              setDragOverChordId(null);
                                             }}
                                             onClick={e => e.stopPropagation()}
                                             className="mt-1 flex flex-col items-center cursor-grab active:cursor-grabbing"
-                                            title="Chord-level stamped grip — Drag to move"
+                                            title="Chord-level stamped grip — Drag to move to any chord or measure"
                                           >
                                             {!isPaperPreview && (
                                               <span className="no-print text-[7.5px] font-mono text-slate-400">⋮⋮ Grip</span>
@@ -4124,13 +4434,25 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
 
                                   {(meas.melodyNumbers || meas.stampedNotation) && (
                                     <div
+                                      data-testid={`nns-measure-stamped-notation-${meas.id}`}
                                       draggable={!isPaperPreview}
                                       onDragStart={e => {
                                         e.stopPropagation();
                                         setDraggedGripMeasureId(meas.id);
                                         setDraggedStampType('notation');
+                                        setDraggedSourceChordId(null);
                                         e.dataTransfer.effectAllowed = 'move';
-                                        e.dataTransfer.setData('text/plain', meas.id);
+                                        e.dataTransfer.setData(
+                                          'text/plain',
+                                          serializeDragPayload(meas.id, 'notation', null)
+                                        );
+                                      }}
+                                      onDragEnd={() => {
+                                        setDraggedGripMeasureId(null);
+                                        setDraggedSourceChordId(null);
+                                        setDraggedStampType(null);
+                                        setDragOverMeasureId(null);
+                                        setDragOverChordId(null);
                                       }}
                                       onClick={e => {
                                         e.stopPropagation();
@@ -4141,62 +4463,71 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                           layout.setModuleCollapsed('studio_inspector', false);
                                         }
                                       }}
-                                      className="space-y-1 cursor-pointer group/measnot"
-                                      title="Click to load into Free-Input Notation Engraver (Deck 2) · Drag handle ⋮⋮ to move to another measure"
+                                      className="space-y-1 cursor-grab active:cursor-grabbing group/measnot"
+                                      title="Click to load into Free-Input Notation Engraver (Deck 2) · Drag handle ⋮⋮ to move to another measure or chord"
                                     >
                                       {!isPaperPreview && (
                                         <div className="no-print flex items-center justify-center gap-1 text-[8px] font-mono text-slate-400 group-hover/measnot:text-sky-300 select-none">
                                           <span>⋮⋮ Engraved Notation (Click to Edit)</span>
                                         </div>
                                       )}
-                                      {staffMelodyMode && meas.melodyClef !== 'none' && (
+                                      {meas.stampedNotation?.mode === 'slash' ||
+                                      meas.stampedNotation?.mode === 'rhythm' ? (
+                                        <div className="flex justify-center overflow-x-auto py-0.5">
+                                          <EngravedRhythmFigureSvg
+                                            events={convertBuilderEventsToRhythmEvents(
+                                              meas.stampedNotation.events || []
+                                            )}
+                                            paperMode={isPaperPreview}
+                                            compact={true}
+                                          />
+                                        </div>
+                                      ) : staffMelodyMode && meas.melodyClef !== 'none' ? (
                                         <div className="flex justify-center overflow-x-auto py-0.5">
                                           <EngravedMelodyStaffSnippetSvg
                                             melodyString={
                                               meas.melodyNumbers ||
-                                              (meas.stampedNotation?.events || [])
-                                                .map(ev => (ev.isRest ? 'R' : `${ev.degree || '1'}${ev.pedalLabel ? `[${ev.pedalLabel}]` : ''}`))
-                                                .join(' ')
+                                              meas.stampedNotation?.rawSummary ||
+                                              ''
                                             }
+                                            events={meas.stampedNotation?.events}
                                             keyRoot={doc.keyRoot}
                                             clef={meas.melodyClef || meas.stampedNotation?.clef || 'treble'}
                                             paperMode={isPaperPreview}
                                             compact={true}
                                           />
                                         </div>
-                                      )}
-                                      {(!staffMelodyMode || meas.melodyClef === 'none') && (
-                                        chromaticColorMode && showMelodyDegreeStrip && !isPaperPreview ? (
-                                          <div className="flex flex-wrap items-center justify-center gap-0.5 py-0.5">
-                                            {parseMelodyDegreeTokens(
-                                              meas.melodyNumbers ||
-                                                (meas.stampedNotation?.events || [])
-                                                  .map(ev => (ev.isRest ? 'R' : `${ev.degree || '1'}`))
-                                                  .join(' ')
-                                            ).map((mTok, tIdx) => (
-                                              <span
-                                                key={tIdx}
-                                                style={{
-                                                  backgroundColor: mTok.colorHex + '28',
-                                                  borderColor: mTok.colorHex,
-                                                  color: '#ffffff'
-                                                }}
-                                                className="px-1 py-0.2 rounded-[3px] border text-[9.5px] font-mono font-extrabold leading-tight"
-                                                title={`Melody Degree ${mTok.raw}`}
-                                              >
-                                                {mTok.raw}
-                                              </span>
-                                            ))}
-                                          </div>
-                                        ) : (
-                                          <div
-                                            className={`text-[10.5px] font-mono font-bold tracking-wider ${
-                                              isPaperPreview ? 'text-slate-900' : 'text-amber-200'
-                                            }`}
-                                          >
-                                            {meas.melodyNumbers}
-                                          </div>
-                                        )
+                                      ) : chromaticColorMode && showMelodyDegreeStrip && !isPaperPreview ? (
+                                        <div className="flex flex-wrap items-center justify-center gap-0.5 py-0.5">
+                                          {parseMelodyDegreeTokens(
+                                            meas.melodyNumbers ||
+                                              meas.stampedNotation?.rawSummary ||
+                                              (meas.stampedNotation?.events || [])
+                                                .map(ev => (ev.isRest || ev.degree === 'R' ? 'R' : `${ev.degree || '1'}`))
+                                                .join(' ')
+                                          ).map((mTok, tIdx) => (
+                                            <span
+                                              key={tIdx}
+                                              style={{
+                                                backgroundColor: mTok.colorHex + '28',
+                                                borderColor: mTok.colorHex,
+                                                color: '#ffffff'
+                                              }}
+                                              className="px-1 py-0.2 rounded-[3px] border text-[9.5px] font-mono font-extrabold leading-tight"
+                                              title={`Melody Degree ${mTok.raw}`}
+                                            >
+                                              {mTok.raw}
+                                            </span>
+                                          ))}
+                                        </div>
+                                      ) : (
+                                        <div
+                                          className={`text-[10.5px] font-mono font-bold tracking-wider ${
+                                            isPaperPreview ? 'text-slate-900' : 'text-amber-200'
+                                          }`}
+                                        >
+                                          {meas.melodyNumbers || meas.stampedNotation?.rawSummary}
+                                        </div>
                                       )}
                                     </div>
                                   )}

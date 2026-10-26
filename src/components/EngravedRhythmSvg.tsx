@@ -6,9 +6,92 @@ import {
   resolveMeasureRhythmEvents,
   getChromaticDegreeMeta
 } from '../utils/chartStudioEngine';
-import { TabStep } from '../types/pedalSteel';
+import { TabStep, NoteDuration, NnsMelodyNoteEvent } from '../types/pedalSteel';
 import { Note } from '../utils/musicTheory';
-import { midiToStaffCoordinates, StaffClefMode } from '../utils/notationEngravingEngine';
+import {
+  midiToStaffCoordinates,
+  StaffClefMode,
+  StaffAccidentalInputMode,
+  getKeySignatureSpec,
+  staffLineOffsetToMidi
+} from '../utils/notationEngravingEngine';
+
+/**
+ * Converts Chart Writer Engraver events (`NnsMelodyNoteEvent[]`) into `EngravedRhythmEvent[]`
+ * with accurate rest detection, durations, dots, triplets, ties, articulations, and automatic 8th/16th beaming.
+ */
+export function convertBuilderEventsToRhythmEvents(
+  evs: NnsMelodyNoteEvent[]
+): EngravedRhythmEvent[] {
+  if (!evs || evs.length === 0) return [];
+
+  const durationToQuarters = (ev: NnsMelodyNoteEvent): number => {
+    const baseMap: Record<string, number> = { w: 4, h: 2, q: 1, '8': 0.5, '16': 0.25, '32': 0.125 };
+    let q = baseMap[ev.duration] ?? 1;
+    if (ev.dotted) q *= 1.5;
+    if (ev.tuplet) q *= 2 / 3;
+    return q;
+  };
+
+  let runningBeat = 0;
+  let currentGroup = 1;
+  let prevWasBeamable = false;
+  let prevBeatBucket = -1;
+
+  return evs.map(ev => {
+    const isRest = Boolean(ev.isRest || ev.degree === 'R' || ev.degree === '-');
+    const cleanDur = (['w', 'h', 'q', '8', '16'].includes(ev.duration) ? ev.duration : 'q') as
+      | 'w'
+      | 'h'
+      | 'q'
+      | '8'
+      | '16';
+    const durQ = durationToQuarters(ev);
+    const beatBucket = Math.floor((runningBeat + 0.0001) / 1.0);
+    const isBeamable = !isRest && (cleanDur === '8' || cleanDur === '16');
+
+    let beamGroup: number | undefined = undefined;
+    if (isBeamable) {
+      if (!prevWasBeamable || beatBucket !== prevBeatBucket) {
+        currentGroup++;
+      }
+      beamGroup = currentGroup;
+      prevWasBeamable = true;
+      prevBeatBucket = beatBucket;
+    } else {
+      prevWasBeamable = false;
+    }
+
+    runningBeat += durQ;
+
+    let accent: 'caret' | 'staccato' | 'tenuto' | undefined = undefined;
+    if (
+      ev.articulation === 'accent' ||
+      ev.articulation === 'marcato' ||
+      ev.articulation === 'bend'
+    ) {
+      accent = 'caret';
+    } else if (ev.articulation === 'staccato') {
+      accent = 'staccato';
+    } else if (
+      ev.articulation === 'fermata' ||
+      ev.articulation === 'slide' ||
+      ev.articulation === 'vibrato'
+    ) {
+      accent = 'tenuto';
+    }
+
+    return {
+      kind: isRest ? 'rest' : 'note',
+      duration: cleanDur,
+      dotted: Boolean(ev.dotted),
+      triplet: Boolean(ev.tuplet),
+      tieNext: Boolean(ev.tieNext || ev.tied),
+      accent,
+      beamGroup
+    };
+  });
+}
 
 /**
  * Renders an authentic, real-world accurate engraved rest glyph for any duration ('w', 'h', 'q', '8', '16')
@@ -204,7 +287,12 @@ const renderStemFlags = (
 interface EngravedRhythmFigureSvgProps {
   events: EngravedRhythmEvent[];
   isPaper?: boolean;
+  paperMode?: boolean;
   compact?: boolean;
+  interactive?: boolean;
+  selectedIdx?: number | null;
+  onSelectEvent?: (idx: number) => void;
+  onAddBeatClick?: () => void;
 }
 
 /**
@@ -214,7 +302,12 @@ interface EngravedRhythmFigureSvgProps {
 export const EngravedRhythmFigureSvg: React.FC<EngravedRhythmFigureSvgProps> = ({
   events,
   isPaper = false,
-  compact = false
+  paperMode = false,
+  compact = false,
+  interactive = false,
+  selectedIdx = null,
+  onSelectEvent,
+  onAddBeatClick
 }) => {
   const [domThemeLight, setDomThemeLight] = React.useState<boolean>(() =>
     typeof document !== 'undefined'
@@ -234,17 +327,18 @@ export const EngravedRhythmFigureSvg: React.FC<EngravedRhythmFigureSvgProps> = (
 
   if (!events || events.length === 0) return null;
 
-  const isLight = isPaper || domThemeLight;
+  const isLight = isPaper || paperMode || domThemeLight;
   const strokeColor = isLight ? '#000000' : '#38bdf8';
   const accentColor = isLight ? '#000000' : '#fbbf24';
   const tieColor = isLight ? '#000000' : '#34d399';
 
-  const spacing = compact ? 19 : 22;
-  const padX = 13;
-  const width = Math.max(54, padX * 2 + (events.length - 1) * spacing);
-  const height = compact ? 32 : 36;
+  const spacing = compact ? 19 : 24;
+  const padX = 14;
+  const extraAddCol = interactive && onAddBeatClick ? 1 : 0;
+  const width = Math.max(54, padX * 2 + Math.max(0, events.length + extraAddCol - 1) * spacing);
+  const height = compact ? 32 : 38;
   const headY = compact ? 23.5 : 26;
-  const stemTopY = compact ? 4.8 : 5.5;
+  const stemTopY = compact ? 4.8 : 6.0;
 
   // Group beamed notes by beamGroup
   const beamGroups = new Map<number, number[]>();
@@ -259,7 +353,7 @@ export const EngravedRhythmFigureSvg: React.FC<EngravedRhythmFigureSvgProps> = (
   return (
     <svg
       viewBox={`0 0 ${width} ${height}`}
-      className={`${compact ? 'h-6' : 'h-7'} w-auto inline-block overflow-visible select-none`}
+      className={`${compact ? 'h-6' : 'h-8'} w-auto inline-block overflow-visible select-none`}
       aria-label="Engraved rhythmic notation figure"
     >
       {/* Draw connected beams for beamGroups */}
@@ -348,105 +442,182 @@ export const EngravedRhythmFigureSvg: React.FC<EngravedRhythmFigureSvgProps> = (
           ev.beamGroup !== undefined &&
           (beamGroups.get(ev.beamGroup)?.length || 0) >= 2 &&
           (ev.duration === '8' || ev.duration === '16');
-
-        if (ev.kind === 'rest') {
-          return (
-            <g key={idx}>
-              {renderEngravedRestGlyph(
-                cx,
-                stemTopY,
-                headY,
-                ev.duration,
-                accentColor,
-                ev.dotted,
-                accentColor
-              )}
-            </g>
-          );
-        }
-
-        const isOpenHead = ev.duration === 'w' || ev.duration === 'h';
-        const hasStem = ev.duration !== 'w';
+        const isSel = interactive && selectedIdx === idx;
 
         return (
-          <g key={idx}>
-            {/* Notehead (Angled Engraved Oval, or Whole Note) */}
-            <ellipse
-              cx={cx}
-              cy={headY}
-              rx={ev.duration === 'w' ? 4.8 : 4.1}
-              ry={ev.duration === 'w' ? 3.2 : 2.85}
-              transform={ev.duration === 'w' ? undefined : `rotate(-22 ${cx} ${headY})`}
-              fill={isOpenHead ? 'none' : strokeColor}
-              stroke={strokeColor}
-              strokeWidth={isOpenHead ? '2.0' : '1'}
-            />
-
-            {/* Vertical Stem */}
-            {hasStem && (
-              <line
-                x1={stemX}
-                y1={headY - 1}
-                x2={stemX}
-                y2={stemTopY}
-                stroke={strokeColor}
-                strokeWidth="1.7"
-                strokeLinecap="round"
+          <g
+            key={idx}
+            onClick={
+              interactive && onSelectEvent
+                ? e => {
+                    e.stopPropagation();
+                    onSelectEvent(idx);
+                  }
+                : undefined
+            }
+            className={interactive ? 'cursor-pointer' : undefined}
+            data-testid={interactive ? `slash-event-col-${idx}` : undefined}
+          >
+            {isSel && (
+              <rect
+                x={cx - 9}
+                y={1}
+                width={18}
+                height={height - 2}
+                rx={3}
+                fill="rgba(245, 158, 11, 0.18)"
+                stroke="#f59e0b"
+                strokeWidth="1"
               />
             )}
 
-            {/* Unbeamed 8th (Single Flag) / 16th (Double Flag) */}
-            {!isBeamed && renderStemFlags(stemX, stemTopY, ev.duration, strokeColor)}
+            {ev.kind === 'rest' ? (
+              <g>
+                {renderEngravedRestGlyph(
+                  cx,
+                  stemTopY,
+                  headY,
+                  ev.duration,
+                  accentColor,
+                  ev.dotted,
+                  accentColor
+                )}
+                {ev.triplet && (
+                  <text
+                    x={cx}
+                    y={stemTopY - 1.5}
+                    textAnchor="middle"
+                    fill={accentColor}
+                    fontSize="7.5"
+                    fontWeight="900"
+                  >
+                    3
+                  </text>
+                )}
+              </g>
+            ) : (
+              <g>
+                {/* Notehead (Angled Engraved Oval, or Whole Note) */}
+                <ellipse
+                  cx={cx}
+                  cy={headY}
+                  rx={ev.duration === 'w' ? 4.8 : 4.1}
+                  ry={ev.duration === 'w' ? 3.2 : 2.85}
+                  transform={ev.duration === 'w' ? undefined : `rotate(-22 ${cx} ${headY})`}
+                  fill={ev.duration === 'w' || ev.duration === 'h' ? 'none' : strokeColor}
+                  stroke={strokeColor}
+                  strokeWidth={ev.duration === 'w' || ev.duration === 'h' ? '2.0' : '1'}
+                />
 
-            {/* Augmentation Dot */}
-            {ev.dotted && (
-              <circle
-                cx={cx + 7.4}
-                cy={headY - 1}
-                r={1.6}
-                fill={accentColor}
-              />
-            )}
+                {/* Vertical Stem */}
+                {ev.duration !== 'w' && (
+                  <line
+                    x1={stemX}
+                    y1={headY - 1}
+                    x2={stemX}
+                    y2={stemTopY}
+                    stroke={strokeColor}
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                  />
+                )}
 
-            {/* Accent / Articulation above stem */}
-            {ev.accent === 'caret' && (
-              <path
-                d={`M ${cx - 2.5} ${stemTopY - 2} L ${cx + 0.5} ${stemTopY - 6} L ${cx + 3.5} ${stemTopY - 2}`}
-                fill="none"
-                stroke={accentColor}
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            )}
-            {ev.accent === 'staccato' && (
-              <circle cx={cx + 1} cy={stemTopY - 3.5} r={1.5} fill={accentColor} />
-            )}
-            {ev.accent === 'tenuto' && (
-              <line
-                x1={cx - 3}
-                y1={stemTopY - 3}
-                x2={cx + 4}
-                y2={stemTopY - 3}
-                stroke={accentColor}
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
-            )}
+                {/* Unbeamed 8th (Single Flag) / 16th (Double Flag) */}
+                {!isBeamed && renderStemFlags(stemX, stemTopY, ev.duration, strokeColor)}
 
-            {/* Curved Tie Arc to Next Rhythm Event */}
-            {ev.tieNext && idx + 1 < events.length && (
-              <path
-                d={`M ${cx + 2} ${headY + 4} Q ${cx + spacing / 2} ${headY + 9.5} ${cx + spacing - 2} ${headY + 4}`}
-                fill="none"
-                stroke={tieColor}
-                strokeWidth="1.7"
-                strokeLinecap="round"
-              />
+                {/* Augmentation Dot */}
+                {ev.dotted && <circle cx={cx + 7.4} cy={headY - 1} r={1.6} fill={accentColor} />}
+
+                {/* Unbeamed Triplet Numeral */}
+                {ev.triplet && !isBeamed && (
+                  <text
+                    x={cx + 1}
+                    y={stemTopY - 1.5}
+                    textAnchor="middle"
+                    fill={accentColor}
+                    fontSize="7.5"
+                    fontWeight="900"
+                  >
+                    3
+                  </text>
+                )}
+
+                {/* Accent / Articulation above stem */}
+                {ev.accent === 'caret' && (
+                  <path
+                    d={`M ${cx - 2.5} ${stemTopY - 2} L ${cx + 0.5} ${stemTopY - 6} L ${cx + 3.5} ${stemTopY - 2}`}
+                    fill="none"
+                    stroke={accentColor}
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                )}
+                {ev.accent === 'staccato' && (
+                  <circle cx={cx + 1} cy={stemTopY - 3.5} r={1.5} fill={accentColor} />
+                )}
+                {ev.accent === 'tenuto' && (
+                  <line
+                    x1={cx - 3}
+                    y1={stemTopY - 3}
+                    x2={cx + 4}
+                    y2={stemTopY - 3}
+                    stroke={accentColor}
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+                )}
+
+                {/* Curved Tie Arc to Next Rhythm Event */}
+                {ev.tieNext && idx + 1 < events.length && (
+                  <path
+                    d={`M ${cx + 2} ${headY + 4} Q ${cx + spacing / 2} ${headY + 9.5} ${cx + spacing - 2} ${headY + 4}`}
+                    fill="none"
+                    stroke={tieColor}
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                  />
+                )}
+              </g>
             )}
           </g>
         );
       })}
+
+      {/* Interactive "+Beat" Clickable Column in Slash Engraver Mode */}
+      {interactive && onAddBeatClick && (
+        <g
+          className="cursor-pointer"
+          data-testid="slash-engraver-add-col"
+          onClick={e => {
+            e.stopPropagation();
+            onAddBeatClick();
+          }}
+        >
+          <rect
+            x={padX + events.length * spacing - 9}
+            y={2}
+            width={18}
+            height={height - 4}
+            rx={3}
+            fill="rgba(56, 189, 248, 0.1)"
+            stroke="#38bdf8"
+            strokeDasharray="2 2"
+            strokeWidth="1"
+          />
+          <text
+            x={padX + events.length * spacing}
+            y={height / 2 + 3}
+            textAnchor="middle"
+            fill="#38bdf8"
+            fontSize="10"
+            fontWeight="900"
+            fontFamily="monospace"
+          >
+            +
+          </text>
+        </g>
+      )}
     </svg>
   );
 };
@@ -939,123 +1110,461 @@ export interface ParsedMelodyNotationToken {
   duration: NoteDuration;
   dotted: boolean;
   tuplet: boolean;
+  tieNext: boolean;
+  articulation?: string;
+  pedalLabel?: string;
   isRest: boolean;
   midi: number;
   pitchName: string;
+  letter: string;
   accidental: '#' | 'b' | '';
+  displayAccidental: '#' | 'b' | 'n' | '';
   staffLineOffset: number;
+  diatonicStep: number;
   ledgerLines: number[];
   colorHex: string;
 }
 
-const DEGREE_SEMITONE_MAP: Record<string, number> = {
-  '1': 0,
-  '#1': 1,
-  b2: 1,
-  '2': 2,
-  '#2': 3,
-  b3: 3,
-  '3': 4,
-  '4': 5,
-  '#4': 6,
-  b5: 6,
-  '5': 7,
-  '#5': 8,
-  b6: 8,
-  '6': 9,
-  '#6': 10,
-  b7: 10,
-  '7': 11
+const LETTER_TO_STEP: Record<string, number> = {
+  C: 0,
+  D: 1,
+  E: 2,
+  F: 3,
+  G: 4,
+  A: 5,
+  B: 6
 };
+const STEP_TO_LETTER = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+const DIATONIC_STEP_SEMITONES = [0, 2, 4, 5, 7, 9, 11];
+
+/**
+ * Computes the base tonic diatonic step and MIDI pitch for a given Key Signature Root and Clef.
+ * Ensures degree 1 sits naturally in the lower-to-middle staff register of the selected key.
+ */
+export function getKeyTonicStaffAnchor(
+  keyRoot: string = 'G',
+  clef: 'treble' | 'bass' = 'treble'
+): {
+  keySpec: ReturnType<typeof getKeySignatureSpec>;
+  tonicLetter: string;
+  tonicStepInOctave: number;
+  baseTonicDiatonicStep: number;
+  baseTonicMidi: number;
+  bottomLineStep: number;
+} {
+  const keySpec = getKeySignatureSpec(keyRoot);
+  const tonicLetter = (keySpec.root[0] || 'C').toUpperCase();
+  const tonicStepInOctave = LETTER_TO_STEP[tonicLetter] ?? 0;
+  const tonicKeyAlt = keySpec.root.includes('#') ? 1 : keySpec.root.includes('b') ? -1 : 0;
+
+  // Treble bottom line is E4 (step 30). Octave 4 places C4..B4 at steps 28..34 (offsets -2..+4).
+  // Bass bottom line is G2 (step 18). Octave 3 for C..E (steps 21..23) and Octave 2 for F..B (steps 17..20).
+  const baseTonicOctave =
+    clef === 'bass' ? (tonicStepInOctave <= 2 ? 3 : 2) : 4;
+  const baseTonicDiatonicStep = baseTonicOctave * 7 + tonicStepInOctave;
+  const baseTonicMidi =
+    (baseTonicOctave + 1) * 12 + DIATONIC_STEP_SEMITONES[tonicStepInOctave] + tonicKeyAlt;
+  const bottomLineStep = clef === 'bass' ? 18 : 30;
+
+  return {
+    keySpec,
+    tonicLetter,
+    tonicStepInOctave,
+    baseTonicDiatonicStep,
+    baseTonicMidi,
+    bottomLineStep
+  };
+}
+
+/**
+ * Converts a clicked staff line/space offset (`staffLineOffset`) + accidental mode (`'key' | -1 | 0 | 1`)
+ * into a Chart Writer scale-degree note event in `keyRoot`.
+ */
+export function staffOffsetToKeyDegreeEvent(
+  clef: 'treble' | 'bass',
+  staffLineOffset: number,
+  accidentalInput: StaffAccidentalInputMode = 'key',
+  keyRoot: string = 'G'
+): {
+  degree: string;
+  accidental: '#' | 'b' | '';
+  octaveShift: -1 | 0 | 1;
+  midi: number;
+  staffLineOffset: number;
+  pitchName: string;
+} {
+  const roundedOffset = Math.round(staffLineOffset);
+  const { baseTonicDiatonicStep, baseTonicMidi, bottomLineStep } = getKeyTonicStaffAnchor(
+    keyRoot,
+    clef
+  );
+  const { midi, pitchName } = staffLineOffsetToMidi(
+    clef,
+    roundedOffset,
+    accidentalInput,
+    keyRoot
+  );
+
+  const diatonicStep = bottomLineStep + roundedOffset;
+  const relSteps = diatonicStep - baseTonicDiatonicStep;
+  const degIdx = ((relSteps % 7) + 7) % 7;
+  const degNum = degIdx + 1;
+  const rawOctaveShift = Math.floor(relSteps / 7);
+
+  const expectedDiatonicMidi =
+    baseTonicMidi + DIATONIC_STEP_SEMITONES[degIdx] + rawOctaveShift * 12;
+  const semiDiff = midi - expectedDiatonicMidi;
+
+  let degPrefix: '#' | 'b' | '' = '';
+  if (semiDiff > 0) degPrefix = '#';
+  else if (semiDiff < 0) degPrefix = 'b';
+
+  const clampedOct = Math.max(-1, Math.min(1, rawOctaveShift)) as -1 | 0 | 1;
+
+  return {
+    degree: `${degPrefix}${degNum}`,
+    accidental: degPrefix,
+    octaveShift: clampedOct,
+    midi,
+    staffLineOffset: roundedOffset,
+    pitchName
+  };
+}
 
 /**
  * Parses a melody notation string (e.g. "3 1↓ 3 1 6↓ 5↓" or "3:q 1↓:8 3:8 5:h.")
- * into full staff + rhythmic notation tokens in the specified keyRoot and clef.
+ * OR an explicit array of `NnsMelodyNoteEvent[]` into full key-signature-aware staff + rhythmic tokens
+ * with contextual accidentals (`♯`, `♭`, `♮`) and exact diatonic staff placement in `keyRoot`.
  */
 export function parseMelodyNotationTokens(
   melodyStr: string,
   keyRoot: string = 'G',
-  clef: 'treble' | 'bass' = 'treble'
+  clef: 'treble' | 'bass' = 'treble',
+  explicitEvents?: NnsMelodyNoteEvent[]
 ): ParsedMelodyNotationToken[] {
-  if (!melodyStr || !melodyStr.trim()) return [];
-  const rawList = melodyStr.trim().split(/\s+/).filter(Boolean);
-  const keyPC = Note.pitchClassFromName(keyRoot || 'G');
-  // Base octave: Treble clef centers around octave 4 (MIDI 60 + keyPC); Bass clef centers around octave 2-3 (MIDI 48 + keyPC)
-  const baseRootMidi = (clef === 'bass' ? 48 : 60) + keyPC;
+  const { keySpec, baseTonicDiatonicStep, baseTonicMidi, bottomLineStep } =
+    getKeyTonicStaffAnchor(keyRoot, clef);
 
-  return rawList.map((raw, idx) => {
-    // Optional ":duration" suffix like "3:8", "1↓:q.", "5:16", "R:q"
-    const [degPartRaw, durPartRaw] = raw.split(':');
-    const degPart = degPartRaw || '1';
-    let duration: NoteDuration = rawList.length >= 5 ? '8' : 'q';
-    let dotted = false;
-    let tuplet = false;
+  // Build normalized intermediate items from explicitEvents if provided, else parse melodyStr
+  interface RawEventSpec {
+    rawToken: string;
+    degPart: string;
+    duration: NoteDuration;
+    dotted: boolean;
+    tuplet: boolean;
+    tieNext: boolean;
+    articulation?: string;
+    pedalLabel?: string;
+    isRest: boolean;
+    octShiftSteps: number;
+    explicitMidi?: number;
+    explicitStaffOffset?: number;
+  }
 
-    if (durPartRaw) {
-      const cleanDur = durPartRaw.replace(/[.t]/g, '');
-      if (['w', 'h', 'q', '8', '16', '32'].includes(cleanDur)) {
-        duration = cleanDur as NoteDuration;
+  let specs: RawEventSpec[] = [];
+
+  if (explicitEvents && explicitEvents.length > 0) {
+    specs = explicitEvents.map(ev => {
+      const isRest = Boolean(ev.isRest || ev.degree === 'R' || ev.degree === '-');
+      const cleanDegBase = (ev.degree || '1').replace(/[↓↑]/g, '');
+      const fullDeg =
+        ev.accidental &&
+        ev.accidental !== 'n' &&
+        !cleanDegBase.startsWith('#') &&
+        !cleanDegBase.startsWith('b')
+          ? `${ev.accidental}${cleanDegBase}`
+          : cleanDegBase;
+      const octShift =
+        typeof ev.octaveShift === 'number'
+          ? ev.octaveShift
+          : (ev.degree || '').includes('↓')
+          ? -1
+          : (ev.degree || '').includes('↑')
+          ? 1
+          : 0;
+      const octChar = octShift < 0 ? '↓' : octShift > 0 ? '↑' : '';
+      return {
+        rawToken: isRest ? 'R' : `${fullDeg}${octChar}`,
+        degPart: isRest ? 'R' : `${fullDeg}${octChar}`,
+        duration: (['w', 'h', 'q', '8', '16', '32'].includes(ev.duration)
+          ? ev.duration
+          : 'q') as NoteDuration,
+        dotted: Boolean(ev.dotted),
+        tuplet: Boolean(ev.tuplet),
+        tieNext: Boolean(ev.tieNext || ev.tied),
+        articulation: ev.articulation,
+        pedalLabel: ev.pedalLabel,
+        isRest,
+        octShiftSteps: octShift * 7,
+        explicitMidi: ev.midi,
+        explicitStaffOffset: ev.staffLineOffset
+      };
+    });
+  } else {
+    if (!melodyStr || !melodyStr.trim()) return [];
+    const rawList = melodyStr.trim().split(/\s+/).filter(Boolean);
+    specs = rawList.map(raw => {
+      // Extract optional [pedalLabel] like "6[A+B]:q" or "6:q[A+B]"
+      let working = raw;
+      let pedalLabel: string | undefined = undefined;
+      const pedalMatch = working.match(/\[([^\]]+)\]/);
+      if (pedalMatch) {
+        pedalLabel = pedalMatch[1];
+        working = working.replace(/\[[^\]]+\]/g, '');
       }
-      if (durPartRaw.includes('.')) dotted = true;
-      if (durPartRaw.includes('t')) tuplet = true;
+
+      const [degPartRaw, durPartRaw] = working.split(':');
+      const degPart = (degPartRaw || '1').replace(/~/g, '');
+      let duration: NoteDuration = rawList.length >= 5 ? '8' : 'q';
+      let dotted = false;
+      let tuplet = false;
+      let tieNext = working.includes('~');
+
+      if (durPartRaw) {
+        const cleanDur = durPartRaw.replace(/[.t~]/g, '');
+        if (['w', 'h', 'q', '8', '16', '32'].includes(cleanDur)) {
+          duration = cleanDur as NoteDuration;
+        }
+        if (durPartRaw.includes('.')) dotted = true;
+        if (durPartRaw.includes('t')) tuplet = true;
+        if (durPartRaw.includes('~')) tieNext = true;
+      }
+
+      const isRest = degPart.toUpperCase() === 'R' || degPart === '-';
+      let octShift = 0;
+      if (degPart.includes('↓')) octShift = -1;
+      else if (degPart.includes('↑')) octShift = 1;
+
+      return {
+        rawToken: raw,
+        degPart,
+        duration,
+        dotted,
+        tuplet,
+        tieNext,
+        pedalLabel,
+        isRest,
+        octShiftSteps: octShift * 7
+      };
+    });
+  }
+
+  // Track VexFlow contextual accidentals across the snippet per diatonicStep
+  const measureAccidentalState: Record<number, '#' | 'b' | ''> = {};
+
+  return specs.map(sp => {
+    if (sp.isRest) {
+      return {
+        rawToken: sp.rawToken,
+        degreeLabel: 'R',
+        duration: sp.duration,
+        dotted: sp.dotted,
+        tuplet: sp.tuplet,
+        tieNext: sp.tieNext,
+        articulation: sp.articulation,
+        pedalLabel: undefined,
+        isRest: true,
+        midi: baseTonicMidi,
+        pitchName: 'Rest',
+        letter: 'B',
+        accidental: '',
+        displayAccidental: '',
+        staffLineOffset: 4,
+        diatonicStep: bottomLineStep + 4,
+        ledgerLines: [],
+        colorHex: '#94a3b8'
+      };
     }
 
-    const isRest = degPart.toUpperCase() === 'R' || degPart === '-';
-    let octShift = 0;
-    if (degPart.includes('↓')) octShift = -12;
-    else if (degPart.includes('↑')) octShift = 12;
+    const cleanDeg = sp.degPart.replace(/[↓↑]/g, '');
+    const degAlteration = cleanDeg.startsWith('#')
+      ? 1
+      : cleanDeg.startsWith('b')
+      ? -1
+      : 0;
+    const degNumStr = cleanDeg.replace(/^[#b]/, '') || '1';
+    const degIdx = Math.max(0, Math.min(6, (parseInt(degNumStr, 10) || 1) - 1));
 
-    const cleanDeg = degPart.replace(/[↓↑]/g, '');
-    const semiOffset = DEGREE_SEMITONE_MAP[cleanDeg] ?? 0;
-    const midi = baseRootMidi + semiOffset + octShift;
-    const coords = midiToStaffCoordinates(midi, clef, cleanDeg.startsWith('b'));
+    let diatonicStep: number;
+    let staffLineOffset: number;
+    let midi: number;
+
+    if (sp.explicitStaffOffset !== undefined) {
+      staffLineOffset = Math.round(sp.explicitStaffOffset);
+      diatonicStep = bottomLineStep + staffLineOffset;
+      const octDiffSteps = diatonicStep - (baseTonicDiatonicStep + degIdx);
+      const octDiffSemitones = Math.round(octDiffSteps / 7) * 12;
+      midi =
+        sp.explicitMidi !== undefined
+          ? sp.explicitMidi
+          : baseTonicMidi + DIATONIC_STEP_SEMITONES[degIdx] + degAlteration + octDiffSemitones;
+    } else {
+      diatonicStep = baseTonicDiatonicStep + degIdx + sp.octShiftSteps;
+      staffLineOffset = diatonicStep - bottomLineStep;
+      const octShiftSemitones = Math.round(sp.octShiftSteps / 7) * 12;
+      midi =
+        sp.explicitMidi !== undefined
+          ? sp.explicitMidi
+          : baseTonicMidi + DIATONIC_STEP_SEMITONES[degIdx] + degAlteration + octShiftSemitones;
+    }
+
+    const stepInOctave = ((diatonicStep % 7) + 7) % 7;
+    const letter = STEP_TO_LETTER[stepInOctave] || 'C';
+    const octave = Math.floor(diatonicStep / 7);
+    const naturalStepMidi = (octave + 1) * 12 + DIATONIC_STEP_SEMITONES[stepInOctave];
+    const accDiff = midi - naturalStepMidi;
+
+    const noteAccidental: '#' | 'b' | '' =
+      accDiff >= 1 ? '#' : accDiff <= -1 ? 'b' : '';
+
+    // Contextual accidental relative to active Key Signature + earlier notes in this bar
+    const defaultKeyAcc = keySpec.alteredLetters[letter] || '';
+    const activeStepAcc =
+      measureAccidentalState[diatonicStep] !== undefined
+        ? measureAccidentalState[diatonicStep]
+        : defaultKeyAcc;
+
+    let displayAccidental: '#' | 'b' | 'n' | '' = '';
+    if (noteAccidental !== activeStepAcc) {
+      displayAccidental = noteAccidental === '' ? 'n' : noteAccidental;
+      measureAccidentalState[diatonicStep] = noteAccidental;
+    } else {
+      displayAccidental = '';
+    }
+
+    const ledgerLines: number[] = [];
+    if (staffLineOffset <= -2) {
+      for (let l = -2; l >= staffLineOffset; l -= 2) {
+        ledgerLines.push(l);
+      }
+    } else if (staffLineOffset >= 10) {
+      for (let l = 10; l <= staffLineOffset; l += 2) {
+        ledgerLines.push(l);
+      }
+    }
+
     const meta = getChromaticDegreeMeta(cleanDeg === 'R' ? '1' : cleanDeg, '');
+    const accSym = noteAccidental === '#' ? '#' : noteAccidental === 'b' ? 'b' : '';
+    const pitchName = `${letter}${accSym}${octave}`;
+    const labelWithPedal = sp.pedalLabel ? `${sp.degPart}[${sp.pedalLabel}]` : sp.degPart;
 
     return {
-      rawToken: raw,
-      degreeLabel: degPart,
-      duration,
-      dotted,
-      tuplet,
-      isRest,
+      rawToken: sp.rawToken,
+      degreeLabel: labelWithPedal,
+      duration: sp.duration,
+      dotted: sp.dotted,
+      tuplet: sp.tuplet,
+      tieNext: sp.tieNext,
+      articulation: sp.articulation,
+      pedalLabel: sp.pedalLabel,
+      isRest: false,
       midi,
-      pitchName: coords.pitchName,
-      accidental: coords.accidental,
-      staffLineOffset: coords.staffLineOffset,
-      ledgerLines: coords.ledgerLines,
+      pitchName,
+      letter,
+      accidental: noteAccidental,
+      displayAccidental,
+      staffLineOffset,
+      diatonicStep,
+      ledgerLines,
       colorHex: meta.colorHex
     };
   });
 }
 
+/**
+ * Renders a crisp vector SVG accidental ('#', 'b', or 'n') for staff key signatures and noteheads.
+ */
+const renderStaffVectorAccidental = (
+  accType: '#' | 'b' | 'n',
+  cx: number,
+  cy: number,
+  color: string,
+  scale = 1.0,
+  keyOrId?: string
+) => {
+  if (accType === '#') {
+    return (
+      <g key={keyOrId} data-testid={keyOrId} transform={`translate(${cx}, ${cy}) scale(${scale})`} pointerEvents="none">
+        <line x1={-1.4} y1={-4.6} x2={-1.4} y2={4.6} stroke={color} strokeWidth={1.1} />
+        <line x1={1.4} y1={-4.9} x2={1.4} y2={4.3} stroke={color} strokeWidth={1.1} />
+        <line x1={-3.0} y1={-1.0} x2={3.0} y2={-2.2} stroke={color} strokeWidth={1.65} />
+        <line x1={-3.0} y1={2.2} x2={3.0} y2={1.0} stroke={color} strokeWidth={1.65} />
+      </g>
+    );
+  }
+  if (accType === 'b') {
+    return (
+      <g key={keyOrId} data-testid={keyOrId} transform={`translate(${cx}, ${cy}) scale(${scale})`} pointerEvents="none">
+        <line x1={-1.7} y1={-6.0} x2={-1.7} y2={2.6} stroke={color} strokeWidth={1.15} strokeLinecap="round" />
+        <path
+          d="M -1.7 -0.8 C 2.2 -2.5, 2.5 1.4, -1.7 2.6"
+          fill="none"
+          stroke={color}
+          strokeWidth={1.3}
+          strokeLinejoin="round"
+        />
+      </g>
+    );
+  }
+  // Natural ('n')
+  return (
+    <g key={keyOrId} data-testid={keyOrId} transform={`translate(${cx}, ${cy}) scale(${scale})`} pointerEvents="none">
+      <line x1={-1.5} y1={-4.8} x2={-1.5} y2={2.3} stroke={color} strokeWidth={1.1} />
+      <line x1={1.5} y1={-2.3} x2={1.5} y2={4.8} stroke={color} strokeWidth={1.1} />
+      <line x1={-1.7} y1={-1.2} x2={1.7} y2={-2.2} stroke={color} strokeWidth={1.6} />
+      <line x1={-1.7} y1={2.2} x2={1.7} y2={1.2} stroke={color} strokeWidth={1.6} />
+    </g>
+  );
+};
+
 interface EngravedMelodyStaffSnippetSvgProps {
   melodyString: string;
+  events?: NnsMelodyNoteEvent[];
   keyRoot?: string;
-  clef?: 'treble' | 'bass' | 'grand' | 'nns_staff';
+  clef?: 'treble' | 'bass' | 'grand' | 'nns_staff' | 'none';
   isPaper?: boolean;
   paperMode?: boolean;
   compact?: boolean;
   showDegreeNumbers?: boolean;
+  interactive?: boolean;
+  selectedBeatIdx?: number | null;
+  accidentalInput?: StaffAccidentalInputMode;
+  onSelectBeat?: (beatIdx: number) => void;
+  onClickStaffPosition?: (beatIdx: number, staffLineOffset: number, clef: 'treble' | 'bass') => void;
 }
 
 /**
- * Renders a notation-driven melody & rhythm snippet on a Treble, Bass, or NNS Rhythm Staff
- * directly inside Chart Writer measures or chords.
+ * Renders a key-signature-accurate melody & rhythm snippet on a Treble or Bass Staff
+ * with authentic Key Signature sharps/flats, contextual accidentals (♯, ♭, ♮),
+ * diatonic note placement in `keyRoot`, and optional interactive click-on-staff note entry.
  */
 export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetSvgProps> = ({
   melodyString,
+  events,
   keyRoot = 'G',
   clef = 'treble',
   isPaper = false,
   paperMode = false,
   compact = false,
-  showDegreeNumbers = true
+  showDegreeNumbers = true,
+  interactive = false,
+  selectedBeatIdx = null,
+  accidentalInput = 'key',
+  onSelectBeat,
+  onClickStaffPosition
 }) => {
   const effectiveClef: 'treble' | 'bass' = clef === 'bass' ? 'bass' : 'treble';
+  const keySpec = React.useMemo(() => getKeySignatureSpec(keyRoot), [keyRoot]);
+
   const tokens = React.useMemo(
-    () => parseMelodyNotationTokens(melodyString, keyRoot, effectiveClef),
-    [melodyString, keyRoot, effectiveClef]
+    () => parseMelodyNotationTokens(melodyString, keyRoot, effectiveClef, events),
+    [melodyString, keyRoot, effectiveClef, events]
   );
+
+  const [hoverTarget, setHoverTarget] = React.useState<{
+    colIdx: number;
+    offset: number;
+  } | null>(null);
 
   const [domThemeLight, setDomThemeLight] = React.useState<boolean>(() =>
     typeof document !== 'undefined'
@@ -1073,31 +1582,51 @@ export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetS
     return () => obs.disconnect();
   }, []);
 
-  if (tokens.length === 0) return null;
+  if (tokens.length === 0 && !interactive) return null;
 
   const isLight = isPaper || paperMode || domThemeLight;
-  const lineSpacing = compact ? 5.2 : 6.2;
+  const lineSpacing = interactive ? 7.5 : compact ? 5.2 : 6.2;
   const stepSpacing = lineSpacing / 2;
-  const topPad = compact ? 11 : 14;
+  const topPad = interactive ? 22 : compact ? 12 : 15;
   const staffHeight = lineSpacing * 4;
   const bottomLineY = topPad + staffHeight;
-  const svgHeight = bottomLineY + (showDegreeNumbers ? (compact ? 14 : 17) : 8);
+  const svgHeight =
+    bottomLineY + (showDegreeNumbers ? (interactive ? 22 : compact ? 14 : 17) : 10);
 
-  const leftClefWidth = compact ? 22 : 26;
-  const noteSpacing = compact ? 20 : 24;
-  const svgWidth = Math.max(68, leftClefWidth + tokens.length * noteSpacing + 10);
+  const keySigOffsets =
+    effectiveClef === 'treble' ? keySpec.trebleOffsets : keySpec.bassOffsets;
+  const keySigSpacing = interactive ? 6.2 : compact ? 4.5 : 5.2;
+  const keySigWidth = keySigOffsets.length * keySigSpacing + (keySigOffsets.length > 0 ? 4 : 0);
+
+  const baseClefWidth = interactive ? 26 : compact ? 20 : 24;
+  const leftHeaderWidth = baseClefWidth + keySigWidth;
+  const noteSpacing = interactive ? 44 : compact ? 21 : 25;
+  const totalCols = interactive ? Math.max(tokens.length + 1, 6) : tokens.length;
+  const svgWidth = Math.max(
+    interactive ? 320 : 72,
+    leftHeaderWidth + totalCols * noteSpacing + 12
+  );
 
   const staffColor = isLight ? '#000000' : '#64748b';
   const inkColor = isLight ? '#000000' : '#f8fafc';
   const beamColor = isLight ? '#000000' : '#38bdf8';
+  const keySigColor = isLight ? '#000000' : '#fbbf24';
+  const activeHoverColor = isLight ? '#0284c7' : '#38bdf8';
 
   const getOffsetY = (offset: number) => bottomLineY - offset * stepSpacing;
+
+  const interactiveOffsets = [-3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
   return (
     <svg
       viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-      className={`${compact ? 'h-9' : 'h-12'} w-auto max-w-full inline-block overflow-visible select-none`}
-      aria-label={`Engraved ${effectiveClef} clef melody notation`}
+      data-testid={interactive ? 'chart-interactive-staff-svg' : 'chart-stamped-staff-svg'}
+      data-key-root={keySpec.root}
+      data-key-sig-count={keySpec.count}
+      className={`${
+        interactive ? 'h-28' : compact ? 'h-9' : 'h-12'
+      } w-auto max-w-full inline-block overflow-visible select-none`}
+      aria-label={`Engraved ${effectiveClef} clef melody notation in Key of ${keySpec.root}`}
     >
       {/* 5 Staff Lines */}
       {[0, 2, 4, 6, 8].map(off => {
@@ -1110,7 +1639,7 @@ export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetS
             x2={svgWidth - 2}
             y2={y}
             stroke={staffColor}
-            strokeWidth={0.95}
+            strokeWidth={interactive ? 1.05 : 0.95}
           />
         );
       })}
@@ -1125,32 +1654,69 @@ export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetS
         strokeWidth={1.3}
       />
       <text
-        x={5}
+        x={4}
         y={bottomLineY - (effectiveClef === 'treble' ? lineSpacing * 0.55 : lineSpacing * 0.8)}
-        fontSize={compact ? 21 : 25}
+        fontSize={interactive ? 28 : compact ? 20 : 24}
         fill={inkColor}
         fontFamily="serif"
       >
         {effectiveClef === 'treble' ? '𝄞' : '𝄢'}
       </text>
 
-      {/* Notes, Ledger Lines, Stems, Beams & Degree Labels */}
-      {tokens.map((tok, idx) => {
-        const cx = leftClefWidth + idx * noteSpacing + noteSpacing * 0.45;
-        const ny = getOffsetY(tok.staffLineOffset);
-        const isHollow = tok.duration === 'w' || tok.duration === 'h';
-        const hasStem = tok.duration !== 'w';
-        const stemUp = tok.staffLineOffset < 4;
-        const stemX = stemUp ? cx + 3.4 : cx - 3.4;
-        const stemTopY = stemUp ? ny - (compact ? 14 : 16.5) : ny + (compact ? 14 : 16.5);
+      {/* Authentic Vector Key Signature Sharps / Flats for keyRoot */}
+      {keySigOffsets.map((kOff, kIdx) => {
+        const kx = baseClefWidth + kIdx * keySigSpacing;
+        const ky = getOffsetY(kOff);
+        return renderStaffVectorAccidental(
+          keySpec.type === '#' ? '#' : 'b',
+          kx,
+          ky,
+          keySigColor,
+          interactive ? 0.95 : compact ? 0.72 : 0.82,
+          `chart-ks-${effectiveClef}-${kIdx}`
+        );
+      })}
+
+      {/* Header separator in interactive mode */}
+      {interactive && (
+        <line
+          x1={leftHeaderWidth - 2}
+          y1={topPad}
+          x2={leftHeaderWidth - 2}
+          y2={bottomLineY}
+          stroke={staffColor}
+          strokeOpacity={0.5}
+          strokeWidth={1}
+        />
+      )}
+
+      {/* Beat Columns: Existing Tokens + Interactive Clickable Ghost Columns */}
+      {Array.from({ length: totalCols }).map((_, idx) => {
+        const tok = tokens[idx];
+        const isGhostCol = !tok;
+        const colLeftX = leftHeaderWidth + idx * noteSpacing;
+        const cx = colLeftX + noteSpacing * 0.48;
+        const isSelectedCol = interactive && selectedBeatIdx === idx;
+
+        const ny = tok ? getOffsetY(tok.staffLineOffset) : getOffsetY(4);
+        const isHollow = tok ? tok.duration === 'w' || tok.duration === 'h' : false;
+        const hasStem = tok ? tok.duration !== 'w' : true;
+        const stemUp = tok ? tok.staffLineOffset < 4 : true;
+        const stemLen = interactive ? 19 : compact ? 14 : 16.5;
+        const stemX = stemUp ? cx + (interactive ? 4.0 : 3.4) : cx - (interactive ? 4.0 : 3.4);
+        const stemTopY = stemUp ? ny - stemLen : ny + stemLen;
 
         const nextTok = tokens[idx + 1];
         const prevTok = tokens[idx - 1];
-        const isBeamable = !tok.isRest && (tok.duration === '8' || tok.duration === '16');
-        const nextBeamable =
-          nextTok && !nextTok.isRest && (nextTok.duration === '8' || nextTok.duration === '16');
-        const prevBeamable =
-          prevTok && !prevTok.isRest && (prevTok.duration === '8' || prevTok.duration === '16');
+        const isBeamable = Boolean(
+          tok && !tok.isRest && (tok.duration === '8' || tok.duration === '16')
+        );
+        const nextBeamable = Boolean(
+          nextTok && !nextTok.isRest && (nextTok.duration === '8' || nextTok.duration === '16')
+        );
+        const prevBeamable = Boolean(
+          prevTok && !prevTok.isRest && (prevTok.duration === '8' || prevTok.duration === '16')
+        );
 
         // Pairwise beaming on even-indexed pairs (0->1, 2->3, etc.)
         const connectRight = isBeamable && nextBeamable && idx % 2 === 0;
@@ -1158,16 +1724,64 @@ export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetS
 
         return (
           <g key={idx}>
+            {/* Interactive Column Highlight & Beat Header */}
+            {interactive && (
+              <g>
+                {isSelectedCol && (
+                  <rect
+                    x={colLeftX + 2}
+                    y={3}
+                    width={noteSpacing - 4}
+                    height={svgHeight - 6}
+                    rx={4}
+                    fill="rgba(245, 158, 11, 0.14)"
+                    stroke="#f59e0b"
+                    strokeWidth={1}
+                  />
+                )}
+                {isGhostCol && (
+                  <rect
+                    x={colLeftX + 3}
+                    y={topPad - 3}
+                    width={noteSpacing - 6}
+                    height={staffHeight + 6}
+                    rx={3}
+                    fill="rgba(30, 41, 59, 0.25)"
+                    stroke="rgba(71, 85, 105, 0.5)"
+                    strokeDasharray="2 2"
+                    strokeWidth={0.9}
+                  />
+                )}
+                <text
+                  x={cx}
+                  y={11}
+                  fontSize={8}
+                  fontWeight="800"
+                  fontFamily="monospace"
+                  fill={isSelectedCol ? '#fbbf24' : isGhostCol ? '#64748b' : '#94a3b8'}
+                  textAnchor="middle"
+                  className="cursor-pointer"
+                  onClick={e => {
+                    e.stopPropagation();
+                    if (!isGhostCol && onSelectBeat) onSelectBeat(idx);
+                  }}
+                >
+                  {isGhostCol ? `+B${idx + 1}` : `B${idx + 1}`}
+                </text>
+              </g>
+            )}
+
             {/* Ledger Lines */}
-            {!tok.isRest &&
+            {tok &&
+              !tok.isRest &&
               tok.ledgerLines.map(lOff => {
                 const ly = getOffsetY(lOff);
                 return (
                   <line
                     key={lOff}
-                    x1={cx - 6}
+                    x1={cx - (interactive ? 7.5 : 6)}
                     y1={ly}
-                    x2={cx + 6}
+                    x2={cx + (interactive ? 7.5 : 6)}
                     y2={ly}
                     stroke={staffColor}
                     strokeWidth={1.1}
@@ -1175,104 +1789,285 @@ export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetS
                 );
               })}
 
-            {tok.isRest ? (
-              <text
-                x={cx}
-                y={topPad + staffHeight / 2 + 3}
-                fontSize={10}
-                fontWeight="800"
-                fill={staffColor}
-                textAnchor="middle"
-              >
-                𝄽
-              </text>
-            ) : (
-              <>
-                {/* Accidental */}
-                {tok.accidental && (
-                  <text
-                    x={cx - 7.5}
-                    y={ny + 2.8}
-                    fontSize={compact ? 8.5 : 9.5}
-                    fontWeight="800"
-                    fill={inkColor}
-                    fontFamily="serif"
-                  >
-                    {tok.accidental === '#' ? '♯' : '♭'}
-                  </text>
-                )}
+            {/* Rendered Note or Rest if column has a token */}
+            {tok &&
+              (tok.isRest ? (
+                <g>
+                  {renderEngravedRestGlyph(
+                    cx,
+                    topPad + 2,
+                    bottomLineY - 2,
+                    (['w', 'h', 'q', '8', '16'].includes(tok.duration)
+                      ? tok.duration
+                      : 'q') as 'w' | 'h' | 'q' | '8' | '16',
+                    isLight ? '#000000' : '#fbbf24',
+                    tok.dotted,
+                    isLight ? '#000000' : '#fbbf24'
+                  )}
+                </g>
+              ) : (
+                <>
+                  {/* Contextual Accidental (♯, ♭, or ♮ Natural) */}
+                  {tok.displayAccidental &&
+                    renderStaffVectorAccidental(
+                      tok.displayAccidental,
+                      cx - (interactive ? 9.5 : 7.5),
+                      ny,
+                      inkColor,
+                      interactive ? 1.0 : compact ? 0.78 : 0.88,
+                      `note-acc-${idx}`
+                    )}
 
-                {/* Notehead */}
-                <ellipse
-                  cx={cx}
-                  cy={ny}
-                  rx={compact ? 3.3 : 3.8}
-                  ry={compact ? 2.3 : 2.7}
-                  transform={tok.duration === 'w' ? undefined : `rotate(-18 ${cx} ${ny})`}
-                  fill={isHollow ? (isPaper ? '#ffffff' : '#0f172a') : isPaper ? inkColor : tok.colorHex}
-                  stroke={isPaper ? inkColor : tok.colorHex}
-                  strokeWidth={isHollow ? 1.5 : 0.9}
-                />
-
-                {/* Stem */}
-                {hasStem && (
-                  <line
-                    x1={stemX}
-                    y1={ny}
-                    x2={stemX}
-                    y2={stemTopY}
-                    stroke={inkColor}
-                    strokeWidth={1.25}
-                  />
-                )}
-
-                {/* Beam to next note */}
-                {connectRight && nextTok && (
-                  <line
-                    x1={stemX}
-                    y1={stemTopY}
-                    x2={leftClefWidth + (idx + 1) * noteSpacing + noteSpacing * 0.45 + (stemUp ? 3.4 : -3.4)}
-                    y2={
-                      (stemUp
-                        ? getOffsetY(nextTok.staffLineOffset) - (compact ? 14 : 16.5)
-                        : getOffsetY(nextTok.staffLineOffset) + (compact ? 14 : 16.5))
+                  {/* Notehead */}
+                  <ellipse
+                    cx={cx}
+                    cy={ny}
+                    rx={interactive ? 4.4 : compact ? 3.3 : 3.8}
+                    ry={interactive ? 3.1 : compact ? 2.3 : 2.7}
+                    transform={tok.duration === 'w' ? undefined : `rotate(-18 ${cx} ${ny})`}
+                    fill={
+                      isHollow
+                        ? isLight
+                          ? '#ffffff'
+                          : '#0f172a'
+                        : isLight
+                        ? inkColor
+                        : tok.colorHex
                     }
-                    stroke={beamColor}
-                    strokeWidth={2.3}
+                    stroke={isLight ? inkColor : tok.colorHex}
+                    strokeWidth={isHollow ? 1.6 : 0.9}
                   />
-                )}
 
-                {/* Unbeamed flag */}
-                {isBeamable && !connectRight && !connectedFromLeft && (
-                  <path
-                    d={
-                      stemUp
-                        ? `M ${stemX} ${stemTopY} Q ${stemX + 5.5} ${stemTopY + 3}, ${stemX + 3.5} ${stemTopY + 8}`
-                        : `M ${stemX} ${stemTopY} Q ${stemX + 5.5} ${stemTopY - 3}, ${stemX + 3.5} ${stemTopY - 8}`
-                    }
-                    fill="none"
-                    stroke={beamColor}
-                    strokeWidth={1.6}
-                    strokeLinecap="round"
-                  />
-                )}
+                  {/* Stem */}
+                  {hasStem && (
+                    <line
+                      x1={stemX}
+                      y1={ny}
+                      x2={stemX}
+                      y2={stemTopY}
+                      stroke={inkColor}
+                      strokeWidth={1.3}
+                    />
+                  )}
 
-                {/* Dot */}
-                {tok.dotted && (
-                  <circle cx={cx + 6} cy={ny - 1.5} r={1.3} fill={inkColor} />
-                )}
-              </>
+                  {/* Beam to next note */}
+                  {connectRight && nextTok && (
+                    <g>
+                      <line
+                        x1={stemX}
+                        y1={stemTopY}
+                        x2={
+                          leftHeaderWidth +
+                          (idx + 1) * noteSpacing +
+                          noteSpacing * 0.48 +
+                          (stemUp ? (interactive ? 4.0 : 3.4) : -(interactive ? 4.0 : 3.4))
+                        }
+                        y2={
+                          stemUp
+                            ? getOffsetY(nextTok.staffLineOffset) - stemLen
+                            : getOffsetY(nextTok.staffLineOffset) + stemLen
+                        }
+                        stroke={beamColor}
+                        strokeWidth={2.3}
+                      />
+                      {(tok.duration === '16' || nextTok.duration === '16') && (
+                        <line
+                          x1={stemX}
+                          y1={stemUp ? stemTopY + 3.8 : stemTopY - 3.8}
+                          x2={
+                            leftHeaderWidth +
+                            (idx + 1) * noteSpacing +
+                            noteSpacing * 0.48 +
+                            (stemUp ? (interactive ? 4.0 : 3.4) : -(interactive ? 4.0 : 3.4))
+                          }
+                          y2={
+                            stemUp
+                              ? getOffsetY(nextTok.staffLineOffset) - stemLen + 3.8
+                              : getOffsetY(nextTok.staffLineOffset) + stemLen - 3.8
+                          }
+                          stroke={beamColor}
+                          strokeWidth={1.9}
+                        />
+                      )}
+                    </g>
+                  )}
+
+                  {/* Unbeamed flag (single for 8th, double for 16th) */}
+                  {isBeamable && !connectRight && !connectedFromLeft && (
+                    <g>
+                      <path
+                        d={
+                          stemUp
+                            ? `M ${stemX} ${stemTopY} Q ${stemX + 5.5} ${stemTopY + 3}, ${stemX + 3.5} ${stemTopY + 8}`
+                            : `M ${stemX} ${stemTopY} Q ${stemX + 5.5} ${stemTopY - 3}, ${stemX + 3.5} ${stemTopY - 8}`
+                        }
+                        fill="none"
+                        stroke={beamColor}
+                        strokeWidth={1.6}
+                        strokeLinecap="round"
+                      />
+                      {tok.duration === '16' && (
+                        <path
+                          d={
+                            stemUp
+                              ? `M ${stemX} ${stemTopY + 4.2} Q ${stemX + 5.5} ${stemTopY + 7.2}, ${stemX + 3.5} ${stemTopY + 12.2}`
+                              : `M ${stemX} ${stemTopY - 4.2} Q ${stemX + 5.5} ${stemTopY - 7.2}, ${stemX + 3.5} ${stemTopY - 12.2}`
+                          }
+                          fill="none"
+                          stroke={beamColor}
+                          strokeWidth={1.6}
+                          strokeLinecap="round"
+                        />
+                      )}
+                    </g>
+                  )}
+
+                  {/* Augmentation Dot */}
+                  {tok.dotted && (
+                    <circle
+                      cx={cx + (interactive ? 6.8 : 5.8)}
+                      cy={ny - 1.5}
+                      r={interactive ? 1.5 : 1.3}
+                      fill={inkColor}
+                    />
+                  )}
+
+                  {/* Triplet numeral */}
+                  {tok.tuplet && (
+                    <text
+                      x={cx}
+                      y={stemUp ? stemTopY - 2.5 : ny - 5.5}
+                      fontSize={compact ? 7 : 8}
+                      fontWeight="900"
+                      fill={keySigColor}
+                      textAnchor="middle"
+                    >
+                      3
+                    </text>
+                  )}
+
+                  {/* Tie Arc to Next Note */}
+                  {tok.tieNext && (
+                    <path
+                      d={`M ${cx + 3} ${ny + (stemUp ? 3.5 : -3.5)} Q ${cx + noteSpacing / 2} ${
+                        ny + (stemUp ? 9 : -9)
+                      } ${cx + noteSpacing - 3} ${ny + (stemUp ? 3.5 : -3.5)}`}
+                      fill="none"
+                      stroke={keySigColor}
+                      strokeWidth={1.4}
+                      strokeLinecap="round"
+                    />
+                  )}
+                </>
+              ))}
+
+            {/* Interactive Hit Zones for Clicking Any Staff Line or Space (Like Tab Writer) */}
+            {interactive && onClickStaffPosition && (
+              <g>
+                {interactiveOffsets.map(off => {
+                  const hy = getOffsetY(off);
+                  const isHovered =
+                    hoverTarget?.colIdx === idx && hoverTarget?.offset === off;
+                  let previewLabel = '';
+                  if (isHovered) {
+                    const preview = staffOffsetToKeyDegreeEvent(
+                      effectiveClef,
+                      off,
+                      accidentalInput,
+                      keyRoot
+                    );
+                    const octIcon =
+                      preview.octaveShift === -1
+                        ? '↓'
+                        : preview.octaveShift === 1
+                        ? '↑'
+                        : '';
+                    previewLabel = `${preview.pitchName} (${preview.degree}${octIcon})`;
+                  }
+
+                  return (
+                    <g key={`hit-${idx}-${off}`}>
+                      {isHovered && (
+                        <g pointerEvents="none">
+                          {(off <= -2 || off >= 10) && (
+                            <line
+                              x1={cx - 8}
+                              y1={hy}
+                              x2={cx + 8}
+                              y2={hy}
+                              stroke={activeHoverColor}
+                              strokeWidth={1.1}
+                              strokeDasharray="2 1"
+                            />
+                          )}
+                          <ellipse
+                            cx={cx}
+                            cy={hy}
+                            rx={4.5}
+                            ry={3.1}
+                            transform={`rotate(-18 ${cx} ${hy})`}
+                            fill={activeHoverColor}
+                            fillOpacity={0.48}
+                            stroke={activeHoverColor}
+                            strokeWidth={1.1}
+                          />
+                          {previewLabel && (
+                            <g transform={`translate(${cx}, ${Math.max(11, hy - 9)})`}>
+                              <rect
+                                x={-28}
+                                y={-8.5}
+                                width={56}
+                                height={11}
+                                rx={2.5}
+                                fill="#0f172a"
+                                stroke={activeHoverColor}
+                                strokeWidth={0.8}
+                              />
+                              <text
+                                x={0}
+                                y={-0.5}
+                                fontSize={7.2}
+                                fontWeight="800"
+                                fontFamily="monospace"
+                                fill="#38bdf8"
+                                textAnchor="middle"
+                              >
+                                {previewLabel}
+                              </text>
+                            </g>
+                          )}
+                        </g>
+                      )}
+                      <rect
+                        x={colLeftX + 2}
+                        y={hy - stepSpacing / 2}
+                        width={noteSpacing - 4}
+                        height={stepSpacing}
+                        fill="transparent"
+                        className="cursor-pointer"
+                        data-testid={`chart-staff-hit-b${idx}-off${off}`}
+                        onMouseEnter={() => setHoverTarget({ colIdx: idx, offset: off })}
+                        onMouseLeave={() => setHoverTarget(null)}
+                        onClick={e => {
+                          e.stopPropagation();
+                          onClickStaffPosition(idx, off, effectiveClef);
+                        }}
+                      />
+                    </g>
+                  );
+                })}
+              </g>
             )}
 
             {/* Scale Degree & Concert Pitch Micro-Caption underneath staff */}
-            {showDegreeNumbers && (
+            {showDegreeNumbers && tok && (
               <text
                 x={cx}
-                y={bottomLineY + (compact ? 10.5 : 12.5)}
-                fontSize={compact ? 7.5 : 8.5}
+                y={bottomLineY + (interactive ? 13 : compact ? 10.5 : 12.5)}
+                fontSize={interactive ? 8.5 : compact ? 7.5 : 8.5}
                 fontWeight="800"
                 fontFamily="monospace"
-                fill={isPaper ? '#0f172a' : '#fde68a'}
+                fill={isLight ? '#0f172a' : '#fde68a'}
                 textAnchor="middle"
               >
                 {tok.degreeLabel}
@@ -1284,4 +2079,5 @@ export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetS
     </svg>
   );
 };
+
 

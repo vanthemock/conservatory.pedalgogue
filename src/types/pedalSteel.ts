@@ -342,19 +342,38 @@ export interface QuizQuestion {
 export type NotationStampLayerMode = 'notation' | 'tab' | 'both';
 
 export interface NnsMelodyNoteEvent {
+  id?: string;
   degree: string;       // e.g. '1', '3', '5', '6↓', '1↑', 'b7', '#4', 'R'
+  accidental?: '#' | 'b' | 'n' | '';
+  octaveShift?: -1 | 0 | 1 | number;
+  midi?: number;        // Explicit MIDI pitch when clicked on staff
+  staffLineOffset?: number; // Explicit staff line/space offset when clicked on staff
+  isRest?: boolean;
   duration: NoteDuration;
   dotted?: boolean;
-  tuplet?: 3 | null;
+  tuplet?: 3 | boolean | null;
   tied?: boolean;
-  articulation?: 'none' | 'slide' | 'bend' | 'release' | 'staccato' | 'accent' | 'fermata';
+  tieNext?: boolean;
+  articulation?:
+    | 'none'
+    | 'slide'
+    | 'bend'
+    | 'release'
+    | 'vibrato'
+    | 'staccato'
+    | 'accent'
+    | 'marcato'
+    | 'fermata';
   pedalLabel?: string;  // e.g. 'A+B', 'LKL', 'P5'
 }
 
 export interface NnsStampedNotationSnippet {
-  clef: 'treble' | 'bass' | 'grand' | 'nns_staff';
-  mode?: 'rhythm' | 'pitched';
-  notes: NnsMelodyNoteEvent[];
+  id?: string;
+  label?: string;
+  clef: 'treble' | 'bass' | 'grand' | 'nns_staff' | 'none';
+  mode?: 'slash' | 'rhythm' | 'pitched';
+  events?: NnsMelodyNoteEvent[];
+  notes?: NnsMelodyNoteEvent[];
   rawSummary?: string;
 }
 

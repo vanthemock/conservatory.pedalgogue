@@ -33,8 +33,15 @@ import {
 import {
   EngravedRhythmSvg,
   EngravedRhythmFigureSvg,
-  EngravedMelodyStaffSnippetSvg
+  EngravedMelodyStaffSnippetSvg,
+  convertBuilderEventsToRhythmEvents,
+  staffOffsetToKeyDegreeEvent
 } from '../EngravedRhythmSvg';
+import {
+  getKeySignatureSpec,
+  StaffAccidentalInputMode
+} from '../../utils/notationEngravingEngine';
+import { soundEngine } from '../../services/soundEngine';
 import { NNS_QUALITIES } from './NnsChartWriterView';
 
 export type StudioKeypadTab =
@@ -128,9 +135,11 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
   const [engraverTie, setEngraverTie] = React.useState<boolean>(false);
   const [engraverOctave, setEngraverOctave] = React.useState<-1 | 0 | 1>(0);
   const [engraverArticulation, setEngraverArticulation] = React.useState<
-    'none' | 'slide' | 'bend' | 'vibrato' | 'staccato'
+    'none' | 'slide' | 'bend' | 'vibrato' | 'staccato' | 'accent' | 'marcato' | 'fermata'
   >('none');
   const [engraverPedalLabel, setEngraverPedalLabel] = React.useState<string>('');
+  const [accidentalInput, setAccidentalInput] = React.useState<StaffAccidentalInputMode>('key');
+  const [selectedBeatIdx, setSelectedBeatIdx] = React.useState<number | null>(0);
   const [engraverEvents, setEngraverEvents] = React.useState<NnsMelodyNoteEvent[]>([
     { degree: '1', duration: 'q', octaveShift: 0 },
     { degree: '3', duration: '8', octaveShift: 0 },
@@ -144,10 +153,11 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
     const existing = selChord?.stampedNotation || selMeasure?.stampedNotation;
     if (existing && existing.events && existing.events.length > 0) {
       setEngraverEvents(existing.events);
-      setEngraverMode(existing.mode || 'pitched');
+      setEngraverMode(existing.mode === 'slash' || existing.mode === 'rhythm' ? 'slash' : 'pitched');
       if (existing.clef === 'bass' || existing.clef === 'grand' || existing.clef === 'treble') {
         setEngraverClef(existing.clef);
       }
+      setSelectedBeatIdx(0);
     }
   }, [selChord?.id, selMeasure?.id]);
 
@@ -158,6 +168,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
   const degreeMeta = getChromaticDegreeMeta(chordDegree, chordQuality);
   const slot = selChord ? nnsChordItemToChordSlot(selChord, keyRoot) : null;
   const letterDisplay = slot ? formatConcertChordSlot(slot) : keyRoot;
+  const keySigSpec = getKeySignatureSpec(keyRoot);
 
   // Extract base degree number (1..7) and accidental ('b' | '#' | '')
   const currentAccidental = chordDegree.startsWith('b')
@@ -191,11 +202,19 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
   const secondarySugs = suggestions.filter(s => s.category === 'secondary');
   const borrowedSugs = suggestions.filter(s => s.category === 'borrowed');
 
+  const updateSelectedBeatEvent = (updater: (ev: NnsMelodyNoteEvent) => NnsMelodyNoteEvent) => {
+    if (selectedBeatIdx === null) return;
+    setEngraverEvents(prev =>
+      prev.map((ev, idx) => (idx === selectedBeatIdx ? updater(ev) : ev))
+    );
+  };
+
   // Append a note or rest to the Free-Input Notation Builder
   const handleAddEngraverEvent = (degOrRest: string) => {
     const isRest = degOrRest === 'R';
     const nextEv: NnsMelodyNoteEvent = {
       degree: isRest ? 'R' : degOrRest,
+      isRest,
       octaveShift: isRest ? 0 : engraverOctave,
       duration: engraverDuration,
       dotted: engraverDotted,
@@ -204,53 +223,96 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
       articulation: engraverArticulation,
       pedalLabel: !isRest && engraverPedalLabel ? engraverPedalLabel : undefined
     };
-    setEngraverEvents(prev => [...prev, nextEv]);
+    setEngraverEvents(prev => {
+      const next = [...prev, nextEv];
+      setSelectedBeatIdx(next.length - 1);
+      return next;
+    });
+  };
+
+  // Interactive Click-on-Staff Note Entry (mirrors Tab Writer's StandardStaffEngraver)
+  const handleStaffClickPosition = (beatIdx: number, staffLineOffset: number) => {
+    const activeClef: 'treble' | 'bass' = engraverClef === 'bass' ? 'bass' : 'treble';
+    const mapped = staffOffsetToKeyDegreeEvent(
+      activeClef,
+      staffLineOffset,
+      accidentalInput,
+      keyRoot
+    );
+    try {
+      soundEngine.playNote(mapped.midi, 0.35);
+    } catch {
+      // Ignore audio errors in headless environments
+    }
+
+    setEngraverEvents(prev => {
+      if (beatIdx >= 0 && beatIdx < prev.length) {
+        const updated = [...prev];
+        const existing = updated[beatIdx];
+        updated[beatIdx] = {
+          ...existing,
+          degree: mapped.degree,
+          isRest: false,
+          octaveShift: mapped.octaveShift,
+          midi: mapped.midi,
+          staffLineOffset: mapped.staffLineOffset,
+          duration: existing.duration || engraverDuration,
+          pedalLabel: engraverPedalLabel || existing.pedalLabel
+        };
+        return updated;
+      } else {
+        const newEv: NnsMelodyNoteEvent = {
+          degree: mapped.degree,
+          isRest: false,
+          octaveShift: mapped.octaveShift,
+          midi: mapped.midi,
+          staffLineOffset: mapped.staffLineOffset,
+          duration: engraverDuration,
+          dotted: engraverDotted,
+          tuplet: engraverTriplet,
+          tieNext: engraverTie,
+          articulation: engraverArticulation,
+          pedalLabel: engraverPedalLabel || undefined
+        };
+        return [...prev, newEv];
+      }
+    });
+    setSelectedBeatIdx(beatIdx);
   };
 
   // Serialize engraver events to melodyString for EngravedMelodyStaffSnippetSvg
   const buildMelodyStringFromEvents = (evs: NnsMelodyNoteEvent[]) => {
     return evs
       .map(ev => {
-        const octChar = ev.octaveShift === -1 ? '↓' : ev.octaveShift === 1 ? '↑' : '';
+        const isRest = ev.isRest || ev.degree === 'R';
+        const octChar = !isRest && ev.octaveShift === -1 ? '↓' : !isRest && ev.octaveShift === 1 ? '↑' : '';
         const durSuffix = `${ev.duration}${ev.dotted ? '.' : ''}${ev.tuplet ? 't' : ''}`;
-        return `${ev.degree}${octChar}:${durSuffix}`;
+        const tieChar = ev.tieNext || ev.tied ? '~' : '';
+        const pullTag = !isRest && ev.pedalLabel ? `[${ev.pedalLabel}]` : '';
+        return `${ isRest ? 'R' : ev.degree || '1' }${octChar}${pullTag}:${durSuffix}${tieChar}`;
       })
       .join(' ');
   };
 
-  const buildRhythmEventsFromBuilder = (evs: NnsMelodyNoteEvent[]): EngravedRhythmEvent[] => {
-    return evs.map((ev, idx) => ({
-      kind: ev.degree === 'R' ? 'rest' : 'note',
-      duration: (['w', 'h', 'q', '8', '16'].includes(ev.duration) ? ev.duration : 'q') as
-        | 'w'
-        | 'h'
-        | 'q'
-        | '8'
-        | '16',
-      dotted: Boolean(ev.dotted),
-      triplet: Boolean(ev.tuplet),
-      tieNext: Boolean(ev.tieNext),
-      beamGroup: ev.duration === '8' || ev.duration === '16' ? Math.floor(idx / 2) + 1 : undefined
-    }));
-  };
-
   const liveMelodyString = buildMelodyStringFromEvents(engraverEvents);
-  const liveSlashEvents = buildRhythmEventsFromBuilder(engraverEvents);
+  const liveSlashEvents = convertBuilderEventsToRhythmEvents(engraverEvents);
 
   const handleStampNotationToSelectedChord = () => {
     if (engraverEvents.length === 0) return;
     const snippet: NnsStampedNotationSnippet = {
       id: `snip_ch_${Date.now()}`,
-      label: engraverMode === 'slash' ? 'Rhythm Comp' : 'Staff Phrase',
-      clef: engraverClef,
+      label: engraverMode === 'slash' ? 'Rhythm Slash' : 'Staff Phrase',
+      clef: engraverMode === 'slash' ? 'none' : engraverClef,
       mode: engraverMode,
-      events: [...engraverEvents]
+      events: engraverEvents.map(ev => ({ ...ev })),
+      rawSummary: liveMelodyString
     };
     onUpdateSelectedChord(c => ({
       ...c,
       stampedNotation: snippet,
-      chordMelodyClef: engraverClef === 'bass' ? 'bass' : 'treble',
-      chordMelodyNumbers: engraverMode === 'pitched' ? liveMelodyString : c.chordMelodyNumbers
+      rhythmStampId: undefined,
+      chordMelodyClef: engraverMode === 'slash' ? 'none' : engraverClef === 'bass' ? 'bass' : 'treble',
+      chordMelodyNumbers: engraverMode === 'pitched' ? liveMelodyString : undefined
     }));
   };
 
@@ -259,15 +321,17 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
     const snippet: NnsStampedNotationSnippet = {
       id: `snip_bar_${Date.now()}`,
       label: engraverMode === 'slash' ? 'Bar Rhythm' : 'Bar Notation',
-      clef: engraverClef,
+      clef: engraverMode === 'slash' ? 'none' : engraverClef,
       mode: engraverMode,
-      events: [...engraverEvents]
+      events: engraverEvents.map(ev => ({ ...ev })),
+      rawSummary: liveMelodyString
     };
     onUpdateSelectedMeasure(m => ({
       ...m,
       stampedNotation: snippet,
-      melodyClef: engraverClef === 'bass' ? 'bass' : 'treble',
-      melodyNumbers: engraverMode === 'pitched' ? liveMelodyString : m.melodyNumbers
+      rhythmFigureId: undefined,
+      melodyClef: engraverMode === 'slash' ? 'none' : engraverClef === 'bass' ? 'bass' : 'treble',
+      melodyNumbers: engraverMode === 'pitched' ? liveMelodyString : undefined
     }));
   };
 
@@ -835,12 +899,43 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     ))}
                   </div>
                 )}
+
+                <span
+                  data-testid="engraver-active-key-badge"
+                  className="px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 font-bold text-[10.5px]"
+                  title="Staff key signature, note placement, and contextual accidentals automatically reflect the chart's selected key"
+                >
+                  Key: {keyRoot} ({keySigSpec.count === 0 ? '♮' : `${keySigSpec.count}${keySigSpec.type === '#' ? '♯' : '♭'}`})
+                </span>
               </div>
 
               <div className="flex items-center gap-1.5">
+                {selectedBeatIdx !== null && engraverEvents[selectedBeatIdx] && (
+                  <button
+                    type="button"
+                    data-testid="engraver-delete-selected-beat-btn"
+                    onClick={() => {
+                      setEngraverEvents(prev => {
+                        const next = prev.filter((_, i) => i !== selectedBeatIdx);
+                        setSelectedBeatIdx(next.length > 0 ? Math.min(selectedBeatIdx, next.length - 1) : null);
+                        return next;
+                      });
+                    }}
+                    className="px-2 py-1 rounded bg-slate-800 hover:bg-rose-900/70 border border-slate-700 text-rose-300 font-bold text-[11px] cursor-pointer"
+                    title="Delete selected beat"
+                  >
+                    ✕ Beat #{selectedBeatIdx + 1}
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => setEngraverEvents(prev => prev.slice(0, -1))}
+                  onClick={() =>
+                    setEngraverEvents(prev => {
+                      const next = prev.slice(0, -1);
+                      setSelectedBeatIdx(next.length > 0 ? next.length - 1 : null);
+                      return next;
+                    })
+                  }
                   disabled={engraverEvents.length === 0}
                   className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-bold text-[11px] cursor-pointer disabled:opacity-40"
                 >
@@ -848,7 +943,10 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setEngraverEvents([])}
+                  onClick={() => {
+                    setEngraverEvents([]);
+                    setSelectedBeatIdx(null);
+                  }}
                   disabled={engraverEvents.length === 0}
                   className="px-2 py-1 rounded bg-rose-950/80 hover:bg-rose-900 border border-rose-700/50 text-rose-200 font-bold text-[11px] cursor-pointer disabled:opacity-40"
                 >
@@ -857,7 +955,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
               </div>
             </div>
 
-            {/* Duration, Modifiers, Octave, Articulation & Pedal Pull Controls */}
+            {/* Duration, Modifiers, Accidental Input Mode, Octave, Articulation & Pedal Pull Controls */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1 flex-wrap">
                 <span className="text-[10px] font-bold uppercase text-slate-400 mr-1">
@@ -876,7 +974,10 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     key={d.id}
                     type="button"
                     data-testid={`engraver-dur-${d.id}`}
-                    onClick={() => setEngraverDuration(d.id)}
+                    onClick={() => {
+                      setEngraverDuration(d.id);
+                      updateSelectedBeatEvent(ev => ({ ...ev, duration: d.id }));
+                    }}
                     className={`min-h-[36px] px-2.5 py-1 rounded-md font-extrabold text-xs border cursor-pointer ${
                       engraverDuration === d.id
                         ? 'bg-amber-500 text-slate-950 border-amber-300'
@@ -889,7 +990,12 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setEngraverDotted(prev => !prev)}
+                  data-testid="engraver-dotted-btn"
+                  onClick={() => {
+                    const next = !engraverDotted;
+                    setEngraverDotted(next);
+                    updateSelectedBeatEvent(ev => ({ ...ev, dotted: next }));
+                  }}
                   className={`min-h-[36px] px-2.5 py-1 rounded-md font-bold text-xs border cursor-pointer ${
                     engraverDotted
                       ? 'bg-sky-600 text-white border-sky-300'
@@ -900,7 +1006,12 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setEngraverTriplet(prev => !prev)}
+                  data-testid="engraver-triplet-btn"
+                  onClick={() => {
+                    const next = !engraverTriplet;
+                    setEngraverTriplet(next);
+                    updateSelectedBeatEvent(ev => ({ ...ev, tuplet: next }));
+                  }}
                   className={`min-h-[36px] px-2.5 py-1 rounded-md font-bold text-xs border cursor-pointer ${
                     engraverTriplet
                       ? 'bg-purple-600 text-white border-purple-300'
@@ -911,7 +1022,12 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setEngraverTie(prev => !prev)}
+                  data-testid="engraver-tie-btn"
+                  onClick={() => {
+                    const next = !engraverTie;
+                    setEngraverTie(next);
+                    updateSelectedBeatEvent(ev => ({ ...ev, tieNext: next }));
+                  }}
                   className={`min-h-[36px] px-2.5 py-1 rounded-md font-bold text-xs border cursor-pointer ${
                     engraverTie
                       ? 'bg-emerald-600 text-white border-emerald-300'
@@ -930,34 +1046,97 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                 </button>
               </div>
 
-              {engraverMode === 'pitched' && (
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <div className="inline-flex rounded-md bg-slate-950 p-0.5 border border-slate-800">
-                    {(
-                      [
-                        { oct: -1, label: '↓ Low' },
-                        { oct: 0, label: 'Mid' },
-                        { oct: 1, label: '↑ High' }
-                      ] as const
-                    ).map(o => (
-                      <button
-                        key={o.oct}
-                        type="button"
-                        onClick={() => setEngraverOctave(o.oct)}
-                        className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
-                          engraverOctave === o.oct
-                            ? 'bg-sky-600 text-white'
-                            : 'text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {o.label}
-                      </button>
-                    ))}
-                  </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {engraverMode === 'pitched' && (
+                  <>
+                    {/* Accidental Input Mode Selector (for Click-on-Staff entry, matching Tab Writer) */}
+                    <div
+                      className="inline-flex rounded-md bg-slate-950 p-0.5 border border-slate-800"
+                      role="group"
+                      aria-label="Staff Click Accidental Mode"
+                    >
+                      {(
+                        [
+                          { id: 'key', label: 'Key Sig' },
+                          { id: 'flat', label: '♭ Flat' },
+                          { id: 'natural', label: '♮ Nat' },
+                          { id: 'sharp', label: '♯ Sharp' }
+                        ] as const
+                      ).map(acc => (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          data-testid={`engraver-acc-${acc.id}`}
+                          onClick={() => setAccidentalInput(acc.id)}
+                          className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
+                            accidentalInput === acc.id
+                              ? 'bg-amber-500 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {acc.label}
+                        </button>
+                      ))}
+                    </div>
 
+                    <div className="inline-flex rounded-md bg-slate-950 p-0.5 border border-slate-800">
+                      {(
+                        [
+                          { oct: -1, label: '↓ Low' },
+                          { oct: 0, label: 'Mid' },
+                          { oct: 1, label: '↑ High' }
+                        ] as const
+                      ).map(o => (
+                        <button
+                          key={o.oct}
+                          type="button"
+                          onClick={() => {
+                            setEngraverOctave(o.oct);
+                            updateSelectedBeatEvent(ev => ({ ...ev, octaveShift: o.oct }));
+                          }}
+                          className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
+                            engraverOctave === o.oct
+                              ? 'bg-sky-600 text-white'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                <select
+                  data-testid="engraver-articulation-select"
+                  value={engraverArticulation}
+                  onChange={e => {
+                    const val = e.target.value as typeof engraverArticulation;
+                    setEngraverArticulation(val);
+                    updateSelectedBeatEvent(ev => ({ ...ev, articulation: val }));
+                  }}
+                  aria-label="Note or Slash Articulation"
+                  className="px-2 py-1 rounded bg-slate-950 border border-slate-700 text-sky-300 font-bold text-[11px]"
+                >
+                  <option value="none">Artic: None</option>
+                  <option value="staccato">• Staccato</option>
+                  <option value="accent">&gt; Accent</option>
+                  <option value="marcato">^ Marcato</option>
+                  <option value="fermata">𝄐 Fermata</option>
+                  <option value="slide">/ Slide</option>
+                </select>
+
+                {engraverMode === 'pitched' && (
                   <select
                     value={engraverPedalLabel}
-                    onChange={e => setEngraverPedalLabel(e.target.value)}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setEngraverPedalLabel(val);
+                      updateSelectedBeatEvent(ev => ({
+                        ...ev,
+                        pedalLabel: val || undefined
+                      }));
+                    }}
                     aria-label="Pedal Pull Annotation"
                     className="px-2 py-1 rounded bg-slate-950 border border-slate-700 text-amber-300 font-bold text-[11px]"
                   >
@@ -972,8 +1151,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     <option value="P6">Pull: P6</option>
                     <option value="P7">Pull: P7</option>
                   </select>
-                </div>
-              )}
+                )}
+              </div>
             </div>
 
             {/* Pitch / Slash Entry Buttons */}
@@ -981,7 +1160,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
               {engraverMode === 'pitched' ? (
                 <>
                   <span className="text-[10px] font-bold uppercase text-emerald-400 mr-1">
-                    Add Note (1–7):
+                    Add Note (1–7 or Click Staff Below):
                   </span>
                   {['1', 'b2', '2', 'b3', '3', '4', '#4', '5', 'b6', '6', 'b7', '7'].map(deg => (
                     <button
@@ -1008,21 +1187,25 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     className="min-h-[38px] px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer"
                   >
                     + Add Slash Hit ({engraverDuration.toUpperCase()}
-                    {engraverDotted ? '•' : ''})
+                    {engraverDotted ? '•' : ''}
+                    {engraverTriplet ? '³' : ''})
                   </button>
                   {RHYTHM_FIGURE_STAMPS.slice(0, 6).map(fig => (
                     <button
                       key={fig.id}
                       type="button"
+                      data-testid={`engraver-load-preset-${fig.id}`}
                       onClick={() => {
                         const mapped: NnsMelodyNoteEvent[] = fig.events.map(ev => ({
                           degree: ev.kind === 'rest' ? 'R' : '1',
+                          isRest: ev.kind === 'rest',
                           duration: ev.duration,
                           dotted: ev.dotted,
                           tuplet: ev.triplet,
                           tieNext: ev.tieNext
                         }));
                         setEngraverEvents(mapped);
+                        setSelectedBeatIdx(0);
                       }}
                       className="min-h-[38px] px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-sky-300 font-bold text-[11px] cursor-pointer"
                     >
@@ -1033,22 +1216,57 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
               )}
             </div>
 
-            {/* Live Engraved SVG Preview + Stamp to Selected Chord / Bar(s) */}
+            {/* Live Interactive Engraved SVG Preview + Stamp to Selected Chord / Bar(s) */}
             <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3 overflow-x-auto py-1">
-                {engraverEvents.length === 0 ? (
-                  <span className="text-slate-500 text-xs">
-                    Click any degree or duration above to build a custom engraved figure...
-                  </span>
-                ) : engraverMode === 'pitched' ? (
+                {engraverMode === 'pitched' ? (
                   <EngravedMelodyStaffSnippetSvg
                     melodyString={liveMelodyString}
+                    events={engraverEvents}
                     keyRoot={keyRoot}
                     clef={engraverClef === 'bass' ? 'bass' : 'treble'}
                     compact={false}
+                    interactive={true}
+                    selectedBeatIdx={selectedBeatIdx}
+                    accidentalInput={accidentalInput}
+                    onSelectBeat={idx => {
+                      setSelectedBeatIdx(idx);
+                      const ev = engraverEvents[idx];
+                      if (ev) {
+                        setEngraverDuration(ev.duration);
+                        setEngraverDotted(Boolean(ev.dotted));
+                        setEngraverTriplet(Boolean(ev.tuplet));
+                        setEngraverTie(Boolean(ev.tieNext));
+                        if (ev.octaveShift !== undefined) setEngraverOctave(ev.octaveShift);
+                        if (ev.articulation) setEngraverArticulation(ev.articulation);
+                        setEngraverPedalLabel(ev.pedalLabel || '');
+                      }
+                    }}
+                    onClickStaffPosition={handleStaffClickPosition}
                   />
+                ) : engraverEvents.length === 0 ? (
+                  <span className="text-slate-500 text-xs">
+                    Click &ldquo;+ Add Slash Hit&rdquo; or load a preset above to build a rhythmic slash figure...
+                  </span>
                 ) : (
-                  <EngravedRhythmFigureSvg events={liveSlashEvents} compact={false} />
+                  <EngravedRhythmFigureSvg
+                    events={liveSlashEvents}
+                    compact={false}
+                    interactive={true}
+                    selectedIdx={selectedBeatIdx}
+                    onSelectEvent={idx => {
+                      setSelectedBeatIdx(idx);
+                      const ev = engraverEvents[idx];
+                      if (ev) {
+                        setEngraverDuration(ev.duration);
+                        setEngraverDotted(Boolean(ev.dotted));
+                        setEngraverTriplet(Boolean(ev.tuplet));
+                        setEngraverTie(Boolean(ev.tieNext));
+                        if (ev.articulation) setEngraverArticulation(ev.articulation);
+                      }
+                    }}
+                    onAddBeatClick={() => handleAddEngraverEvent('1')}
+                  />
                 )}
 
                 {engraverEvents.some(e => e.pedalLabel) && (
