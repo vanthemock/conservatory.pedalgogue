@@ -4,7 +4,8 @@ import {
   Chord,
   CHROMATIC_SHARP,
   PedalSteelGuitar,
-  applyAutoBarlines
+  applyAutoBarlines,
+  getBeatsPerMeasure
 } from './musicTheory';
 import {
   solveOptimalPedalSteelBeatVoicing,
@@ -52,6 +53,16 @@ export interface MidiTranscriptionOptions {
   maxSteps?: number;
   autoBar?: boolean;
   fileName?: string;
+  timeSigOverride?: string;
+  pickupBeatsOverride?: number;
+}
+
+export interface MidiAnacrusisAnalysis {
+  pickupBeats: number;
+  confidenceScore: number;
+  candidateScores: Record<number, number>;
+  timeSig: string;
+  measureCapacityBeats: number;
 }
 
 export interface MidiTranscriptionResult {
@@ -66,6 +77,8 @@ export interface MidiTranscriptionResult {
   totalMeasures?: number;
   prunedBeatsCount?: number;
   unplayableRawCount?: number;
+  pickupBeats?: number;
+  detectedPickupBeats?: number;
 }
 
 const KEY_SF_TO_MAJOR_ROOT: Record<number, string> = {
@@ -215,8 +228,12 @@ export function parseStandardMidiFileBytes(bytes: Uint8Array, defaultTitle = 'Im
           const num = bytes[metaStart];
           const denPow = bytes[metaStart + 1];
           const den = Math.pow(2, denPow);
-          if (num > 0 && (den === 4 || den === 8 || den === 2)) {
-            timeSig = `${num}/${den === 2 ? 4 : den}`;
+          if (num > 0 && (den === 2 || den === 4 || den === 8)) {
+            const candidateSig = `${num}/${den}`;
+            const supported = ['4/4', '2/4', '2/2', '3/4', '3/8', '6/8', '9/8', '12/8', '5/4', '7/8'];
+            timeSig = supported.includes(candidateSig)
+              ? candidateSig
+              : `${num}/${den === 2 ? 4 : den}`;
           }
         } else if (metaType === 0x59 && lenInfo.value >= 2 && metaStart + 2 <= chunkEnd) {
           // Key Signature: signed byte sf (-7..+7), mi (0=major, 1=minor)
@@ -527,14 +544,18 @@ export function transcribeMidiToPedalSteelTab(
     };
   }
 
-  // Normalize start ticks so if the piece starts after multiple empty bars, we keep at most 1 bar of leading rest
+  // Determine active meter and run 2-Stage Anacrusis & Downbeat Solver
+  const activeTimeSig = options.timeSigOverride || parsed.timeSig || '4/4';
   const tpq = parsed.ticksPerQuarter || 480;
+  const anacrusisInfo = detectMidiAnacrusisAndMeter(selectedNotes, tpq, activeTimeSig);
+  const effectivePickupBeats =
+    options.pickupBeatsOverride !== undefined
+      ? Math.max(0, options.pickupBeatsOverride)
+      : anacrusisInfo.pickupBeats;
+
+  // Normalize start ticks to the first note onset so pickup notes form Measure 0 without leading full-bar silence
   const minStartTick = Math.min(...selectedNotes.map(n => n.startTick));
-  const leadingBarTicks = tpq * 4;
-  const tickShift =
-    minStartTick >= leadingBarTicks
-      ? Math.floor(minStartTick / leadingBarTicks) * leadingBarTicks
-      : 0;
+  const tickShift = minStartTick > 0 ? minStartTick : 0;
 
   // Quantize note start times to 16th-note grid (0.25 quarter notes)
   const clustersMap = new Map<
@@ -669,15 +690,15 @@ export function transcribeMidiToPedalSteelTab(
 
   const autoBarEnabled = options.autoBar !== false;
   const formatted = autoBarEnabled
-    ? applyAutoBarlines(rawSteps, 0, parsed.timeSig, true, true, 'q')
+    ? applyAutoBarlines(rawSteps, 0, activeTimeSig, true, true, 'q', effectivePickupBeats)
     : { steps: rawSteps, cursorIdx: 0 };
 
-  const pagination = paginateEngravedScoreSystems(formatted.steps, parsed.timeSig, 4, 3);
+  const pagination = paginateEngravedScoreSystems(formatted.steps, activeTimeSig, 4, 3);
 
   return {
     title: parsed.title,
     bpm: parsed.bpm,
-    timeSig: parsed.timeSig,
+    timeSig: activeTimeSig,
     keySignature: parsed.keySignature,
     steps: formatted.steps,
     tracks: parsed.tracks,
@@ -685,8 +706,156 @@ export function transcribeMidiToPedalSteelTab(
     totalNotesParsed: selectedNotes.length,
     totalMeasures: pagination.totalMeasures,
     prunedBeatsCount,
-    unplayableRawCount
+    unplayableRawCount,
+    pickupBeats: effectivePickupBeats,
+    detectedPickupBeats: anacrusisInfo.pickupBeats
   };
+}
+
+/**
+ * Stage 1 — Automated Downbeat & Pickup Heuristics:
+ * Evaluates pre-bar silence and harmonic/metric downbeat weight across candidate pickup lengths
+ * delta in {0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5} beats.
+ */
+export function detectMidiAnacrusisAndMeter(
+  notes: MidiParsedNoteEvent[],
+  ticksPerQuarter: number,
+  timeSig = '4/4'
+): MidiAnacrusisAnalysis {
+  const tpq = Math.max(24, ticksPerQuarter || 480);
+  const capacityBeats = getBeatsPerMeasure(timeSig);
+  if (!notes || notes.length === 0) {
+    return {
+      pickupBeats: 0,
+      confidenceScore: 0,
+      candidateScores: { 0: 0 },
+      timeSig,
+      measureCapacityBeats: capacityBeats
+    };
+  }
+
+  const sorted = [...notes].sort((a, b) => a.startTick - b.startTick);
+  const firstTick = sorted[0].startTick;
+  const firstBeatFromZero = firstTick / tpq;
+  const offsetInFirstBar =
+    ((firstBeatFromZero % capacityBeats) + capacityBeats) % capacityBeats;
+
+  // 1. Pre-Bar Silence Check: if the first noteOn occurs inside a count-in bar (e.g. Beat 4 of 4/4 -> 1-beat pickup)
+  if (firstTick > 0 && offsetInFirstBar >= 0.24 && offsetInFirstBar <= capacityBeats - 0.24) {
+    const rawPickup = capacityBeats - offsetInFirstBar;
+    const quantizedPickup = Math.round(rawPickup * 2) / 2;
+    if (quantizedPickup > 0 && quantizedPickup < capacityBeats) {
+      return {
+        pickupBeats: quantizedPickup,
+        confidenceScore: 10,
+        candidateScores: { [quantizedPickup]: 10 },
+        timeSig,
+        measureCapacityBeats: capacityBeats
+      };
+    }
+  }
+
+  // 2. Harmonic & Metric Weight Downbeat Scoring (When MIDI Starts at Tick 0)
+  // Group notes into 1/8-beat (0.5 quarter) onset clusters relative to firstTick across the first 8 bars
+  const maxWindowBeats = capacityBeats * 8;
+  const clusterMap = new Map<number, MidiParsedNoteEvent[]>();
+  let totalVel = 0;
+  let countVel = 0;
+
+  for (const ev of sorted) {
+    const relBeat = (ev.startTick - firstTick) / tpq;
+    if (relBeat > maxWindowBeats) break;
+    const quantBeat = Math.round(relBeat * 4) / 4;
+    const arr = clusterMap.get(quantBeat) || [];
+    arr.push(ev);
+    clusterMap.set(quantBeat, arr);
+    totalVel += ev.velocity;
+    countVel++;
+  }
+
+  const meanVel = countVel > 0 ? totalVel / countVel : 80;
+  const candidateOffsets = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].filter(
+    d => d < capacityBeats - 0.1
+  );
+  const candidateScores: Record<number, number> = {};
+
+  for (const delta of candidateOffsets) {
+    let score = 0;
+    // Penalize pickup hypothesis slightly so delta=0 wins ties unless there is clear downbeat evidence at delta > 0
+    if (delta > 0) {
+      score -= 1.25;
+      // Check if the opening notes before delta look like short pickup notes (< 1 beat)
+      let allShortBeforeDelta = true;
+      clusterMap.forEach((evs, beatPos) => {
+        if (beatPos < delta - 0.05) {
+          const avgDur =
+            evs.reduce((acc, n) => acc + n.durationTicks / tpq, 0) / evs.length;
+          if (avgDur >= 1.25 || evs.length >= 3) {
+            allShortBeforeDelta = false;
+          }
+        }
+      });
+      if (allShortBeforeDelta) score += 1.5;
+    }
+
+    // Score periodic downbeats at delta + k * capacityBeats for k = 0..7
+    for (let k = 0; k < 8; k++) {
+      const targetDownbeat = Math.round((delta + k * capacityBeats) * 4) / 4;
+      const evs = clusterMap.get(targetDownbeat);
+      if (!evs || evs.length === 0) continue;
+
+      const hasBass = evs.some(n => n.midi < 55);
+      const isPolyphonic = evs.length >= 2;
+      const maxDurBeats = Math.max(...evs.map(n => n.durationTicks / tpq));
+      const maxVel = Math.max(...evs.map(n => n.velocity));
+
+      // Polyphonic / Chord Onset or Bass Note Weight (+3.0)
+      if (isPolyphonic || hasBass) {
+        score += 3.0;
+      }
+      // Agogic (Duration >= 1 beat) Weight (+2.0)
+      if (maxDurBeats >= 0.95) {
+        score += 2.0;
+      }
+      // Velocity Accent Weight (+1.5)
+      if (maxVel > meanVel + 4) {
+        score += 1.5;
+      }
+    }
+
+    candidateScores[delta] = Math.round(score * 100) / 100;
+  }
+
+  let bestDelta = 0;
+  let bestScore = candidateScores[0] ?? 0;
+  for (const delta of candidateOffsets) {
+    const s = candidateScores[delta] ?? -999;
+    if (s > bestScore + 0.5) {
+      bestScore = s;
+      bestDelta = delta;
+    }
+  }
+
+  return {
+    pickupBeats: bestDelta,
+    confidenceScore: bestScore,
+    candidateScores,
+    timeSig,
+    measureCapacityBeats: capacityBeats
+  };
+}
+
+/**
+ * Re-anchors barlines across an existing TabStep sequence given a meter and pickup (anacrusis) beat length.
+ */
+export function rebarTabStepsWithPickup(
+  steps: TabStep[],
+  timeSig: string,
+  pickupBeats: number
+): TabStep[] {
+  const maxBeats = getBeatsPerMeasure(timeSig);
+  const normalizedPickup = ((pickupBeats % maxBeats) + maxBeats) % maxBeats;
+  return applyAutoBarlines(steps, 0, timeSig, true, true, 'q', normalizedPickup).steps;
 }
 
 export type SampleMidiPresetId =

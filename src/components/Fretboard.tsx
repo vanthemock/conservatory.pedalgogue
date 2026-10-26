@@ -57,6 +57,7 @@ interface FretboardProps {
   isProgressionPlaying?: boolean;
   onSelectProgressionStep?: (idx: number) => void;
   onToggleProgressionPlay?: () => void;
+  onClearGrip?: () => void;
   quizConfig?: QuizFretboardConfig | null;
 }
 
@@ -98,6 +99,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
   isProgressionPlaying = false,
   onSelectProgressionStep,
   onToggleProgressionPlay,
+  onClearGrip,
   quizConfig = null
 }) => {
   const isGripAnalyzer = activeMode === 'gripanalyzer';
@@ -127,6 +129,30 @@ export const Fretboard: React.FC<FretboardProps> = ({
   const pointerStartRef = React.useRef<{ x: number; y: number } | null>(null);
   const touchSlopExceededRef = React.useRef<boolean>(false);
   const pocketSwipeStartRef = React.useRef<{ x: number; startFret: number } | null>(null);
+
+  const selectedNoteCount = Object.keys(selectedStrings || {}).length;
+
+  React.useEffect(() => {
+    if (!onClearGrip || (!isGripAnalyzer && selectedNoteCount === 0)) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if ((e.key === 'Escape' || e.key === 'Backspace') && selectedNoteCount > 0) {
+        e.preventDefault();
+        onClearGrip();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClearGrip, isGripAnalyzer, selectedNoteCount]);
 
   React.useEffect(() => {
     if (!isSendMenuOpen) return;
@@ -474,6 +500,23 @@ export const Fretboard: React.FC<FretboardProps> = ({
               />
             </span>
           </button>
+
+          {/* Prominent Clear Grip Button in Fretboard Cabinet Toolbar */}
+          {onClearGrip && (isGripAnalyzer || selectedNoteCount > 0) && (
+            <button
+              type="button"
+              onClick={onClearGrip}
+              data-testid="fretboard-clear-grip-btn"
+              title="Clear all selected strings on the fretboard and reset harmonic lens (Esc / Backspace)"
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                selectedNoteCount > 0
+                  ? 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-400 text-rose-200 shadow-xs'
+                  : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-300'
+              }`}
+            >
+              <span>✕ Clear Grip{selectedNoteCount > 0 ? ` (${selectedNoteCount})` : ''}</span>
+            </button>
+          )}
 
           {/* Unified Send / Stamp Selection Split-Button Cluster */}
           {!isQuizMode && (
@@ -860,6 +903,16 @@ export const Fretboard: React.FC<FretboardProps> = ({
             </div>
 
             <div className="flex items-center gap-1 tabular-nums">
+              {onClearGrip && (isGripAnalyzer || selectedNoteCount > 0) && (
+                <button
+                  type="button"
+                  onClick={onClearGrip}
+                  data-testid="fretboard-mobile-clear-grip-btn"
+                  className="px-2 py-1 rounded bg-rose-500/20 border border-rose-400 font-bold text-rose-200 cursor-pointer"
+                >
+                  ✕ Clear Grip{selectedNoteCount > 0 ? ` (${selectedNoteCount})` : ''}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onFretClick(Math.max(0, highlightedFret - 1))}

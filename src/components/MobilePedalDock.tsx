@@ -86,20 +86,30 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
     onCollapsedChange?.(next);
   };
 
-  // Synchronize --pg-dock-height dynamically with actual rendered dock height
+  // Synchronize --pg-dock-height and --pg-dock-offset dynamically with actual rendered dock height
   React.useEffect(() => {
     const el = dockRef.current;
     if (!el || typeof document === 'undefined') return;
     const updateVar = () => {
-      const h = Math.max(56, Math.round(el.getBoundingClientRect().height));
+      const h = Math.max(40, Math.round(el.getBoundingClientRect().height));
       document.documentElement.style.setProperty('--pg-dock-height', `${h}px`);
+      document.documentElement.style.setProperty('--pg-dock-offset', `${h}px`);
+      document.body.style.setProperty('--pg-dock-offset', `${h}px`);
     };
     updateVar();
     if (typeof ResizeObserver !== 'undefined') {
       const ro = new ResizeObserver(updateVar);
       ro.observe(el);
-      return () => ro.disconnect();
+      return () => {
+        ro.disconnect();
+        document.documentElement.style.setProperty('--pg-dock-offset', '0px');
+        document.body.style.setProperty('--pg-dock-offset', '0px');
+      };
     }
+    return () => {
+      document.documentElement.style.setProperty('--pg-dock-offset', '0px');
+      document.body.style.setProperty('--pg-dock-offset', '0px');
+    };
   }, [isCollapsed, minimizedToPill, activeMode, currentNeck]);
 
   const activeList = Object.keys(psg.actuated).filter(m => psg.actuated[m]);
@@ -136,59 +146,6 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
   const leftKneeLevers = psg.allMechanisms.filter(m => m.startsWith('LK'));
   const rightKneeLevers = psg.allMechanisms.filter(m => m.startsWith('RK'));
 
-  // Build 1-thumb combos based on neck
-  const getNeckCombos = (): { pair: string[]; display: string }[] => {
-    if (currentNeck === 'e9') {
-      return [
-        { pair: ['A', 'B'], display: 'A+B' },
-        { pair: ['B', 'C'], display: 'B+C' },
-        { pair: ['A', 'LKL'], display: 'A+F(LKL)' },
-        { pair: ['A', 'LKR'], display: 'A+E(LKR)' },
-        { pair: ['B', 'LKL'], display: 'B+LKL' },
-        { pair: ['B', 'LKR'], display: 'B+LKR' }
-      ];
-    }
-    if (currentNeck === 'u12') {
-      const b6Lever = psg.allMechanisms.find(m => psg.pedals[m]?.[3] === -1 && psg.pedals[m]?.[7] === -1);
-      return [
-        { pair: ['A', 'B'], display: 'A+B' },
-        { pair: ['B', 'C'], display: 'B+C' },
-        { pair: ['A', 'LKL'], display: 'A+F(LKL)' },
-        ...(b6Lever
-          ? [
-              { pair: [b6Lever, 'P5'], display: `${b6Lever}+P5` },
-              { pair: [b6Lever, 'P6'], display: `${b6Lever}+P6` },
-              { pair: [b6Lever, 'P7'], display: `${b6Lever}+P7` }
-            ]
-          : [])
-      ];
-    }
-    return [
-      { pair: ['P5', 'P6'], display: 'P5+P6' },
-      { pair: ['P6', 'P7'], display: 'P6+P7' },
-      { pair: ['P5', 'P7'], display: 'P5+P7' },
-      { pair: ['P7', 'RKR'], display: 'P7+RKR' },
-      { pair: ['P6', 'RKR'], display: 'P6+RKR' }
-    ];
-  };
-
-  const combos = getNeckCombos().filter(item => item.pair.every(m => psg.allMechanisms.includes(m)));
-
-  const handleComboClick = (pair: string[]) => {
-    triggerHaptic();
-    const isComboActive = pair.every(m => !!psg.actuated[m]) && activeList.length === pair.length;
-    if (isComboActive) {
-      psg.resetStrings();
-    } else {
-      const act: Record<string, boolean> = {};
-      pair.forEach(m => {
-        act[m] = true;
-      });
-      psg.applyActuatedState(act);
-    }
-    onStrum();
-  };
-
   const handleNeckCycle = () => {
     triggerHaptic();
     const order: NeckType[] = ['c6', 'e9', 'u12'];
@@ -212,7 +169,7 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
           triggerHaptic();
           onPedalToggle(mech);
         }}
-        className={`min-h-[44px] min-w-[52px] px-2.5 py-1.5 rounded-lg text-xs font-mono font-extrabold whitespace-nowrap border transition-all shrink-0 flex items-center justify-center gap-1 cursor-pointer ${
+        className={`min-h-[42px] min-w-[48px] px-2 py-1 rounded-lg text-xs font-mono font-extrabold whitespace-nowrap border transition-all shrink-0 flex items-center justify-center gap-1 cursor-pointer ${
           active
             ? 'bg-amber-500 text-slate-950 border-amber-200 shadow-[0_0_10px_rgba(245,158,11,0.45)]'
             : 'bg-slate-800/95 text-slate-100 border-slate-700'
@@ -348,10 +305,9 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
               </div>
             </div>
 
-            {/* Expanded Thumb Drawer (Row A: Pedals & Spatial Knee Paddles, Row B: Combo Macros) */}
+            {/* Expanded Thumb Drawer (Single Compact Row of Individual Pedals & Spatial Knee Paddles) */}
             {!isCollapsed && (
-              <div className="space-y-1.5 pt-0.5">
-                {/* Row A — Individual Pedals & Spatial Knee Paddles */}
+              <div className="pt-0.5">
                 <div
                   data-testid="mobile-dock-row-pedals"
                   className="flex items-center gap-1.5 overflow-x-auto studio-scroll py-0.5"
@@ -387,40 +343,6 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
                     </div>
                   )}
                 </div>
-
-                {/* Row B — One-Thumb Combo Macros */}
-                {combos.length > 0 && (
-                  <div
-                    data-testid="mobile-dock-row-combos"
-                    className="flex items-center gap-1.5 overflow-x-auto studio-scroll pb-0.5"
-                  >
-                    <span className="text-[9.5px] font-mono uppercase text-amber-400 font-bold shrink-0 mr-0.5">
-                      Combos:
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {combos.map(item => {
-                        const isComboActive =
-                          item.pair.every(m => !!psg.actuated[m]) &&
-                          activeList.length === item.pair.length;
-                        return (
-                          <button
-                            key={item.pair.join('+')}
-                            type="button"
-                            data-testid={`mobile-dock-combo-${item.pair.join('-')}`}
-                            onClick={() => handleComboClick(item.pair)}
-                            className={`min-h-[40px] px-3 py-1 rounded-full text-xs font-mono font-bold whitespace-nowrap border shrink-0 transition-all cursor-pointer ${
-                              isComboActive
-                                ? 'bg-teal-500 text-slate-950 border-teal-200 font-extrabold shadow'
-                                : 'bg-slate-900 text-sky-300 border-slate-700 hover:border-sky-400'
-                            }`}
-                          >
-                            {item.display}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
               </div>
             )}
           </div>

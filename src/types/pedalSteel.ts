@@ -339,16 +339,21 @@ export interface QuizQuestion {
   staffClef?: 'treble' | 'bass' | 'grand';
 }
 
+export type NotationStampLayerMode = 'notation' | 'tab' | 'both';
+
 export interface NnsMelodyNoteEvent {
   degree: string;       // e.g. '1', '3', '5', '6↓', '1↑', 'b7', '#4', 'R'
   duration: NoteDuration;
   dotted?: boolean;
   tuplet?: 3 | null;
   tied?: boolean;
+  articulation?: 'none' | 'slide' | 'bend' | 'release' | 'staccato' | 'accent' | 'fermata';
+  pedalLabel?: string;  // e.g. 'A+B', 'LKL', 'P5'
 }
 
 export interface NnsStampedNotationSnippet {
   clef: 'treble' | 'bass' | 'grand' | 'nns_staff';
+  mode?: 'rhythm' | 'pitched';
   notes: NnsMelodyNoteEvent[];
   rawSummary?: string;
 }
@@ -370,6 +375,7 @@ export interface NnsChordItem {
   chordMelodyNumbers?: string; // Notation-driven melody snippet stamped directly onto this chord
   chordMelodyClef?: 'treble' | 'bass' | 'grand' | 'nns_staff';
   stampedNotation?: NnsStampedNotationSnippet | null;
+  stampedGrip?: NnsStampedGrip | null;
 }
 
 export interface NnsStampedGrip {
@@ -411,6 +417,9 @@ export interface NnsMeasure {
   stampedGrip?: NnsStampedGrip | null;
   stampedTabSteps?: TabStep[] | null; // Optional stamped pedal steel tab lick directly on this frame
   stampedTabLabel?: string;
+  stampedLayerMode?: NotationStampLayerMode;
+  stampedPhraseSpanBars?: number;
+  stampedPhraseSliceIdx?: number;
 }
 
 export interface NnsChartRow {
@@ -423,6 +432,7 @@ export interface NnsChartRow {
   rowNote?: string;         // Freestyle note across the row
   stampedTabSteps?: TabStep[] | null; // Optional stamped pedal steel tab lick beneath this row
   stampedTabLabel?: string;
+  stampedLayerMode?: NotationStampLayerMode;
 }
 
 export type ScoreViewFilter = 'full' | 'lead_sheet' | 'rhythm' | 'steel_arranger';

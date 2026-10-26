@@ -1073,42 +1073,55 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                     </select>
                   )}
 
-                  <VerticalGripSlice
-                    fret={stepGrip.fret}
-                    isSlant={stepGrip.isSlant}
-                    maxFret={stepGrip.maxFret}
-                    mechs={stepGrip.mechList || []}
-                    strings={stepGrip.strings || []}
-                    stringFrets={stepGrip.stringFrets}
-                    totalStrings={psg.notes.length}
-                    psg={psg}
-                    notesData={stepGrip.notesData}
-                    bassStringIdx={stepGrip.bassStringIdx}
-                    markerStyle={markerStyle}
-                    compact={false}
-                    isSelected={isPlayingCard || isFocusedCard}
-                    label={stepGrip.chord.name}
-                    onSelect={() => {
-                      setFocusedSlotIdx(stepIdx);
-                      soundEngine.init();
-                      onSelectGrip(stepGrip);
-                    }}
-                    onStrum={() => {
-                      setFocusedSlotIdx(stepIdx);
-                      soundEngine.init();
-                      onSelectGrip(stepGrip);
-                    }}
-                    onStampToTab={
-                      onStampGripToTab
-                        ? () => onStampGripToTab(stepGrip, stepGrip.chord.name)
-                        : undefined
-                    }
-                    onStampToChart={
-                      onStampGripToChart
-                        ? () => onStampGripToChart(stepGrip, stepGrip.chord.name)
-                        : undefined
-                    }
-                  />
+                  {(() => {
+                    const stepSlot = slots[stepIdx] || {
+                      root: stepGrip.chord.rootName,
+                      type: stepGrip.chord.type,
+                      bass: stepGrip.chord.bassFilter || 'any'
+                    };
+                    const stepNns = chordSlotToNnsItem(stepSlot, rootKey || 'C');
+                    const stepDegMeta = getChromaticDegreeMeta(stepNns.degree, stepNns.quality);
+                    return (
+                      <VerticalGripSlice
+                        fret={stepGrip.fret}
+                        isSlant={stepGrip.isSlant}
+                        maxFret={stepGrip.maxFret}
+                        mechs={stepGrip.mechList || []}
+                        strings={stepGrip.strings || []}
+                        stringFrets={stepGrip.stringFrets}
+                        totalStrings={psg.notes.length}
+                        psg={psg}
+                        notesData={stepGrip.notesData}
+                        bassStringIdx={stepGrip.bassStringIdx}
+                        markerStyle={markerStyle}
+                        compact={false}
+                        isSelected={isPlayingCard || isFocusedCard}
+                        label={stepGrip.chord.name}
+                        nnsBadge={stepDegMeta.romanLabel}
+                        nnsColorHex={stepDegMeta.colorHex}
+                        onSelect={() => {
+                          setFocusedSlotIdx(stepIdx);
+                          soundEngine.init();
+                          onSelectGrip(stepGrip);
+                        }}
+                        onStrum={() => {
+                          setFocusedSlotIdx(stepIdx);
+                          soundEngine.init();
+                          onSelectGrip(stepGrip);
+                        }}
+                        onStampToTab={
+                          onStampGripToTab
+                            ? () => onStampGripToTab(stepGrip, stepGrip.chord.name)
+                            : undefined
+                        }
+                        onStampToChart={
+                          onStampGripToChart
+                            ? () => onStampGripToChart(stepGrip, stepGrip.chord.name)
+                            : undefined
+                        }
+                      />
+                    );
+                  })()}
                 </div>
               );
             })}

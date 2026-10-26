@@ -206,7 +206,7 @@ export function getChromaticDegreeMeta(degree: string, quality: string = ''): Ch
     }
   } else if (baseDegreeNum === 1) {
     functionalRole = 'Tonic';
-    steelPivotHint = 'E9: Open Home Fret or +7 Frets (A+F)';
+    steelPivotHint = 'E9: Open Home Fret or +7 Frets (A + F-lever)';
   } else if (baseDegreeNum === 6) {
     functionalRole = 'Tonic';
     steelPivotHint = 'E9: Engage A Pedal at Home Fret (Relative vi-)';
@@ -330,7 +330,7 @@ export function getFunctionalChordSuggestions(
         roman: 'vi',
         weight: 21,
         reason: 'Relative Minor Prolongation (2 common tones)',
-        steelExecution: 'Press A+F or A Pedal at same fret'
+        steelExecution: 'Press A Pedal (or B+C) at same fret'
       },
       {
         degree: '1',

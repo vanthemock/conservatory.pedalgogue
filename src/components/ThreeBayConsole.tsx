@@ -4,6 +4,7 @@ import { NeckType, ScaleView, WorkstationMode } from '../types/pedalSteel';
 import {
   CHROMATIC_SMART,
   CHORD_TYPES,
+  CHORD_FORMULAS,
   SCALE_TYPES,
   FUNCTION_NAMES,
   Scale,
@@ -172,12 +173,25 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
   const activeQualityFormula = React.useMemo(() => {
     const q = QUICK_CHORD_PILLS.find(p => p.id === chordType);
     if (q) return q.formula;
-    const def = CHORD_TYPES[chordType];
-    if (def && Array.isArray(def.intervals)) {
-      return def.intervals.join(' - ');
-    }
-    return '';
+    return CHORD_FORMULAS[chordType]?.formula || '';
   }, [chordType]);
+
+  const [longPressFormula, setLongPressFormula] = React.useState<string | null>(null);
+  const longPressTimerRef = React.useRef<number | null>(null);
+
+  const handleTouchFormulaStart = (formulaText: string) => {
+    if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = window.setTimeout(() => {
+      setLongPressFormula(formulaText);
+    }, 300);
+  };
+
+  const handleTouchFormulaEnd = () => {
+    if (longPressTimerRef.current) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
 
   React.useEffect(() => {
     if (activeMode === 'righthand' || activeMode === 'quiz') {
@@ -204,15 +218,6 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 font-console font-extrabold text-xs text-amber-300">
                   {isScaleMode ? `${displayRoot} ${scaleType}` : activeChordSymbol || `${displayRoot} ${chordType}`}
                 </span>
-                {!isScaleMode && activeQualityFormula && (
-                  <span
-                    data-testid="active-chord-formula-badge"
-                    title={`Active chord interval formula: ${activeQualityFormula}`}
-                    className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[10px] font-bold text-slate-300 whitespace-nowrap"
-                  >
-                    {activeQualityFormula}
-                  </span>
-                )}
                 <span
                   data-testid="smart-key-signature-badge"
                   title={`${keyMeta.description} · Note names across the neck and cards are automatically spelled with ${keyMeta.preferFlats ? 'flats (b)' : 'sharps (#)'}`}
@@ -224,6 +229,16 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 >
                   {keyMeta.signatureBadge} · {keyMeta.preferFlats ? 'b' : '#'}
                 </span>
+                {longPressFormula && (
+                  <button
+                    type="button"
+                    data-testid="mobile-formula-micro-pill"
+                    onClick={() => setLongPressFormula(null)}
+                    className="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 font-mono text-[10px] font-extrabold shadow-md cursor-pointer"
+                  >
+                    {longPressFormula} ✕
+                  </button>
+                )}
               </div>
             );
           })()}
@@ -231,7 +246,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
           {/* 12 Smart Key Signature Root Pitch Buttons (6x2 touch grid on mobile, inline strip on desktop) */}
           <div
             id="rootNoteGrid"
-            className="inline-flex items-center gap-0.5 bg-slate-950/90 p-1 rounded-lg border border-slate-800 overflow-x-auto max-w-full w-full sm:w-auto"
+            className="grid grid-cols-6 sm:inline-flex items-center gap-1 sm:gap-0.5 bg-slate-950/90 p-1 rounded-lg border border-slate-800 max-w-full w-full sm:w-auto"
             role="group"
             aria-label="Key Signature and Root Pitch Selector"
           >
@@ -248,9 +263,9 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                   onClick={() => onRootNoteChange(r)}
                   data-testid={`root-note-btn-${r}`}
                   title={`${rMeta.description}`}
-                  className={`px-2 py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center ${
+                  className={`min-h-[42px] sm:min-h-0 px-2 py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center ${
                     isSelectedRoot
-                      ? 'bg-sky-500 text-slate-950 shadow-xs scale-105'
+                      ? 'bg-sky-500 text-slate-950 shadow-xs sm:scale-105'
                       : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800/80'
                   }`}
                 >
@@ -267,7 +282,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
             <>
               <div
                 id="quickChordPills"
-                className="inline-flex items-center gap-1 bg-slate-950/90 p-1 rounded-lg border border-slate-800 flex-wrap w-full sm:w-auto"
+                className="grid grid-cols-4 sm:inline-flex items-center gap-1 bg-slate-950/90 p-1 rounded-lg border border-slate-800 w-full sm:w-auto"
                 role="group"
                 aria-label="Quick Chord Quality Selector"
               >
@@ -279,9 +294,14 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                     key={q.id}
                     type="button"
                     onClick={() => onChordTypeChange(q.id)}
+                    onTouchStart={() => handleTouchFormulaStart(`${q.label} · ${q.formula}`)}
+                    onTouchEnd={handleTouchFormulaEnd}
+                    onTouchCancel={handleTouchFormulaEnd}
                     data-testid={`quick-quality-btn-${q.id}`}
-                    title={q.tip}
-                    className={`px-2.5 py-1 rounded text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    data-formula-tooltip={`${q.label} · ${q.formula}`}
+                    aria-label={`${q.label} (${q.formula})`}
+                    title={`${q.tip} (${q.formula})`}
+                    className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center ${
                       chordType === q.id
                         ? 'bg-amber-500 text-slate-950 shadow-xs'
                         : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800'
@@ -292,20 +312,28 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 ))}
               </div>
 
-              <select
-                value={chordType}
-                onChange={e => onChordTypeChange(e.target.value)}
-                aria-label="All 30 Chord Types"
-                data-testid="all-chord-types-select"
-                title="Browse all 30 supported triad, 7th, 6th, 9th, 11th, 13th, and altered chord qualities"
-                className="py-1 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-slate-100 cursor-pointer"
+              <div
+                data-formula-tooltip={activeQualityFormula ? `${chordType} · ${activeQualityFormula}` : undefined}
+                className="inline-flex w-full sm:w-auto"
               >
-                {Object.entries(CHORD_TYPES).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {rootNote} {v.name} ({k})
-                  </option>
-                ))}
-              </select>
+                <select
+                  value={chordType}
+                  onChange={e => onChordTypeChange(e.target.value)}
+                  aria-label="All 30 Chord Types"
+                  data-testid="all-chord-types-select"
+                  title={`Browse all 30 supported chord qualities (${activeQualityFormula})`}
+                  className="min-h-[42px] sm:min-h-0 w-full sm:w-auto py-1 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-slate-100 cursor-pointer"
+                >
+                  {Object.entries(CHORD_TYPES).map(([k, v]) => {
+                    const formulaStr = CHORD_FORMULAS[k]?.formula || '';
+                    return (
+                      <option key={k} value={k}>
+                        {rootNote} {v.name} ({k}){formulaStr ? ` — ${formulaStr}` : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
             </>
           ) : (
             <div className="flex items-center gap-2 flex-wrap">
@@ -789,8 +817,11 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
     if (sectionFilter === 'roles_tuning_only') {
       return null;
     }
+    const isCoreHarmonyMode = activeMode === 'chords' || activeMode === 'scales' || activeMode === 'gripanalyzer';
+    const effectiveBay =
+      mobileActiveBay === 'none' && isCoreHarmonyMode ? '1' : mobileActiveBay;
     const toggleBay = (bay: '1' | '2' | '3') => {
-      onMobileActiveBayChange(mobileActiveBay === bay ? 'none' : bay);
+      onMobileActiveBayChange(effectiveBay === bay ? 'none' : bay);
     };
     return (
       <div className="space-y-2" data-testid="mobile-three-bay-drawer-bar">
@@ -799,8 +830,8 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
             type="button"
             data-testid="mobile-bay-tab-1"
             onClick={() => toggleBay('1')}
-            className={`min-h-[38px] px-2 py-1.5 rounded-lg font-bold transition-colors cursor-pointer truncate ${
-              mobileActiveBay === '1'
+            className={`min-h-[42px] px-2 py-1.5 rounded-lg font-bold transition-colors cursor-pointer truncate ${
+              effectiveBay === '1'
                 ? 'bg-sky-600 text-white shadow-xs'
                 : 'bg-slate-900/70 text-slate-300 hover:text-white'
             }`}
@@ -811,8 +842,8 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
             type="button"
             data-testid="mobile-bay-tab-2"
             onClick={() => toggleBay('2')}
-            className={`min-h-[38px] px-2 py-1.5 rounded-lg font-bold transition-colors cursor-pointer truncate ${
-              mobileActiveBay === '2'
+            className={`min-h-[42px] px-2 py-1.5 rounded-lg font-bold transition-colors cursor-pointer truncate ${
+              effectiveBay === '2'
                 ? 'bg-amber-500 text-slate-950 shadow-xs'
                 : 'bg-slate-900/70 text-slate-300 hover:text-white'
             }`}
@@ -823,8 +854,8 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
             type="button"
             data-testid="mobile-bay-tab-3"
             onClick={() => toggleBay('3')}
-            className={`min-h-[38px] px-2 py-1.5 rounded-lg font-bold transition-colors cursor-pointer truncate ${
-              mobileActiveBay === '3'
+            className={`min-h-[42px] px-2 py-1.5 rounded-lg font-bold transition-colors cursor-pointer truncate ${
+              effectiveBay === '3'
                 ? 'bg-emerald-600 text-white shadow-xs'
                 : 'bg-slate-900/70 text-slate-300 hover:text-white'
             }`}
@@ -833,9 +864,9 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
           </button>
         </div>
 
-        {mobileActiveBay === '1' && renderTargetHarmonyBar()}
-        {mobileActiveBay === '2' && renderMobileCopedentAndPullsBay()}
-        {mobileActiveBay === '3' && renderRolesAndTuningDrawer()}
+        {effectiveBay === '1' && renderTargetHarmonyBar()}
+        {effectiveBay === '2' && renderMobileCopedentAndPullsBay()}
+        {effectiveBay === '3' && renderRolesAndTuningDrawer()}
       </div>
     );
   }

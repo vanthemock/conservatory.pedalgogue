@@ -319,10 +319,9 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={onOpenCopedentStudio}
               data-testid="header-copedent-studio-btn"
               title="Open Copedent Studio: Customize open string tunings, floor pedals, knee levers, half-stops, and tuning splits"
-              className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Sliders className="w-3.5 h-3.5" />
-              <span>Copedent Studio</span>
+              <span>⚙ Copedent</span>
             </button>
           </div>
 
@@ -456,7 +455,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Center (Desktop >= 768px): Grouped Primary Navigation (Explore | Labs | Write) */}
           <nav
             id="headerModeNav"
-            className="hidden md:flex items-center gap-1.5 overflow-x-auto max-w-full py-0.5 studio-scroll"
+            className="hidden md:flex items-center gap-1 lg:gap-1.5 overflow-x-auto lg:overflow-visible max-w-full lg:max-w-none lg:flex-1 lg:justify-center py-0.5 studio-scroll"
             aria-label="Workstation Mode Navigation"
           >
             {MODE_GROUPS.map((group, gIdx) => (
@@ -483,7 +482,7 @@ export const Header: React.FC<HeaderProps> = ({
                           onClick={() => onModeChange(m.id)}
                           title={m.tip}
                           data-testid={`nav-mode-${m.id}`}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                             isActive
                               ? 'bg-sky-600 text-white shadow-xs'
                               : isPulsing
@@ -546,7 +545,7 @@ export const Header: React.FC<HeaderProps> = ({
             ))}
           </nav>
 
-          {/* Right: Icon-only utility triggers on mobile (<768px) + Full labels on desktop */}
+          {/* Right: Compact icon/shortcut utility pills */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {/* Quick Find / Command Palette Button */}
             {onOpenCommandModal && (
@@ -555,14 +554,11 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={onOpenCommandModal}
                 data-testid="header-quick-find-btn"
                 aria-label="Quick Find"
-                title="Open Studio Command & Quick-Start Launcher (Ctrl+K): Jump to any chord, scale, fret, copedent preset, or workflow goal"
-                className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 py-1.5 sm:py-1 min-h-[38px] md:min-h-0 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-bold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
+                title="Open Studio Command & Quick-Start Launcher (Ctrl+K / ⌘K): Jump to any chord, scale, fret, copedent preset, or workflow goal"
+                className="inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[38px] md:min-h-0 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-bold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline">Quick Find</span>
-                <kbd className="hidden xl:inline px-1 py-0.2 rounded bg-slate-950 border border-slate-700 text-[9px] text-slate-400">
-                  Ctrl+K
-                </kbd>
+                <span className="hidden sm:inline">⌘K</span>
               </button>
             )}
 
@@ -578,7 +574,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'WebAudio Pedal Steel Synthesizer is ENABLED (Click any fret or string to hear notes; click here to mute)'
                   : 'WebAudio Synthesizer is MUTED (Click to enable sound)'
               }
-              className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 py-1.5 sm:py-1 min-h-[38px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[38px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 !audioEnabled
                   ? 'bg-slate-900 text-slate-500 border-slate-800'
                   : isAudioPlayingPulse
@@ -587,7 +583,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               {audioEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-              <span className="hidden md:inline">{audioEnabled ? 'Synth' : 'Muted'}</span>
+              <span className="hidden md:inline">Synth</span>
               {audioEnabled && (
                 <span
                   aria-hidden="true"
@@ -630,24 +626,6 @@ export const Header: React.FC<HeaderProps> = ({
               {hasMidiDevice && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 ml-0.5" />}
             </button>
 
-            {/* Stand View Quick Toggle (Desktop & Tablet) */}
-            {onToggleMusicStandMode && (
-              <button
-                type="button"
-                onClick={onToggleMusicStandMode}
-                data-testid="header-stand-view-btn"
-                title="Music Stand View: Strip editing chrome and lock Fretboard + Pedal Dock + Active Workbench for live performance"
-                className={`hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-mono font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  isMusicStandMode
-                    ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
-                    : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
-                }`}
-              >
-                <Monitor className="w-3.5 h-3.5" />
-                <span>Stand View</span>
-              </button>
-            )}
-
             {/* Studio Manual Quick Button (?) */}
             <button
               type="button"
@@ -660,7 +638,7 @@ export const Header: React.FC<HeaderProps> = ({
               <span>?</span>
             </button>
 
-            {/* Consolidated Studio Utilities & Appearance Drawer Button (⚙️) */}
+            {/* Consolidated Studio Utilities & Appearance Drawer Button (⚙) */}
             <div className="relative" ref={settingsRef}>
               <button
                 type="button"
@@ -668,15 +646,14 @@ export const Header: React.FC<HeaderProps> = ({
                 data-testid="header-settings-menu-btn"
                 aria-expanded={isSettingsOpen}
                 aria-label="Studio Options"
-                title="Open Studio Options: Copedent Studio, Theme Palettes, Light/Dark Mode, MIDI Input, Stand View & Share Link"
-                className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 py-1.5 sm:py-1 min-h-[38px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                title="Open Studio Options: Copedent Studio, Theme Palettes, Light/Dark Mode, MIDI Input & Share Link"
+                className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 sm:py-1 min-h-[38px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isSettingsOpen
                     ? 'bg-sky-600 text-white border-sky-400'
                     : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
                 }`}
               >
                 <Settings className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Options</span>
               </button>
 
               {isSettingsOpen && (
@@ -764,24 +741,6 @@ export const Header: React.FC<HeaderProps> = ({
                             {isConsoleCompact ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
                             <span>{isConsoleCompact ? 'Compact Bar' : 'Full Console'}</span>
                           </span>
-                        </button>
-                      )}
-
-                      {onToggleMusicStandMode && (
-                        <button
-                          type="button"
-                          onClick={onToggleMusicStandMode}
-                          className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
-                            isMusicStandMode
-                              ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
-                              : 'bg-slate-900 border-slate-800 text-slate-300'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-1.5">
-                            <Monitor className="w-3.5 h-3.5" />
-                            <span>Stand View</span>
-                          </span>
-                          {isMusicStandMode && <Check className="w-3 h-3" />}
                         </button>
                       )}
 

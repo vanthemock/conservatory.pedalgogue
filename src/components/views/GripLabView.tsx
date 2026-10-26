@@ -349,6 +349,8 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                     compact={false}
                     isSelected={isSelected}
                     label={m.chord.name}
+                    nnsBadge={degMeta.romanLabel}
+                    nnsColorHex={degMeta.colorHex}
                     onSelect={() => {
                       onSelectLensChord(m.chord);
                       auditionGripWithOptionalBass(matchCand);
@@ -426,6 +428,8 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                     compact={false}
                     isSelected={isSelected}
                     label={`${m.chord.name} (no R)`}
+                    nnsBadge={degMeta.romanLabel}
+                    nnsColorHex={degMeta.colorHex}
                     onSelect={() => {
                       onSelectLensChord(m.chord);
                       auditionGripWithOptionalBass(matchCand);
@@ -456,7 +460,10 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
     <div className="space-y-3">
       {/* Header & Quick Grabs Control Console */}
       <div className="console-unit p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          data-testid="grip-lab-sticky-header"
+          className="sticky top-[52px] z-20 -mx-2 px-2 py-1.5 rounded-lg bg-slate-950/95 backdrop-blur-md border border-slate-800/80 flex flex-wrap items-center justify-between gap-3"
+        >
           <div className="flex items-center gap-2">
             <h2 className="text-base font-console font-bold text-white">
               Grip Lab
@@ -600,11 +607,12 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
             )}
             <button
               type="button"
+              data-testid="grip-lab-clear-btn"
               onClick={() => onSelectStrings({})}
-              title="Clear all selected strings in the Grip Lab"
-              className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-400 hover:text-red-300 cursor-pointer"
+              title="Clear all selected strings in the Grip Lab (Esc / Backspace)"
+              className="px-2.5 py-1 rounded-md bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400 text-xs font-bold text-rose-200 cursor-pointer"
             >
-              Clear
+              ✕ Clear Grip
             </button>
           </div>
         </div>

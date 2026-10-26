@@ -11,6 +11,7 @@ import {
 import {
   Chord,
   Scale,
+  CHORD_FORMULAS,
   SUIT_INLAY_MAP,
   FUNCTION_NAMES,
   findChordPositions,
@@ -158,6 +159,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                 key={`${g.fret}-${g.mechLabel}-${idx}`}
                 grip={g}
                 psg={psg}
+                songKeyCenter={refKeyCenter}
                 markerStyle={markerStyle}
                 isSelected={
                   activeGripOverride?.fret === g.fret &&
@@ -338,9 +340,14 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                     </span>
                     <h2
                       className="text-base font-console font-bold text-white"
+                      data-testid="available-grips-header-title"
                       title={`All playable fretboard positions and pedal/lever combinations for ${chord.name}`}
                     >
-                      {chord.name} — {positions.length} Grips
+                      {chord.name}{' '}
+                      <span className="text-xs font-mono text-amber-300 font-semibold">
+                        ({(CHORD_FORMULAS[chordType]?.intervals || ['1', '3', '5']).join('–')})
+                      </span>{' '}
+                      · {positions.length} Grips
                     </h2>
                     {positions.length !== allPositions.length && (
                       <span
@@ -472,6 +479,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                         grip={grip}
                         psg={psg}
                         chord={chord}
+                        songKeyCenter={refKeyCenter}
                         markerStyle={markerStyle}
                         isSelected={
                           activeGripOverride?.fret === grip.fret &&
@@ -706,6 +714,7 @@ const GripCard: React.FC<{
   grip: GripCandidate;
   psg: PedalSteelGuitar;
   chord?: Chord;
+  songKeyCenter?: string;
   customTitle?: string;
   markerStyle?: MarkerStyle;
   isSelected: boolean;
@@ -713,7 +722,7 @@ const GripCard: React.FC<{
   onStampGripToTab: (grip: GripCandidate, label?: string) => void;
   onStampGripToChart?: (grip: GripCandidate, label?: string) => void;
   onSendGripToProgression?: (grip: GripCandidate, label?: string) => void;
-}> = ({ grip, psg, chord, customTitle, markerStyle = 'suits', isSelected, onSelectGrip, onStampGripToTab, onStampGripToChart, onSendGripToProgression }) => {
+}> = ({ grip, psg, chord, songKeyCenter = 'C', customTitle, markerStyle = 'suits', isSelected, onSelectGrip, onStampGripToTab, onStampGripToChart, onSendGripToProgression }) => {
   const minFret = grip.fret;
   const maxFret = grip.isSlant && grip.maxFret !== undefined ? grip.maxFret : grip.fret;
   const fretCols: number[] = [];
@@ -721,7 +730,15 @@ const GripCard: React.FC<{
 
   const fretBadgeText = grip.isSlant && maxFret !== minFret ? `Fret ${minFret}–${maxFret}` : `Fret ${grip.fret}`;
   const suitInfo = SUIT_INLAY_MAP[grip.fret];
-  const chordTitle = customTitle || (grip.chord ? grip.chord.name : chord ? chord.name : '');
+  const targetChord = grip.chord || chord;
+  const chordTitle = customTitle || (targetChord ? targetChord.name : '');
+  const cardNns = targetChord
+    ? chordSlotToNnsItem(
+        { root: targetChord.rootName, type: targetChord.type, bass: targetChord.bassFilter || 'any' },
+        songKeyCenter || 'C'
+      )
+    : null;
+  const cardDegMeta = cardNns ? getChromaticDegreeMeta(cardNns.degree, cardNns.quality) : null;
 
   // Collect active voices from lowest string (highest index) to highest string (lowest index)
   const activeVoices: { sIdx: number; role: string | number; noteName: string; fret: number; isBass: boolean; pulled: string }[] = [];
@@ -757,7 +774,7 @@ const GripCard: React.FC<{
       title={cardTooltip}
       data-testid={`grip-card-f${grip.fret}`}
       className={`${
-        grip.isSlant ? 'w-full sm:w-[216px]' : 'w-full sm:w-[184px]'
+        grip.isSlant ? 'w-full sm:w-[216px]' : 'w-full sm:w-[192px]'
       } shrink-0 p-2 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-1.5 overflow-hidden ${
         isSelected
           ? 'bg-sky-950/35 border-sky-400 ring-1 ring-sky-400/50'
@@ -765,9 +782,28 @@ const GripCard: React.FC<{
       }`}
     >
       <div className="space-y-1.5">
-        {/* Compact Card Header with Suit Inlay Motif */}
+        {/* Primary Card Header: Left = Chord Name & Quality + NNS Roman Pill, Right = Fret · Pedal/Lever */}
         <div className="flex items-center justify-between gap-1 font-mono text-[10.5px] tabular-nums">
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1 min-w-0">
+            {chordTitle && (
+              <span
+                data-testid="grip-card-chord-name"
+                className="font-console font-extrabold text-[14px] leading-tight text-white truncate"
+              >
+                {chordTitle}
+              </span>
+            )}
+            {cardDegMeta && !customTitle && (
+              <span
+                style={{ backgroundColor: cardDegMeta.colorHex }}
+                className="px-1.5 py-0.2 rounded text-[9.5px] font-console font-black text-white shrink-0"
+                title={`${cardNns?.degree}${cardNns?.quality} (${cardDegMeta.romanLabel} — ${cardDegMeta.functionalRole})`}
+              >
+                {cardDegMeta.romanLabel}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1 shrink-0 text-right">
             <span className={`font-extrabold ${grip.isSlant ? 'text-purple-400' : 'text-sky-400'}`}>
               {fretBadgeText}
             </span>
@@ -779,13 +815,14 @@ const GripCard: React.FC<{
                 {markerStyle === 'dots' ? suitInfo.dotSymbol : suitInfo.symbol}
               </span>
             )}
+            <span className="text-slate-600">·</span>
+            <span
+              className="text-[10px] font-bold text-amber-300 truncate max-w-[68px]"
+              title={`Pedals / Knee Levers: ${grip.mechLabel}`}
+            >
+              {grip.mechLabel}
+            </span>
           </div>
-          <span
-            className="text-[10px] font-bold text-amber-300 truncate"
-            title={`Pedals / Knee Levers: ${grip.mechLabel}`}
-          >
-            {grip.mechLabel}
-          </span>
         </div>
 
         {/* Narrow Fret-Proportional Matrix Table */}

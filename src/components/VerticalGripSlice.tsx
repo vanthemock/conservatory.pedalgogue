@@ -16,11 +16,14 @@ interface VerticalGripSliceProps {
   psg?: PedalSteelGuitar;
   compact?: boolean;
   label?: string;
+  nnsBadge?: string;
+  nnsColorHex?: string;
   badgeTitle?: string;
   markerStyle?: MarkerStyle;
   isSelected?: boolean;
   bassStringIdx?: number;
   paperMode?: boolean;
+  onSelect?: () => void;
   onStrum?: () => void;
   onApply?: () => void;
   onStampToTab?: () => void;
@@ -42,11 +45,14 @@ export const VerticalGripSlice: React.FC<VerticalGripSliceProps> = ({
   psg,
   compact = false,
   label,
+  nnsBadge,
+  nnsColorHex,
   badgeTitle,
   markerStyle = 'suits',
   isSelected = false,
   bassStringIdx,
   paperMode = false,
+  onSelect,
   onStrum,
   onApply,
   onStampToTab,
@@ -139,41 +145,105 @@ export const VerticalGripSlice: React.FC<VerticalGripSliceProps> = ({
           </div>
         )}
 
-        {/* Compact Card Header with Suit Inlay Motif (Matches Chords Mode GripCard) */}
+        {/* Primary Card Header: Left = Chord Name & Quality + NNS Pill, Right = Fret · Pedal/Lever */}
         <div className="flex items-center justify-between gap-1 font-mono text-[10.5px] tabular-nums">
-          <div className="flex items-center gap-1 shrink-0">
-            <span
-              className={`font-extrabold ${
-                isSlant && maxFret !== minFret
-                  ? paperMode
-                    ? 'text-purple-800'
-                    : 'text-purple-400'
-                  : paperMode
-                  ? 'text-sky-800'
-                  : 'text-sky-400'
-              }`}
-            >
-              {fretBadgeText}
-            </span>
-            {suitInfo && (
+          {label ? (
+            <>
+              <div className="flex items-center gap-1 min-w-0">
+                <span
+                  data-testid="grip-card-chord-name"
+                  className={`font-console font-extrabold text-[14px] leading-tight truncate ${
+                    paperMode ? 'text-slate-950' : 'text-white'
+                  }`}
+                  title={`Chord Voicing: ${label}`}
+                >
+                  {label}
+                </span>
+                {nnsBadge && (
+                  <span
+                    style={nnsColorHex && !paperMode ? { backgroundColor: nnsColorHex } : undefined}
+                    className={`px-1.5 py-0.2 rounded text-[9.5px] font-console font-black shrink-0 ${
+                      paperMode
+                        ? 'bg-slate-200 text-slate-900 border border-slate-400'
+                        : 'bg-sky-700 text-white'
+                    }`}
+                  >
+                    {nnsBadge}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1 shrink-0 text-right">
+                <span
+                  className={`font-extrabold ${
+                    isSlant && maxFret !== minFret
+                      ? paperMode
+                        ? 'text-purple-800'
+                        : 'text-purple-400'
+                      : paperMode
+                      ? 'text-sky-800'
+                      : 'text-sky-400'
+                  }`}
+                >
+                  {fretBadgeText}
+                </span>
+                {suitInfo && (
+                  <span
+                    className={`text-[10px] font-serif leading-none ${
+                      paperMode ? 'text-slate-900 font-bold' : suitInfo.color
+                    }`}
+                    title={`Fret ${fret} Inlay: ${suitInfo.name}`}
+                  >
+                    {markerStyle === 'dots' ? suitInfo.dotSymbol : suitInfo.symbol}
+                  </span>
+                )}
+                <span className={paperMode ? 'text-slate-500' : 'text-slate-600'}>·</span>
+                <span
+                  className={`text-[10px] font-bold truncate max-w-[68px] ${
+                    paperMode ? 'text-amber-800' : 'text-amber-300'
+                  }`}
+                  title={`Pedals / Knee Levers: ${mechLabel}`}
+                >
+                  {mechLabel}
+                </span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-1 shrink-0">
+                <span
+                  className={`font-extrabold ${
+                    isSlant && maxFret !== minFret
+                      ? paperMode
+                        ? 'text-purple-800'
+                        : 'text-purple-400'
+                      : paperMode
+                      ? 'text-sky-800'
+                      : 'text-sky-400'
+                  }`}
+                >
+                  {fretBadgeText}
+                </span>
+                {suitInfo && (
+                  <span
+                    className={`text-[10px] font-serif leading-none ${
+                      paperMode ? 'text-slate-900 font-bold' : suitInfo.color
+                    }`}
+                    title={`Fret ${fret} Inlay: ${suitInfo.name}`}
+                  >
+                    {markerStyle === 'dots' ? suitInfo.dotSymbol : suitInfo.symbol}
+                  </span>
+                )}
+              </div>
               <span
-                className={`text-[10px] font-serif leading-none ${
-                  paperMode ? 'text-slate-900 font-bold' : suitInfo.color
+                className={`text-[10px] font-bold truncate ${
+                  paperMode ? 'text-amber-800' : 'text-amber-300'
                 }`}
-                title={`Fret ${fret} Inlay: ${suitInfo.name}`}
+                title={`Pedals / Knee Levers: ${mechLabel}`}
               >
-                {markerStyle === 'dots' ? suitInfo.dotSymbol : suitInfo.symbol}
+                {mechLabel}
               </span>
-            )}
-          </div>
-          <span
-            className={`text-[10px] font-bold truncate ${
-              paperMode ? 'text-amber-800' : 'text-amber-300'
-            }`}
-            title={`Pedals / Knee Levers: ${mechLabel}`}
-          >
-            {mechLabel}
-          </span>
+            </>
+          )}
         </div>
 
         {/* Narrow Fret-Proportional Matrix Table */}

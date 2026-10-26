@@ -46,7 +46,9 @@ import {
   nnsChordItemToChordSlot,
   chordSlotToNnsItem,
   findChordPositions,
-  formatTabNoteCell
+  formatTabNoteCell,
+  SUPPORTED_TIME_SIGNATURES,
+  getBeatsPerMeasure
 } from '../../utils/musicTheory';
 import {
   toggleProgressionStepVoiceAtCell,
@@ -109,24 +111,24 @@ const STORAGE_KEY_NNS = 'pedalgogue_nns_chart_v2';
 
 export const NNS_DEGREES = ['1', 'b2', '2', '#2', 'b3', '3', '4', '#4', 'b5', '5', '#5', 'b6', '6', 'b7', '7'];
 export const NNS_QUALITIES = [
-  { val: '', label: 'Maj (1)' },
-  { val: '-', label: 'Min (1-)' },
-  { val: '7', label: 'Dom7 (17)' },
-  { val: 'Δ', label: 'Maj7 (1Δ)' },
-  { val: '-7', label: 'Min7 (1-7)' },
-  { val: '6', label: '6th (16)' },
-  { val: '-6', label: 'Min6 (1-6)' },
-  { val: 'add9', label: 'Add9 (1add9)' },
-  { val: 'Δ9', label: 'Maj9 (1Δ9)' },
-  { val: '9', label: 'Dom9 (19)' },
-  { val: 'sus', label: 'Sus4 (1sus)' },
-  { val: '7sus', label: '7sus (17sus)' },
-  { val: '+', label: 'Aug (1+)' },
-  { val: '°', label: 'Dim (1°)' },
-  { val: '°7', label: 'Dim7 (1°7)' },
-  { val: 'ø', label: 'Half-Dim (1ø)' },
-  { val: '7b9', label: '7b9 (17b9)' },
-  { val: '13', label: '13th (113)' }
+  { val: '', label: 'Maj' },
+  { val: '-', label: 'Min' },
+  { val: '7', label: '7' },
+  { val: 'Δ', label: 'Maj7' },
+  { val: '-7', label: 'm7' },
+  { val: '6', label: '6' },
+  { val: '-6', label: 'm6' },
+  { val: 'add9', label: 'add9' },
+  { val: 'Δ9', label: 'Maj9' },
+  { val: '9', label: '9' },
+  { val: 'sus', label: 'sus4' },
+  { val: '7sus', label: '7sus' },
+  { val: '+', label: 'aug' },
+  { val: '°', label: 'dim' },
+  { val: '°7', label: 'dim7' },
+  { val: 'ø', label: 'ø7' },
+  { val: '7b9', label: '7♭9' },
+  { val: '13', label: '13' }
 ];
 
 export const SECTION_BADGES = [
@@ -377,12 +379,45 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
   const [showLibraryDrawer, setShowLibraryDrawer] = React.useState<boolean>(false);
   const [showViewMenuPopover, setShowViewMenuPopover] = React.useState<boolean>(false);
   const [isInspectorModalOpen, setIsInspectorModalOpen] = React.useState<boolean>(false);
+  const [isSheetMaximized, setIsSheetMaximized] = React.useState<boolean>(false);
   const [staffMelodyMode, setStaffMelodyMode] = React.useState<boolean>(true);
   const [libraryStatusMsg, setLibraryStatusMsg] = React.useState<string>('');
   const importChartInputRef = React.useRef<HTMLInputElement | null>(null);
   const importLibraryInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const layout = useModuleLayout('chart_writer', DEFAULT_CHART_WRITER_MODULES);
+
+  // Listen for external Universal Stamp Target Picker updates
+  React.useEffect(() => {
+    const onExternalChartUpdate = (ev: Event) => {
+      const customEv = ev as CustomEvent<{ doc?: NnsChartDocument; measureId?: string; chordId?: string; toast?: string }>;
+      if (customEv.detail?.doc) {
+        setDoc(customEv.detail.doc);
+        setHistoryStack(prev => pushHistoryState(prev, customEv.detail.doc!));
+      } else {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY_NNS);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.rows)) {
+              setDoc(parsed);
+            }
+          }
+        } catch (e) {}
+      }
+      if (customEv.detail?.measureId) {
+        setSelectedMeasureId(customEv.detail.measureId);
+      }
+      if (customEv.detail?.chordId) {
+        setSelectedChordId(customEv.detail.chordId);
+      }
+      if (customEv.detail?.toast) {
+        flashLibraryStatus(customEv.detail.toast);
+      }
+    };
+    window.addEventListener('pedalgogue:chart-updated', onExternalChartUpdate);
+    return () => window.removeEventListener('pedalgogue:chart-updated', onExternalChartUpdate);
+  }, []);
 
   React.useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -820,11 +855,107 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
   }, [chartFretboardSteps, activeMeasureIdx, isPlayingChart]);
 
   const [draggedGripMeasureId, setDraggedGripMeasureId] = React.useState<string | null>(null);
+  const [draggedStampType, setDraggedStampType] = React.useState<'grip' | 'tab' | 'notation' | 'chord_grip' | null>(null);
+  const [draggedSourceChordId, setDraggedSourceChordId] = React.useState<string | null>(null);
   const [dragOverMeasureId, setDragOverMeasureId] = React.useState<string | null>(null);
 
   const handleMoveOrSwapStampedGrip = React.useCallback(
-    (sourceMeasureId: string, targetMeasureId: string) => {
+    (sourceMeasureId: string, targetMeasureId: string, explicitType?: 'grip' | 'tab' | 'notation' | 'chord_grip' | null) => {
       if (!sourceMeasureId || !targetMeasureId || sourceMeasureId === targetMeasureId) return;
+      const mode = explicitType || draggedStampType || 'grip';
+
+      if (mode === 'tab') {
+        let srcSteps: TabStep[] | null = null;
+        let srcLabel: string | undefined;
+        let srcLayer: 'notation' | 'tab' | 'both' | undefined;
+        let srcSpan: number | undefined;
+        let tgtSteps: TabStep[] | null = null;
+        let tgtLabel: string | undefined;
+        let tgtLayer: 'notation' | 'tab' | 'both' | undefined;
+        let tgtSpan: number | undefined;
+
+        for (const r of doc.rows) {
+          for (const m of r.measures) {
+            if (m.id === sourceMeasureId) {
+              srcSteps = m.stampedTabSteps || null;
+              srcLabel = m.stampedTabLabel;
+              srcLayer = m.stampedLayerMode;
+              srcSpan = m.stampedPhraseSpanBars;
+            }
+            if (m.id === targetMeasureId) {
+              tgtSteps = m.stampedTabSteps || null;
+              tgtLabel = m.stampedTabLabel;
+              tgtLayer = m.stampedLayerMode;
+              tgtSpan = m.stampedPhraseSpanBars;
+            }
+          }
+        }
+        if (!srcSteps) return;
+        const updatedRows = doc.rows.map(r => ({
+          ...r,
+          measures: r.measures.map(m => {
+            if (m.id === sourceMeasureId) {
+              return {
+                ...m,
+                stampedTabSteps: tgtSteps,
+                stampedTabLabel: tgtLabel,
+                stampedLayerMode: tgtLayer,
+                stampedPhraseSpanBars: tgtSpan
+              };
+            }
+            if (m.id === targetMeasureId) {
+              return {
+                ...m,
+                stampedTabSteps: srcSteps,
+                stampedTabLabel: srcLabel,
+                stampedLayerMode: srcLayer,
+                stampedPhraseSpanBars: srcSpan
+              };
+            }
+            return m;
+          })
+        }));
+        updateDoc({ ...doc, rows: updatedRows });
+        setSelectedMeasureId(targetMeasureId);
+        flashLibraryStatus('Moved stamped phrase to target measure.');
+        return;
+      }
+
+      if (mode === 'notation') {
+        let srcNot: any = null;
+        let srcMel: string | undefined;
+        let tgtNot: any = null;
+        let tgtMel: string | undefined;
+        for (const r of doc.rows) {
+          for (const m of r.measures) {
+            if (m.id === sourceMeasureId) {
+              srcNot = m.stampedNotation || null;
+              srcMel = m.melodyNumbers;
+            }
+            if (m.id === targetMeasureId) {
+              tgtNot = m.stampedNotation || null;
+              tgtMel = m.melodyNumbers;
+            }
+          }
+        }
+        const updatedRows = doc.rows.map(r => ({
+          ...r,
+          measures: r.measures.map(m => {
+            if (m.id === sourceMeasureId) {
+              return { ...m, stampedNotation: tgtNot, melodyNumbers: tgtMel };
+            }
+            if (m.id === targetMeasureId) {
+              return { ...m, stampedNotation: srcNot, melodyNumbers: srcMel };
+            }
+            return m;
+          })
+        }));
+        updateDoc({ ...doc, rows: updatedRows });
+        setSelectedMeasureId(targetMeasureId);
+        flashLibraryStatus('Moved engraved notation stamp to target measure.');
+        return;
+      }
+
       let sourceGrip: NnsStampedGrip | null = null;
       let targetGrip: NnsStampedGrip | null = null;
       for (const r of doc.rows) {
@@ -858,7 +989,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
           : 'Moved stamped grip to target measure.'
       );
     },
-    [doc, flatMeasures]
+    [doc, flatMeasures, draggedStampType]
   );
 
   // Keyboard arrow-key navigation across NnsMeasures (syncs Fretboard & Pedal Bay automatically)
@@ -952,7 +1083,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
 
     let mIdx = 0;
     const secPerBeat = 60 / Math.max(40, Math.min(240, doc.bpm));
-    const beatsPerMeasure = doc.timeSig === '3/4' ? 3 : doc.timeSig === '2/4' ? 2 : 4;
+    const beatsPerMeasure = getBeatsPerMeasure(doc.timeSig);
     const measureDurationMs = Math.round(beatsPerMeasure * secPerBeat * 1000);
 
     const playStep = () => {
@@ -2203,6 +2334,26 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               <Printer className="w-3.5 h-3.5" />
               <span>Print</span>
             </button>
+
+            {/* Local Maximize Sheet Toggle */}
+            <button
+              type="button"
+              data-testid="chart-maximize-sheet-btn"
+              onClick={() => {
+                const next = !isSheetMaximized;
+                setIsSheetMaximized(next);
+                layout.setModuleCollapsed('studio_inspector', next);
+                layout.setModuleCollapsed('chart_canvas', false);
+              }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                isSheetMaximized
+                  ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200 hover:text-white'
+              }`}
+              title="Maximize Lead Sheet Canvas (collapses Studio Console while keeping Key, Tempo, and Play controls visible)"
+            >
+              <span>⛶ {isSheetMaximized ? 'Restore Console' : 'Maximize Sheet'}</span>
+            </button>
           </div>
         </div>
 
@@ -2641,12 +2792,14 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               <select
                 value={doc.timeSig}
                 onChange={e => updateDoc({ ...doc, timeSig: e.target.value })}
+                aria-label="Chart Time Signature"
                 className="p-1.5 rounded bg-slate-900 border border-slate-700 text-white font-bold"
               >
-                <option value="4/4">4/4</option>
-                <option value="3/4">3/4</option>
-                <option value="6/8">6/8</option>
-                <option value="2/4">2/4</option>
+                {SUPPORTED_TIME_SIGNATURES.map(ts => (
+                  <option key={ts.value} value={ts.value}>
+                    {ts.label}
+                  </option>
+                ))}
                 <option value="¢">¢ (Cut)</option>
               </select>
               <input
@@ -2798,8 +2951,8 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                 key={modId}
                 {...commonProps}
                 className="no-print"
-                title="Studio Keypad, Functional Harmony & Notation Stamper"
-                subtitle="Chords (F1) · Functional Harmony (F2) · Articulations (F3) · Dynamics (F4) · Barlines (F5) · Staff Melody & Grips (F6)"
+                title="3-Deck Studio Console — Chords, Notation Engraver & Harmony Assistant"
+                subtitle="Deck 1: Chord, Rhythm & Form · Deck 2: Free-Input Notation, Tab & Dynamics Engraver · Deck 3: Harmony & Pivot Assistant"
               >
                 {isInspectorModalOpen ? (
                   <div
@@ -3786,13 +3939,44 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                         )}
 
                                         {/* Stamped Notation-Driven Chord Melody Snippet (Treble/Bass/Grand Staff or Rhythm) */}
-                                        {ch.chordMelodyNumbers && (
-                                          <div className="mt-1 flex justify-center">
+                                        {(ch.chordMelodyNumbers || ch.stampedNotation) && (
+                                          <div
+                                            draggable={!isPaperPreview}
+                                            onDragStart={e => {
+                                              e.stopPropagation();
+                                              setDraggedGripMeasureId(meas.id);
+                                              setDraggedStampType('notation');
+                                              setDraggedSourceChordId(ch.id);
+                                              e.dataTransfer.effectAllowed = 'move';
+                                              e.dataTransfer.setData('text/plain', meas.id);
+                                            }}
+                                            onClick={e => {
+                                              e.stopPropagation();
+                                              setSelectedMeasureId(meas.id);
+                                              setSelectedChordId(ch.id);
+                                              setActiveKeypadTab('dynamics');
+                                              if (layout.collapsed['studio_inspector']) {
+                                                layout.setModuleCollapsed('studio_inspector', false);
+                                              }
+                                            }}
+                                            className="mt-1 flex flex-col items-center justify-center cursor-pointer group/notstamp"
+                                            title="Click to load into Free-Input Notation Engraver (Deck 2) · Drag to move"
+                                          >
+                                            {!isPaperPreview && (
+                                              <span className="no-print text-[7.5px] font-mono text-slate-400 group-hover/notstamp:text-sky-300 select-none">
+                                                ⋮⋮ Edit / Drag
+                                              </span>
+                                            )}
                                             {staffMelodyMode && ch.chordMelodyClef !== 'none' ? (
                                               <EngravedMelodyStaffSnippetSvg
-                                                melodyString={ch.chordMelodyNumbers}
+                                                melodyString={
+                                                  ch.chordMelodyNumbers ||
+                                                  (ch.stampedNotation?.events || [])
+                                                    .map(ev => (ev.isRest ? 'R' : `${ev.degree || '1'}${ev.pedalLabel ? `[${ev.pedalLabel}]` : ''}`))
+                                                    .join(' ')
+                                                }
                                                 keyRoot={doc.keyRoot}
-                                                clef={ch.chordMelodyClef || 'treble'}
+                                                clef={ch.chordMelodyClef || ch.stampedNotation?.clef || 'treble'}
                                                 paperMode={isPaperPreview}
                                                 compact={true}
                                               />
@@ -3804,9 +3988,46 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                                     : 'text-amber-300 bg-slate-900'
                                                 }`}
                                               >
-                                                {ch.chordMelodyNumbers}
+                                                {ch.chordMelodyNumbers ||
+                                                  (ch.stampedNotation?.events || [])
+                                                    .map(ev => (ev.isRest ? 'R' : `${ev.degree || '1'}${ev.pedalLabel ? `[${ev.pedalLabel}]` : ''}`))
+                                                    .join(' ')}
                                               </span>
                                             )}
+                                          </div>
+                                        )}
+
+                                        {/* Chord-Level Stamped Grip Slice (when stamped onto a specific split chord) */}
+                                        {ch.stampedGrip && (scoreViewFilter === 'full' || scoreViewFilter === 'steel_arranger') && (
+                                          <div
+                                            draggable={!isPaperPreview}
+                                            onDragStart={e => {
+                                              e.stopPropagation();
+                                              setDraggedGripMeasureId(meas.id);
+                                              setDraggedStampType('chord_grip');
+                                              setDraggedSourceChordId(ch.id);
+                                              e.dataTransfer.effectAllowed = 'move';
+                                              e.dataTransfer.setData('text/plain', meas.id);
+                                            }}
+                                            onClick={e => e.stopPropagation()}
+                                            className="mt-1 flex flex-col items-center cursor-grab active:cursor-grabbing"
+                                            title="Chord-level stamped grip — Drag to move"
+                                          >
+                                            {!isPaperPreview && (
+                                              <span className="no-print text-[7.5px] font-mono text-slate-400">⋮⋮ Grip</span>
+                                            )}
+                                            <VerticalGripSlice
+                                              fret={ch.stampedGrip.fret}
+                                              isSlant={ch.stampedGrip.isSlant}
+                                              mechs={ch.stampedGrip.mechList || []}
+                                              strings={ch.stampedGrip.strings || []}
+                                              stringFrets={ch.stampedGrip.stringFrets}
+                                              totalStrings={psg.notes.length}
+                                              psg={psg}
+                                              compact={true}
+                                              paperMode={isPaperPreview}
+                                              label={ch.stampedGrip.customLabel}
+                                            />
                                           </div>
                                         )}
                                       </div>
@@ -3869,6 +4090,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                               (meas.rhythmFigureId ||
                                 meas.rhythmBelow ||
                                 meas.melodyNumbers ||
+                                meas.stampedNotation ||
                                 meas.lyricsBelow ||
                                 meas.freestyleNote) && (
                                 <div
@@ -3900,14 +4122,44 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                     </div>
                                   )}
 
-                                  {meas.melodyNumbers && (
-                                    <div className="space-y-1">
+                                  {(meas.melodyNumbers || meas.stampedNotation) && (
+                                    <div
+                                      draggable={!isPaperPreview}
+                                      onDragStart={e => {
+                                        e.stopPropagation();
+                                        setDraggedGripMeasureId(meas.id);
+                                        setDraggedStampType('notation');
+                                        e.dataTransfer.effectAllowed = 'move';
+                                        e.dataTransfer.setData('text/plain', meas.id);
+                                      }}
+                                      onClick={e => {
+                                        e.stopPropagation();
+                                        setSelectedMeasureId(meas.id);
+                                        setSelectedChordId(meas.chords[0]?.id || null);
+                                        setActiveKeypadTab('dynamics');
+                                        if (layout.collapsed['studio_inspector']) {
+                                          layout.setModuleCollapsed('studio_inspector', false);
+                                        }
+                                      }}
+                                      className="space-y-1 cursor-pointer group/measnot"
+                                      title="Click to load into Free-Input Notation Engraver (Deck 2) · Drag handle ⋮⋮ to move to another measure"
+                                    >
+                                      {!isPaperPreview && (
+                                        <div className="no-print flex items-center justify-center gap-1 text-[8px] font-mono text-slate-400 group-hover/measnot:text-sky-300 select-none">
+                                          <span>⋮⋮ Engraved Notation (Click to Edit)</span>
+                                        </div>
+                                      )}
                                       {staffMelodyMode && meas.melodyClef !== 'none' && (
                                         <div className="flex justify-center overflow-x-auto py-0.5">
                                           <EngravedMelodyStaffSnippetSvg
-                                            melodyString={meas.melodyNumbers}
+                                            melodyString={
+                                              meas.melodyNumbers ||
+                                              (meas.stampedNotation?.events || [])
+                                                .map(ev => (ev.isRest ? 'R' : `${ev.degree || '1'}${ev.pedalLabel ? `[${ev.pedalLabel}]` : ''}`))
+                                                .join(' ')
+                                            }
                                             keyRoot={doc.keyRoot}
-                                            clef={meas.melodyClef || 'treble'}
+                                            clef={meas.melodyClef || meas.stampedNotation?.clef || 'treble'}
                                             paperMode={isPaperPreview}
                                             compact={true}
                                           />
@@ -3916,7 +4168,12 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                       {(!staffMelodyMode || meas.melodyClef === 'none') && (
                                         chromaticColorMode && showMelodyDegreeStrip && !isPaperPreview ? (
                                           <div className="flex flex-wrap items-center justify-center gap-0.5 py-0.5">
-                                            {parseMelodyDegreeTokens(meas.melodyNumbers).map((mTok, tIdx) => (
+                                            {parseMelodyDegreeTokens(
+                                              meas.melodyNumbers ||
+                                                (meas.stampedNotation?.events || [])
+                                                  .map(ev => (ev.isRest ? 'R' : `${ev.degree || '1'}`))
+                                                  .join(' ')
+                                            ).map((mTok, tIdx) => (
                                               <span
                                                 key={tIdx}
                                                 style={{
@@ -3974,11 +4231,13 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                   onDragStart={e => {
                                     e.stopPropagation();
                                     setDraggedGripMeasureId(meas.id);
+                                    setDraggedStampType('grip');
                                     e.dataTransfer.effectAllowed = 'move';
                                     e.dataTransfer.setData('text/plain', meas.id);
                                   }}
                                   onDragEnd={() => {
                                     setDraggedGripMeasureId(null);
+                                    setDraggedStampType(null);
                                     setDragOverMeasureId(null);
                                   }}
                                   className={`mt-2 flex flex-col items-center cursor-grab active:cursor-grabbing transition-opacity ${
@@ -3989,7 +4248,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                 >
                                   {!isPaperPreview && (
                                     <div className="no-print mb-0.5 text-[8px] font-mono font-bold text-slate-400 hover:text-amber-300 uppercase tracking-wider select-none">
-                                      ⠿ Drag Grip
+                                      ⋮⋮ Drag Grip
                                     </div>
                                   )}
                                   <VerticalGripSlice
@@ -4029,122 +4288,176 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                 </div>
                               )}
 
-                            {/* Stamped Mini-Tablature Staff Directly Inside Measure Frame */}
+                            {/* Stamped Mini-Tablature / Engraved Notation Inside Measure Frame (1-Bar Stamp) */}
                             {meas.stampedTabSteps &&
                               meas.stampedTabSteps.length > 0 &&
+                              (!meas.stampedPhraseSpanBars || meas.stampedPhraseSpanBars <= 1) &&
                               (scoreViewFilter === 'full' || scoreViewFilter === 'steel_arranger') && (
                                 <div
+                                  data-testid={`nns-stamped-tab-${meas.id}`}
+                                  draggable={!isPaperPreview}
+                                  onDragStart={e => {
+                                    e.stopPropagation();
+                                    setDraggedGripMeasureId(meas.id);
+                                    setDraggedStampType('tab');
+                                    e.dataTransfer.effectAllowed = 'move';
+                                    e.dataTransfer.setData('text/plain', meas.id);
+                                  }}
+                                  onDragEnd={() => {
+                                    setDraggedGripMeasureId(null);
+                                    setDraggedStampType(null);
+                                    setDragOverMeasureId(null);
+                                  }}
                                   onClick={e => e.stopPropagation()}
-                                  className={`mt-2 p-1.5 rounded border font-mono text-[9px] space-y-1 ${
+                                  className={`mt-2 p-1.5 rounded border font-mono text-[9px] space-y-1 cursor-grab active:cursor-grabbing ${
                                     isPaperPreview
                                       ? 'bg-slate-50 border-slate-400 text-slate-950'
                                       : 'bg-slate-950 border-amber-500/40 text-slate-100'
                                   }`}
                                 >
-                                <div className="flex items-center justify-between border-b border-slate-700/40 pb-0.5">
-                                  <span
-                                    className={`font-bold truncate ${
-                                      isPaperPreview ? 'text-slate-900' : 'text-amber-300'
-                                    }`}
-                                  >
-                                    {meas.stampedTabLabel || 'Stamped Frame Tab'}
-                                  </span>
-                                  <div className="flex items-center gap-1 no-print">
-                                    {onSendToTabWriter && (
+                                  <div className="flex items-center justify-between border-b border-slate-700/40 pb-0.5 gap-1">
+                                    <span
+                                      className={`font-bold truncate ${
+                                        isPaperPreview ? 'text-slate-900' : 'text-amber-300'
+                                      }`}
+                                    >
+                                      ⋮⋮ {meas.stampedTabLabel || 'Stamped Phrase'}
+                                    </span>
+                                    <div className="flex items-center gap-0.5 no-print shrink-0">
+                                      {/* 1-Click Layer Toggle (𝄞 Notation Only | ⌗ Tab Only | 𝄞+⌗ Both) */}
+                                      {(['notation', 'tab', 'both'] as const).map(lMode => {
+                                        const curLayer = meas.stampedLayerMode || 'both';
+                                        const isLAct = curLayer === lMode;
+                                        return (
+                                          <button
+                                            key={lMode}
+                                            type="button"
+                                            data-testid={`measure-stamp-layer-${meas.id}-${lMode}`}
+                                            onClick={() => {
+                                              const updated = doc.rows.map(r => ({
+                                                ...r,
+                                                measures: r.measures.map(m =>
+                                                  m.id === meas.id ? { ...m, stampedLayerMode: lMode } : m
+                                                )
+                                              }));
+                                              updateDoc({ ...doc, rows: updated });
+                                            }}
+                                            className={`px-1 py-0.2 rounded text-[8px] font-bold border cursor-pointer ${
+                                              isLAct
+                                                ? 'bg-amber-500 text-slate-950 border-amber-300'
+                                                : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+                                            }`}
+                                            title={
+                                              lMode === 'notation'
+                                                ? 'Show Engraved Notation Only (𝄞)'
+                                                : lMode === 'tab'
+                                                ? 'Show Pedal Steel Tab Only (⌗)'
+                                                : 'Show Both Notation + Tab (𝄞+⌗)'
+                                            }
+                                          >
+                                            {lMode === 'notation' ? '𝄞' : lMode === 'tab' ? '⌗' : '𝄞+⌗'}
+                                          </button>
+                                        );
+                                      })}
+                                      {onSendToTabWriter && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            onSendToTabWriter(
+                                              meas.stampedTabSteps!,
+                                              meas.stampedTabLabel || doc.title,
+                                              doc.bpm
+                                            )
+                                          }
+                                          className="text-sky-400 hover:underline font-bold px-1 cursor-pointer"
+                                          title="Open this measure's stamped tablature in Tab Writer"
+                                        >
+                                          Edit
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
-                                        onClick={() =>
-                                          onSendToTabWriter(
-                                            meas.stampedTabSteps!,
-                                            meas.stampedTabLabel || doc.title,
-                                            doc.bpm
-                                          )
-                                        }
-                                        className="text-sky-400 hover:underline font-bold px-1 cursor-pointer"
-                                        title="Open this measure's stamped tablature in Tab Writer"
+                                        onClick={() => {
+                                          const updated = doc.rows.map(r => ({
+                                            ...r,
+                                            measures: r.measures.map(m =>
+                                              m.id === meas.id ? { ...m, stampedTabSteps: null, stampedPhraseSpanBars: undefined } : m
+                                            )
+                                          }));
+                                          updateDoc({ ...doc, rows: updated });
+                                        }}
+                                        className="text-slate-500 hover:text-rose-400 font-bold px-1 cursor-pointer"
+                                        title="Remove stamped frame tab"
                                       >
-                                        Edit in Tab
+                                        ×
                                       </button>
-                                    )}
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const updated = doc.rows.map(r => ({
-                                          ...r,
-                                          measures: r.measures.map(m =>
-                                            m.id === meas.id ? { ...m, stampedTabSteps: null } : m
-                                          )
-                                        }));
-                                        updateDoc({ ...doc, rows: updated });
-                                      }}
-                                      className="text-slate-500 hover:text-rose-400 font-bold px-1 cursor-pointer"
-                                      title="Remove stamped frame tab"
-                                    >
-                                      ×
-                                    </button>
+                                    </div>
                                   </div>
-                                </div>
 
-                                {/* Synchronized Standard Staff Notation for Stamped Measure Lick */}
-                                <div className="py-1">
-                                  <StandardStaffEngraver
-                                    beats={convertTabStepsToEngravedBeats(meas.stampedTabSteps!, psg.notes.length).beats}
-                                    psg={psg}
-                                    clefMode="treble"
-                                    timeSig={doc.timeSig}
-                                    keySignatureRoot={doc.keyRoot}
-                                    paperMode={isPaperPreview}
-                                    compact={true}
-                                    columnWidth={46}
-                                    leftHeaderWidth={48}
-                                  />
-                                </div>
+                                  {/* Synchronized Standard Staff Notation for Stamped Measure Lick */}
+                                  {(meas.stampedLayerMode || 'both') !== 'tab' && (
+                                    <div className="py-1">
+                                      <StandardStaffEngraver
+                                        beats={convertTabStepsToEngravedBeats(meas.stampedTabSteps!, psg.notes.length).beats}
+                                        psg={psg}
+                                        clefMode="treble"
+                                        timeSig={doc.timeSig}
+                                        keySignatureRoot={doc.keyRoot}
+                                        paperMode={isPaperPreview}
+                                        compact={true}
+                                        columnWidth={46}
+                                        leftHeaderWidth={48}
+                                      />
+                                    </div>
+                                  )}
 
-                                {/* Compact 10-string Mini Tab Grid */}
-                                <div className="overflow-x-auto studio-scroll">
-                                  <div className="inline-flex flex-col min-w-full divide-y divide-slate-800/30">
-                                    {Array.from({ length: psg.notes.length }, (_, sIdx) => {
-                                      const hasAnyOnString = meas.stampedTabSteps!.some(
-                                        st => st.notes && st.notes[sIdx]
-                                      );
-                                      return (
-                                        <div
-                                          key={sIdx}
-                                          className={`flex items-center ${
-                                            hasAnyOnString
-                                              ? isPaperPreview
-                                                ? 'text-slate-950 font-bold'
-                                                : 'text-white font-bold'
-                                              : 'text-slate-500'
-                                          }`}
-                                        >
-                                          <span className="w-5 shrink-0 text-[8px] opacity-75">
-                                            S{sIdx + 1}
-                                          </span>
-                                          <div className="flex-1 flex items-center justify-around">
-                                            {meas.stampedTabSteps!.map((st, stIdx) => {
-                                              if (st.type === 'bar') {
-                                                return (
-                                                  <span key={stIdx} className="px-0.5 opacity-60">
-                                                    |
-                                                  </span>
-                                                );
-                                              }
-                                              const n = st.notes?.[sIdx];
-                                              return (
-                                                <span key={stIdx} className="px-1">
-                                                  {n ? formatTabNoteCell(n) : '─'}
-                                                </span>
-                                              );
-                                            })}
-                                          </div>
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
+                                  {/* Compact 10-string Mini Tab Grid */}
+                                  {(meas.stampedLayerMode || 'both') !== 'notation' && (
+                                    <div className="overflow-x-auto studio-scroll">
+                                      <div className="inline-flex flex-col min-w-full divide-y divide-slate-800/30">
+                                        {Array.from({ length: psg.notes.length }, (_, sIdx) => {
+                                          const hasAnyOnString = meas.stampedTabSteps!.some(
+                                            st => st.notes && st.notes[sIdx]
+                                          );
+                                          return (
+                                            <div
+                                              key={sIdx}
+                                              className={`flex items-center ${
+                                                hasAnyOnString
+                                                  ? isPaperPreview
+                                                    ? 'text-slate-950 font-bold'
+                                                    : 'text-white font-bold'
+                                                  : 'text-slate-500'
+                                              }`}
+                                            >
+                                              <span className="w-5 shrink-0 text-[8px] opacity-75">
+                                                S{sIdx + 1}
+                                              </span>
+                                              <div className="flex-1 flex items-center justify-around">
+                                                {meas.stampedTabSteps!.map((st, stIdx) => {
+                                                  if (st.type === 'bar') {
+                                                    return (
+                                                      <span key={stIdx} className="px-0.5 opacity-60">
+                                                        |
+                                                      </span>
+                                                    );
+                                                  }
+                                                  const n = st.notes?.[sIdx];
+                                                  return (
+                                                    <span key={stIdx} className="px-1">
+                                                      {n ? formatTabNoteCell(n) : '─'}
+                                                    </span>
+                                                  );
+                                                })}
+                                              </div>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  )}
                                 </div>
-                              </div>
-                            )}
+                              )}
                           </div>
                         </div>
                       );
@@ -4178,6 +4491,185 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                   )}
                 </div>
 
+                {/* Multi-Bar Proportional Spanning Phrase Lane (grid-column: span K across Measures M..M+K-1) */}
+                {row.measures.some(
+                  m => m.stampedTabSteps && m.stampedTabSteps.length > 0 && (m.stampedPhraseSpanBars || 1) > 1
+                ) &&
+                  (scoreViewFilter === 'full' || scoreViewFilter === 'steel_arranger') && (
+                    <div className="flex items-stretch gap-2 pt-1">
+                      <div className="w-10 shrink-0" />
+                      <div
+                        className="flex-1 min-w-0 grid gap-2"
+                        style={{
+                          gridTemplateColumns: `repeat(${row.measures.length}, minmax(0, 1fr))`
+                        }}
+                      >
+                        {row.measures.map((meas, mIdx) => {
+                          if (!meas.stampedTabSteps || !meas.stampedTabSteps.length || (meas.stampedPhraseSpanBars || 1) <= 1) {
+                            return null;
+                          }
+                          const spanCols = Math.min(meas.stampedPhraseSpanBars || 2, row.measures.length - mIdx);
+                          const layerMode = meas.stampedLayerMode || 'both';
+                          // Partition stampedTabSteps by barlines so each spanned chart measure gets its proportional bar slice
+                          const barSlices: TabStep[][] = [[]];
+                          meas.stampedTabSteps.forEach(st => {
+                            if (st.type === 'bar') {
+                              barSlices.push([]);
+                            } else {
+                              barSlices[barSlices.length - 1].push(st);
+                            }
+                          });
+                          const nonEmptySlices = barSlices.filter(s => s.length > 0);
+                          const effectiveSlices =
+                            nonEmptySlices.length >= spanCols
+                              ? nonEmptySlices.slice(0, spanCols)
+                              : Array.from({ length: spanCols }, (_, idx) => nonEmptySlices[idx] || nonEmptySlices[0] || []);
+
+                          return (
+                            <div
+                              key={`span_phrase_${meas.id}`}
+                              data-testid={`nns-spanning-phrase-${meas.id}`}
+                              draggable={!isPaperPreview}
+                              onDragStart={e => {
+                                e.stopPropagation();
+                                setDraggedGripMeasureId(meas.id);
+                                setDraggedStampType('tab');
+                                e.dataTransfer.effectAllowed = 'move';
+                                e.dataTransfer.setData('text/plain', meas.id);
+                              }}
+                              onDragEnd={() => {
+                                setDraggedGripMeasureId(null);
+                                setDraggedStampType(null);
+                                setDragOverMeasureId(null);
+                              }}
+                              style={{
+                                gridColumn: `${mIdx + 1} / span ${spanCols}`
+                              }}
+                              className={`p-2 rounded-lg border font-mono text-[9.5px] space-y-1.5 cursor-grab active:cursor-grabbing ${
+                                isPaperPreview
+                                  ? 'bg-slate-50 border-slate-400 text-slate-950'
+                                  : 'bg-slate-950/95 border-amber-500/50 text-slate-100 shadow-md'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between border-b border-slate-800 pb-1">
+                                <span className={`font-bold ${isPaperPreview ? 'text-slate-900' : 'text-amber-300'}`}>
+                                  ⋮⋮ {meas.stampedTabLabel || 'Multi-Bar Phrase'} (Spans {spanCols} Bars: M{rIdx * 4 + mIdx + 1}–M{rIdx * 4 + mIdx + spanCols})
+                                </span>
+                                <div className="flex items-center gap-1 no-print">
+                                  {(['notation', 'tab', 'both'] as const).map(lMode => (
+                                    <button
+                                      key={lMode}
+                                      type="button"
+                                      onClick={() => {
+                                        const updated = doc.rows.map(r => ({
+                                          ...r,
+                                          measures: r.measures.map(m =>
+                                            m.id === meas.id ? { ...m, stampedLayerMode: lMode } : m
+                                          )
+                                        }));
+                                        updateDoc({ ...doc, rows: updated });
+                                      }}
+                                      className={`px-1.5 py-0.5 rounded text-[8.5px] font-bold border cursor-pointer ${
+                                        layerMode === lMode
+                                          ? 'bg-amber-500 text-slate-950 border-amber-300'
+                                          : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+                                      }`}
+                                    >
+                                      {lMode === 'notation' ? '𝄞 Notation' : lMode === 'tab' ? '⌗ Tab' : '𝄞+⌗ Both'}
+                                    </button>
+                                  ))}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const updated = doc.rows.map(r => ({
+                                        ...r,
+                                        measures: r.measures.map(m =>
+                                          m.id === meas.id
+                                            ? { ...m, stampedTabSteps: null, stampedPhraseSpanBars: undefined }
+                                            : m
+                                        )
+                                      }));
+                                      updateDoc({ ...doc, rows: updated });
+                                    }}
+                                    className="text-slate-400 hover:text-rose-400 font-bold px-1.5 cursor-pointer"
+                                    title="Remove multi-bar phrase"
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Proportional 1:1 Measure-Aligned Columns */}
+                              <div
+                                className="grid gap-2 divide-x divide-slate-800/60"
+                                style={{
+                                  gridTemplateColumns: `repeat(${spanCols}, minmax(0, 1fr))`
+                                }}
+                              >
+                                {effectiveSlices.map((barSteps, sliceIdx) => (
+                                  <div key={sliceIdx} className="px-1.5 first:pl-0 last:pr-0 space-y-1 min-w-0">
+                                    <div className="text-[8px] font-bold uppercase text-slate-400">
+                                      Bar {rIdx * 4 + mIdx + sliceIdx + 1}
+                                    </div>
+                                    {layerMode !== 'tab' && barSteps.length > 0 && (
+                                      <div className="py-0.5">
+                                        <StandardStaffEngraver
+                                          beats={convertTabStepsToEngravedBeats(barSteps, psg.notes.length).beats}
+                                          psg={psg}
+                                          clefMode="treble"
+                                          timeSig={doc.timeSig}
+                                          keySignatureRoot={doc.keyRoot}
+                                          paperMode={isPaperPreview}
+                                          compact={true}
+                                          columnWidth={42}
+                                          leftHeaderWidth={42}
+                                        />
+                                      </div>
+                                    )}
+                                    {layerMode !== 'notation' && (
+                                      <div className="overflow-x-auto studio-scroll">
+                                        <div className="inline-flex flex-col min-w-full divide-y divide-slate-800/30">
+                                          {Array.from({ length: psg.notes.length }, (_, sIdx) => {
+                                            const hasAny = barSteps.some(st => st.notes && st.notes[sIdx]);
+                                            return (
+                                              <div
+                                                key={sIdx}
+                                                className={`flex items-center ${
+                                                  hasAny
+                                                    ? isPaperPreview
+                                                      ? 'text-slate-950 font-bold'
+                                                      : 'text-amber-300 font-bold'
+                                                    : 'text-slate-500'
+                                                }`}
+                                              >
+                                                <span className="w-5 shrink-0 text-[8px] opacity-75">S{sIdx + 1}</span>
+                                                <div className="flex-1 flex items-center justify-around">
+                                                  {barSteps.map((st, stIdx) => {
+                                                    const n = st.notes?.[sIdx];
+                                                    return (
+                                                      <span key={stIdx} className="px-1">
+                                                        {n ? formatTabNoteCell(n) : '─'}
+                                                      </span>
+                                                    );
+                                                  })}
+                                                </div>
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {(row.rightMarginCue || row.modulationText) && <div className="w-24 shrink-0" />}
+                    </div>
+                  )}
+
                 {/* Stamped Row-Wide Tablature Lick (If present) */}
                 {row.stampedTabSteps && row.stampedTabSteps.length > 0 && (
                   <div
@@ -4189,9 +4681,31 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                   >
                     <div className="flex items-center justify-between font-bold text-[11px]">
                       <span className={isPaperPreview ? 'text-slate-900' : 'text-amber-300'}>
-                        🎵 Row Tablature Staff ({row.stampedTabSteps.length} steps)
+                        🎵 Row Phrase Staff ({row.stampedTabSteps.length} steps)
                       </span>
-                      <div className="flex items-center gap-2 no-print">
+                      <div className="flex items-center gap-1.5 no-print">
+                        {(['notation', 'tab', 'both'] as const).map(lMode => {
+                          const curLayer = row.stampedLayerMode || 'both';
+                          return (
+                            <button
+                              key={lMode}
+                              type="button"
+                              onClick={() => {
+                                const updated = doc.rows.map(r =>
+                                  r.id === row.id ? { ...r, stampedLayerMode: lMode } : r
+                                );
+                                updateDoc({ ...doc, rows: updated });
+                              }}
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold border cursor-pointer ${
+                                curLayer === lMode
+                                  ? 'bg-amber-500 text-slate-950 border-amber-300'
+                                  : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+                              }`}
+                            >
+                              {lMode === 'notation' ? '𝄞 Notation' : lMode === 'tab' ? '⌗ Tab' : '𝄞+⌗ Both'}
+                            </button>
+                          );
+                        })}
                         {onSendToTabWriter && (
                           <button
                             type="button"
@@ -4222,47 +4736,51 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                       </div>
                     </div>
                     {/* Synchronized Standard Staff Notation for Row Tablature Lick */}
-                    <div className="py-1">
-                      <StandardStaffEngraver
-                        beats={convertTabStepsToEngravedBeats(row.stampedTabSteps!, psg.notes.length).beats}
-                        psg={psg}
-                        clefMode="grand"
-                        timeSig={doc.timeSig}
-                        keySignatureRoot={doc.keyRoot}
-                        paperMode={isPaperPreview}
-                        compact={true}
-                        columnWidth={52}
-                      />
-                    </div>
-                    <div className="overflow-x-auto studio-scroll py-1 text-[10px]">
-                      <div className="inline-flex flex-col min-w-full">
-                        {Array.from({ length: psg.notes.length }, (_, sIdx) => (
-                          <div key={sIdx} className="flex items-center border-b border-slate-800/30 py-0.2">
-                            <span className="w-8 shrink-0 opacity-75 font-bold">S{sIdx + 1}</span>
-                            <div className="flex items-center gap-3">
-                              {row.stampedTabSteps!.map((st, sStepIdx) => {
-                                if (st.type === 'bar') return <span key={sStepIdx} className="opacity-60">|</span>;
-                                const cell = st.notes?.[sIdx];
-                                return (
-                                  <span
-                                    key={sStepIdx}
-                                    className={`w-8 text-center ${
-                                      cell
-                                        ? isPaperPreview
-                                          ? 'text-slate-950 font-extrabold'
-                                          : 'text-amber-300 font-extrabold'
-                                        : 'opacity-40'
-                                    }`}
-                                  >
-                                    {cell ? formatTabNoteCell(cell) : '───'}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        ))}
+                    {(row.stampedLayerMode || 'both') !== 'tab' && (
+                      <div className="py-1">
+                        <StandardStaffEngraver
+                          beats={convertTabStepsToEngravedBeats(row.stampedTabSteps!, psg.notes.length).beats}
+                          psg={psg}
+                          clefMode="grand"
+                          timeSig={doc.timeSig}
+                          keySignatureRoot={doc.keyRoot}
+                          paperMode={isPaperPreview}
+                          compact={true}
+                          columnWidth={52}
+                        />
                       </div>
-                    </div>
+                    )}
+                    {(row.stampedLayerMode || 'both') !== 'notation' && (
+                      <div className="overflow-x-auto studio-scroll py-1 text-[10px]">
+                        <div className="inline-flex flex-col min-w-full">
+                          {Array.from({ length: psg.notes.length }, (_, sIdx) => (
+                            <div key={sIdx} className="flex items-center border-b border-slate-800/30 py-0.2">
+                              <span className="w-8 shrink-0 opacity-75 font-bold">S{sIdx + 1}</span>
+                              <div className="flex items-center gap-3">
+                                {row.stampedTabSteps!.map((st, sStepIdx) => {
+                                  if (st.type === 'bar') return <span key={sStepIdx} className="opacity-60">|</span>;
+                                  const cell = st.notes?.[sIdx];
+                                  return (
+                                    <span
+                                      key={sStepIdx}
+                                      className={`w-8 text-center ${
+                                        cell
+                                          ? isPaperPreview
+                                            ? 'text-slate-950 font-extrabold'
+                                            : 'text-amber-300 font-extrabold'
+                                          : 'opacity-40'
+                                      }`}
+                                    >
+                                      {cell ? formatTabNoteCell(cell) : '───'}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 

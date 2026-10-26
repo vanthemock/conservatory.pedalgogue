@@ -26,6 +26,7 @@ interface PickingDrillsViewProps {
   theme: 'light' | 'dark';
   onAuditionExercise: (ex: RightHandExercise) => void;
   onStampExerciseToTab: (ex: RightHandExercise) => void;
+  onStampExerciseToChart?: (ex: RightHandExercise) => void;
   onPlayMetronomeTick: () => void;
 }
 
@@ -35,6 +36,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
   theme,
   onAuditionExercise,
   onStampExerciseToTab,
+  onStampExerciseToChart,
   onPlayMetronomeTick
 }) => {
   const [view, setView] = React.useState<'setup' | 'gallery'>('setup');
@@ -57,6 +59,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
   const [isRunning, setIsRunning] = React.useState<boolean>(false);
   const [isPaused, setIsPaused] = React.useState<boolean>(false);
   const [isMobileSetupOpen, setIsMobileSetupOpen] = React.useState<boolean>(false);
+  const [isMaximizedSheet, setIsMaximizedSheet] = React.useState<boolean>(false);
   const layout = useModuleLayout('pedalgogue_layout_picking_v1', DEFAULT_PICKING_LAYOUT);
 
   const timePerDrillSec = Math.max(5, Math.round((totalMins * 60) / numDrills));
@@ -332,27 +335,43 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
           )}
         </div>
 
-        <div className="inline-flex rounded-sm bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            onClick={() => setView('setup')}
-            title="Active Workout & Drills: Run timed right-hand picking permutation workouts with metronome and auto-advance"
-            className={`px-3 py-1 rounded-sm font-bold cursor-pointer ${
-              view === 'setup' ? 'bg-orange-600 text-white shadow' : 'text-slate-300 hover:text-white'
+            data-testid="picking-maximize-sheet-btn"
+            onClick={() => setIsMaximizedSheet(prev => !prev)}
+            title="Maximize roll sheet canvas while keeping a compact 1-line Fret / Tempo / Play bar at the top"
+            className={`px-2.5 py-1 rounded-md border text-xs font-mono font-bold transition-colors cursor-pointer ${
+              isMaximizedSheet
+                ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
+                : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200'
             }`}
           >
-            Workout
+            {isMaximizedSheet ? '✕ Exit Maximize' : '⛶ Maximize Sheet'}
           </button>
-          <button
-            type="button"
-            onClick={() => setView('gallery')}
-            title="Permutation Gallery: Browse all 24 4-string and 120 5-string picking patterns to build a custom playlist"
-            className={`px-3 py-1 rounded-sm font-bold cursor-pointer ${
-              view === 'gallery' ? 'bg-orange-600 text-white shadow' : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            Gallery
-          </button>
+
+          <div className="inline-flex rounded-sm bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
+            <button
+              type="button"
+              onClick={() => setView('setup')}
+              title="Active Workout & Drills: Run timed right-hand picking permutation workouts with metronome and auto-advance"
+              className={`px-3 py-1 rounded-sm font-bold cursor-pointer ${
+                view === 'setup' ? 'bg-orange-600 text-white shadow' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Workout
+            </button>
+            <button
+              type="button"
+              onClick={() => setView('gallery')}
+              title="Permutation Gallery: Browse all 24 4-string and 120 5-string picking patterns to build a custom playlist"
+              className={`px-3 py-1 rounded-sm font-bold cursor-pointer ${
+                view === 'gallery' ? 'bg-orange-600 text-white shadow' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Gallery
+            </button>
+          </div>
         </div>
       </div>
 
@@ -468,6 +487,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
       ) : (
         /* Workout & Drills View */
         <div className="space-y-4">
+          {!isMaximizedSheet && (
           <div
             data-testid="picking-drill-setup-drawer"
             className={`${
@@ -627,6 +647,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
               </div>
             </div>
           </div>
+          )}
 
           {/* Transport & Active Visual */}
           <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
@@ -713,6 +734,17 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                 >
                   + Tab
                 </button>
+                {onStampExerciseToChart && (
+                  <button
+                    type="button"
+                    data-testid="picking-stamp-chart-btn"
+                    onClick={() => onStampExerciseToChart(ex1)}
+                    title="Send this picking permutation to Chart Writer via Universal Stamp Target Picker"
+                    className="min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-sm bg-slate-800 hover:bg-slate-700 border border-emerald-500/40 text-xs font-bold text-emerald-300 cursor-pointer"
+                  >
+                    + Chart
+                  </button>
+                )}
               </div>
             </div>
 

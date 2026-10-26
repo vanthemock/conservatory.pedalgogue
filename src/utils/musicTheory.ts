@@ -172,6 +172,40 @@ export const CHORD_TYPES: Record<string, { name: string; symbol: string }> = {
   '7alt': { name: 'Altered Dominant (7alt)', symbol: '7alt' }
 };
 
+export const CHORD_FORMULAS: Record<string, { formula: string; intervals: string[] }> = {
+  M: { formula: '1 – 3 – 5', intervals: ['1', '3', '5'] },
+  m: { formula: '1 – ♭3 – 5', intervals: ['1', '♭3', '5'] },
+  dom7: { formula: '1 – 3 – 5 – ♭7', intervals: ['1', '3', '5', '♭7'] },
+  M7: { formula: '1 – 3 – 5 – 7', intervals: ['1', '3', '5', '7'] },
+  m7: { formula: '1 – ♭3 – 5 – ♭7', intervals: ['1', '♭3', '5', '♭7'] },
+  '6': { formula: '1 – 3 – 5 – 6', intervals: ['1', '3', '5', '6'] },
+  m6: { formula: '1 – ♭3 – 5 – 6', intervals: ['1', '♭3', '5', '6'] },
+  '6/9': { formula: '1 – 3 – 5 – 6 – 9', intervals: ['1', '3', '5', '6', '9'] },
+  'm6/9': { formula: '1 – ♭3 – 5 – 6 – 9', intervals: ['1', '♭3', '5', '6', '9'] },
+  dom9: { formula: '1 – 3 – 5 – ♭7 – 9', intervals: ['1', '3', '5', '♭7', '9'] },
+  maj9: { formula: '1 – 3 – 5 – 7 – 9', intervals: ['1', '3', '5', '7', '9'] },
+  m9: { formula: '1 – ♭3 – 5 – ♭7 – 9', intervals: ['1', '♭3', '5', '♭7', '9'] },
+  m11: { formula: '1 – ♭3 – 5 – ♭7 – 9 – 11', intervals: ['1', '♭3', '5', '♭7', '9', '11'] },
+  dom13: { formula: '1 – 3 – 5 – ♭7 – 9 – 13', intervals: ['1', '3', '5', '♭7', '9', '13'] },
+  maj13: { formula: '1 – 3 – 5 – 7 – 9 – 13', intervals: ['1', '3', '5', '7', '9', '13'] },
+  m13: { formula: '1 – ♭3 – 5 – ♭7 – 9 – 13', intervals: ['1', '♭3', '5', '♭7', '9', '13'] },
+  m7b5: { formula: '1 – ♭3 – ♭5 – ♭7', intervals: ['1', '♭3', '♭5', '♭7'] },
+  dim7: { formula: '1 – ♭3 – ♭5 – °7', intervals: ['1', '♭3', '♭5', '°7'] },
+  dim: { formula: '1 – ♭3 – ♭5', intervals: ['1', '♭3', '♭5'] },
+  aug: { formula: '1 – 3 – ♯5', intervals: ['1', '3', '♯5'] },
+  'm(maj7)': { formula: '1 – ♭3 – 5 – 7', intervals: ['1', '♭3', '5', '7'] },
+  '7sus4': { formula: '1 – 4 – 5 – ♭7', intervals: ['1', '4', '5', '♭7'] },
+  '13sus4': { formula: '1 – 4 – 5 – ♭7 – 9 – 13', intervals: ['1', '4', '5', '♭7', '9', '13'] },
+  maj7s11: { formula: '1 – 3 – 5 – 7 – ♯11', intervals: ['1', '3', '5', '7', '♯11'] },
+  maj7s5: { formula: '1 – 3 – ♯5 – 7', intervals: ['1', '3', '♯5', '7'] },
+  '7b5': { formula: '1 – 3 – ♭5 – ♭7', intervals: ['1', '3', '♭5', '♭7'] },
+  '7s5': { formula: '1 – 3 – ♯5 – ♭7', intervals: ['1', '3', '♯5', '♭7'] },
+  '7b9': { formula: '1 – 3 – 5 – ♭7 – ♭9', intervals: ['1', '3', '5', '♭7', '♭9'] },
+  '7s9': { formula: '1 – 3 – 5 – ♭7 – ♯9', intervals: ['1', '3', '5', '♭7', '♯9'] },
+  '7s11': { formula: '1 – 3 – 5 – ♭7 – ♯11', intervals: ['1', '3', '5', '♭7', '♯11'] },
+  '7alt': { formula: '1 – 3 – ♭7 – ♭9/♯9 – ♭5/♯5', intervals: ['1', '3', '♭7', '♭9/♯9', '♭5/♯5'] }
+};
+
 export const SCALE_TYPES: Record<string, { name: string }> = {
   ionian: { name: 'Major (Ionian)' },
   mixolydian: { name: 'Mixolydian (Dominant 7)' },
@@ -1562,12 +1596,47 @@ export function getStepBeatLength(step: TabStep, rhythmEnabled = true): number {
   return (def?.beats || 1.0) * (step.dotted ? 1.5 : 1.0) * (step.triplet ? (2/3) : 1.0);
 }
 
+export const SUPPORTED_TIME_SIGNATURES: { value: string; label: string }[] = [
+  { value: '4/4', label: '4/4 (Common)' },
+  { value: '2/4', label: '2/4 (Country Cut)' },
+  { value: '2/2', label: '2/2 (Cut Time)' },
+  { value: '3/4', label: '3/4 (Waltz)' },
+  { value: '3/8', label: '3/8 (Simple Triple)' },
+  { value: '6/8', label: '6/8 (Compound Duple)' },
+  { value: '9/8', label: '9/8 (Compound Triple)' },
+  { value: '12/8', label: '12/8 (Slow Blues / Shuffle)' },
+  { value: '5/4', label: '5/4 (Odd 3+2)' },
+  { value: '7/8', label: '7/8 (Odd 2+2+3)' }
+];
+
 export function getBeatsPerMeasure(timeSig = '4/4'): number {
-  if (timeSig === '3/4') return 3.0;
-  if (timeSig === '6/8') return 3.0; // 6 eighth notes = 3 quarter-note beats
-  if (timeSig === '2/4') return 2.0;
-  return 4.0;
+  switch (timeSig) {
+    case '2/4':
+      return 2.0;
+    case '2/2':
+      return 4.0;
+    case '3/4':
+      return 3.0;
+    case '3/8':
+      return 1.5;
+    case '6/8':
+      return 3.0; // 6 eighth notes = 3 quarter-note beats
+    case '9/8':
+      return 4.5; // 9 eighth notes = 4.5 quarter-note beats
+    case '12/8':
+      return 6.0; // 12 eighth notes = 6 quarter-note beats
+    case '5/4':
+      return 5.0;
+    case '7/8':
+      return 3.5; // 7 eighth notes = 3.5 quarter-note beats
+    case '4/4':
+    default:
+      return 4.0;
+  }
 }
+
+export const getMeasureCapacityBeats = getBeatsPerMeasure;
+export const getStepBeatValue = getStepBeatLength;
 
 export function applyAutoBarlines(
   steps: TabStep[],
@@ -1575,10 +1644,15 @@ export function applyAutoBarlines(
   timeSig = '4/4',
   autoBar = true,
   rhythmEnabled = true,
-  defaultDuration: 'w' | 'h' | 'q' | '8' | '16' = 'q'
+  defaultDuration: 'w' | 'h' | 'q' | '8' | '16' = 'q',
+  pickupBeats = 0
 ): { steps: TabStep[]; cursorIdx: number } {
   if (!autoBar) return { steps, cursorIdx };
   const maxBeats = getBeatsPerMeasure(timeSig);
+  const validPickup =
+    pickupBeats > 0.05 && pickupBeats < maxBeats - 0.05
+      ? Math.round(pickupBeats * 8) / 8
+      : 0;
   const nonBarSteps = steps.filter(s => s.type !== 'bar');
   if (nonBarSteps.length === 0) {
     return { steps: [{ type: 'note', duration: defaultDuration, notes: {} }], cursorIdx: 0 };
@@ -1596,14 +1670,20 @@ export function applyAutoBarlines(
 
   const rebuilt: TabStep[] = [];
   let accumBeats = 0;
+  let isInPickupMeasure = validPickup > 0;
+  let currentTargetCapacity = isInPickupMeasure ? validPickup : maxBeats;
   let newCursorIdx = 0;
 
   nonBarSteps.forEach((st, nbIdx) => {
     const stepBeats = getStepBeatLength(st, rhythmEnabled);
     // If adding this step exceeds the measure capacity and we already have beats in the current bar, insert a barline before it
-    if (accumBeats > 0 && accumBeats + stepBeats > maxBeats + 0.01) {
+    if (accumBeats > 0 && accumBeats + stepBeats > currentTargetCapacity + 0.01) {
       rebuilt.push({ type: 'bar' });
       accumBeats = 0;
+      if (isInPickupMeasure) {
+        isInPickupMeasure = false;
+        currentTargetCapacity = maxBeats;
+      }
     }
     const placedIdx = rebuilt.length;
     rebuilt.push(st);
@@ -1613,9 +1693,16 @@ export function applyAutoBarlines(
     accumBeats += stepBeats;
     // If this step completes a full measure and there are more steps after it (or it's not an empty trailing cursor step), insert a barline
     const isHasContent = st.type === 'rest' || Object.keys(st.notes || {}).length > 0;
-    if (accumBeats >= maxBeats - 0.01 && (nbIdx < nonBarSteps.length - 1 || isHasContent)) {
+    if (
+      accumBeats >= currentTargetCapacity - 0.01 &&
+      (nbIdx < nonBarSteps.length - 1 || isHasContent)
+    ) {
       rebuilt.push({ type: 'bar' });
       accumBeats = 0;
+      if (isInPickupMeasure) {
+        isInPickupMeasure = false;
+        currentTargetCapacity = maxBeats;
+      }
     }
   });
 

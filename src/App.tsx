@@ -66,6 +66,7 @@ import { HandbookModal } from './components/modals/HandbookModal';
 import { TermsModal } from './components/modals/TermsModal';
 import { StudioCommandModal } from './components/StudioCommandModal';
 import { InteractiveStudioTourModal, TourLiveDemoPayload } from './components/modals/InteractiveStudioTourModal';
+import { ChartStampTargetModal, UniversalChartStampPayload } from './components/modals/ChartStampTargetModal';
 import { WorkflowPipelineBar } from './components/WorkflowPipelineBar';
 import {
   ConsoleLayoutMode,
@@ -166,7 +167,6 @@ export default function App() {
   const [isMobileMode, setIsMobileMode] = React.useState<boolean>(() => {
     return typeof window !== 'undefined' && window.innerWidth < 768;
   });
-  const [isMusicStandMode, setIsMusicStandMode] = React.useState<boolean>(false);
   const [mobileFretboardMode, setMobileFretboardMode] = React.useState<MobileFretboardMode>(() => {
     return typeof window !== 'undefined' && window.innerWidth < 768 ? 'pocket' : 'scroll';
   });
@@ -210,6 +210,7 @@ export default function App() {
   const [isHandbookOpen, setIsHandbookOpen] = React.useState<boolean>(false);
   const [isTermsOpen, setIsTermsOpen] = React.useState<boolean>(false);
   const [isCommandModalOpen, setIsCommandModalOpen] = React.useState<boolean>(false);
+  const [chartStampModalPayload, setChartStampModalPayload] = React.useState<UniversalChartStampPayload | null>(null);
   const [showTutorialBanner, setShowTutorialBanner] = React.useState<boolean>(false);
   const [tourStep, setTourStep] = React.useState<number>(0);
   const [densityMode, setDensityMode] = React.useState<WorkspaceDensityMode>(() => {
@@ -370,13 +371,13 @@ export default function App() {
 
   React.useEffect(() => {
     document.body.classList.toggle('mobile-mode-active', isMobileMode || pedalDockVisible);
-    document.body.classList.toggle('music-stand-mode', isMusicStandMode);
     if (!pedalDockVisible && !isMobileMode) {
       document.documentElement.style.setProperty('--pg-dock-height', '0px');
+      document.body.style.setProperty('--pg-dock-offset', '0px');
     }
-  }, [isMobileMode, pedalDockVisible, isMusicStandMode]);
+  }, [isMobileMode, pedalDockVisible]);
 
-  // Global keyboard shortcuts for Workstation Mode switching (Alt+1..8), Command Search (Ctrl+K), and Handbook (?)
+  // Global keyboard shortcuts for Workstation Mode switching (Alt+1..8), Command Search (Ctrl+K), Handbook (?), and Grip Lab Clear (Esc/Backspace)
   React.useEffect(() => {
     const onGlobalKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -385,8 +386,32 @@ export default function App() {
         return;
       }
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
         return;
+      }
+      if (
+        (e.key === 'Escape' || e.key === 'Backspace') &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !isCommandModalOpen &&
+        !isHandbookOpen &&
+        !isCopedentStudioOpen &&
+        !chartStampModalPayload &&
+        (activeMode === 'gripanalyzer' || Object.keys(selectedGripStrings).length > 0)
+      ) {
+        if (Object.keys(selectedGripStrings).length > 0 || activeLensChord) {
+          e.preventDefault();
+          setSelectedGripStrings({});
+          setActiveLensChord(null);
+          setActiveGripOverride(null);
+          return;
+        }
       }
       if (e.key === '?' && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
@@ -412,7 +437,16 @@ export default function App() {
     };
     window.addEventListener('keydown', onGlobalKey);
     return () => window.removeEventListener('keydown', onGlobalKey);
-  }, [selectedGripStrings, highlightedFret]);
+  }, [
+    selectedGripStrings,
+    highlightedFret,
+    activeMode,
+    activeLensChord,
+    isCommandModalOpen,
+    isHandbookOpen,
+    isCopedentStudioOpen,
+    chartStampModalPayload
+  ]);
 
   const handleTrainerAuditionNote = React.useCallback((noteObj: any) => {
     soundEngine.playNote(noteObj);
@@ -641,69 +675,14 @@ export default function App() {
     );
   };
 
-  // Stamp any grip from Chords, Scales, Grip Lab, or MIDI Converter directly into Chart Writer
+  // Stamp any grip from Chords, Scales, Grip Lab, Fretboard, or MIDI Converter via Universal Stamp Target Picker (#chartStampTargetModal)
   const handleStampGripToChart = (entry: GripCandidate, label?: string) => {
-    try {
-      const raw = localStorage.getItem('pedalgogue_nns_chart_v2');
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed && Array.isArray(parsed.rows) && parsed.rows.length > 0) {
-        const keyPC = Note.pitchClassFromName(parsed.keyRoot || rootNote);
-        const degMap: Record<number, string> = {
-          0: '1', 1: 'b2', 2: '2', 3: 'b3', 4: '3', 5: '4',
-          6: '#4', 7: '5', 8: 'b6', 9: '6', 10: 'b7', 11: '7'
-        };
-        const qualMap: Record<string, string> = {
-          M: '', m: '-', dom7: '7', M7: 'Δ', m7: '-7', '6': '6', m6: '-6',
-          dom9: '9', maj9: 'Δ9', m9: '-9', m7b5: 'ø', dim7: '°7', aug: '+'
-        };
-        const chObj = entry.chord;
-        let deg = '1';
-        let qual = '';
-        if (chObj) {
-          const rPC = Note.pitchClassFromName(chObj.rootName);
-          const rel = (((rPC - keyPC) % 12) + 12) % 12;
-          deg = degMap[rel] || '1';
-          qual = qualMap[chObj.type] !== undefined ? qualMap[chObj.type] : '';
-        }
-
-        const stampedGrip = {
-          fret: entry.fret,
-          isSlant: Boolean(entry.isSlant),
-          mechList: entry.mechList || [],
-          mechLabel: entry.mechLabel || 'Open',
-          strings: entry.strings || [],
-          stringFrets: entry.stringFrets,
-          notesSummary: `F${entry.fret} (${entry.mechLabel || 'Open'})`,
-          customLabel: label || chObj?.name || `F${entry.fret} ${entry.mechLabel || 'Open'}`
-        };
-
-        // Find first measure without a stampedGrip, or fallback to first measure of first row
-        let stamped = false;
-        for (const r of parsed.rows) {
-          for (const m of r.measures || []) {
-            if (!m.stampedGrip) {
-              m.stampedGrip = stampedGrip;
-              if (chObj && m.chords?.[0]) {
-                m.chords[0].degree = deg;
-                m.chords[0].quality = qual;
-              }
-              stamped = true;
-              break;
-            }
-          }
-          if (stamped) break;
-        }
-        if (!stamped && parsed.rows[0]?.measures?.[0]) {
-          parsed.rows[0].measures[0].stampedGrip = stampedGrip;
-        }
-        localStorage.setItem('pedalgogue_nns_chart_v2', JSON.stringify(parsed));
-      }
-    } catch (e) {}
-    setActiveMode('nnschart');
-    showToast(
-      `Stamped ${label || `Fret ${entry.fret} (${entry.mechLabel})`} to Chart Writer`,
-      { label: 'View in Chart Writer →', targetMode: 'nnschart' }
-    );
+    setChartStampModalPayload({
+      kind: 'grip',
+      grip: entry,
+      chordLabel: label || entry.chord?.name,
+      sourceMode: activeMode
+    });
   };
 
   // Strum scale run
@@ -1588,17 +1567,6 @@ export default function App() {
           setScaleType(st);
           setHighlightedPocketFrets([]);
         }}
-        isMusicStandMode={isMusicStandMode}
-        onToggleMusicStandMode={() => {
-          setIsMusicStandMode(prev => {
-            const next = !prev;
-            if (next) {
-              setPedalDockVisible(true);
-              setMobileActiveBay('none');
-            }
-            return next;
-          });
-        }}
       />
 
       <main className="max-w-[1640px] mx-auto px-4 sm:px-6 pt-2.5 space-y-2.5">
@@ -1652,7 +1620,7 @@ export default function App() {
         {/* Unified Workstation Surface (Top-to-Bottom Mental Workflow: Step 1 Target Harmony -> Step 2 Neck & Pedals -> Step 3 Active Tool) */}
         <div className="space-y-2.5">
           {/* STEP 1: Target Chord / Scale Selector Placed ABOVE the Fretboard */}
-          {activeMode !== 'quiz' && !isMusicStandMode && (
+          {activeMode !== 'quiz' && (
             <ThreeBayConsole
               sectionFilter="target_harmony_only"
               currentNeck={currentNeck}
@@ -2040,6 +2008,12 @@ export default function App() {
             onTransportToChart={() => {
               handleStampGripToChart(getActiveContextualSelectionCandidate());
             }}
+            onClearGrip={() => {
+              setSelectedGripStrings({});
+              setActiveLensChord(null);
+              setActiveGripOverride(null);
+              showToast('Cleared selected grip notes on fretboard');
+            }}
             progressionCount={progressionSlots.length}
             tabStepCount={tabNoteStepCount}
             isAudioPlayingPulse={isAudioPlayingPulse}
@@ -2077,7 +2051,7 @@ export default function App() {
           )}
 
           {/* Progressive-Disclosure Roles, Pulls, Tuning & Steel Glossary Drawer (Below Pedal Bay) */}
-          {activeMode !== 'quiz' && !isMusicStandMode && (
+          {activeMode !== 'quiz' && (
             <ThreeBayConsole
               sectionFilter="roles_tuning_only"
               defaultRolesCollapsed={densityMode === 'focused'}
@@ -2304,71 +2278,14 @@ export default function App() {
                     showToast('Exported voice-led progression to Tab Writer!');
                   }}
                   onExportToChart={path => {
-                    const keyPC = Note.pitchClassFromName(rootNote);
-                    const degMap: Record<number, string> = {
-                      0: '1', 1: 'b2', 2: '2', 3: 'b3', 4: '3', 5: '4',
-                      6: '#4', 7: '5', 8: 'b6', 9: '6', 10: 'b7', 11: '7'
-                    };
-                    const qualMap: Record<string, string> = {
-                      M: '', m: '-', dom7: '7', M7: 'Δ', m7: '-7', '6': '6', m6: '-6',
-                      dom9: '9', maj9: 'Δ9', m9: '-9', m7b5: 'ø', dim7: '°7', aug: '+'
-                    };
-                    const measures = path.map((entry, idx) => {
-                      const slot = progressionSlots[idx] || { root: rootNote, type: 'M', bass: 'any' };
-                      const rootPC = Note.pitchClassFromName(slot.root);
-                      const rel = ((rootPC - keyPC) % 12 + 12) % 12;
-                      const deg = degMap[rel] || '1';
-                      const qual = qualMap[slot.type] !== undefined ? qualMap[slot.type] : slot.type;
-                      return {
-                        id: `m_prog_${Date.now()}_${idx}`,
-                        chords: [
-                          {
-                            id: `c_prog_${Date.now()}_${idx}`,
-                            degree: deg,
-                            quality: qual
-                          }
-                        ],
-                        stampedGrip: {
-                          fret: entry.fret,
-                          mechList: entry.mechList || [],
-                          mechLabel: entry.mechLabel || 'Open',
-                          strings: entry.strings || [],
-                          stringFrets: entry.stringFrets,
-                          notesSummary: `F${entry.fret} (${entry.mechLabel})`,
-                          customLabel: entry.chord?.name || `${deg}${qual}`
-                        }
-                      };
-                    });
-
-                    const rows = [];
-                    for (let i = 0; i < measures.length; i += 4) {
-                      rows.push({
-                        id: `row_prog_${Date.now()}_${i}`,
-                        sectionBadge: i === 0 ? 'V' : '',
-                        sectionUnderline: i === 0,
-                        rightMarginCue: i === 0 ? 'Voice-Led Path' : '',
-                        measures: measures.slice(i, i + 4)
-                      });
-                    }
-
-                    const chartDoc = {
-                      id: `chart_prog_${Date.now()}`,
-                      title: 'Progression Lab Voice-Led Chart',
-                      subtitle: `Optimized Bar-Travel Path in Key of (${rootNote})`,
+                    setChartStampModalPayload({
+                      kind: 'progression',
+                      slots: progressionSlots,
+                      grips: path,
                       keyRoot: rootNote,
-                      timeSig: '4/4',
                       bpm: progBpm,
-                      feelText: 'Voice-Led Steel Arrangement',
-                      referenceSong: 'Generated from Progression Lab',
-                      pickupBoxText: '"1 2 3 4" Steel Lead-In',
-                      rows
-                    };
-
-                    try {
-                      localStorage.setItem('pedalgogue_nns_chart_v2', JSON.stringify(chartDoc));
-                    } catch (e) {}
-                    setActiveMode('nnschart');
-                    showToast('Sent voice-led progression & grips to Chart Writer!');
+                      sourceMode: 'progression'
+                    });
                   }}
                   onSelectGrip={g => {
                     const act: Record<string, boolean> = {};
@@ -2484,51 +2401,15 @@ export default function App() {
                         : tabWriterState.steps;
                     const stampLabel =
                       payload?.label || tabWriterState.title || 'Stamped Tab Lick';
-                    const targetSpec = payload?.targetSpec || 'auto';
-
-                    try {
-                      const raw = localStorage.getItem('pedalgogue_nns_chart_v2');
-                      const parsed = raw
-                        ? JSON.parse(raw)
-                        : JSON.parse(JSON.stringify(DEFAULT_CHART));
-                      if (parsed && Array.isArray(parsed.rows) && parsed.rows.length > 0) {
-                        if (targetSpec.startsWith('meas:')) {
-                          const parts = targetSpec.split(':');
-                          const rIdx = parseInt(parts[1] || '0', 10);
-                          const mIdx = parseInt(parts[2] || '0', 10);
-                          if (parsed.rows[rIdx]?.measures?.[mIdx]) {
-                            parsed.rows[rIdx].measures[mIdx].stampedTabSteps = JSON.parse(
-                              JSON.stringify(stepsToStamp)
-                            );
-                            parsed.rows[rIdx].measures[mIdx].stampedTabLabel = stampLabel;
-                          }
-                        } else if (targetSpec.startsWith('row:')) {
-                          const parts = targetSpec.split(':');
-                          const rIdx = parseInt(parts[1] || '0', 10);
-                          if (parsed.rows[rIdx]) {
-                            parsed.rows[rIdx].stampedTabSteps = JSON.parse(
-                              JSON.stringify(stepsToStamp)
-                            );
-                            parsed.rows[rIdx].stampedTabLabel = stampLabel;
-                          }
-                        } else {
-                          // Auto target: stamp into row 0 and measure 0
-                          parsed.rows[0].stampedTabSteps = JSON.parse(
-                            JSON.stringify(stepsToStamp)
-                          );
-                          parsed.rows[0].stampedTabLabel = stampLabel;
-                          if (parsed.rows[0].measures?.[0]) {
-                            parsed.rows[0].measures[0].stampedTabSteps = JSON.parse(
-                              JSON.stringify(stepsToStamp)
-                            );
-                            parsed.rows[0].measures[0].stampedTabLabel = stampLabel;
-                          }
-                        }
-                        localStorage.setItem('pedalgogue_nns_chart_v2', JSON.stringify(parsed));
-                      }
-                    } catch (e) {}
-                    setActiveMode('nnschart');
-                    showToast(`Stamped "${stampLabel}" (${stepsToStamp.length} steps) into Chart Writer!`);
+                    setChartStampModalPayload({
+                      kind: 'tab',
+                      steps: stepsToStamp,
+                      label: stampLabel,
+                      keySignature: rootNote,
+                      layerMode: payload?.layerMode || 'both',
+                      initialTargetSpec: payload?.targetSpec || 'auto',
+                      sourceMode: 'tabwriter'
+                    });
                   }}
                 />
               ) : activeMode === 'righthand' ? (
@@ -2577,6 +2458,36 @@ export default function App() {
                     nextSteps.push({ type: 'bar' });
                     setTabWriterState({ ...tabWriterState, steps: nextSteps, cursorIdx: nextSteps.length - 1 });
                     showToast(`Stamped Permutation #${ex.exerciseNumber} to Tab!`);
+                  }}
+                  onStampExerciseToChart={ex => {
+                    const notesAtFret = psg.getNotesAt(highlightedFret);
+                    const drillSteps: TabStep[] = ex.permutation.map((strNum, idx) => {
+                      const sIdx = strNum - 1;
+                      const d = notesAtFret[sIdx];
+                      const finger = ex.fingering?.[idx] || '';
+                      return {
+                        type: 'note',
+                        duration: '8',
+                        chordLabel: idx === 0 ? `Perm #${ex.exerciseNumber}` : finger,
+                        notes: {
+                          [sIdx]: {
+                            fret: highlightedFret,
+                            mechs: Object.keys(psg.actuated).filter(m => psg.actuated[m] && psg.pedals[m]?.[sIdx]),
+                            art: 'pluck',
+                            tie: false,
+                            midi: d?.note?.num || 60
+                          }
+                        }
+                      };
+                    });
+                    setChartStampModalPayload({
+                      kind: 'tab',
+                      steps: drillSteps,
+                      label: `Perm #${ex.exerciseNumber} (${ex.fingering.join('·')})`,
+                      keySignature: rootNote,
+                      layerMode: 'both',
+                      sourceMode: 'righthand'
+                    });
                   }}
                   onPlayMetronomeTick={() => soundEngine.playMetronomeClick()}
                 />
@@ -2776,6 +2687,25 @@ export default function App() {
           setShowTutorialBanner(true);
         }}
       />
+
+      {chartStampModalPayload && (
+        <ChartStampTargetModal
+          payload={chartStampModalPayload}
+          onClose={() => setChartStampModalPayload(null)}
+          onCompleteStamp={({ openChartWriter, toastMessage }) => {
+            setChartStampModalPayload(null);
+            if (openChartWriter) {
+              setActiveMode('nnschart');
+              showToast(toastMessage);
+            } else {
+              showToast(toastMessage, {
+                label: 'Open Chart Writer ➔',
+                targetMode: 'nnschart'
+              });
+            }
+          }}
+        />
+      )}
 
       <InteractiveStudioTourModal
         isOpen={showTutorialBanner}

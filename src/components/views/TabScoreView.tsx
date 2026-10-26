@@ -1,5 +1,5 @@
 import React from 'react';
-import { TabStep, TabWriterState } from '../../types/pedalSteel';
+import { TabStep, TabWriterState, NotationStampLayerMode } from '../../types/pedalSteel';
 import {
   Note,
   PedalSteelGuitar,
@@ -8,7 +8,10 @@ import {
   formatTabNoteCell,
   getStepRhythmCode,
   formatAsciiTabString,
-  applyAutoBarlines
+  applyAutoBarlines,
+  SUPPORTED_TIME_SIGNATURES,
+  getBeatsPerMeasure,
+  getStepBeatValue
 } from '../../utils/musicTheory';
 import {
   getChromaticDegreeMeta,
@@ -36,6 +39,7 @@ import {
 import {
   transcribeMidiToPedalSteelTab,
   buildSampleMidiBytes,
+  rebarTabStepsWithPickup,
   MidiTrackSummary,
   SampleMidiPresetId
 } from '../../utils/midiFileParser';
@@ -57,6 +61,7 @@ export interface ChartStampSelectionPayload {
   label: string;
   targetSpec: string; // 'auto' | 'row:0' | 'meas:0:0' etc.
   keySignature?: string;
+  layerMode?: NotationStampLayerMode;
 }
 
 interface TabScoreViewProps {
@@ -129,6 +134,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   } | null>(null);
   const [chartTargetSpec, setChartTargetSpec] = React.useState<string>('auto');
   const [customStampLabel, setCustomStampLabel] = React.useState<string>('');
+  const [stampLayerMode, setStampLayerMode] = React.useState<NotationStampLayerMode>('both');
 
   // MIDI File Auto-Parser & Ergonomic Voice Separation state
   const midiFileInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -137,6 +143,8 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   const [loadedMidiTracks, setLoadedMidiTracks] = React.useState<MidiTrackSummary[]>([]);
   const [selectedMidiTrack, setSelectedMidiTrack] = React.useState<number | 'all'>('all');
   const [midiTranspose, setMidiTranspose] = React.useState<number>(0);
+  const [midiPickupBeats, setMidiPickupBeats] = React.useState<number>(0);
+  const [midiAutoDetectedPickup, setMidiAutoDetectedPickup] = React.useState<number>(0);
   const [midiStatusMsg, setMidiStatusMsg] = React.useState<string>('');
   const [useRawUnpruned, setUseRawUnpruned] = React.useState<boolean>(false);
   const [voiceFilter, setVoiceFilter] = React.useState<VoiceFilterOption>('all');
@@ -556,8 +564,46 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
       steps: JSON.parse(JSON.stringify(stepsToStamp)),
       label: customStampLabel.trim() || defaultLabel,
       targetSpec: chartTargetSpec,
-      keySignature: tabKeyRoot
+      keySignature: tabKeyRoot,
+      layerMode: stampLayerMode
     });
+  };
+
+  // Nudge or re-bar pickup (anacrusis) beats and meter on the active score
+  const handleAdjustMidiPickupOrMeter = (nextPickupBeats: number, nextTimeSig: string = tabState.timeSig || '4/4') => {
+    const cap = getBeatsPerMeasure(nextTimeSig);
+    const normalizedPickup = ((nextPickupBeats % cap) + cap) % cap;
+    const roundedPickup = Math.round(normalizedPickup * 4) / 4;
+    pushSnapshot();
+    setMidiPickupBeats(roundedPickup);
+    const rebarred = rebarTabStepsWithPickup(
+      tabState.steps,
+      nextTimeSig,
+      roundedPickup,
+      stickyDuration
+    );
+    onTabStateChange({
+      ...tabState,
+      timeSig: nextTimeSig,
+      autoBar: true,
+      steps: rebarred,
+      cursorIdx: Math.min(tabState.cursorIdx, Math.max(0, rebarred.length - 1))
+    });
+    setMidiStatusMsg(
+      roundedPickup > 0
+        ? `Re-anchored barlines: Measure 0 Pickup = ${roundedPickup} beat(s) in ${nextTimeSig}.`
+        : `Re-anchored barlines: Measure 1 Beat 1 starts at Step 1 (${nextTimeSig}).`
+    );
+  };
+
+  const handleSetCursorBeatAsMeasure1Downbeat = () => {
+    let beatsBeforeCursor = 0;
+    for (let i = 0; i < tabState.cursorIdx && i < tabState.steps.length; i++) {
+      const st = tabState.steps[i];
+      if (st.type === 'bar') continue;
+      beatsBeforeCursor += getStepBeatValue(st, stickyDuration);
+    }
+    handleAdjustMidiPickupOrMeter(beatsBeforeCursor, tabState.timeSig || '4/4');
   };
 
   // Apply MIDI Transcription from binary Uint8Array
@@ -581,6 +627,8 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
       setLoadedMidiTracks(res.tracks);
       setSelectedMidiTrack(trackChoice);
       setMidiTranspose(transposeSemis);
+      setMidiPickupBeats(res.pickupBeats || 0);
+      setMidiAutoDetectedPickup(res.pickupBeats || 0);
       setSelectedBeatRange(null);
 
       const normalizedKey = normalizeKeySignatureRoot(res.keySignature || tabKeyRoot);
@@ -598,10 +646,14 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
         cursorIdx: 0
       });
 
+      const pickupSummary =
+        res.pickupBeats && res.pickupBeats > 0
+          ? ` · Pickup: ${res.pickupBeats}b`
+          : '';
       setMidiStatusMsg(
         `Parsed "${res.title}" (${res.totalNotesParsed} MIDI notes → ${
           res.steps.filter(s => s.type !== 'bar').length
-        } beats across ${res.totalMeasures} measures · ${
+        } beats across ${res.totalMeasures} measures${pickupSummary} · ${
           res.prunedBeatsCount
         } wide grips priority-pruned · ${res.bpm} BPM · ${res.timeSig} · Key of ${normalizedKey})`
       );
@@ -1208,44 +1260,77 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           )}
         </div>
 
-        {/* Chart Destination & Stamp Action */}
-        {isExpanded && onSendToChart && (
+        {/* Chart Destination, Layer Selector & Stamp Action */}
+        {onSendToChart && (
           <div className="flex items-center gap-1.5 flex-wrap">
-            <select
-              aria-label="Chart Stamp Destination"
-              data-testid="chart-stamp-target-select"
-              value={chartTargetSpec}
-              onChange={e => setChartTargetSpec(e.target.value)}
-              title="Choose which Chart Writer Measure or Row to stamp this notation/tab section into"
-              className="p-1 rounded bg-slate-950 border border-slate-700 text-[10.5px] text-amber-300 font-bold max-w-[230px]"
+            {/* Explicit Stamp Layer Selector (𝄞 Notation Only | ⌗ Tab Only | 𝄞+⌗ Both) */}
+            <div
+              className="inline-flex rounded bg-slate-950 p-0.5 border border-slate-700 text-[10px]"
+              role="group"
+              aria-label="Stamp Layer Selector"
             >
-              {chartDestinationOptions.map(opt => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
+              {(
+                [
+                  { id: 'notation', label: '𝄞 Engraved Notation Only' },
+                  { id: 'tab', label: '⌗ Pedal Steel Tab Only' },
+                  { id: 'both', label: '𝄞+⌗ Both' }
+                ] as const
+              ).map(lOpt => (
+                <button
+                  key={lOpt.id}
+                  type="button"
+                  data-testid={`tab-stamp-layer-${lOpt.id}`}
+                  onClick={() => setStampLayerMode(lOpt.id)}
+                  className={`px-2 py-0.5 rounded font-bold cursor-pointer transition-colors ${
+                    stampLayerMode === lOpt.id
+                      ? 'bg-amber-500 text-slate-950 shadow'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {lOpt.label}
+                </button>
               ))}
-            </select>
-            <input
-              type="text"
-              value={customStampLabel}
-              onChange={e => setCustomStampLabel(e.target.value)}
-              placeholder={
-                clampedBeatRange
-                  ? `Label (B${startB + 1}–B${endB + 1} Lick)`
-                  : 'Lick Label (optional)'
-              }
-              className="w-36 p-1 rounded bg-slate-950 border border-slate-700 text-[10.5px] text-white"
-            />
+            </div>
+
+            {isExpanded && (
+              <>
+                <select
+                  aria-label="Chart Stamp Destination"
+                  data-testid="chart-stamp-target-select"
+                  value={chartTargetSpec}
+                  onChange={e => setChartTargetSpec(e.target.value)}
+                  title="Choose which Chart Writer Measure or Row to stamp this notation/tab section into"
+                  className="p-1 rounded bg-slate-950 border border-slate-700 text-[10.5px] text-amber-300 font-bold max-w-[230px]"
+                >
+                  {chartDestinationOptions.map(opt => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={customStampLabel}
+                  onChange={e => setCustomStampLabel(e.target.value)}
+                  placeholder={
+                    clampedBeatRange
+                      ? `Label (B${startB + 1}–B${endB + 1} Lick)`
+                      : 'Lick Label (optional)'
+                  }
+                  className="w-36 p-1 rounded bg-slate-950 border border-slate-700 text-[10.5px] text-white"
+                />
+              </>
+            )}
             <button
               type="button"
               data-testid="stamp-selection-to-chart-btn"
               onClick={handleStampSelectionToChart}
-              title="Stamp the selected section of notation & tablature directly into the chosen Chart Writer destination"
+              title="Open Universal Stamp Target Picker to place this phrase on the Chart"
               className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-[11px] font-extrabold text-slate-950 shadow cursor-pointer"
             >
               {clampedBeatRange
                 ? `+ Stamp B${startB + 1}–B${endB + 1} to Chart`
-                : '+ Stamp Section to Chart'}
+                : '+ Stamp to Chart'}
             </button>
           </div>
         )}
@@ -1669,14 +1754,37 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                         ))}
                       </select>
                       <select
+                        id="selectTabTimeSig"
+                        aria-label="Tab Time Signature"
+                        data-testid="tab-time-sig-select"
                         value={tabState.timeSig}
-                        onChange={e => onTabStateChange({ ...tabState, timeSig: e.target.value })}
+                        onChange={e => {
+                          const nextTs = e.target.value;
+                          if (tabState.autoBar) {
+                            const rebarred = rebarTabStepsWithPickup(
+                              tabState.steps,
+                              nextTs,
+                              midiPickupBeats,
+                              stickyDuration
+                            );
+                            onTabStateChange({
+                              ...tabState,
+                              timeSig: nextTs,
+                              steps: rebarred,
+                              cursorIdx: Math.min(tabState.cursorIdx, Math.max(0, rebarred.length - 1))
+                            });
+                          } else {
+                            onTabStateChange({ ...tabState, timeSig: nextTs });
+                          }
+                        }}
                         title="Select Time Signature for automatic measure barlines"
                         className="p-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-white font-mono"
                       >
-                        <option value="4/4">4/4</option>
-                        <option value="3/4">3/4</option>
-                        <option value="6/8">6/8</option>
+                        {SUPPORTED_TIME_SIGNATURES.map(ts => (
+                          <option key={ts.value} value={ts.value}>
+                            {ts.label}
+                          </option>
+                        ))}
                       </select>
                       <input
                         type="text"
@@ -1874,6 +1982,91 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Interactive MIDI Timing & Downbeat Alignment Bar (#midiImportAlignBar) */}
+            {loadedMidiBytes && (
+              <div
+                id="midiImportAlignBar"
+                data-testid="midi-import-align-bar"
+                className="p-2.5 rounded-lg bg-slate-950 border border-emerald-500/50 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono shadow-md"
+              >
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-extrabold uppercase tracking-wider text-[10px]">
+                    🎹 MIDI Timing &amp; Downbeat Alignment
+                  </span>
+                  <div className="inline-flex items-center gap-1 bg-slate-900 px-2 py-0.5 rounded border border-slate-700">
+                    <span className="text-[10px] text-slate-400 font-bold">Meter:</span>
+                    <select
+                      aria-label="MIDI Meter Override"
+                      data-testid="midi-align-meter-select"
+                      value={tabState.timeSig || '4/4'}
+                      onChange={e => handleAdjustMidiPickupOrMeter(midiPickupBeats, e.target.value)}
+                      className="bg-transparent text-amber-300 font-bold text-[11px] cursor-pointer focus:outline-none"
+                    >
+                      {SUPPORTED_TIME_SIGNATURES.map(ts => (
+                        <option key={ts.value} value={ts.value} className="bg-slate-900 text-white">
+                          {ts.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <span
+                    data-testid="midi-pickup-readout"
+                    className="px-2 py-0.5 rounded bg-slate-900 border border-amber-500/40 text-amber-300 font-bold"
+                  >
+                    Pickup: {midiPickupBeats === midiAutoDetectedPickup ? 'Auto' : 'Manual'} ({midiPickupBeats} {midiPickupBeats === 1 ? 'Beat' : 'Beats'})
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1 flex-wrap">
+                  <button
+                    type="button"
+                    data-testid="midi-nudge-minus-eighth"
+                    onClick={() => handleAdjustMidiPickupOrMeter(midiPickupBeats - 0.5)}
+                    className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold cursor-pointer"
+                    title="Shift Bar 1 earlier by 1/8 note (-0.5 beat pickup)"
+                  >
+                    ◀ Shift Bar 1 (-1/8)
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="midi-nudge-minus-beat"
+                    onClick={() => handleAdjustMidiPickupOrMeter(midiPickupBeats - 1)}
+                    className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold cursor-pointer"
+                    title="Shift Bar 1 earlier by 1 beat"
+                  >
+                    ◀ -1 Beat
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="midi-nudge-plus-beat"
+                    onClick={() => handleAdjustMidiPickupOrMeter(midiPickupBeats + 1)}
+                    className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold cursor-pointer"
+                    title="Shift Bar 1 later by 1 beat (+1 beat pickup)"
+                  >
+                    +1 Beat ▶
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="midi-nudge-plus-eighth"
+                    onClick={() => handleAdjustMidiPickupOrMeter(midiPickupBeats + 0.5)}
+                    className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold cursor-pointer"
+                    title="Shift Bar 1 later by 1/8 note (+0.5 beat pickup)"
+                  >
+                    Shift Bar 1 (+1/8) ▶
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="midi-set-measure1-downbeat-btn"
+                    onClick={handleSetCursorBeatAsMeasure1Downbeat}
+                    className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold shadow cursor-pointer"
+                    title="Treat all notes before the currently selected beat as Measure 0 (Pickup) and anchor Measure 1 Beat 1 at the active cursor"
+                  >
+                    Set as Measure 1 Downbeat
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Section Range Selection & Chart Stamp Toolbar */}
             {renderSectionSelectionAndStampBar()}
@@ -2914,20 +3107,20 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               </button>
             </div>
 
-            {/* Sheet View Toggle (Collapses Top Fretboard & Console) */}
+            {/* Local Maximize Sheet Toggle (Collapses Top Fretboard & Console) */}
             {onToggleSheetView && (
               <button
                 type="button"
-                data-testid="tab-sheet-view-toggle"
+                data-testid="tab-maximize-sheet-btn"
                 onClick={onToggleSheetView}
-                title="Sheet View: Collapse or expand the top Fretboard and Console to maximize vertical space for Staff & Tablature"
+                title="Maximize Sheet: Expand score canvas while keeping Key, Tempo, and Play bar at the top"
                 className={`px-2.5 py-1 rounded-sm text-xs font-bold border transition-colors cursor-pointer ${
                   isSheetView
                     ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
                     : 'bg-slate-900 text-amber-300 border-amber-500/40 hover:bg-slate-800'
                 }`}
               >
-                {isSheetView ? '📐 Exit Sheet View' : '📐 Sheet View'}
+                {isSheetView ? '⛶ Restore Console' : '⛶ Maximize Sheet'}
               </button>
             )}
 
