@@ -352,11 +352,11 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                     )}
                   </div>
 
-                  {/* Three Labeled Segmented Controls: Size | Pulls | Zone */}
-                  <div className="flex items-center gap-2.5 flex-wrap font-mono">
+                  {/* Three Labeled Segmented Controls: Size | Pulls | Zone (Horizontal scroll strip on mobile, wrap on desktop) */}
+                  <div className="flex items-center gap-2 overflow-x-auto max-w-full studio-scroll pb-1 sm:pb-0 sm:flex-wrap font-mono">
                     {/* 1. Size */}
                     <div
-                      className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs"
+                      className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs shrink-0"
                       role="group"
                       aria-label="Voicing Size Filter"
                       data-testid="filter-group-voicing-size"
@@ -386,7 +386,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
 
                     {/* 2. Pulls */}
                     <div
-                      className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs"
+                      className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs shrink-0"
                       role="group"
                       aria-label="Mechanics Filter"
                       data-testid="filter-group-mechanics"
@@ -416,7 +416,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
 
                     {/* 3. Zone */}
                     <div
-                      className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs tabular-nums"
+                      className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs tabular-nums shrink-0"
                       role="group"
                       aria-label="Fret Zone Filter"
                       data-testid="filter-group-fret-zone"
@@ -465,7 +465,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                     </button>
                   </div>
                 ) : (
-                  <div className="flex flex-wrap gap-2.5">
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5">
                     {positions.map((grip, gIdx) => (
                       <GripCard
                         key={`${grip.fret}-${grip.mechLabel}-${gIdx}`}
@@ -757,7 +757,7 @@ const GripCard: React.FC<{
       title={cardTooltip}
       data-testid={`grip-card-f${grip.fret}`}
       className={`${
-        grip.isSlant ? 'w-[216px]' : 'w-[184px]'
+        grip.isSlant ? 'w-full sm:w-[216px]' : 'w-full sm:w-[184px]'
       } shrink-0 p-2 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-1.5 overflow-hidden ${
         isSelected
           ? 'bg-sky-950/35 border-sky-400 ring-1 ring-sky-400/50'
@@ -913,7 +913,18 @@ const GripCard: React.FC<{
             F{grip.fret}
           </span>
         </div>
-        <div className="grid grid-cols-3 gap-1 w-full">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1 w-full">
+          <button
+            type="button"
+            onClick={e => {
+              e.stopPropagation();
+              onSelectGrip(grip);
+            }}
+            className="sm:hidden min-h-[38px] px-1.5 py-1 rounded bg-sky-600 hover:bg-sky-500 font-bold text-white text-[10px] text-center whitespace-nowrap cursor-pointer"
+            title="Strum and latch this grip on the neck"
+          >
+            ▶ Strum
+          </button>
           {onSendGripToProgression && (
             <button
               type="button"
@@ -921,7 +932,7 @@ const GripCard: React.FC<{
                 e.stopPropagation();
                 onSendGripToProgression(grip, chordTitle);
               }}
-              className="px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 font-bold text-cyan-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer"
+              className="hidden sm:block px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 font-bold text-cyan-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer"
               title="Append this chord to Progression Lab"
             >
               + Prog
@@ -933,7 +944,7 @@ const GripCard: React.FC<{
               e.stopPropagation();
               onStampGripToTab(grip, chordTitle);
             }}
-            className="px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-amber-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer"
+            className="min-h-[38px] sm:min-h-0 px-1 py-1 sm:py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-amber-300 text-[10px] sm:text-[9.5px] text-center whitespace-nowrap cursor-pointer"
             title="Stamp this chord voicing into the active beat column of the Tab Writer"
           >
             + Tab
@@ -945,7 +956,7 @@ const GripCard: React.FC<{
                 e.stopPropagation();
                 onStampGripToChart(grip, chordTitle);
               }}
-              className="px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-indigo-500/40 font-bold text-indigo-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer"
+              className="hidden sm:block px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-indigo-500/40 font-bold text-indigo-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer"
               title="Stamp this chord voicing into the active measure of Chart Writer"
             >
               + Chart
@@ -1011,11 +1022,11 @@ const HarmonizedPathwayStaff: React.FC<{
         </div>
       </div>
 
-      <div className="studio-scroll overflow-x-auto rounded border border-slate-800 bg-slate-900/90 p-2 font-mono text-[11px] tabular-nums">
+      <div className="studio-scroll overflow-x-auto snap-x snap-proximity rounded border border-slate-800 bg-slate-900/90 p-2 font-mono text-[11px] tabular-nums">
         <div className="min-w-[580px]">
           {/* Degree Header Row */}
           <div className="flex items-center border-b border-slate-800 pb-1 mb-1 text-[10px] font-bold text-amber-300">
-            <div className="w-16 shrink-0 text-sky-400" title="Scale Degree & Active Pedals">
+            <div className="w-16 shrink-0 text-sky-400 sticky left-0 z-10 bg-slate-900 pr-1 border-r border-slate-800" title="Scale Degree & Active Pedals">
               Degree
             </div>
             {pathway.steps.map((st: any, idx: number) => (
@@ -1036,7 +1047,7 @@ const HarmonizedPathwayStaff: React.FC<{
                   });
                 }}
                 title={`Click to audition Degree ${st.degreeRoman} at Fret ${st.fret} (${st.mechLabel})`}
-                className="flex-1 min-w-[68px] text-center cursor-pointer hover:text-white px-1"
+                className="flex-1 min-w-[68px] text-center cursor-pointer hover:text-white px-1 snap-center"
               >
                 {st.degreeRoman} <span className="text-slate-400">({st.mechLabel})</span>
               </div>
@@ -1047,7 +1058,7 @@ const HarmonizedPathwayStaff: React.FC<{
           {Array.from({ length: psg.notes.length }, (_, s) => (
             <div key={s} className="flex items-center border-b border-slate-800/40 last:border-b-0">
               <div
-                className="w-16 shrink-0 text-[10px] font-bold text-slate-400"
+                className="w-16 shrink-0 text-[10px] font-bold text-slate-400 sticky left-0 z-10 bg-slate-900 pr-1 border-r border-slate-800"
                 title={`String ${s + 1} (Open Tuning: ${psg.notes[s]})`}
               >
                 S{s + 1} <span className="text-slate-500">{psg.notes[s]}</span>
@@ -1076,7 +1087,7 @@ const HarmonizedPathwayStaff: React.FC<{
                         });
                       }}
                       title={`String ${s + 1}, Fret ${st.fret}${pullSuffix}: ${hitCell.data.note.getNameWithOctave()} (${FUNCTION_NAMES[String(role)] || role})`}
-                      className="flex-1 min-w-[68px] text-center cursor-pointer py-0.5"
+                      className="flex-1 min-w-[68px] text-center cursor-pointer py-0.5 snap-center"
                     >
                       <span className={`px-1.5 py-0.5 rounded font-extrabold text-[10px] ${role}`}>
                         {st.fret}{pullSuffix}
@@ -1085,7 +1096,7 @@ const HarmonizedPathwayStaff: React.FC<{
                   );
                 }
                 return (
-                  <div key={idx} className="flex-1 min-w-[68px] text-center text-slate-700 py-0.5">
+                  <div key={idx} className="flex-1 min-w-[68px] text-center text-slate-700 py-0.5 snap-center">
                     ────
                   </div>
                 );
@@ -1095,7 +1106,7 @@ const HarmonizedPathwayStaff: React.FC<{
 
           {/* Notes / Pivot Row */}
           <div className="flex items-center pt-1.5 mt-1 border-t border-slate-800 text-[9px] text-emerald-300">
-            <div className="w-16 shrink-0 font-bold text-slate-400">Notes/Pivot</div>
+            <div className="w-16 shrink-0 font-bold text-slate-400 sticky left-0 z-10 bg-slate-900 pr-1 border-r border-slate-800">Notes/Pivot</div>
             {pathway.steps.map((st: any, idx: number) => {
               const notesStr = (st.cellNotes || []).map((c: any) => c.data?.note?.getName() || '').join('+');
               return (

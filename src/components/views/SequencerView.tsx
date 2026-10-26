@@ -440,6 +440,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
     }
 
     if (modId === 'chord_slots') {
+      const focusedSlot = slots[safeFocusIdx] || slots[0];
       return (
         <ModularSection
           key={modId}
@@ -463,7 +464,185 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
             </button>
           }
         >
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2">
+          {/* Mobile Horizontal Scrollable Chord Timeline + Shared Active Step Editor (< 768px) */}
+          <div className="md:hidden space-y-2.5 mb-2" data-testid="mobile-progression-timeline-section">
+            <div
+              data-testid="mobile-progression-timeline"
+              className="flex items-center gap-2 overflow-x-auto snap-x snap-mandatory studio-scroll pb-1.5"
+            >
+              {slots.map((slot, idx) => {
+                const c = new Chord(slot.root, slot.type, slot.bass);
+                const displayChordName = slot.customChordLabel || c.name;
+                const isPlayingSlot = activeStepIdx === idx;
+                const isFocusedSlot = safeFocusIdx === idx;
+                const nns = chordSlotToNnsItem(slot, rootKey || 'C');
+                const degMeta = getChromaticDegreeMeta(nns.degree, nns.quality);
+                const stepGrip = slot.lockedGrip || computedPath[idx];
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    data-testid={`mobile-timeline-pill-${idx}`}
+                    onClick={() => {
+                      setFocusedSlotIdx(idx);
+                      if (stepGrip) {
+                        soundEngine.init();
+                        onSelectGrip(stepGrip);
+                      }
+                    }}
+                    className={`min-w-[112px] shrink-0 snap-center p-2 rounded-xl border text-left font-mono transition-all cursor-pointer ${
+                      isPlaying && isPlayingSlot
+                        ? 'bg-emerald-950/80 border-emerald-300 ring-2 ring-emerald-300'
+                        : isFocusedSlot
+                        ? 'bg-amber-500/20 border-amber-400 ring-1 ring-amber-400'
+                        : 'bg-slate-950 border-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        style={{ backgroundColor: degMeta.colorHex }}
+                        className="px-1.5 py-0.2 rounded font-console font-black text-[10px] text-white"
+                      >
+                        {nns.degree}{nns.quality}
+                      </span>
+                      <span className="text-[10px] text-sky-300 font-bold">
+                        F{stepGrip?.fret ?? 0}·{stepGrip?.mechLabel || 'Open'}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-xs font-extrabold text-amber-300 truncate">
+                      {idx + 1}. {displayChordName}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {focusedSlot && (
+              <div
+                data-testid="mobile-active-step-editor"
+                className="p-2.5 rounded-xl bg-slate-950 border border-amber-500/40 space-y-2 font-mono text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-extrabold text-amber-300">
+                    Editing Step #{safeFocusIdx + 1} of {slots.length}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleSlotMute(safeFocusIdx)}
+                      className={`px-2 py-1 rounded text-[10px] font-extrabold border cursor-pointer ${
+                        mutedSlotSet.has(safeFocusIdx)
+                          ? 'bg-rose-600 border-rose-400 text-white'
+                          : 'bg-slate-900 border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      {mutedSlotSet.has(safeFocusIdx) ? 'Muted' : 'Mute'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleSlotSolo(safeFocusIdx)}
+                      className={`px-2 py-1 rounded text-[10px] font-extrabold border cursor-pointer ${
+                        soloSlotSet.has(safeFocusIdx)
+                          ? 'bg-amber-400 border-amber-200 text-slate-950'
+                          : 'bg-slate-900 border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      Solo
+                    </button>
+                    {slots.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = [...slots];
+                          next.splice(safeFocusIdx, 1);
+                          onSlotsChange(next);
+                        }}
+                        className="px-2 py-1 rounded bg-rose-950/60 border border-rose-500/40 text-rose-300 text-[10px] font-bold cursor-pointer"
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <select
+                    aria-label="Mobile Active Step Root"
+                    value={focusedSlot.root}
+                    onChange={e => {
+                      const next = [...slots];
+                      next[safeFocusIdx] = {
+                        ...next[safeFocusIdx],
+                        root: e.target.value,
+                        customChordLabel: undefined,
+                        lockedGrip: undefined
+                      };
+                      onSlotsChange(next);
+                    }}
+                    className="min-h-[38px] p-1.5 rounded bg-slate-900 border border-slate-700 text-xs text-white font-mono"
+                  >
+                    {getChromaticScaleForKey(rootKey).map(r => (
+                      <option key={r} value={r}>
+                        Root: {r}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Mobile Active Step Quality"
+                    value={focusedSlot.type}
+                    onChange={e => {
+                      const next = [...slots];
+                      next[safeFocusIdx] = {
+                        ...next[safeFocusIdx],
+                        type: e.target.value,
+                        customChordLabel: undefined,
+                        lockedGrip: undefined
+                      };
+                      onSlotsChange(next);
+                    }}
+                    className="min-h-[38px] p-1.5 rounded bg-slate-900 border border-slate-700 text-xs text-white font-mono"
+                  >
+                    {[
+                      'M', 'm', '6', 'm6', '6/9', 'm6/9', 'aug', 'dim', 'dom7', 'M7', 'm7',
+                      'm7b5', 'dim7', 'm(maj7)', '7sus4', 'dom9', 'maj9', 'm9', 'm11', 'dom13',
+                      'maj13', 'm13', '13sus4', 'maj7s11', 'maj7s5', '7b5', '7s5', '7b9', '7s9', '7s11', '7alt'
+                    ].map(q => (
+                      <option key={q} value={q}>
+                        {q}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Mobile Active Step Bass"
+                    value={focusedSlot.bass}
+                    onChange={e => {
+                      const next = [...slots];
+                      next[safeFocusIdx] = {
+                        ...next[safeFocusIdx],
+                        bass: e.target.value,
+                        customChordLabel: undefined,
+                        lockedGrip: undefined
+                      };
+                      onSlotsChange(next);
+                    }}
+                    className="min-h-[38px] p-1.5 rounded bg-slate-900 border border-slate-700 text-xs text-amber-300 font-mono"
+                  >
+                    <option value="any">Any Bass</option>
+                    <option value="R">Root Pos</option>
+                    <option value="3">1st Inv</option>
+                    <option value="5">2nd Inv</option>
+                    <option value="7">3rd Inv</option>
+                    {getChromaticScaleForKey(rootKey).map(n => (
+                      <option key={n} value={`note:${n}`}>
+                        /{n} Bass
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="hidden md:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2">
             {slots.map((slot, idx) => {
               const c = new Chord(slot.root, slot.type, slot.bass);
               const displayChordName = slot.customChordLabel || c.name;
@@ -818,7 +997,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
             </span>
           }
         >
-          <div className="flex flex-wrap gap-3 items-start">
+          <div className="flex overflow-x-auto md:flex-wrap gap-3 items-start snap-x snap-mandatory studio-scroll pb-1">
             {computedPath.map((stepGrip, stepIdx) => {
               const isPlayingCard = activeStepIdx === stepIdx;
               const isFocusedCard = safeFocusIdx === stepIdx;

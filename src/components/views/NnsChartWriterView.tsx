@@ -2876,6 +2876,142 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               subtitle={`${doc.timeSig} · ${doc.bpm} BPM · ${effectivePaperPreview ? 'Paper Mode (Light Print Contrast)' : 'Dark Studio Mode'}`}
               badge={effectivePaperPreview ? 'PAPER MODE' : 'STUDIO CANVAS'}
             >
+      {/* Mobile NNS & Chord Quick-Keypad (< 768px) — Prevents OS QWERTY Keyboard */}
+      {selMeasure && selChord && !effectivePaperPreview && (
+        <div
+          data-testid="mobile-nns-quick-keypad"
+          className="md:hidden no-print mb-3 p-2.5 rounded-xl bg-slate-950 border border-amber-500/40 space-y-2 font-mono text-xs shadow-lg"
+        >
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-bold text-amber-300 uppercase">
+              Quick NNS Keypad — Bar {activeMeasureIdx + 1}:{' '}
+              <strong className="text-white">
+                {selChord.degree}
+                {selChord.quality}
+                {selChord.bassDegree ? `/${selChord.bassDegree}` : ''}
+              </strong>
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleAddChordToMeasure}
+                className="px-2 py-0.5 rounded bg-sky-600/30 border border-sky-400/50 text-sky-200 font-bold text-[10px] cursor-pointer"
+              >
+                + Split Bar
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  handleUpdateSelectedChord(c => ({
+                    ...c,
+                    degree: '1',
+                    quality: '',
+                    bassDegree: undefined,
+                    diamond: false,
+                    push: false
+                  }))
+                }
+                className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-bold text-[10px] cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          {/* Row 1: Degrees 1-7 */}
+          <div className="grid grid-cols-7 gap-1">
+            {['1', '2', '3', '4', '5', '6', '7'].map(degNum => {
+              const curBase = selChord.degree.replace(/^[b#]/, '');
+              const isAct = curBase === degNum;
+              return (
+                <button
+                  key={degNum}
+                  type="button"
+                  data-testid={`mobile-nns-deg-${degNum}`}
+                  onClick={() =>
+                    handleUpdateSelectedChord(c => {
+                      const next = { ...c, degree: degNum };
+                      handleAuditionChord(next, selMeasure);
+                      return next;
+                    })
+                  }
+                  className={`h-9 rounded-lg font-console font-black text-sm border cursor-pointer ${
+                    isAct
+                      ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
+                      : 'bg-slate-900 text-white border-slate-700 active:bg-slate-800'
+                  }`}
+                >
+                  {degNum}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Row 2: Qualities & Accidentals */}
+          <div className="grid grid-cols-7 gap-1 text-[11px]">
+            <button
+              type="button"
+              onClick={() =>
+                handleUpdateSelectedChord(c => {
+                  const base = c.degree.replace(/^[b#]/, '');
+                  const nextDeg = c.degree.startsWith('b') ? base : `b${base}`;
+                  return { ...c, degree: nextDeg };
+                })
+              }
+              className={`h-8 rounded-lg font-bold border cursor-pointer ${
+                selChord.degree.startsWith('b')
+                  ? 'bg-sky-600 text-white border-sky-300'
+                  : 'bg-slate-900 text-sky-300 border-slate-700'
+              }`}
+            >
+              ♭
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleUpdateSelectedChord(c => {
+                  const base = c.degree.replace(/^[b#]/, '');
+                  const nextDeg = c.degree.startsWith('#') ? base : `#${base}`;
+                  return { ...c, degree: nextDeg };
+                })
+              }
+              className={`h-8 rounded-lg font-bold border cursor-pointer ${
+                selChord.degree.startsWith('#')
+                  ? 'bg-sky-600 text-white border-sky-300'
+                  : 'bg-slate-900 text-sky-300 border-slate-700'
+              }`}
+            >
+              ♯
+            </button>
+            {[
+              { q: '-', label: 'm (-)' },
+              { q: '7', label: '7' },
+              { q: 'Δ', label: 'Δ' },
+              { q: '-7', label: '-7' },
+              { q: '6', label: '6' }
+            ].map(item => (
+              <button
+                key={item.q}
+                type="button"
+                onClick={() =>
+                  handleUpdateSelectedChord(c => ({
+                    ...c,
+                    quality: c.quality === item.q ? '' : item.q
+                  }))
+                }
+                className={`h-8 rounded-lg font-bold border cursor-pointer ${
+                  selChord.quality === item.q
+                    ? 'bg-emerald-600 text-white border-emerald-300'
+                    : 'bg-slate-900 text-slate-200 border-slate-700'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div
         ref={canvasRef}
         style={
@@ -2884,7 +3020,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             ...(isPaperPreviewMode ? { zoom: effectivePrintScale } : {})
           } as React.CSSProperties
         }
-        className={`nns-chart-canvas p-5 sm:p-8 rounded-xl border shadow-inner space-y-6 transition-colors ${
+        className={`nns-chart-canvas p-3 sm:p-8 rounded-xl border shadow-inner space-y-6 transition-colors ${
           effectivePaperPreview
             ? 'nns-paper-preview bg-white text-slate-950 border-slate-300'
             : 'bg-slate-950 text-slate-100 border-slate-700/80'
@@ -3076,12 +3212,19 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                     ) : null}
                   </div>
 
-                  {/* Measure Frames Grid */}
+                  {/* Measure Frames Grid (2 cols on mobile portrait < 640px unless printing, full phrase cols on >= 640px) */}
                   <div
-                    className="flex-1 min-w-0 grid gap-2 items-stretch"
-                    style={{
-                      gridTemplateColumns: `repeat(${Math.max(1, row.measures.length)}, minmax(0, 1fr))`
-                    }}
+                    className={`flex-1 min-w-0 grid gap-2 items-stretch ${
+                      effectivePaperPreview
+                        ? 'grid-cols-4'
+                        : row.measures.length >= 5
+                        ? 'grid-cols-2 sm:grid-cols-5'
+                        : row.measures.length === 4
+                        ? 'grid-cols-2 sm:grid-cols-4'
+                        : row.measures.length === 3
+                        ? 'grid-cols-1 sm:grid-cols-3'
+                        : 'grid-cols-2'
+                    }`}
                   >
                     {row.measures.map((meas, mIdx) => {
                       const isSel = meas.id === selectedMeasureId;

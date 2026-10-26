@@ -1478,7 +1478,14 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   const [earTonicKey, setEarTonicKey] = React.useState<string>('C');
 
   const [sessionActive, setSessionActive] = React.useState<boolean>(false);
+  const [mobileQuizSetupOpen, setMobileQuizSetupOpen] = React.useState<boolean>(false);
   const [sessionSummaryOpen, setSessionSummaryOpen] = React.useState<boolean>(false);
+
+  React.useEffect(() => {
+    if (sessionActive) {
+      setMobileQuizSetupOpen(false);
+    }
+  }, [sessionActive]);
   const [sessionAttempts, setSessionAttempts] = React.useState<QuizAttemptRecord[]>([]);
   const [questions, setQuestions] = React.useState<QuizQuestion[]>([]);
   const [currentIdx, setCurrentIdx] = React.useState<number>(0);
@@ -2874,7 +2881,43 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               onDrop={layout.handleDrop}
             >
               <div className="p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
+                {/* Compact 40px Mobile Active Session Bar (Shown on < 768px when sessionActive) */}
+                {sessionActive && (
+                  <div
+                    data-testid="trainer-mobile-compact-session-bar"
+                    className="md:hidden h-10 px-3 rounded-xl bg-slate-950 border border-emerald-500/40 flex items-center justify-between gap-2 font-mono text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0 truncate">
+                      <span className="font-extrabold text-emerald-300">
+                        Q {currentIdx + 1}/{questions.length || questionCount}
+                      </span>
+                      <span className="text-slate-600">·</span>
+                      <span className="text-amber-300 font-bold">🔥 {streak}</span>
+                      <span className="text-slate-600">·</span>
+                      <span className="text-slate-200 font-bold">
+                        Score {score}/{attempted}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="trainer-mobile-setup-toggle-btn"
+                      onClick={() => setMobileQuizSetupOpen(prev => !prev)}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-extrabold shrink-0 cursor-pointer ${
+                        mobileQuizSetupOpen
+                          ? 'bg-amber-500 text-slate-950 border-amber-300'
+                          : 'bg-slate-900 text-slate-200 border-slate-700'
+                      }`}
+                    >
+                      ⚙ Setup {mobileQuizSetupOpen ? '▲' : '▼'}
+                    </button>
+                  </div>
+                )}
+
+                <div
+                  className={`${
+                    sessionActive && !mobileQuizSetupOpen ? 'hidden md:flex' : 'flex'
+                  } flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800`}
+                >
                   <div>
                     <h2 className="text-base font-console uppercase tracking-wider font-bold text-white">
                       Trainer
@@ -2953,7 +2996,11 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                 </div>
 
                 {/* Compact Tonic Key & Cadence Reference Bar */}
-                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
+                <div
+                  className={`${
+                    sessionActive && !mobileQuizSetupOpen ? 'hidden md:flex' : 'flex'
+                  } p-3 rounded-xl bg-slate-950 border border-slate-800 flex-wrap items-center justify-between gap-3 font-mono text-xs`}
+                >
                   <div className="flex items-center gap-3 flex-wrap">
                     <span className="font-bold text-emerald-400 uppercase">
                       Key:
@@ -3692,7 +3739,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                         {renderFullPaletteAnswerBoard(currentQ)}
 
                         {/* Reserved Fixed-Height Feedback & Navigation Slot (Eliminates Layout Shift Between Questions) */}
-                        <div className="min-h-[76px] flex items-center">
+                        <div className="min-h-[76px] flex items-center sticky bottom-0 z-10 bg-slate-950/95 backdrop-blur-xs pt-1">
                           {answeredCurrent && lastFeedback ? (
                             <div
                               data-testid="quiz-feedback-banner"
@@ -3702,7 +3749,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                                   : 'bg-red-950/40 border-red-500 text-red-200'
                               }`}
                             >
-                              <div className="text-xs flex-1 min-w-[220px]">
+                              <div className="text-xs flex-1 min-w-[200px] max-h-36 overflow-y-auto studio-scroll pr-1">
                                 <div className="font-extrabold text-sm inline-flex items-center gap-1.5">
                                   {lastFeedback.isCorrect ? (
                                     <>
@@ -3720,35 +3767,65 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                                   {lastFeedback.explanation}
                                 </div>
                               </div>
-                              <button
-                                type="button"
-                                data-testid="next-question-btn"
-                                onClick={() => {
-                                  soundEngine.init();
-                                  soundEngine.stopAllVoices();
-                                  setAnsweredCurrent(false);
-                                  setLastFeedback(null);
-                                  if (currentIdx + 1 >= questions.length) {
-                                    handleFinishSession();
-                                  } else {
-                                    setCurrentIdx(ci => ci + 1);
-                                  }
-                                }}
-                                className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-extrabold text-white shadow cursor-pointer shrink-0"
-                              >
-                                {currentIdx + 1 >= questions.length
-                                  ? 'View Session Summary ➔'
-                                  : 'Next Question ➔'}
-                              </button>
+                              <div className="flex items-center gap-2 w-full sm:w-auto justify-end shrink-0">
+                                {(currentQ.type === 'ear' ||
+                                  currentQ.strumNotesData ||
+                                  currentQ.earSequenceNotes ||
+                                  currentQ.earProgressionChords ||
+                                  currentQ.previewNote) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => playQuestionAudio(currentQ)}
+                                    className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-sky-200 cursor-pointer"
+                                  >
+                                    🔊 Replay Audio
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  data-testid="next-question-btn"
+                                  onClick={() => {
+                                    soundEngine.init();
+                                    soundEngine.stopAllVoices();
+                                    setAnsweredCurrent(false);
+                                    setLastFeedback(null);
+                                    if (currentIdx + 1 >= questions.length) {
+                                      handleFinishSession();
+                                    } else {
+                                      setCurrentIdx(ci => ci + 1);
+                                    }
+                                  }}
+                                  className="flex-1 sm:flex-initial px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-extrabold text-white shadow cursor-pointer"
+                                >
+                                  {currentIdx + 1 >= questions.length
+                                    ? 'View Session Summary ➔'
+                                    : 'Next Question ➔'}
+                                </button>
+                              </div>
                             </div>
                           ) : (
-                            <div className="w-full px-3.5 py-3 rounded-xl bg-slate-900/50 border border-slate-800/80 text-xs font-mono text-slate-400 flex items-center justify-between">
-                              <span>
-                                Use the interactive Fretboard Diagram &amp; Pedal Bay above or select from the answer board.
+                            <div className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/50 border border-slate-800/80 text-xs font-mono text-slate-400 flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px]">
+                                Use the Fretboard &amp; Pedal Bay above or select from the answer board.
                               </span>
-                              <span>
-                                Queue: {questions.length - currentIdx - 1} unique prompts remaining
-                              </span>
+                              <div className="flex items-center gap-2 ml-auto">
+                                {(currentQ.type === 'ear' ||
+                                  currentQ.strumNotesData ||
+                                  currentQ.earSequenceNotes ||
+                                  currentQ.earProgressionChords ||
+                                  currentQ.previewNote) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => playQuestionAudio(currentQ)}
+                                    className="md:hidden px-2.5 py-1 rounded-md bg-emerald-600 text-white font-bold text-[11px] cursor-pointer"
+                                  >
+                                    🔊 Replay Audio
+                                  </button>
+                                )}
+                                <span className="text-[11px]">
+                                  Queue: {questions.length - currentIdx - 1} left
+                                </span>
+                              </div>
                             </div>
                           )}
                         </div>

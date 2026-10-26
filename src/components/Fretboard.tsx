@@ -114,6 +114,20 @@ export const Fretboard: React.FC<FretboardProps> = ({
   const [pluckedCellKey, setPluckedCellKey] = React.useState<string | null>(null);
   const [isStrummingVisual, setIsStrummingVisual] = React.useState<boolean>(false);
 
+  // Mobile Ergonomics State: Pin Neck to Top, Compact Strings, Vertical String Order, and Swipeable Pocket Start Fret
+  const [isPinnedMobile, setIsPinnedMobile] = React.useState<boolean>(true);
+  const [isCompactStringsMobile, setIsCompactStringsMobile] = React.useState<boolean>(false);
+  const [verticalStringOrder, setVerticalStringOrder] = React.useState<'bass_left' | 'high_left'>('bass_left');
+  const [pocketStartFret, setPocketStartFret] = React.useState<number>(() => {
+    const center = Math.max(0, Math.min(24, highlightedFret || 0));
+    return Math.max(0, Math.min(19, center - 2));
+  });
+
+  const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const pointerStartRef = React.useRef<{ x: number; y: number } | null>(null);
+  const touchSlopExceededRef = React.useRef<boolean>(false);
+  const pocketSwipeStartRef = React.useRef<{ x: number; startFret: number } | null>(null);
+
   React.useEffect(() => {
     if (!isSendMenuOpen) return;
     const handleOutside = (e: MouseEvent) => {
@@ -132,11 +146,23 @@ export const Fretboard: React.FC<FretboardProps> = ({
   };
 
   const handleVisualCellClick = (s: number, f: number, cellD: NoteCellData) => {
+    if (touchSlopExceededRef.current) {
+      touchSlopExceededRef.current = false;
+      return;
+    }
     setPluckedCellKey(`${s}:${f}`);
     onCellClick(s, f, cellD);
     setTimeout(() => {
       setPluckedCellKey(prev => (prev === `${s}:${f}` ? null : prev));
     }, 620);
+  };
+
+  const handleSafeFretClick = (f: number) => {
+    if (touchSlopExceededRef.current) {
+      touchSlopExceededRef.current = false;
+      return;
+    }
+    onFretClick(f);
   };
 
   const quizBadgeMap = React.useMemo(() => {
@@ -183,6 +209,42 @@ export const Fretboard: React.FC<FretboardProps> = ({
       ? activeGripOverride || progressionSteps?.[selectedProgressionIdx] || null
       : activeGripOverride;
 
+  // Auto-Scroll & Pocket Sync on External Selection (Grip cards, Scale pockets, Progression steps, Fret nudges)
+  React.useEffect(() => {
+    if (activeMode === 'scale' && highlightedPocketFrets.length > 0) {
+      const minPocket = Math.min(...highlightedPocketFrets);
+      setPocketStartFret(Math.max(0, Math.min(19, minPocket)));
+    } else if (effectiveGripOverride?.isSlant && effectiveGripOverride.stringFrets) {
+      const slantFrets = effectiveGripOverride.stringFrets.filter(
+        (f): f is number => typeof f === 'number' && f >= 0
+      );
+      if (slantFrets.length > 0) {
+        setPocketStartFret(Math.max(0, Math.min(19, Math.min(...slantFrets))));
+      }
+    } else {
+      const center = Math.max(0, Math.min(24, highlightedFret || 0));
+      setPocketStartFret(Math.max(0, Math.min(19, center - 2)));
+    }
+
+    const container = scrollContainerRef.current;
+    if (container && (!isMobileMode || mobileFretboardMode === 'scroll')) {
+      const targetHeader = container.querySelector(
+        `[data-testid="fret-header-f${highlightedFret}"]`
+      ) as HTMLElement | null;
+      if (targetHeader && typeof container.scrollTo === 'function') {
+        const containerRect = container.getBoundingClientRect();
+        const headerRect = targetHeader.getBoundingClientRect();
+        const currentScroll = container.scrollLeft;
+        const offsetLeft = headerRect.left - containerRect.left + currentScroll;
+        const centeredLeft = Math.max(
+          0,
+          offsetLeft - containerRect.width / 2 + headerRect.width / 2
+        );
+        container.scrollTo({ left: centeredLeft, behavior: 'smooth' });
+      }
+    }
+  }, [highlightedFret, effectiveGripOverride, highlightedPocketFrets, activeMode, isMobileMode, mobileFretboardMode]);
+
   const resolveCellRoleAndBass = (s: number, f: number, cellD: NoteCellData) => {
     let role: string | number = 0;
     let isBassAnchor = false;
@@ -226,8 +288,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
   let startFret = 0;
   let endFret = fbMaxFret;
   if (isPocketWindow) {
-    const center = Math.max(0, Math.min(24, highlightedFret || 0));
-    startFret = Math.max(0, Math.min(19, center - 2));
+    startFret = Math.max(0, Math.min(19, pocketStartFret));
     endFret = Math.min(24, startFret + 5);
   }
 
@@ -237,6 +298,41 @@ export const Fretboard: React.FC<FretboardProps> = ({
   const totalWidthPx = isPocketWindow
     ? undefined
     : 94 + fretList.reduce((acc, f) => acc + (fretWidths[f] || 48), 0);
+
+  // Determine visible string indices when Compact Strings mode is active on mobile
+  const visibleStringIndices = React.useMemo(() => {
+    const allStrings = Array.from({ length: numStrings }, (_, s) => s);
+    if (!isMobileMode || !isCompactStringsMobile) return allStrings;
+
+    const activeSet = new Set<number>();
+    if (isGripAnalyzer) {
+      Object.keys(selectedStrings).forEach(k => activeSet.add(Number(k)));
+    } else if (effectiveGripOverride?.strings) {
+      effectiveGripOverride.strings.forEach((r, idx) => {
+        if (r) activeSet.add(idx);
+      });
+    } else {
+      for (let s = 0; s < numStrings; s++) {
+        const cellD = psg.getNoteAt(s, highlightedFret);
+        const { role } = resolveCellRoleAndBass(s, highlightedFret, cellD);
+        if (role) activeSet.add(s);
+      }
+    }
+    if (activeSet.size >= 3) {
+      return allStrings.filter(s => activeSet.has(s));
+    }
+    // Fallback to core middle strings (S3..S8)
+    return allStrings.filter(s => s >= 2 && s <= Math.min(numStrings - 1, 7));
+  }, [
+    numStrings,
+    isMobileMode,
+    isCompactStringsMobile,
+    isGripAnalyzer,
+    selectedStrings,
+    effectiveGripOverride,
+    psg,
+    highlightedFret
+  ]);
 
   const neckTitle =
     currentNeck === 'c6'
@@ -251,7 +347,12 @@ export const Fretboard: React.FC<FretboardProps> = ({
   const activeAudioGlow = isStrummingVisual || isAudioPlayingPulse;
 
   return (
-    <section className="neck-cabinet-frame" aria-label="Pedal Steel Fretboard">
+    <section
+      className={`neck-cabinet-frame ${
+        isMobileMode && isPinnedMobile && !isCollapsed ? 'is-pinned-mobile' : ''
+      }`}
+      aria-label="Pedal Steel Fretboard"
+    >
       {/* Unified Single-Row Fretboard Action & Navigation Bar */}
       <div className={`flex flex-wrap items-center justify-between gap-2.5 ${isCollapsed ? '' : 'pb-2.5 mb-2.5 border-b border-slate-800'}`}>
         {/* Left: Neck Title, Bar Fret Stepper & Quick Inlay Landmarks */}
@@ -669,12 +770,13 @@ export const Fretboard: React.FC<FretboardProps> = ({
       {isMobileMode && (
         <div className="mb-2.5 p-2 rounded-lg bg-slate-950/90 border border-slate-800 flex flex-col gap-2 font-mono text-[11px]">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1">
-              <span className="text-[10px] font-bold uppercase text-amber-400 mr-1">
-                Neck View:
+            <div className="flex items-center gap-1 flex-wrap">
+              <span className="text-[10px] font-bold uppercase text-amber-400 mr-0.5">
+                View:
               </span>
               <button
                 type="button"
+                data-testid="fretboard-view-pocket-btn"
                 onClick={() => onMobileFretboardModeChange('pocket')}
                 className={`px-2 py-1 rounded font-bold whitespace-nowrap shrink-0 cursor-pointer ${
                   mobileFretboardMode === 'pocket'
@@ -686,6 +788,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
               </button>
               <button
                 type="button"
+                data-testid="fretboard-view-vertical-btn"
                 onClick={() => onMobileFretboardModeChange('vertical')}
                 className={`px-2 py-1 rounded font-bold whitespace-nowrap shrink-0 cursor-pointer ${
                   mobileFretboardMode === 'vertical'
@@ -697,6 +800,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
               </button>
               <button
                 type="button"
+                data-testid="fretboard-view-scroll-btn"
                 onClick={() => onMobileFretboardModeChange('scroll')}
                 className={`px-2 py-1 rounded font-bold whitespace-nowrap shrink-0 cursor-pointer ${
                   mobileFretboardMode === 'scroll'
@@ -706,7 +810,55 @@ export const Fretboard: React.FC<FretboardProps> = ({
               >
                 SCROLL
               </button>
+
+              {/* Pin Neck to Top & Compact Strings Toggles */}
+              <button
+                type="button"
+                data-testid="fretboard-mobile-pin-btn"
+                onClick={() => setIsPinnedMobile(prev => !prev)}
+                className={`px-2 py-1 rounded border font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                  isPinnedMobile
+                    ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+                    : 'bg-slate-900 border-slate-700 text-slate-400'
+                }`}
+                title="Pin Fretboard Cabinet to top of mobile screen while scrolling workbench below"
+              >
+                📌 {isPinnedMobile ? 'Pinned' : 'Pin'}
+              </button>
+
+              {mobileFretboardMode !== 'vertical' && (
+                <button
+                  type="button"
+                  data-testid="fretboard-mobile-compact-strings-btn"
+                  onClick={() => setIsCompactStringsMobile(prev => !prev)}
+                  className={`px-2 py-1 rounded border font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                    isCompactStringsMobile
+                      ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                      : 'bg-slate-900 border-slate-700 text-slate-400'
+                  }`}
+                  title="Toggle between Active Strings Only (compact height) and Full 10/12 Strings"
+                >
+                  {isCompactStringsMobile ? 'Active Str' : 'All Str'}
+                </button>
+              )}
+
+              {mobileFretboardMode === 'vertical' && (
+                <button
+                  type="button"
+                  data-testid="fretboard-vertical-order-btn"
+                  onClick={() =>
+                    setVerticalStringOrder(prev =>
+                      prev === 'bass_left' ? 'high_left' : 'bass_left'
+                    )
+                  }
+                  className="px-2 py-1 rounded border bg-slate-900 border-slate-700 text-sky-300 font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                  title="Flip string column order between Bass Left (S10→S1) and High Left (S1→S10)"
+                >
+                  {verticalStringOrder === 'bass_left' ? `S${numStrings}→S1` : `S1→S${numStrings}`}
+                </button>
+              )}
             </div>
+
             <div className="flex items-center gap-1 tabular-nums">
               <button
                 type="button"
@@ -730,7 +882,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
           <div className="flex items-center gap-1 overflow-x-auto studio-scroll pb-0.5">
             <span className="text-[10px] uppercase text-slate-400 font-bold shrink-0 mr-1">
-              Jump Zone:
+              {isPocketWindow ? `Pocket F${startFret}–F${endFret}:` : 'Jump Zone:'}
             </span>
             {[
               { fret: 0, label: 'Nut (0–5)' },
@@ -743,7 +895,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
               <button
                 key={z.fret}
                 type="button"
-                onClick={() => onFretClick(z.fret)}
+                onClick={() => {
+                  setPocketStartFret(Math.max(0, Math.min(19, z.fret)));
+                  onFretClick(z.fret);
+                }}
                 className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold shrink-0 cursor-pointer"
               >
                 {z.label}
@@ -784,31 +939,90 @@ export const Fretboard: React.FC<FretboardProps> = ({
       )}
 
       {/* Main Fretboard Mount */}
-      <div className="studio-scroll overflow-x-auto rounded-lg border border-slate-800 bg-slate-950">
+      <div
+        id="fretboardScrollContainer"
+        ref={scrollContainerRef}
+        onPointerDown={e => {
+          pointerStartRef.current = { x: e.clientX, y: e.clientY };
+          touchSlopExceededRef.current = false;
+        }}
+        onPointerMove={e => {
+          if (!pointerStartRef.current) return;
+          const dx = Math.abs(e.clientX - pointerStartRef.current.x);
+          const dy = Math.abs(e.clientY - pointerStartRef.current.y);
+          if (dx > 8 || dy > 8) {
+            touchSlopExceededRef.current = true;
+          }
+        }}
+        onPointerUp={() => {
+          pointerStartRef.current = null;
+        }}
+        onTouchStart={e => {
+          if (!isPocketWindow || e.touches.length !== 1) return;
+          pocketSwipeStartRef.current = {
+            x: e.touches[0].clientX,
+            startFret: pocketStartFret
+          };
+        }}
+        onTouchMove={e => {
+          if (!isPocketWindow || !pocketSwipeStartRef.current || e.touches.length !== 1) return;
+          const deltaX = pocketSwipeStartRef.current.x - e.touches[0].clientX;
+          if (Math.abs(deltaX) > 10) {
+            touchSlopExceededRef.current = true;
+          }
+          const fretDelta = Math.round(deltaX / 36);
+          const nextStart = Math.max(
+            0,
+            Math.min(19, pocketSwipeStartRef.current.startFret + fretDelta)
+          );
+          if (nextStart !== pocketStartFret) {
+            setPocketStartFret(nextStart);
+          }
+        }}
+        onTouchEnd={() => {
+          pocketSwipeStartRef.current = null;
+        }}
+        className={`studio-scroll overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 ${
+          isMobileMode && mobileFretboardMode === 'vertical'
+            ? 'max-h-[58dvh] overflow-y-auto'
+            : isMobileMode && mobileFretboardMode === 'scroll'
+            ? 'snap-x snap-proximity'
+            : ''
+        }`}
+      >
         {isMobileMode && mobileFretboardMode === 'vertical' ? (
-          /* Portrait Vertical Neck */
-          <table className="w-full border-collapse text-xs select-none" style={{ tableLayout: 'fixed' }}>
+          /* Portrait Vertical Neck (Full 0..fbMaxFret with Sticky Header) */
+          <table
+            className="mobile-vertical-neck w-full border-collapse text-xs select-none"
+            style={{ tableLayout: 'fixed' }}
+          >
             <thead className="bg-slate-900 border-b border-slate-700">
               <tr>
-                <th className="p-1.5 w-12 text-center font-mono font-bold text-amber-400 border-r border-slate-800">
+                <th className="p-1.5 w-11 text-center font-mono font-bold text-amber-400 border-r border-slate-800 bg-slate-900 sticky top-0 z-20">
                   Fret
                 </th>
-                {Array.from({ length: numStrings }, (_, idx) => numStrings - 1 - idx).map(s => {
+                {(verticalStringOrder === 'bass_left'
+                  ? Array.from({ length: numStrings }, (_, idx) => numStrings - 1 - idx)
+                  : Array.from({ length: numStrings }, (_, idx) => idx)
+                ).map(s => {
                   const isMuted = mutedStrings.has(s);
                   const openD = psg.getNoteAt(s, 0);
                   const deltaStr = openD.delta > 0 ? `+${openD.delta}` : (openD.delta < 0 ? `${openD.delta}` : '');
                   const isTargetStr = quizConfig?.highlightedStringIdx === s;
+                  const strHeaderLabel = numStrings > 10 ? `${s + 1}` : `S${s + 1}`;
                   return (
                     <th
                       key={s}
                       onClick={() => onToggleStringMute(s)}
-                      className={`py-1.5 px-0.5 text-center font-mono cursor-pointer border-r border-slate-800/80 tabular-nums ${
+                      className={`py-1.5 px-0.5 text-center font-mono cursor-pointer border-r border-slate-800/80 tabular-nums bg-slate-900 sticky top-0 z-20 ${
                         isMuted ? 'opacity-35 line-through text-red-400' : isTargetStr ? 'bg-amber-500/20 text-amber-300' : 'text-slate-200'
                       }`}
                     >
-                      <div className={`text-[10px] font-extrabold ${isTargetStr ? 'text-amber-300' : 'text-sky-400'}`}>S{s + 1}</div>
+                      <div className={`text-[10px] font-extrabold ${isTargetStr ? 'text-amber-300' : 'text-sky-400'}`}>
+                        {strHeaderLabel}
+                      </div>
                       <div className={`text-[9px] ${!isBlindQuiz && openD.delta !== 0 ? 'text-amber-300 font-bold' : 'text-slate-400'}`}>
-                        {isBlindQuiz ? (isTargetStr ? 'TARGET' : '?') : `${openD.note?.getName() || ''}${deltaStr}`}
+                        {isBlindQuiz ? (isTargetStr ? 'TGT' : '?') : `${openD.note?.getName() || ''}${deltaStr}`}
                       </div>
                     </th>
                   );
@@ -816,7 +1030,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
               </tr>
             </thead>
             <tbody>
-              {Array.from({ length: Math.min(15, fbMaxFret) + 1 }, (_, f) => {
+              {Array.from({ length: fbMaxFret + 1 }, (_, f) => {
                 const isHi = f === highlightedFret;
                 const suitInfo = SUIT_INLAY_MAP[f];
                 const rowBorder =
@@ -831,7 +1045,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 return (
                   <tr key={f} className={`${rowBorder} ${isHi ? 'fret-col-highlight' : ''}`}>
                     <th
-                      onClick={() => onFretClick(f)}
+                      onClick={() => handleSafeFretClick(f)}
                       className={`py-2 px-1 text-center font-mono font-bold cursor-pointer border-r border-slate-800 tabular-nums ${
                         isHi ? 'fret-header-highlight' : 'bg-slate-900 text-slate-300'
                       }`}
@@ -843,7 +1057,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
                         </span>
                       )}
                     </th>
-                    {Array.from({ length: numStrings }, (_, idx) => numStrings - 1 - idx).map(s => {
+                    {(verticalStringOrder === 'bass_left'
+                      ? Array.from({ length: numStrings }, (_, idx) => numStrings - 1 - idx)
+                      : Array.from({ length: numStrings }, (_, idx) => idx)
+                    ).map(s => {
                       const isMuted = mutedStrings.has(s);
                       const cellD = psg.getNoteAt(s, f);
                       const nName = cellD.note ? cellD.note.getName() : '';
@@ -905,7 +1122,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
             style={{ tableLayout: 'fixed', minWidth: totalWidthPx ? `${totalWidthPx}px` : undefined }}
           >
             <colgroup>
-              <col style={{ width: isPocketWindow ? '72px' : '94px' }} />
+              <col style={{ width: isPocketWindow ? '68px' : '94px' }} />
               {fretList.map(f => (
                 <col key={f} style={{ width: isPocketWindow ? undefined : `${fretWidths[f] || 48}px` }} />
               ))}
@@ -939,9 +1156,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   return (
                     <th
                       key={f}
-                      onClick={() => onFretClick(f)}
+                      onClick={() => handleSafeFretClick(f)}
                       data-testid={`fret-header-f${f}`}
-                      className={`py-1.5 px-0.5 text-center font-mono font-bold cursor-pointer transition-colors tabular-nums ${wireClass} ${
+                      className={`py-1.5 px-0.5 text-center font-mono font-bold cursor-pointer transition-colors tabular-nums snap-center ${wireClass} ${
                         isHi
                           ? 'fret-header-highlight'
                           : isPocketHi
@@ -964,7 +1181,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
               </tr>
             </thead>
             <tbody>
-              {Array.from({ length: numStrings }, (_, s) => {
+              {visibleStringIndices.map(s => {
                 const isMuted = mutedStrings.has(s);
                 const openD = psg.getNoteAt(s, 0);
                 const deltaStr = openD.delta > 0 ? `+${openD.delta}` : (openD.delta < 0 ? `${openD.delta}` : '');
@@ -1092,6 +1309,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           ? scaleDegreeNumberMap[String(role)] || String(role)
                           : role;
                       const isRootRole = role === 'R';
+                      const isStackedMobilePill = Boolean(isMobileMode && fbView === 'both' && role);
 
                       const labelText =
                         fbView === 'note'
@@ -1153,6 +1371,23 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           ) : isBlindQuiz ? (
                             <span className="note-pill inline-block px-2 py-0.5 rounded font-bold text-[10.5px] leading-tight whitespace-nowrap text-slate-600 hover:text-amber-300">
                               ·
+                            </span>
+                          ) : isStackedMobilePill ? (
+                            <span
+                              className={`note-pill is-stacked-mobile px-1.5 py-0.5 rounded font-bold whitespace-nowrap transition-all ${
+                                isPluckedNow || isStrummedVoice
+                                  ? 'ring-2 ring-white scale-110 shadow-[0_0_10px_rgba(56,189,248,0.85)]'
+                                  : ''
+                              } ${role} ${isRootRole ? 'ring-2 ring-white/90 font-extrabold' : ''} ${
+                                isBassAnchor ? 'bass-anchor-ring' : ''
+                              }`}
+                            >
+                              <span className="text-[11px] font-extrabold leading-none">
+                                {nName}{pullArrow}
+                              </span>
+                              <span className="text-[9px] leading-none opacity-90">
+                                {displayRole}
+                              </span>
                             </span>
                           ) : (
                             <span

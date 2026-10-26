@@ -166,6 +166,7 @@ export default function App() {
   const [isMobileMode, setIsMobileMode] = React.useState<boolean>(() => {
     return typeof window !== 'undefined' && window.innerWidth < 768;
   });
+  const [isMusicStandMode, setIsMusicStandMode] = React.useState<boolean>(false);
   const [mobileFretboardMode, setMobileFretboardMode] = React.useState<MobileFretboardMode>(() => {
     return typeof window !== 'undefined' && window.innerWidth < 768 ? 'pocket' : 'scroll';
   });
@@ -341,16 +342,39 @@ export default function App() {
     localStorage.setItem(STORAGE_KEY_MARKER, markerStyle);
   }, [markerStyle]);
 
-  // Handle window resizing for responsive layout
+  // Handle matchMedia breakpoint listeners & body classes for responsive mobile / Music Stand layout
   React.useEffect(() => {
-    const handleResize = () => {
-      const isMobile = window.innerWidth < 768;
-      setIsMobileMode(isMobile);
-      setPedalDockVisible(isMobile);
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mobileMql = window.matchMedia('(max-width: 767px)');
+    const tabletMql = window.matchMedia('(max-width: 1023px)');
+
+    const syncViewportBreakpoints = () => {
+      const isPhone = mobileMql.matches;
+      setIsMobileMode(isPhone);
+      if (isPhone) {
+        setPedalDockVisible(true);
+        setMobileFretboardMode(prev => (prev === 'scroll' ? 'pocket' : prev));
+      }
     };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+
+    syncViewportBreakpoints();
+    mobileMql.addEventListener?.('change', syncViewportBreakpoints);
+    tabletMql.addEventListener?.('change', syncViewportBreakpoints);
+    window.addEventListener('resize', syncViewportBreakpoints);
+    return () => {
+      mobileMql.removeEventListener?.('change', syncViewportBreakpoints);
+      tabletMql.removeEventListener?.('change', syncViewportBreakpoints);
+      window.removeEventListener('resize', syncViewportBreakpoints);
+    };
   }, []);
+
+  React.useEffect(() => {
+    document.body.classList.toggle('mobile-mode-active', isMobileMode || pedalDockVisible);
+    document.body.classList.toggle('music-stand-mode', isMusicStandMode);
+    if (!pedalDockVisible && !isMobileMode) {
+      document.documentElement.style.setProperty('--pg-dock-height', '0px');
+    }
+  }, [isMobileMode, pedalDockVisible, isMusicStandMode]);
 
   // Global keyboard shortcuts for Workstation Mode switching (Alt+1..8), Command Search (Ctrl+K), and Handbook (?)
   React.useEffect(() => {
@@ -1129,6 +1153,11 @@ export default function App() {
     setIsFretboardCollapsed(
       mode === 'righthand' || mode === 'quiz' ? true : rec.fretboardCollapsed
     );
+    if (mode === 'righthand' || mode === 'quiz' || mode === 'nnschart' || mode === 'tabwriter') {
+      setMobileActiveBay('none');
+    } else if (mode === 'chord' || mode === 'scale') {
+      setMobileActiveBay('1');
+    }
   };
 
   const handleToggleDensityMode = (nextDensity?: WorkspaceDensityMode) => {
@@ -1544,6 +1573,32 @@ export default function App() {
         densityMode={densityMode}
         onToggleDensityMode={() => handleToggleDensityMode()}
         onOpenCommandModal={() => setIsCommandModalOpen(true)}
+        rootNote={rootNote}
+        onRootNoteChange={r => {
+          setRootNote(r);
+          setActiveGripOverride(null);
+        }}
+        chordType={chordType}
+        onChordTypeChange={t => {
+          setChordType(t);
+          setActiveGripOverride(null);
+        }}
+        scaleType={scaleType}
+        onScaleTypeChange={st => {
+          setScaleType(st);
+          setHighlightedPocketFrets([]);
+        }}
+        isMusicStandMode={isMusicStandMode}
+        onToggleMusicStandMode={() => {
+          setIsMusicStandMode(prev => {
+            const next = !prev;
+            if (next) {
+              setPedalDockVisible(true);
+              setMobileActiveBay('none');
+            }
+            return next;
+          });
+        }}
       />
 
       <main className="max-w-[1640px] mx-auto px-4 sm:px-6 pt-2.5 space-y-2.5">
@@ -1597,7 +1652,7 @@ export default function App() {
         {/* Unified Workstation Surface (Top-to-Bottom Mental Workflow: Step 1 Target Harmony -> Step 2 Neck & Pedals -> Step 3 Active Tool) */}
         <div className="space-y-2.5">
           {/* STEP 1: Target Chord / Scale Selector Placed ABOVE the Fretboard */}
-          {activeMode !== 'quiz' && (
+          {activeMode !== 'quiz' && !isMusicStandMode && (
             <ThreeBayConsole
               sectionFilter="target_harmony_only"
               currentNeck={currentNeck}
@@ -1993,34 +2048,36 @@ export default function App() {
             onToggleCollapsed={() => setIsFretboardCollapsed(prev => !prev)}
           />
 
-          {/* Horizontal Mechanical Pedal & Knee Lever Bay (Directly Under Fingerboard Across All Modes) */}
-          <PedalKneeLeverBay
-            currentNeck={currentNeck}
-            psg={psg}
-            activeMode={activeMode}
-            activePresetKey={selectedPresetKeys[currentNeck]}
-            onSelectPresetKey={pk => {
-              setSelectedPresetKeys(prev => ({ ...prev, [currentNeck]: pk }));
-              const preset = COPEDENT_PRESETS[pk];
-              if (preset) {
-                setCopedentMap(prev => ({ ...prev, [currentNeck]: JSON.parse(JSON.stringify(preset.data)) }));
-                showToast(`Loaded ${preset.label}`);
+          {/* Horizontal Mechanical Pedal & Knee Lever Bay (Hidden on mobile when MobilePedalDock is active, unless in an interactive Quiz Pedal Bay prompt) */}
+          {(!isMobileMode || !pedalDockVisible || (activeMode === 'quiz' && Boolean(quizNeckState.quizInteractivePrompt))) && (
+            <PedalKneeLeverBay
+              currentNeck={currentNeck}
+              psg={psg}
+              activeMode={activeMode}
+              activePresetKey={selectedPresetKeys[currentNeck]}
+              onSelectPresetKey={pk => {
+                setSelectedPresetKeys(prev => ({ ...prev, [currentNeck]: pk }));
+                const preset = COPEDENT_PRESETS[pk];
+                if (preset) {
+                  setCopedentMap(prev => ({ ...prev, [currentNeck]: JSON.parse(JSON.stringify(preset.data)) }));
+                  showToast(`Loaded ${preset.label}`);
+                }
+              }}
+              onPedalToggle={handlePedalToggle}
+              onReleaseAllMechs={handleReleaseAllMechs}
+              onOpenCopedentStudio={() => setIsCopedentStudioOpen(true)}
+              highlightedFret={highlightedFret}
+              hideFunctions={
+                activeMode === 'quiz' && !quizNeckState.quizFretboardConfig?.isAnswered
               }
-            }}
-            onPedalToggle={handlePedalToggle}
-            onReleaseAllMechs={handleReleaseAllMechs}
-            onOpenCopedentStudio={() => setIsCopedentStudioOpen(true)}
-            highlightedFret={highlightedFret}
-            hideFunctions={
-              activeMode === 'quiz' && !quizNeckState.quizFretboardConfig?.isAnswered
-            }
-            quizInteractivePrompt={
-              activeMode === 'quiz' ? quizNeckState.quizInteractivePrompt : null
-            }
-          />
+              quizInteractivePrompt={
+                activeMode === 'quiz' ? quizNeckState.quizInteractivePrompt : null
+              }
+            />
+          )}
 
           {/* Progressive-Disclosure Roles, Pulls, Tuning & Steel Glossary Drawer (Below Pedal Bay) */}
-          {activeMode !== 'quiz' && (
+          {activeMode !== 'quiz' && !isMusicStandMode && (
             <ThreeBayConsole
               sectionFilter="roles_tuning_only"
               defaultRolesCollapsed={densityMode === 'focused'}
@@ -2644,7 +2701,7 @@ export default function App() {
             handleStampGripToTab(getCurrentHighlightedFretboardGrip());
           }}
           activeMode={activeMode}
-          onModeChange={setActiveMode}
+          onModeChange={handleWorkstationModeChange}
           onClose={() => setPedalDockVisible(false)}
         />
       )}

@@ -108,6 +108,9 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
   onToggleGlissando,
   useJustIntonation,
   onToggleJustIntonation,
+  isMobileMode,
+  mobileActiveBay,
+  onMobileActiveBayChange,
   activeToneTypes,
   activeChordSymbol,
   consoleLayoutMode = 'two_bay',
@@ -192,7 +195,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
       {/* Row 1: Target Harmony Header + Smart Key Signature Root Selector + Quick Chord/Scale Pills + Full Dropdown */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         {/* Left: Target Badge + Smart Key Signature Selector */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
           {(() => {
             const keyMeta = getSmartKeySignatureMeta(rootNote, isScaleMode ? scaleType : chordType);
             const displayRoot = normalizeSmartKeyRoot(rootNote);
@@ -225,9 +228,10 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
             );
           })()}
 
-          {/* 12 Smart Key Signature Root Pitch Buttons (Clean note names without accidental counts) */}
+          {/* 12 Smart Key Signature Root Pitch Buttons (6x2 touch grid on mobile, inline strip on desktop) */}
           <div
-            className="inline-flex items-center gap-0.5 bg-slate-950/90 p-1 rounded-lg border border-slate-800 overflow-x-auto max-w-full"
+            id="rootNoteGrid"
+            className="inline-flex items-center gap-0.5 bg-slate-950/90 p-1 rounded-lg border border-slate-800 overflow-x-auto max-w-full w-full sm:w-auto"
             role="group"
             aria-label="Key Signature and Root Pitch Selector"
           >
@@ -258,11 +262,12 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
         </div>
 
         {/* Right: Quick Chord Qualities OR Scale Selector */}
-        <div className="flex items-center gap-2 flex-wrap flex-1 justify-end">
+        <div className="flex items-center gap-2 flex-wrap flex-1 justify-end w-full sm:w-auto">
           {!isScaleMode ? (
             <>
               <div
-                className="inline-flex items-center gap-1 bg-slate-950/90 p-1 rounded-lg border border-slate-800 flex-wrap"
+                id="quickChordPills"
+                className="inline-flex items-center gap-1 bg-slate-950/90 p-1 rounded-lg border border-slate-800 flex-wrap w-full sm:w-auto"
                 role="group"
                 aria-label="Quick Chord Quality Selector"
               >
@@ -716,6 +721,125 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
     </section>
   );
 
+  const renderMobileCopedentAndPullsBay = () => {
+    const neckPresets = Object.entries(COPEDENT_PRESETS).filter(([, p]) => p.neck === currentNeck);
+    return (
+      <section
+        className="console-unit p-3 space-y-2.5 border-amber-500/30 shadow-md font-mono text-xs"
+        aria-label="Copedent Preset and Active Pulls Bay"
+        data-testid="mobile-copedent-pulls-bay"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <label className="text-[10px] font-bold uppercase text-amber-300">
+              Copedent Preset:
+            </label>
+            <select
+              value={activePresetKey}
+              onChange={e => onSelectPresetKey(e.target.value)}
+              className="py-1 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 cursor-pointer"
+            >
+              {neckPresets.map(([k, p]) => (
+                <option key={k} value={k}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {pulledStringEntries.length > 0 && (
+            <button
+              type="button"
+              onClick={onReleaseAllMechs}
+              className="px-2.5 py-1 rounded bg-rose-950/70 border border-rose-500/50 text-rose-200 font-bold text-[11px] cursor-pointer"
+            >
+              Release All ({pulledStringEntries.length})
+            </button>
+          )}
+        </div>
+        <div className="p-2 rounded-lg bg-slate-950/90 border border-slate-800 space-y-1">
+          <div className="text-[10px] uppercase font-bold text-slate-400">
+            Active Pulls @ Fret {highlightedFret} ({engagedLabel}):
+          </div>
+          {pulledStringEntries.length === 0 ? (
+            <div className="text-[11px] text-slate-400">
+              No strings pulled. Use the bottom Thumb Pedal Dock to engage pedals &amp; knee levers.
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {pulledStringEntries.map(p => (
+                <span
+                  key={p.sIdx}
+                  className={`px-2 py-0.5 rounded text-[11px] font-bold border whitespace-nowrap ${
+                    p.delta > 0
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-400/50'
+                      : 'bg-sky-500/20 text-sky-300 border-sky-400/50'
+                  }`}
+                >
+                  S{p.sIdx + 1}: {p.openNote}→{p.soundingNote} ({p.delta > 0 ? `+${p.delta}` : p.delta}st)
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  };
+
+  if (isMobileMode) {
+    if (sectionFilter === 'roles_tuning_only') {
+      return null;
+    }
+    const toggleBay = (bay: '1' | '2' | '3') => {
+      onMobileActiveBayChange(mobileActiveBay === bay ? 'none' : bay);
+    };
+    return (
+      <div className="space-y-2" data-testid="mobile-three-bay-drawer-bar">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950/95 border border-slate-800 font-mono text-[11px]">
+          <button
+            type="button"
+            data-testid="mobile-bay-tab-1"
+            onClick={() => toggleBay('1')}
+            className={`min-h-[38px] px-2 py-1.5 rounded-lg font-bold transition-colors cursor-pointer truncate ${
+              mobileActiveBay === '1'
+                ? 'bg-sky-600 text-white shadow-xs'
+                : 'bg-slate-900/70 text-slate-300 hover:text-white'
+            }`}
+          >
+            1. Harmony &amp; Root
+          </button>
+          <button
+            type="button"
+            data-testid="mobile-bay-tab-2"
+            onClick={() => toggleBay('2')}
+            className={`min-h-[38px] px-2 py-1.5 rounded-lg font-bold transition-colors cursor-pointer truncate ${
+              mobileActiveBay === '2'
+                ? 'bg-amber-500 text-slate-950 shadow-xs'
+                : 'bg-slate-900/70 text-slate-300 hover:text-white'
+            }`}
+          >
+            2. Copedent ({activeMechs.length})
+          </button>
+          <button
+            type="button"
+            data-testid="mobile-bay-tab-3"
+            onClick={() => toggleBay('3')}
+            className={`min-h-[38px] px-2 py-1.5 rounded-lg font-bold transition-colors cursor-pointer truncate ${
+              mobileActiveBay === '3'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-slate-900/70 text-slate-300 hover:text-white'
+            }`}
+          >
+            3. Tuning &amp; Roles
+          </button>
+        </div>
+
+        {mobileActiveBay === '1' && renderTargetHarmonyBar()}
+        {mobileActiveBay === '2' && renderMobileCopedentAndPullsBay()}
+        {mobileActiveBay === '3' && renderRolesAndTuningDrawer()}
+      </div>
+    );
+  }
+
   if (sectionFilter === 'target_harmony_only') {
     return renderTargetHarmonyBar();
   }
@@ -731,3 +855,4 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
     </div>
   );
 };
+

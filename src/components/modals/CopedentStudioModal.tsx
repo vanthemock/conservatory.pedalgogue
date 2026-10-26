@@ -128,7 +128,7 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6">
-      <div className="bg-slate-900 border border-sky-500/40 rounded-2xl shadow-[0_0_40px_rgba(14,165,233,0.2)] w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="bg-slate-900 border border-sky-500/40 rounded-2xl shadow-[0_0_40px_rgba(14,165,233,0.2)] w-full max-w-4xl max-h-[90dvh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -233,7 +233,149 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
               </button>
             </div>
 
-            <div className="overflow-x-auto studio-scroll pb-2">
+            {/* Mobile Per-Mechanism Accordion Cards (< 768px) */}
+            <div data-testid="mobile-copedent-accordion" className="md:hidden space-y-2">
+              {Object.entries(mechanisms).map(([mName, pulls], mIdx) => {
+                const activeStringIndices = Array.from({ length: numStrings }, (_, sIdx) => sIdx).filter(
+                  sIdx => (pulls[sIdx] || 0) !== 0
+                );
+                const inactiveStringIndices = Array.from({ length: numStrings }, (_, sIdx) => sIdx).filter(
+                  sIdx => (pulls[sIdx] || 0) === 0
+                );
+                const pullSummary =
+                  activeStringIndices.length > 0
+                    ? activeStringIndices
+                        .map(sIdx => {
+                          const v = pulls[sIdx] || 0;
+                          return `S${sIdx + 1}(${v > 0 ? `+${v}` : v})`;
+                        })
+                        .join(' · ')
+                    : 'No active pulls';
+
+                return (
+                  <details
+                    key={mName}
+                    open={mIdx === 0}
+                    className="rounded-xl bg-slate-950 border border-slate-800 p-2.5 font-mono text-xs"
+                  >
+                    <summary className="cursor-pointer select-none flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-extrabold">
+                          {mName}
+                        </span>
+                        <span className="text-[11px] text-sky-300 truncate">{pullSummary}</span>
+                      </div>
+                      <span className="text-[10px] text-slate-400 shrink-0">Edit ▾</span>
+                    </summary>
+
+                    <div className="mt-2.5 pt-2.5 border-t border-slate-800 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] text-slate-400 uppercase">Name:</span>
+                          <input
+                            type="text"
+                            defaultValue={mName}
+                            onBlur={e => handleMechNameChange(mName, e.target.value.trim())}
+                            className="w-24 p-1 rounded bg-slate-900 border border-slate-700 text-xs font-bold text-amber-300"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMech(mName)}
+                          className="px-2 py-1 rounded bg-red-950/60 border border-red-800/50 text-red-300 text-[10px] font-bold cursor-pointer"
+                        >
+                          Delete {mName}
+                        </button>
+                      </div>
+
+                      {activeStringIndices.map(sIdx => {
+                        const val = pulls[sIdx] || 0;
+                        return (
+                          <div
+                            key={sIdx}
+                            className="p-2 rounded-lg bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-2"
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-extrabold text-sky-400">
+                                S{sIdx + 1} ({openStrings[sIdx]})
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[11px] font-extrabold ${
+                                  val > 0
+                                    ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+                                    : 'bg-sky-500/20 text-sky-300 border border-sky-400/40'
+                                }`}
+                              >
+                                {val > 0 ? `+${val}` : val} st
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-1">
+                              {[
+                                { delta: -1, label: '-1' },
+                                { delta: -0.5, label: '-½' },
+                                { delta: 0.5, label: '+½' },
+                                { delta: 1, label: '+1' }
+                              ].map(stepBtn => (
+                                <button
+                                  key={stepBtn.label}
+                                  type="button"
+                                  onClick={() =>
+                                    handleMechOffsetChange(
+                                      mName,
+                                      sIdx,
+                                      Math.round((val + stepBtn.delta) * 2) / 2
+                                    )
+                                  }
+                                  className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-[11px] cursor-pointer"
+                                >
+                                  {stepBtn.label}
+                                </button>
+                              ))}
+                              <button
+                                type="button"
+                                onClick={() => handleMechOffsetChange(mName, sIdx, 0)}
+                                className="px-2 py-1 rounded bg-slate-950 border border-slate-800 text-slate-400 hover:text-rose-300 font-bold text-[11px] cursor-pointer"
+                                title="Remove pull on this string"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+
+                      {inactiveStringIndices.length > 0 && (
+                        <div className="flex items-center gap-2 pt-1">
+                          <select
+                            defaultValue=""
+                            aria-label={`Add String Pull to ${mName}`}
+                            onChange={e => {
+                              const targetS = parseInt(e.target.value, 10);
+                              if (!isNaN(targetS)) {
+                                handleMechOffsetChange(mName, targetS, 1);
+                                e.target.value = '';
+                              }
+                            }}
+                            className="flex-1 p-1.5 rounded-lg bg-slate-900 border border-sky-500/40 text-sky-300 font-bold text-xs cursor-pointer"
+                          >
+                            <option value="">+ Add String Pull to {mName}...</option>
+                            {inactiveStringIndices.map(sIdx => (
+                              <option key={sIdx} value={sIdx}>
+                                String {sIdx + 1} ({openStrings[sIdx]})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                  </details>
+                );
+              })}
+            </div>
+
+            {/* Desktop Full Matrix (>= 768px) */}
+            <div className="hidden md:block overflow-x-auto studio-scroll pb-2">
               <div className="min-w-[620px] space-y-2">
                 {/* Header */}
                 <div className="flex items-center gap-1.5 px-1.5">

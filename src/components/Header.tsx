@@ -17,10 +17,24 @@ import {
   Settings,
   Compass,
   Trash2,
-  Check
+  Check,
+  Monitor,
+  ChevronDown
 } from 'lucide-react';
 import { MarkerStyle, NeckType, ThemePalette, WorkstationMode } from '../types/pedalSteel';
 import { WorkspaceDensityMode } from '../utils/workspaceUxEngine';
+import { CHROMATIC_SMART, SCALE_TYPES, CHORD_TYPES } from '../utils/musicTheory';
+
+const QUICK_CHORD_PILLS: { id: string; label: string }[] = [
+  { id: 'M', label: 'Maj' },
+  { id: 'm', label: 'Min' },
+  { id: 'dom7', label: '7' },
+  { id: 'M7', label: 'Maj7' },
+  { id: 'm7', label: 'm7' },
+  { id: '6', label: '6' },
+  { id: 'dom9', label: '9' },
+  { id: 'm7b5', label: 'm7b5' }
+];
 
 interface HeaderProps {
   currentNeck: NeckType;
@@ -35,6 +49,8 @@ interface HeaderProps {
   onStartTour?: () => void;
   isMobileMode: boolean;
   onToggleMobileMode: () => void;
+  isMusicStandMode?: boolean;
+  onToggleMusicStandMode?: () => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   palette: ThemePalette;
@@ -60,6 +76,12 @@ interface HeaderProps {
   densityMode?: WorkspaceDensityMode;
   onToggleDensityMode?: () => void;
   onOpenCommandModal?: () => void;
+  rootNote?: string;
+  onRootNoteChange?: (root: string) => void;
+  chordType?: string;
+  onChordTypeChange?: (type: string) => void;
+  scaleType?: string;
+  onScaleTypeChange?: (scale: string) => void;
 }
 
 const MODE_GROUPS: {
@@ -161,6 +183,8 @@ export const Header: React.FC<HeaderProps> = ({
   onStartTour,
   isMobileMode,
   onToggleMobileMode,
+  isMusicStandMode = false,
+  onToggleMusicStandMode,
   theme,
   onToggleTheme,
   palette,
@@ -179,53 +203,75 @@ export const Header: React.FC<HeaderProps> = ({
   activeContextLabel,
   highlightedFret = 0,
   engagedMechsLabel = 'Open',
-  liveAudioText,
   isConsoleCompact = false,
   onToggleConsoleCompact,
-  presetLabel,
   densityMode = 'focused',
   onToggleDensityMode,
-  onOpenCommandModal
+  onOpenCommandModal,
+  rootNote = 'C',
+  onRootNoteChange,
+  chordType = 'M',
+  onChordTypeChange,
+  scaleType = 'Major (Ionian)',
+  onScaleTypeChange
 }) => {
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
+  const [isQuickHarmonyOpen, setIsQuickHarmonyOpen] = React.useState(false);
   const settingsRef = React.useRef<HTMLDivElement | null>(null);
+  const quickHarmonyRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
-    if (!isSettingsOpen) return;
+    if (!isSettingsOpen && !isQuickHarmonyOpen) return;
     const handleOutside = (e: MouseEvent) => {
       if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
         setIsSettingsOpen(false);
       }
+      if (quickHarmonyRef.current && !quickHarmonyRef.current.contains(e.target as Node)) {
+        setIsQuickHarmonyOpen(false);
+      }
     };
     window.addEventListener('mousedown', handleOutside);
     return () => window.removeEventListener('mousedown', handleOutside);
-  }, [isSettingsOpen]);
+  }, [isSettingsOpen, isQuickHarmonyOpen]);
 
-  const neckShortLabel =
-    currentNeck === 'c6' ? 'C6 (10-Str)' : currentNeck === 'e9' ? 'E9 (10-Str)' : 'U12 (12-Str)';
+  const shortTargetReadout = React.useMemo(() => {
+    if (activeMode === 'scale') {
+      const shortScale = scaleType.split('(')[0].trim();
+      return `${rootNote} ${shortScale}`;
+    }
+    const qPill = QUICK_CHORD_PILLS.find(p => p.id === chordType);
+    return `${rootNote} ${qPill ? qPill.label : chordType}`;
+  }, [activeMode, rootNote, chordType, scaleType]);
 
   return (
     <header className="no-print sticky top-0 z-40 backdrop-blur-md bg-slate-950/95 border-b border-slate-800/90 shadow-md">
-      <div className="max-w-[1640px] mx-auto px-3 sm:px-6 py-2 flex flex-col gap-1.5">
-        {/* Tier 1: Brand + Neck Selector | Grouped Mode Navigation | Focused Primary Controls + Settings Drawer */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Left: Brand + Neck Selector + Copedent Studio */}
-          <div className="flex items-center gap-2.5 flex-wrap">
+      <div className="max-w-[1640px] mx-auto px-2.5 sm:px-6 min-h-[52px] py-1.5 sm:py-2 flex flex-col justify-center">
+        {/* Top Bar: Mobile 52px App Bar (< 768px) & Desktop Studio Command Bar (>= 768px) */}
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+          {/* Left: Suit-Crest / Brand + Compact Neck Segmented Pill + Copedent Studio (Desktop) */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <div
-              className="flex items-center gap-2"
+              className="flex items-center gap-1.5"
               title="Pedalgogue — Interactive Pedal Steel Guitar Harmony, Copedent & Tablature Workstation"
             >
-              <div className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]" />
-              <div>
+              {/* Suit-crest icon on mobile (<768px), glowing dot + wordmark on >=768px */}
+              <span
+                aria-hidden="true"
+                className="md:hidden inline-flex items-center px-1.5 py-1 rounded-md bg-slate-900 border border-amber-500/40 text-[10px] font-mono font-extrabold text-amber-400 tracking-tighter"
+              >
+                ♥♠
+              </span>
+              <div className="hidden md:block w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]" />
+              <div className="hidden md:block">
                 <h1 className="text-base sm:text-lg font-console font-bold tracking-tight text-white leading-none">
                   PEDAL<span className="text-amber-400">GOGUE</span>
                 </h1>
               </div>
             </div>
 
-            {/* Neck Selector: C6 / E9 / U12 */}
+            {/* Neck Selector: C6 / E9 / U12 (min-height: 38px on mobile) */}
             <div
-              className="inline-flex rounded-lg bg-slate-900 p-0.5 border border-slate-800"
+              className="inline-flex items-center rounded-lg bg-slate-900 p-0.5 border border-slate-800 min-h-[38px] md:min-h-0"
               role="group"
               aria-label="Pedal Steel Neck Tuning Selector"
             >
@@ -233,7 +279,7 @@ export const Header: React.FC<HeaderProps> = ({
                 type="button"
                 onClick={() => onNeckChange('c6')}
                 title="Switch to C6 10-String Neck (Texas Swing, Jazz & Extended Chord Voicings)"
-                className={`px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-1.5 sm:px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] md:min-h-0 ${
                   currentNeck === 'c6'
                     ? 'bg-amber-500 text-slate-950 shadow-xs'
                     : 'text-slate-400 hover:text-slate-200'
@@ -245,7 +291,7 @@ export const Header: React.FC<HeaderProps> = ({
                 type="button"
                 onClick={() => onNeckChange('e9')}
                 title="Switch to E9 10-String Neck (Nashville Country, Pop & Chromatic Pedals A/B/C)"
-                className={`px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-1.5 sm:px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] md:min-h-0 ${
                   currentNeck === 'e9'
                     ? 'bg-sky-500 text-slate-950 shadow-xs'
                     : 'text-slate-400 hover:text-slate-200'
@@ -257,7 +303,7 @@ export const Header: React.FC<HeaderProps> = ({
                 type="button"
                 onClick={() => onNeckChange('u12')}
                 title="Switch to U12 12-String Universal Neck (Combined E9 + B6 Extended Range)"
-                className={`px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-1.5 sm:px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] md:min-h-0 ${
                   currentNeck === 'u12'
                     ? 'bg-purple-500 text-white shadow-xs'
                     : 'text-slate-400 hover:text-slate-200'
@@ -267,22 +313,150 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             </div>
 
-            {/* Copedent Studio Button */}
+            {/* Copedent Studio Button (Desktop visible, in ⚙️ Studio Drawer on mobile) */}
             <button
               type="button"
               onClick={onOpenCopedentStudio}
               data-testid="header-copedent-studio-btn"
               title="Open Copedent Studio: Customize open string tunings, floor pedals, knee levers, half-stops, and tuning splits"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Sliders className="w-3.5 h-3.5" />
               <span>Copedent Studio</span>
             </button>
           </div>
 
-          {/* Center: Grouped Primary Navigation (Explore | Labs | Write) */}
+          {/* Center (Mobile < 768px): Active Root & Target Readout Pill -> Opens Quick Root & Harmony Sheet */}
+          <div className="md:hidden relative flex-1 flex justify-center min-w-0" ref={quickHarmonyRef}>
+            <button
+              type="button"
+              data-testid="mobile-quick-harmony-pill"
+              onClick={() => setIsQuickHarmonyOpen(prev => !prev)}
+              aria-expanded={isQuickHarmonyOpen}
+              title="Tap to open Quick Root, Chord & Scale Sheet from anywhere on the page"
+              className="inline-flex items-center gap-1 px-2 py-1.5 min-h-[38px] max-w-full rounded-full bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-[11px] font-mono font-extrabold text-amber-300 truncate shadow-xs cursor-pointer"
+            >
+              <span className="truncate">
+                <strong className="text-white">{shortTargetReadout}</strong> · F{highlightedFret}
+              </span>
+              {engagedMechsLabel && engagedMechsLabel !== 'Open' && (
+                <span className="px-1 py-0.2 rounded bg-amber-500 text-slate-950 text-[9.5px] font-black shrink-0">
+                  {engagedMechsLabel}
+                </span>
+              )}
+              <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
+            </button>
+
+            {isQuickHarmonyOpen && (
+              <div
+                data-testid="quick-root-harmony-sheet"
+                className="fixed inset-x-2 top-[56px] z-50 rounded-2xl bg-slate-950/98 border border-amber-500/50 shadow-2xl p-3.5 space-y-3 font-mono text-xs max-h-[80dvh] overflow-y-auto"
+              >
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <span className="font-console font-bold text-white text-sm">
+                    Quick Root &amp; Harmony Sheet
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsQuickHarmonyOpen(false)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-bold cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+
+                {/* 6x2 Root Note Grid */}
+                <div className="space-y-1">
+                  <div className="text-[10px] font-bold uppercase text-amber-400">
+                    Root Key (6 × 2 Touch Grid)
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {CHROMATIC_SMART.map(n => {
+                      const active = rootNote === n;
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => onRootNoteChange?.(n)}
+                          className={`min-h-[42px] rounded-lg font-extrabold text-xs border transition-all cursor-pointer ${
+                            active
+                              ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
+                              : 'bg-slate-900 text-slate-200 border-slate-700'
+                          }`}
+                        >
+                          {n}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 4x2 Quick Chord Quality Grid */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase text-sky-400">
+                      Chord Quality (4 × 2 Quick Grid)
+                    </span>
+                    <select
+                      aria-label="All 30 Chord Qualities"
+                      value={chordType}
+                      onChange={e => onChordTypeChange?.(e.target.value)}
+                      className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-amber-300 font-bold"
+                    >
+                      {Object.keys(CHORD_TYPES).map(k => (
+                        <option key={k} value={k}>
+                          {k} — {CHORD_TYPES[k].name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {QUICK_CHORD_PILLS.map(p => {
+                      const active = chordType === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => onChordTypeChange?.(p.id)}
+                          className={`min-h-[40px] rounded-lg font-bold text-xs border transition-all cursor-pointer ${
+                            active
+                              ? 'bg-sky-600 text-white border-sky-300 shadow'
+                              : 'bg-slate-900 text-slate-300 border-slate-700'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Scale Selector */}
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase text-emerald-400">
+                    Scale / Mode Formula
+                  </span>
+                  <select
+                    aria-label="Quick Scale Formula"
+                    value={scaleType}
+                    onChange={e => onScaleTypeChange?.(e.target.value)}
+                    className="w-full p-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white"
+                  >
+                    {Object.keys(SCALE_TYPES).map(s => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Center (Desktop >= 768px): Grouped Primary Navigation (Explore | Labs | Write) */}
           <nav
-            className="flex items-center gap-1.5 overflow-x-auto max-w-full py-0.5 studio-scroll"
+            id="headerModeNav"
+            className="hidden md:flex items-center gap-1.5 overflow-x-auto max-w-full py-0.5 studio-scroll"
             aria-label="Workstation Mode Navigation"
           >
             {MODE_GROUPS.map((group, gIdx) => (
@@ -372,19 +546,20 @@ export const Header: React.FC<HeaderProps> = ({
             ))}
           </nav>
 
-          {/* Right: Essential Studio Controls + Consolidated Settings Menu */}
-          <div className="flex items-center gap-1.5 flex-wrap">
+          {/* Right: Icon-only utility triggers on mobile (<768px) + Full labels on desktop */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {/* Quick Find / Command Palette Button */}
             {onOpenCommandModal && (
               <button
                 type="button"
                 onClick={onOpenCommandModal}
                 data-testid="header-quick-find-btn"
+                aria-label="Quick Find"
                 title="Open Studio Command & Quick-Start Launcher (Ctrl+K): Jump to any chord, scale, fret, copedent preset, or workflow goal"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-bold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 py-1.5 sm:py-1 min-h-[38px] md:min-h-0 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-bold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5" />
-                <span>Quick Find</span>
+                <span className="hidden lg:inline">Quick Find</span>
                 <kbd className="hidden xl:inline px-1 py-0.2 rounded bg-slate-950 border border-slate-700 text-[9px] text-slate-400">
                   Ctrl+K
                 </kbd>
@@ -397,12 +572,13 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={onToggleAudio}
               data-testid="header-synth-toggle-btn"
               data-audio-playing={isAudioPlayingPulse ? 'true' : 'false'}
+              aria-label={audioEnabled ? 'Synth Enabled' : 'Synth Muted'}
               title={
                 audioEnabled
                   ? 'WebAudio Pedal Steel Synthesizer is ENABLED (Click any fret or string to hear notes; click here to mute)'
                   : 'WebAudio Synthesizer is MUTED (Click to enable sound)'
               }
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 py-1.5 sm:py-1 min-h-[38px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 !audioEnabled
                   ? 'bg-slate-900 text-slate-500 border-slate-800'
                   : isAudioPlayingPulse
@@ -411,11 +587,11 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               {audioEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-              <span>{audioEnabled ? 'Synth' : 'Muted'}</span>
+              <span className="hidden md:inline">{audioEnabled ? 'Synth' : 'Muted'}</span>
               {audioEnabled && (
                 <span
                   aria-hidden="true"
-                  className="inline-flex items-end gap-0.5 h-3 ml-0.5"
+                  className="hidden sm:inline-flex items-end gap-0.5 h-3 ml-0.5"
                   title={isAudioPlayingPulse ? 'Audio voice active' : 'Audio synth ready'}
                 >
                   <span
@@ -437,6 +613,41 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </button>
 
+            {/* Mobile MIDI Status / Quick Trigger Icon (<768px) */}
+            <button
+              type="button"
+              onClick={onToggleMidi}
+              data-testid="header-mobile-midi-btn"
+              aria-label="MIDI Converter"
+              title="Open MIDI & Piano-to-Steel Converter"
+              className={`md:hidden inline-flex items-center justify-center px-2 py-1.5 min-h-[38px] rounded-md border text-xs font-mono font-bold cursor-pointer ${
+                isMidiOpen
+                  ? 'bg-purple-600 text-white border-purple-400'
+                  : 'bg-slate-900 text-slate-300 border-slate-700'
+              }`}
+            >
+              <Piano className="w-3.5 h-3.5" />
+              {hasMidiDevice && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 ml-0.5" />}
+            </button>
+
+            {/* Stand View Quick Toggle (Desktop & Tablet) */}
+            {onToggleMusicStandMode && (
+              <button
+                type="button"
+                onClick={onToggleMusicStandMode}
+                data-testid="header-stand-view-btn"
+                title="Music Stand View: Strip editing chrome and lock Fretboard + Pedal Dock + Active Workbench for live performance"
+                className={`hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-mono font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isMusicStandMode
+                    ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
+                    : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
+                }`}
+              >
+                <Monitor className="w-3.5 h-3.5" />
+                <span>Stand View</span>
+              </button>
+            )}
+
             {/* Studio Manual Quick Button (?) */}
             <button
               type="button"
@@ -444,20 +655,21 @@ export const Header: React.FC<HeaderProps> = ({
               data-testid="header-manual-btn"
               title="Open Pedalgogue Studio Manual, Guided Tour & Jargon Glossary (?)"
               aria-label="Open Studio Manual (?)"
-              className="inline-flex items-center justify-center px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono font-extrabold text-amber-300 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden sm:inline-flex items-center justify-center px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono font-extrabold text-amber-300 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>?</span>
             </button>
 
-            {/* Consolidated Studio Utilities & Appearance Drawer Button */}
+            {/* Consolidated Studio Utilities & Appearance Drawer Button (⚙️) */}
             <div className="relative" ref={settingsRef}>
               <button
                 type="button"
                 onClick={() => setIsSettingsOpen(prev => !prev)}
                 data-testid="header-settings-menu-btn"
                 aria-expanded={isSettingsOpen}
-                title="Open Studio Options: Theme Palettes, Light/Dark Mode, MIDI Input, Mobile/Music Stand Mode, Console Density & Share Link"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-mono font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                aria-label="Studio Options"
+                title="Open Studio Options: Copedent Studio, Theme Palettes, Light/Dark Mode, MIDI Input, Stand View & Share Link"
+                className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 py-1.5 sm:py-1 min-h-[38px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isSettingsOpen
                     ? 'bg-sky-600 text-white border-sky-400'
                     : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
@@ -472,7 +684,7 @@ export const Header: React.FC<HeaderProps> = ({
                   data-testid="header-settings-popover"
                   className="
                     absolute right-0 mt-2 w-80 sm:w-96 rounded-xl bg-slate-950 border border-slate-700
-                    shadow-2xl p-3.5 z-50 space-y-3.5 font-mono text-xs
+                    shadow-2xl p-3.5 z-50 space-y-3.5 font-mono text-xs max-h-[82dvh] overflow-y-auto
                   "
                 >
                   <div className="flex items-center justify-between border-b border-slate-800 pb-2">
@@ -482,13 +694,39 @@ export const Header: React.FC<HeaderProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsSettingsOpen(false)}
-                      className="text-slate-400 hover:text-white px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 cursor-pointer"
+                      className="text-slate-400 hover:text-white px-2 py-0.5 rounded bg-slate-900 border border-slate-800 cursor-pointer"
                     >
                       Done
                     </button>
                   </div>
 
-                  {/* Section 1: Workspace Layout & Density */}
+                  {/* Mobile Quick Actions (Copedent Studio & Manual) */}
+                  <div className="grid grid-cols-2 gap-1.5 md:hidden">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenCopedentStudio();
+                        setIsSettingsOpen(false);
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-amber-500/20 border border-amber-500/50 text-amber-300 font-bold cursor-pointer"
+                    >
+                      <Sliders className="w-3.5 h-3.5" />
+                      <span>Copedent Studio</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenManual();
+                        setIsSettingsOpen(false);
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-amber-300 font-bold cursor-pointer"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>Manual &amp; Tour</span>
+                    </button>
+                  </div>
+
+                  {/* Section 1: Workspace Layout & Stand Modes */}
                   <div className="space-y-1.5">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Workspace Layout &amp; Stand Modes
@@ -529,6 +767,24 @@ export const Header: React.FC<HeaderProps> = ({
                         </button>
                       )}
 
+                      {onToggleMusicStandMode && (
+                        <button
+                          type="button"
+                          onClick={onToggleMusicStandMode}
+                          className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                            isMusicStandMode
+                              ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                              : 'bg-slate-900 border-slate-800 text-slate-300'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Monitor className="w-3.5 h-3.5" />
+                            <span>Stand View</span>
+                          </span>
+                          {isMusicStandMode && <Check className="w-3 h-3" />}
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         onClick={onToggleMobileMode}
@@ -540,7 +796,7 @@ export const Header: React.FC<HeaderProps> = ({
                       >
                         <span className="inline-flex items-center gap-1.5">
                           <Smartphone className="w-3.5 h-3.5" />
-                          <span>Music Stand / Mobile</span>
+                          <span>Mobile Ergonomics</span>
                         </span>
                         {isMobileMode && <Check className="w-3 h-3" />}
                       </button>
@@ -550,7 +806,7 @@ export const Header: React.FC<HeaderProps> = ({
                         onClick={onTogglePedalDock}
                         className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 font-bold cursor-pointer"
                       >
-                        <span>Floating Pedal Dock</span>
+                        <span>Thumb Pedal Dock</span>
                       </button>
                     </div>
                   </div>

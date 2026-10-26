@@ -316,7 +316,7 @@ export const InteractiveStudioTourModal: React.FC<InteractiveStudioTourModalProp
       onClick={onClose}
     >
       <div
-        className="w-full max-w-4xl rounded-2xl bg-slate-900 border border-sky-500/40 shadow-[0_0_40px_rgba(14,165,233,0.2)] overflow-hidden text-slate-100 flex flex-col max-h-[90vh]"
+        className="w-full max-w-4xl rounded-2xl bg-slate-900 border border-sky-500/40 shadow-[0_0_40px_rgba(14,165,233,0.2)] overflow-hidden text-slate-100 flex flex-col max-h-[90dvh]"
         onClick={e => e.stopPropagation()}
       >
         {/* Top Modal Header */}
@@ -414,16 +414,16 @@ export const InteractiveStudioTourModal: React.FC<InteractiveStudioTourModalProp
             </div>
           </div>
 
-          {/* 3 Feature Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {/* 3 Feature Cards (Scannable Bullets on Mobile, 3 Cards on Desktop) */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-3">
             {lesson.highlights.map((hl, i) => (
               <div
                 key={i}
-                className="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800/90 space-y-1.5 flex flex-col justify-between"
+                className="p-3 sm:p-3.5 rounded-xl bg-slate-950/90 border border-slate-800/90 space-y-1 flex flex-col justify-between"
               >
                 <div className="space-y-1">
                   <div className="text-xs font-console font-bold text-amber-300">
-                    {hl.heading}
+                    • {hl.heading}
                   </div>
                   <p className="text-xs text-slate-300 leading-relaxed">{hl.body}</p>
                 </div>
@@ -436,7 +436,7 @@ export const InteractiveStudioTourModal: React.FC<InteractiveStudioTourModalProp
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1.5 text-xs font-mono font-extrabold uppercase tracking-wider text-sky-300">
                 <Volume2 className="w-4 h-4 text-emerald-400" />
-                <span>Try It Live — Load &amp; Hear on the Workspace</span>
+                <span>► Try It Live — Load &amp; Hear on the Workspace</span>
               </div>
               <span className="text-[11px] font-mono text-slate-400">
                 Clicking a demo configures the neck, engages the pedals, and plays the audio live:
@@ -449,15 +449,20 @@ export const InteractiveStudioTourModal: React.FC<InteractiveStudioTourModalProp
                   key={dIdx}
                   type="button"
                   data-testid={`tour-live-demo-btn-${safeIdx + 1}-${dIdx + 1}`}
-                  onClick={() => onTriggerLiveDemo(demo.payload)}
+                  onClick={() => {
+                    onTriggerLiveDemo(demo.payload);
+                    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                      onClose();
+                    }
+                  }}
                   className="p-3 rounded-xl bg-slate-900/95 hover:bg-sky-950/60 border border-sky-500/40 hover:border-sky-400 text-left transition-all cursor-pointer group flex flex-col justify-between gap-1.5 shadow-sm"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-mono font-extrabold text-amber-300 group-hover:text-white">
-                      ▶ {demo.label}
+                      ► {demo.label}
                     </span>
                     <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 font-mono text-[10px] font-bold text-emerald-300 shrink-0">
-                      Load &amp; Hear
+                      Try It Live
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-300 leading-snug">{demo.description}</p>

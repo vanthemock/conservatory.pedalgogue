@@ -1147,4 +1147,77 @@ html.theme-light .engraved-rhythm-svg {
   }
 }
 
+/* =========================================================================
+ * PEDALGOGUE MOBILE & TABLET RESPONSIVE ERGONOMICS OVERHAUL
+ * ========================================================================= */
+:root {
+  --pg-header-h: 52px;
+  --pg-dock-height: 100px;
+  --pg-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+body.mobile-mode-active {
+  padding-bottom: calc(var(--pg-dock-height, 100px) + var(--pg-safe-bottom, 0px));
+  overflow-x: hidden;
+}
+
+body.music-stand-mode {
+  overflow-x: hidden;
+}
+
+@media (max-width: 767px) {
+  body {
+    padding-bottom: calc(var(--pg-dock-height, 100px) + var(--pg-safe-bottom, 0px));
+    overflow-x: hidden;
+  }
+
+  /* Sticky Split-Screen Fretboard */
+  .neck-cabinet-frame.is-pinned-mobile {
+    position: sticky;
+    top: var(--pg-header-h, 52px);
+    z-index: 30;
+    max-height: 36dvh;
+    overflow-y: auto;
+  }
+
+  /* 6x2 Root Note Grid */
+  #rootNoteGrid {
+    display: grid !important;
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+  #rootNoteGrid > button {
+    min-height: 42px;
+  }
+
+  /* 4x2 Quick Chord Quality Grid */
+  #quickChordPills {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+  #quickChordPills > button {
+    min-height: 40px;
+  }
+
+  /* Stacked Note + Role Pill in 6F Pocket */
+  .note-pill.is-stacked-mobile {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.05;
+    min-width: 34px;
+    padding: 2px 4px;
+  }
+
+  /* Sticky Header for Vertical Portrait Neck */
+  .mobile-vertical-neck thead th {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: #0f172a;
+  }
+}
+
 

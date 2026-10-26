@@ -496,52 +496,54 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               </select>
             </div>
 
-            {/* Distinct 3-String Triads vs 4-String Voicings Quick Grabs */}
-            <div
-              data-testid="grip-lab-triad-grabs"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800"
-            >
-              <span className="text-[10px] font-bold uppercase text-emerald-400 mr-0.5">
-                3-Str Triads:
-              </span>
-              {[
-                { label: 'S3·4·5', str: [2, 3, 4], tip: 'Select upper 3-string triad grab (Strings 3, 4, 5)' },
-                { label: 'S4·5·6', str: [3, 4, 5], tip: 'Select mid-register 3-string triad grab (Strings 4, 5, 6)' },
-                { label: 'S5·6·8', str: [4, 5, 7], tip: 'Select classic open-voiced triad grab (Strings 5, 6, 8)' }
-              ].map(qg => (
-                <button
-                  key={qg.label}
-                  type="button"
-                  onClick={() => handleQuickGrab(qg.str)}
-                  title={qg.tip}
-                  className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-emerald-900/50 border border-emerald-500/30 text-xs font-bold text-emerald-300 cursor-pointer"
-                >
-                  {qg.label}
-                </button>
-              ))}
-            </div>
+            {/* Distinct 3-String Triads vs 4-String Voicings Quick Grabs (Swipeable 40px strip on mobile) */}
+            <div className="flex items-center gap-1.5 overflow-x-auto max-w-full studio-scroll pb-0.5 sm:pb-0">
+              <div
+                data-testid="grip-lab-triad-grabs"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 shrink-0"
+              >
+                <span className="text-[10px] font-bold uppercase text-emerald-400 mr-0.5">
+                  3-Str Triads:
+                </span>
+                {[
+                  { label: 'S3·4·5', str: [2, 3, 4], tip: 'Select upper 3-string triad grab (Strings 3, 4, 5)' },
+                  { label: 'S4·5·6', str: [3, 4, 5], tip: 'Select mid-register 3-string triad grab (Strings 4, 5, 6)' },
+                  { label: 'S5·6·8', str: [4, 5, 7], tip: 'Select classic open-voiced triad grab (Strings 5, 6, 8)' }
+                ].map(qg => (
+                  <button
+                    key={qg.label}
+                    type="button"
+                    onClick={() => handleQuickGrab(qg.str)}
+                    title={qg.tip}
+                    className="min-h-[38px] sm:min-h-0 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-emerald-900/50 border border-emerald-500/30 text-xs font-bold text-emerald-300 cursor-pointer shrink-0"
+                  >
+                    {qg.label}
+                  </button>
+                ))}
+              </div>
 
-            <div
-              data-testid="grip-lab-4note-grabs"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800"
-            >
-              <span className="text-[10px] font-bold uppercase text-sky-400 mr-0.5">
-                4-Str Voicings:
-              </span>
-              {[
-                { label: 'S3·4·5·6', str: [2, 3, 4, 5], tip: 'Select adjacent 4-string right-hand grab (Strings 3, 4, 5, 6)' },
-                { label: 'S3·5·6·8', str: [2, 4, 5, 7], tip: 'Select wide 4-string chord grab (Strings 3, 5, 6, 8)' }
-              ].map(qg => (
-                <button
-                  key={qg.label}
-                  type="button"
-                  onClick={() => handleQuickGrab(qg.str)}
-                  title={qg.tip}
-                  className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-sky-900/50 border border-sky-500/30 text-xs font-bold text-sky-300 cursor-pointer"
-                >
-                  {qg.label}
-                </button>
-              ))}
+              <div
+                data-testid="grip-lab-4note-grabs"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 shrink-0"
+              >
+                <span className="text-[10px] font-bold uppercase text-sky-400 mr-0.5">
+                  4-Str Voicings:
+                </span>
+                {[
+                  { label: 'S3·4·5·6', str: [2, 3, 4, 5], tip: 'Select adjacent 4-string right-hand grab (Strings 3, 4, 5, 6)' },
+                  { label: 'S3·5·6·8', str: [2, 4, 5, 7], tip: 'Select wide 4-string chord grab (Strings 3, 5, 6, 8)' }
+                ].map(qg => (
+                  <button
+                    key={qg.label}
+                    type="button"
+                    onClick={() => handleQuickGrab(qg.str)}
+                    title={qg.tip}
+                    className="min-h-[38px] sm:min-h-0 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-sky-900/50 border border-sky-500/30 text-xs font-bold text-sky-300 cursor-pointer shrink-0"
+                  >
+                    {qg.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <button
@@ -605,6 +607,32 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               Clear
             </button>
           </div>
+        </div>
+
+        {/* Compact 1-Line Floating Chip Summary of Selected Strings & Primary Match */}
+        <div
+          data-testid="grip-lab-mobile-summary-chip"
+          className="px-3 py-1.5 rounded-lg bg-slate-950/90 border border-emerald-500/30 flex items-center justify-between gap-2 font-mono text-xs overflow-x-auto studio-scroll"
+        >
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <span className="text-[10px] font-extrabold uppercase text-slate-400">Selected:</span>
+            {activeEntries.length === 0 ? (
+              <span className="text-slate-400">Tap fretboard strings above or use a Quick Grab pill</span>
+            ) : (
+              <span className="text-sky-300 font-bold">
+                {activeEntries
+                  .slice()
+                  .reverse()
+                  .map(e => `S${e.stringIdx + 1}(${e.note?.getNameWithOctave() || ''})`)
+                  .join(' · ')}
+              </span>
+            )}
+          </div>
+          {effectiveLens && (
+            <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-extrabold whitespace-nowrap shrink-0">
+              → {effectiveLens.name}
+            </span>
+          )}
         </div>
 
         {/* Manual Bass / Rhythm Section Context Bar */}

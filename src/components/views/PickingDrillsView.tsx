@@ -56,6 +56,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
   const [remainingSec, setRemainingSec] = React.useState<number>(30);
   const [isRunning, setIsRunning] = React.useState<boolean>(false);
   const [isPaused, setIsPaused] = React.useState<boolean>(false);
+  const [isMobileSetupOpen, setIsMobileSetupOpen] = React.useState<boolean>(false);
   const layout = useModuleLayout('pedalgogue_layout_picking_v1', DEFAULT_PICKING_LAYOUT);
 
   const timePerDrillSec = Math.max(5, Math.round((totalMins * 60) / numDrills));
@@ -178,12 +179,12 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
     const numStrings = psg.notes.length;
     const notesAtFret = psg.getNotesAt(highlightedFret);
     const isLight = theme === 'light';
-    const colW = compact ? 34 : 44;
-    const startX = compact ? 30 : 38;
-    const startY = compact ? 13 : 16;
-    const lineGap = compact ? 13 : 15;
+    const colW = compact ? 34 : 46;
+    const startX = compact ? 30 : 40;
+    const startY = compact ? 13 : 18;
+    const lineGap = compact ? 13 : 16;
     const width = startX + (ex.permutation.length + 0.5) * colW;
-    const height = startY + (numStrings - 1) * lineGap + (compact ? 16 : 20);
+    const height = startY + (numStrings - 1) * lineGap + (compact ? 18 : 26);
     const activeSet = new Set(ex.permutation);
 
     return (
@@ -191,8 +192,8 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
         viewBox={`0 0 ${width} ${height}`}
         className="w-full h-auto mx-auto rounded-lg bg-slate-900 border border-slate-800"
         style={{
-          maxWidth: compact ? `${Math.round(width * 1.05)}px` : `${Math.round(width * 1.15)}px`,
-          maxHeight: compact ? '145px' : '195px'
+          maxWidth: compact ? `${Math.round(width * 1.05)}px` : `${Math.round(width * 1.25)}px`,
+          maxHeight: compact ? '155px' : '235px'
         }}
       >
         {Array.from({ length: numStrings }, (_, i) => {
@@ -207,13 +208,13 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                 x2={width - 10}
                 y2={y}
                 stroke={isActive ? (isLight ? '#4a3b2c' : '#d6c5a5') : (isLight ? '#d5c4a8' : '#3d3024')}
-                strokeWidth={isActive ? 1.6 : 0.9}
+                strokeWidth={isActive ? 1.7 : 0.9}
               />
               <text
-                x={startX - 16}
-                y={y + 3.5}
+                x={startX - 18}
+                y={y + 4}
                 fill={isActive ? (isLight ? '#0f766e' : '#2dd4bf') : (isLight ? '#785f47' : '#8c7a68')}
-                fontSize={compact ? '8.5' : '9.5'}
+                fontSize={compact ? '9' : '11'}
                 fontFamily="monospace"
                 fontWeight={isActive ? 'bold' : 'normal'}
                 textAnchor="middle"
@@ -230,8 +231,8 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
           const cellD = notesAtFret[sNum - 1];
           const noteName = cellD?.note ? cellD.note.getName() : `F${highlightedFret}`;
           const finger = ex.fingering?.[idx] || '';
-          const boxW = compact ? 22 : 26;
-          const boxH = compact ? 12 : 14;
+          const boxW = compact ? 24 : 31;
+          const boxH = compact ? 13 : 16;
 
           return (
             <React.Fragment key={idx}>
@@ -240,16 +241,16 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                 y={y - boxH / 2}
                 width={boxW}
                 height={boxH}
-                rx={3}
+                rx={3.5}
                 fill={isLight ? '#fffdf9' : '#14100d'}
                 stroke="#ea580c"
-                strokeWidth={1.2}
+                strokeWidth={1.4}
               />
               <text
                 x={x}
-                y={y + 3.5}
+                y={y + 4}
                 fill={isLight ? '#1f1710' : '#f7f0e4'}
-                fontSize={compact ? '8.5' : '9.5'}
+                fontSize={compact ? '9.5' : '11.5'}
                 fontFamily="monospace"
                 fontWeight="bold"
                 textAnchor="middle"
@@ -259,9 +260,9 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
               {finger && (
                 <text
                   x={x}
-                  y={y + (compact ? 13 : 14.5)}
+                  y={y + (compact ? 14.5 : 18)}
                   fill={isLight ? '#c2410c' : '#fb923c'}
-                  fontSize={compact ? '8' : '9'}
+                  fontSize={compact ? '10' : '12.5'}
                   fontFamily="monospace"
                   fontWeight="900"
                   textAnchor="middle"
@@ -319,6 +320,16 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
           >
             Playlist: {customPlaylist.length}
           </span>
+          {view === 'setup' && (
+            <button
+              type="button"
+              data-testid="picking-drill-setup-toggle-btn"
+              onClick={() => setIsMobileSetupOpen(prev => !prev)}
+              className="md:hidden px-2.5 py-1 rounded-md bg-slate-900 border border-slate-700 text-xs font-mono font-bold text-sky-300 cursor-pointer"
+            >
+              ⚙️ Drill Setup {isMobileSetupOpen ? '▴' : '▾'}
+            </button>
+          )}
         </div>
 
         <div className="inline-flex rounded-sm bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
@@ -457,7 +468,12 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
       ) : (
         /* Workout & Drills View */
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+          <div
+            data-testid="picking-drill-setup-drawer"
+            className={`${
+              isMobileSetupOpen ? 'grid' : 'hidden md:grid'
+            } grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs`}
+          >
             <div>
               <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Pattern Set:</label>
               <select
@@ -550,7 +566,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
             <div className="flex flex-col justify-between gap-1.5">
               <div className="flex items-center justify-between gap-2">
                 <label
-                  className="flex items-center gap-1.5 cursor-pointer select-none"
+                  className="hidden sm:flex items-center gap-1.5 cursor-pointer select-none"
                   title="Display two consecutive permutation cards side-by-side for 2-bar practice"
                 >
                   <input
@@ -638,10 +654,11 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                   onClick={() => {
                     setIsRunning(true);
                     setIsPaused(false);
+                    setIsMobileSetupOpen(false);
                     if (autoAudition) onAuditionExercise(ex1);
                   }}
                   title="Start the timed right-hand picking workout"
-                  className="px-3.5 py-1.5 rounded-sm bg-orange-600 hover:bg-orange-500 text-xs font-extrabold text-white shadow cursor-pointer"
+                  className="min-h-[38px] sm:min-h-0 px-3.5 py-1.5 rounded-sm bg-orange-600 hover:bg-orange-500 text-xs font-extrabold text-white shadow cursor-pointer"
                 >
                   ▶ Start
                 </button>
@@ -650,7 +667,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                     type="button"
                     onClick={() => setIsPaused(!isPaused)}
                     title="Pause or Resume the active drill timer"
-                    className="px-3 py-1.5 rounded-sm bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white cursor-pointer"
+                    className="min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-sm bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white cursor-pointer"
                   >
                     {isPaused ? '▶ Resume' : '⏸ Pause'}
                   </button>
@@ -663,7 +680,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                     setRemainingSec(timePerDrillSec);
                   }}
                   title="Go back to the previous picking permutation drill"
-                  className="px-2.5 py-1.5 rounded-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-300 cursor-pointer"
+                  className="min-h-[38px] sm:min-h-0 px-2.5 py-1.5 rounded-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-300 cursor-pointer"
                 >
                   ◀ Prev
                 </button>
@@ -676,7 +693,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                     setRemainingSec(timePerDrillSec);
                   }}
                   title="Advance to the next picking permutation drill"
-                  className="px-2.5 py-1.5 rounded-sm bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white cursor-pointer"
+                  className="min-h-[38px] sm:min-h-0 px-2.5 py-1.5 rounded-sm bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white cursor-pointer"
                 >
                   Next ▶
                 </button>
@@ -684,7 +701,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                   type="button"
                   onClick={() => onAuditionExercise(ex1)}
                   title="Audition the active picking permutation roll using the Pedal Steel Synthesizer"
-                  className="px-3 py-1.5 rounded-sm bg-emerald-600/90 hover:bg-emerald-500 text-xs font-bold text-white cursor-pointer"
+                  className="min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-sm bg-emerald-600/90 hover:bg-emerald-500 text-xs font-bold text-white cursor-pointer"
                 >
                   ▶ Hear
                 </button>
@@ -692,7 +709,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                   type="button"
                   onClick={() => onStampExerciseToTab(ex1)}
                   title="Stamp this picking permutation into the Tab Writer"
-                  className="px-3 py-1.5 rounded-sm bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-xs font-bold text-amber-300 cursor-pointer"
+                  className="min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-sm bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-xs font-bold text-amber-300 cursor-pointer"
                 >
                   + Tab
                 </button>
@@ -707,7 +724,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
               />
             </div>
 
-            {/* SVG Staff Mount */}
+            {/* SVG Staff Mount (Force single-card display on portrait mobile < 640px) */}
             <div className={`grid gap-3 pt-1 ${ex2 ? 'grid-cols-1 md:grid-cols-2 max-w-3xl mx-auto' : 'grid-cols-1 max-w-md mx-auto'}`}>
               <div className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
@@ -717,7 +734,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                 {renderSvgStaff(ex1, false)}
               </div>
               {ex2 && (
-                <div className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1.5">
+                <div className="hidden sm:block p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-orange-300">Permutation #{ex2.exerciseNumber}</span>
                     <span className="font-mono text-[11px] text-slate-300">Strings: {ex2.permutation.map(n => `S${n}`).join(' → ')}</span>

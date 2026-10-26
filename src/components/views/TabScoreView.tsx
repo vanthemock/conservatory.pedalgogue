@@ -106,6 +106,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   const [currentPageIdx, setCurrentPageIdx] = React.useState<number>(0);
   const tabScrollRef = React.useRef<HTMLDivElement | null>(null);
   const [tabScrollColIdx, setTabScrollColIdx] = React.useState<number>(0);
+  const [mobileShowGrandStaff, setMobileShowGrandStaff] = React.useState<boolean>(false);
 
   // Key Signature: synced with tabState.keySignature and globalRootNote
   const tabKeyRoot = React.useMemo(
@@ -469,18 +470,18 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
         }
         stepCounter += pageStepsCount;
       }
-    } else if (tabScrollRef.current && tabState.playingIdx !== undefined && tabState.playingIdx >= 0) {
+    } else if (tabScrollRef.current && targetStepIdx >= 0) {
       const container = tabScrollRef.current;
       const approxColW = 48;
-      const targetX = 56 + tabState.playingIdx * approxColW;
+      const targetX = 56 + targetStepIdx * approxColW;
       const viewW = container.clientWidth;
       if (viewW > 0) {
-        const desiredLeft = Math.max(0, targetX - viewW * 0.35);
-        if (Math.abs(container.scrollLeft - desiredLeft) > approxColW * 1.5) {
+        const desiredLeft = Math.max(0, targetX - viewW * 0.4);
+        if (Math.abs(container.scrollLeft - desiredLeft) > approxColW * 1.2) {
           container.scrollTo({ left: desiredLeft, behavior: 'smooth' });
         }
       }
-      setTabScrollColIdx(tabState.playingIdx);
+      setTabScrollColIdx(targetStepIdx);
     }
   }, [tabState.playingIdx, tabState.cursorIdx, viewLayoutMode, scorePagination.pages]);
 
@@ -1833,6 +1834,24 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           }
         >
           <div className="space-y-2.5">
+            {/* Mobile Collapsible Drawer Toggle for Grand Staff (< 768px) */}
+            <div className="md:hidden flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-900/90 border border-slate-800 font-mono text-xs">
+              <span className="font-bold text-sky-300">🎼 Grand Staff &amp; Section Tools</span>
+              <button
+                type="button"
+                data-testid="mobile-grand-staff-toggle-btn"
+                onClick={() => setMobileShowGrandStaff(prev => !prev)}
+                className={`px-2.5 py-1 rounded-md border font-extrabold text-[11px] cursor-pointer ${
+                  mobileShowGrandStaff
+                    ? 'bg-sky-600 text-white border-sky-400'
+                    : 'bg-slate-950 text-slate-200 border-slate-700'
+                }`}
+              >
+                {mobileShowGrandStaff ? 'Hide Staff ▲' : 'Show Staff ▼'}
+              </button>
+            </div>
+
+            <div className={`${mobileShowGrandStaff ? 'block' : 'hidden md:block'} space-y-2.5`}>
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 font-mono">
               <span>
                 Click any staff line/space to engrave a pitch in <strong>Key of {tabKeyRoot}</strong> and auto-solve its Pedal Steel string, fret &amp; pedal pull. Hold <strong>Shift+Click</strong> on beats or use <strong>Select Section</strong> below to stamp a range to Chart.
@@ -1906,6 +1925,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               }}
               onToggleStaffPitchOnBeat={handleToggleStaffPitchOnBeat}
             />
+            </div>
           </div>
         </ModularSection>
       );
@@ -2208,6 +2228,68 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             </div>
           }
         >
+          {/* Compact Step Nudge & Edit Strip Docked Immediately Above Tab Grid */}
+          <div
+            data-testid="mobile-tab-step-nudge-strip"
+            className="mb-2.5 p-2 rounded-xl bg-slate-900/95 border border-slate-800 flex flex-wrap items-center justify-between gap-2 font-mono text-xs"
+          >
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="tab-nudge-prev-beat-btn"
+                onClick={() => onStepClick(Math.max(0, tabState.cursorIdx - 1))}
+                className="min-h-[36px] px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 font-extrabold text-slate-100 cursor-pointer"
+              >
+                ◀ Beat
+              </button>
+              <span className="px-2 py-1 rounded bg-slate-950 border border-amber-500/40 text-amber-300 font-extrabold text-[11px]">
+                Step {tabState.cursorIdx + 1}/{tabState.steps.length}
+              </span>
+              <button
+                type="button"
+                data-testid="tab-nudge-next-beat-btn"
+                onClick={() => {
+                  if (tabState.cursorIdx + 1 < tabState.steps.length) {
+                    onStepClick(tabState.cursorIdx + 1);
+                  } else {
+                    handleNextBeat();
+                  }
+                }}
+                className="min-h-[36px] px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 border border-sky-400 font-extrabold text-white cursor-pointer"
+              >
+                Beat ▶
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="tab-nudge-input-mode-btn"
+                onClick={() =>
+                  onTabStateChange({
+                    ...tabState,
+                    inputMode: tabState.inputMode === 'auto' ? 'stack' : 'auto'
+                  })
+                }
+                className={`min-h-[36px] px-2.5 py-1 rounded-lg border font-extrabold text-[11px] cursor-pointer ${
+                  tabState.inputMode === 'auto'
+                    ? 'bg-emerald-600 text-white border-emerald-400'
+                    : 'bg-amber-500 text-slate-950 border-amber-300'
+                }`}
+              >
+                {tabState.inputMode === 'auto' ? 'AUTO ADV' : 'STACK'}
+              </button>
+              <button
+                type="button"
+                data-testid="tab-nudge-delete-step-btn"
+                onClick={handleDeleteStep}
+                className="min-h-[36px] px-2.5 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-500/50 text-rose-200 font-extrabold text-[11px] cursor-pointer"
+              >
+                ⌫ Del
+              </button>
+            </div>
+          </div>
+
           {viewLayoutMode === 'page' && activePageObj ? (
             <div data-testid="tab-paginated-view" className="space-y-3">
               {/* Page Navigation Bar */}
@@ -2265,7 +2347,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                       </div>
                       <div className="overflow-x-auto studio-scroll">
                         <div className="inline-flex items-stretch min-w-full font-mono text-xs">
-                          <div className="pr-2.5 mr-1 border-r border-slate-800 flex flex-col shrink-0 select-none">
+                          <div className="sticky left-0 z-10 bg-slate-950/95 backdrop-blur-xs pr-2.5 mr-1 border-r border-slate-800 flex flex-col shrink-0 select-none">
                             <div className="h-6 flex items-center justify-end text-[9.5px] font-bold text-slate-500">
                               CHORD
                             </div>
@@ -2306,8 +2388,8 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               className="studio-scroll overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-3"
             >
               <div className="inline-flex items-stretch min-w-full font-mono text-xs">
-                {/* Left String Header Column */}
-                <div className="pr-2.5 mr-1 border-r border-slate-800 flex flex-col shrink-0 select-none">
+                {/* Left String Header Column (Sticky on Horizontal Scroll) */}
+                <div className="sticky left-0 z-10 bg-slate-950/95 backdrop-blur-xs pr-2.5 mr-1 border-r border-slate-800 flex flex-col shrink-0 select-none">
                   <div className="h-6 flex items-center justify-end text-[9.5px] font-bold text-slate-500">
                     CHORD
                   </div>

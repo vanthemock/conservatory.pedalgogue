@@ -686,7 +686,7 @@ export const MidiConverterDrawer: React.FC<MidiConverterDrawerProps> = ({
           </span>
         </div>
 
-        <div className="studio-scroll overflow-x-auto flex items-start gap-0.5 py-1 select-none">
+        <div className="studio-scroll overflow-x-auto flex items-start gap-0.5 py-1 select-none touch-pan-x">
           {Array.from({ length: 41 }, (_, i) => 36 + i).map(midi => {
             const pc = midi % 12;
             const isBlack = [1, 3, 6, 8, 10].includes(pc);
@@ -716,14 +716,14 @@ export const MidiConverterDrawer: React.FC<MidiConverterDrawerProps> = ({
                     setActiveMidiNotes(new Set([midi]));
                   }
                 }}
-                className={`cursor-pointer transition-all ${
+                className={`cursor-pointer shrink-0 transition-all ${
                   isBlack
-                    ? `h-14 w-6 -mx-2 z-10 rounded-b-md border text-[9px] font-mono font-bold flex flex-col justify-end items-center pb-1 ${
+                    ? `h-14 w-6 -mx-2.5 z-10 rounded-b-md border text-[9px] font-mono font-bold flex flex-col justify-end items-center pb-1 ${
                         isActive
                           ? 'bg-amber-400 text-slate-950 border-amber-200 shadow-[0_0_10px_#f59e0b]'
                           : 'bg-slate-900 text-slate-400 border-slate-700 hover:bg-slate-800'
                       }`
-                    : `h-20 w-8 rounded-b-md border text-[10px] font-mono font-bold flex flex-col justify-end items-center pb-1.5 ${
+                    : `h-20 min-w-[36px] w-9 sm:w-8 rounded-b-md border text-[10px] font-mono font-bold flex flex-col justify-end items-center pb-1.5 ${
                         isActive
                           ? 'bg-indigo-500 text-white border-indigo-300 shadow-[0_0_10px_#6366f1]'
                           : 'bg-slate-200 text-slate-900 border-slate-400 hover:bg-white'
