@@ -211,7 +211,7 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
         {!minimizedToPill ? (
           <div className="px-2.5 pt-1.5 pb-1.5 border-b border-slate-800/90 space-y-1.5">
             {/* Collapsed Transport Bar (44px height) */}
-            <div className="min-h-[44px] flex items-center justify-between gap-1 text-[11px] font-mono">
+            <div className="min-h-[44px] flex flex-wrap items-center justify-between gap-1 text-[11px] font-mono">
               <div className="flex items-center gap-1 min-w-0">
                 <button
                   type="button"
@@ -305,15 +305,15 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
               </div>
             </div>
 
-            {/* Expanded Thumb Drawer (Single Compact Row of Individual Pedals & Spatial Knee Paddles) */}
+            {/* Expanded Thumb Drawer (Clean Responsive Wrap of Individual Pedals & Spatial Knee Paddles — Zero Horizontal Scrollbar) */}
             {!isCollapsed && (
               <div className="pt-0.5">
                 <div
                   data-testid="mobile-dock-row-pedals"
-                  className="flex items-center gap-1.5 overflow-x-auto studio-scroll py-0.5"
+                  className="flex flex-wrap items-center gap-1 py-0.5"
                 >
                   {/* Floor Pedals */}
-                  <div className="inline-flex items-center gap-1 shrink-0">
+                  <div className="inline-flex flex-wrap items-center gap-1">
                     {floorPedals.map(mech => renderMechButton(mech))}
                   </div>
 

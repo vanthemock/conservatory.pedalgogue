@@ -1157,12 +1157,19 @@ html.theme-light .engraved-rhythm-svg {
   --pg-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-@media (min-width: 1024px) {
-  #headerModeNav {
-    flex: 1 1 auto !important;
-    overflow: visible !important;
-    max-width: none !important;
-  }
+html,
+body,
+#top {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Instant Chord Formula Tooltip on Quick Chord Pills & Selectors (120ms delay) */

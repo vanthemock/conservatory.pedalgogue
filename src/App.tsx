@@ -358,6 +358,8 @@ export default function App() {
       if (isPhone) {
         setPedalDockVisible(true);
         setMobileFretboardMode(prev => (prev === 'scroll' ? 'pocket' : prev));
+      } else {
+        setPedalDockVisible(false);
       }
     };
 

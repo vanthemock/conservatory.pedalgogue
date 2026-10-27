@@ -244,34 +244,34 @@ export const Header: React.FC<HeaderProps> = ({
   }, [activeMode, rootNote, chordType, scaleType]);
 
   return (
-    <header className="no-print sticky top-0 z-40 backdrop-blur-md bg-slate-950/95 border-b border-slate-800/90 shadow-md">
-      <div className="max-w-[1640px] mx-auto px-2.5 sm:px-6 min-h-[52px] py-1.5 sm:py-2 flex flex-col justify-center">
-        {/* Top Bar: Mobile 52px App Bar (< 768px) & Desktop Studio Command Bar (>= 768px) */}
-        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+    <header className="no-print sticky top-0 z-40 w-full max-w-full backdrop-blur-md bg-slate-950/95 border-b border-slate-800/90 shadow-md">
+      <div className="max-w-[1640px] w-full mx-auto px-2 sm:px-5 min-h-[52px] py-1.5 sm:py-2 flex flex-col justify-center">
+        {/* Adaptive Studio Header: Single-Row on Wide Desktop (>=1360px), 2-Tier Wrap on Tablet/Laptop (768px-1359px), Compact App Bar on Mobile (<768px) — Zero Horizontal Scrollbars */}
+        <div className="flex flex-wrap items-center justify-between gap-x-1.5 sm:gap-x-2.5 gap-y-1.5 w-full min-w-0">
           {/* Left: Suit-Crest / Brand + Compact Neck Segmented Pill + Copedent Studio (Desktop) */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="order-1 flex items-center gap-1 sm:gap-2 shrink-0 min-w-0">
             <div
-              className="flex items-center gap-1.5"
+              className="flex items-center gap-1.5 shrink-0"
               title="Pedalgogue — Interactive Pedal Steel Guitar Harmony, Copedent & Tablature Workstation"
             >
               {/* Suit-crest icon on mobile (<768px), glowing dot + wordmark on >=768px */}
               <span
                 aria-hidden="true"
-                className="md:hidden inline-flex items-center px-1.5 py-1 rounded-md bg-slate-900 border border-amber-500/40 text-[10px] font-mono font-extrabold text-amber-400 tracking-tighter"
+                className="md:hidden inline-flex items-center px-1.5 py-1 rounded-md bg-slate-900 border border-amber-500/40 text-[10px] font-mono font-extrabold text-amber-400 tracking-tighter shrink-0"
               >
                 ♥♠
               </span>
-              <div className="hidden md:block w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]" />
-              <div className="hidden md:block">
-                <h1 className="text-base sm:text-lg font-console font-bold tracking-tight text-white leading-none">
+              <div className="hidden md:block w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24] shrink-0" />
+              <div className="hidden md:block shrink-0">
+                <h1 className="text-base lg:text-lg font-console font-bold tracking-tight text-white leading-none">
                   PEDAL<span className="text-amber-400">GOGUE</span>
                 </h1>
               </div>
             </div>
 
-            {/* Neck Selector: C6 / E9 / U12 (min-height: 38px on mobile) */}
+            {/* Neck Selector: C6 / E9 / U12 */}
             <div
-              className="inline-flex items-center rounded-lg bg-slate-900 p-0.5 border border-slate-800 min-h-[38px] md:min-h-0"
+              className="inline-flex items-center rounded-lg bg-slate-900 p-0.5 border border-slate-800 min-h-[36px] md:min-h-0 shrink-0"
               role="group"
               aria-label="Pedal Steel Neck Tuning Selector"
             >
@@ -279,7 +279,7 @@ export const Header: React.FC<HeaderProps> = ({
                 type="button"
                 onClick={() => onNeckChange('c6')}
                 title="Switch to C6 10-String Neck (Texas Swing, Jazz & Extended Chord Voicings)"
-                className={`px-1.5 sm:px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] md:min-h-0 ${
+                className={`px-1.5 sm:px-2 py-1 rounded-md text-[11px] sm:text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[32px] md:min-h-0 ${
                   currentNeck === 'c6'
                     ? 'bg-amber-500 text-slate-950 shadow-xs'
                     : 'text-slate-400 hover:text-slate-200'
@@ -291,7 +291,7 @@ export const Header: React.FC<HeaderProps> = ({
                 type="button"
                 onClick={() => onNeckChange('e9')}
                 title="Switch to E9 10-String Neck (Nashville Country, Pop & Chromatic Pedals A/B/C)"
-                className={`px-1.5 sm:px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] md:min-h-0 ${
+                className={`px-1.5 sm:px-2 py-1 rounded-md text-[11px] sm:text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[32px] md:min-h-0 ${
                   currentNeck === 'e9'
                     ? 'bg-sky-500 text-slate-950 shadow-xs'
                     : 'text-slate-400 hover:text-slate-200'
@@ -303,7 +303,7 @@ export const Header: React.FC<HeaderProps> = ({
                 type="button"
                 onClick={() => onNeckChange('u12')}
                 title="Switch to U12 12-String Universal Neck (Combined E9 + B6 Extended Range)"
-                className={`px-1.5 sm:px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] md:min-h-0 ${
+                className={`px-1.5 sm:px-2 py-1 rounded-md text-[11px] sm:text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[32px] md:min-h-0 ${
                   currentNeck === 'u12'
                     ? 'bg-purple-500 text-white shadow-xs'
                     : 'text-slate-400 hover:text-slate-200'
@@ -326,20 +326,20 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Center (Mobile < 768px): Active Root & Target Readout Pill -> Opens Quick Root & Harmony Sheet */}
-          <div className="md:hidden relative flex-1 flex justify-center min-w-0" ref={quickHarmonyRef}>
+          <div className="md:hidden order-2 relative flex-1 flex justify-center min-w-0" ref={quickHarmonyRef}>
             <button
               type="button"
               data-testid="mobile-quick-harmony-pill"
               onClick={() => setIsQuickHarmonyOpen(prev => !prev)}
               aria-expanded={isQuickHarmonyOpen}
               title="Tap to open Quick Root, Chord & Scale Sheet from anywhere on the page"
-              className="inline-flex items-center gap-1 px-2 py-1.5 min-h-[38px] max-w-full rounded-full bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-[11px] font-mono font-extrabold text-amber-300 truncate shadow-xs cursor-pointer"
+              className="inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[36px] max-w-full min-w-0 rounded-full bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-[11px] font-mono font-extrabold text-amber-300 truncate shadow-xs cursor-pointer"
             >
-              <span className="truncate">
+              <span className="truncate min-w-0">
                 <strong className="text-white">{shortTargetReadout}</strong> · F{highlightedFret}
               </span>
               {engagedMechsLabel && engagedMechsLabel !== 'Open' && (
-                <span className="px-1 py-0.2 rounded bg-amber-500 text-slate-950 text-[9.5px] font-black shrink-0">
+                <span className="hidden min-[380px]:inline-block px-1 py-0.2 rounded bg-amber-500 text-slate-950 text-[9.5px] font-black shrink-0 max-w-[64px] truncate">
                   {engagedMechsLabel}
                 </span>
               )}
@@ -452,19 +452,19 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* Center (Desktop >= 768px): Grouped Primary Navigation (Explore | Labs | Write) */}
+          {/* Center / Adaptive Tier 2 (Desktop & Tablet >= 768px): Grouped Primary Navigation (Explore | Labs | Write) — Zero Horizontal Scrollbars */}
           <nav
             id="headerModeNav"
-            className="hidden md:flex items-center gap-1 lg:gap-1.5 overflow-x-auto lg:overflow-visible max-w-full lg:max-w-none lg:flex-1 lg:justify-center py-0.5 studio-scroll"
+            className="hidden md:flex order-4 min-[1360px]:order-2 w-full min-[1360px]:w-auto min-[1360px]:flex-1 items-center justify-center flex-wrap gap-1 pt-1.5 min-[1360px]:pt-0 border-t border-slate-800/70 min-[1360px]:border-t-0 min-w-0"
             aria-label="Workstation Mode Navigation"
           >
             {MODE_GROUPS.map((group, gIdx) => (
               <React.Fragment key={group.groupId}>
                 {gIdx > 0 && (
-                  <span aria-hidden="true" className="h-4 w-px bg-slate-800 mx-0.5 shrink-0" />
+                  <span aria-hidden="true" className="hidden sm:inline-block h-4 w-px bg-slate-800 mx-0.5 shrink-0" />
                 )}
                 <div
-                  className="inline-flex items-center gap-0.5 bg-slate-900/90 p-0.5 rounded-lg border border-slate-800 shrink-0"
+                  className="inline-flex flex-wrap items-center justify-center gap-0.5 bg-slate-900/90 p-0.5 rounded-lg border border-slate-800 max-w-full"
                   role="group"
                   aria-label={`${group.groupLabel} Tools`}
                 >
@@ -546,7 +546,7 @@ export const Header: React.FC<HeaderProps> = ({
           </nav>
 
           {/* Right: Compact icon/shortcut utility pills */}
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <div className="order-3 min-[1360px]:order-3 flex items-center gap-1 sm:gap-1.5 shrink-0">
             {/* Quick Find / Command Palette Button */}
             {onOpenCommandModal && (
               <button
@@ -555,7 +555,7 @@ export const Header: React.FC<HeaderProps> = ({
                 data-testid="header-quick-find-btn"
                 aria-label="Quick Find"
                 title="Open Studio Command & Quick-Start Launcher (Ctrl+K / ⌘K): Jump to any chord, scale, fret, copedent preset, or workflow goal"
-                className="inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[38px] md:min-h-0 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-bold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1 min-h-[36px] md:min-h-0 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-bold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">⌘K</span>
@@ -574,7 +574,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'WebAudio Pedal Steel Synthesizer is ENABLED (Click any fret or string to hear notes; click here to mute)'
                   : 'WebAudio Synthesizer is MUTED (Click to enable sound)'
               }
-              className={`inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[38px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1 min-h-[36px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 !audioEnabled
                   ? 'bg-slate-900 text-slate-500 border-slate-800'
                   : isAudioPlayingPulse
@@ -616,7 +616,7 @@ export const Header: React.FC<HeaderProps> = ({
               data-testid="header-mobile-midi-btn"
               aria-label="MIDI Converter"
               title="Open MIDI & Piano-to-Steel Converter"
-              className={`md:hidden inline-flex items-center justify-center px-2 py-1.5 min-h-[38px] rounded-md border text-xs font-mono font-bold cursor-pointer ${
+              className={`md:hidden inline-flex items-center justify-center px-1.5 py-1 min-h-[36px] rounded-md border text-xs font-mono font-bold cursor-pointer ${
                 isMidiOpen
                   ? 'bg-purple-600 text-white border-purple-400'
                   : 'bg-slate-900 text-slate-300 border-slate-700'
@@ -647,7 +647,7 @@ export const Header: React.FC<HeaderProps> = ({
                 aria-expanded={isSettingsOpen}
                 aria-label="Studio Options"
                 title="Open Studio Options: Copedent Studio, Theme Palettes, Light/Dark Mode, MIDI Input & Share Link"
-                className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 sm:py-1 min-h-[38px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1 min-h-[36px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isSettingsOpen
                     ? 'bg-sky-600 text-white border-sky-400'
                     : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
@@ -660,7 +660,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <div
                   data-testid="header-settings-popover"
                   className="
-                    absolute right-0 mt-2 w-80 sm:w-96 rounded-xl bg-slate-950 border border-slate-700
+                    absolute right-0 mt-2 w-[min(92vw,384px)] rounded-xl bg-slate-950 border border-slate-700
                     shadow-2xl p-3.5 z-50 space-y-3.5 font-mono text-xs max-h-[82dvh] overflow-y-auto
                   "
                 >

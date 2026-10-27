@@ -809,8 +809,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 </span>
               </div>
 
-              {/* Interactive Step/Bar/Beat Pills on Fingerboard */}
-              <div className="flex items-center gap-1 overflow-x-auto studio-scroll py-0.5 max-w-full">
+              {/* Interactive Step/Bar/Beat Pills on Fingerboard (Wraps cleanly with zero horizontal scrollbar) */}
+              <div className="flex flex-wrap items-center gap-1 py-0.5 max-w-full">
                 {progressionSteps.map((st, idx) => {
                   const isSelected = idx === selectedProgressionIdx;
                   const activeNoteCount = (st.strings || []).filter(Boolean).length;
@@ -971,7 +971,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 overflow-x-auto studio-scroll pb-0.5">
+          <div className="flex flex-wrap items-center gap-1 pb-0.5">
             <span className="text-[10px] uppercase text-slate-400 font-bold shrink-0 mr-1">
               {isPocketWindow ? `Pocket F${startFret}–F${endFret}:` : 'Jump Zone:'}
             </span>
@@ -1547,7 +1547,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
             {/* Floor Pedals */}
             {onPedalToggle && rack.pedals.length > 0 && (
-              <div className="inline-flex items-center gap-1">
+              <div className="inline-flex flex-wrap items-center gap-1">
                 {rack.pedals.map(item => {
                   const isFull = item.actuationState === 'full';
                   const isHalf = item.actuationState === 'half';
@@ -1675,7 +1675,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
             <span
               data-testid="fretboard-prog-status-badge"
-              className={`px-2 py-0.5 rounded border text-[11px] font-bold whitespace-nowrap ${
+              className={`px-2 py-0.5 rounded border text-[11px] font-bold max-w-full truncate ${
                 isProgressionPlaying
                   ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
                   : 'bg-cyan-500/15 border-cyan-400/40 text-cyan-300'

@@ -357,7 +357,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
 
               {/* Scale View Selector with clear human-readable labels */}
               <div
-                className="inline-flex rounded-lg bg-slate-950 p-0.5 border border-slate-800 text-xs font-mono"
+                className="inline-flex flex-wrap rounded-lg bg-slate-950 p-0.5 border border-slate-800 text-xs font-mono max-w-full"
                 role="group"
                 aria-label="Scale Mapping Mode"
               >
@@ -457,10 +457,10 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
       {/* Row 2 (Chords Mode, hidden in Grip Lab): Inversion Filter + Bar Slants + Fret Lookup */}
       {!isScaleMode && !isGripMode && (
         <div className="pt-2 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap min-w-0 max-w-full">
             {/* Inversion Pills */}
             <div
-              className="inline-flex items-center gap-0.5 bg-slate-950 p-0.5 rounded-lg border border-slate-800"
+              className="inline-flex flex-wrap items-center gap-0.5 bg-slate-950 p-0.5 rounded-lg border border-slate-800 max-w-full"
               role="group"
               aria-label="Chord Inversion Filter"
             >

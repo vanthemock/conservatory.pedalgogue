@@ -1524,10 +1524,10 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
     return (
       <div
         data-testid="voice-and-ergonomic-toolbar"
-        className="px-2.5 py-1 min-h-[40px] bg-slate-900/95 border-b border-slate-800 flex flex-nowrap items-center justify-between gap-1.5 overflow-x-auto no-scrollbar text-[10.5px] font-mono"
+        className="px-2.5 py-1.5 min-h-[40px] bg-slate-900/95 border-b border-slate-800 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-[10.5px] font-mono"
       >
         {/* Left: 3-Way Score Lens Segmented Toggle + Contextual Staff Clef/Spell + Rhythm Switch */}
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex flex-wrap items-center gap-1 min-w-0">
           <div
             className="inline-flex rounded-md bg-slate-950 p-0.5 border border-slate-700 text-[10px]"
             role="group"
@@ -1643,7 +1643,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
         </div>
 
         {/* Center: Condensed Multi-Voice Separation & Ergonomic Solver Pills */}
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex flex-wrap items-center gap-1 min-w-0">
           <span className="text-[10px] font-bold uppercase text-sky-400 mr-0.5">
             Voices:
           </span>
@@ -1742,7 +1742,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
         </div>
 
         {/* Right: Scroll/Page Toggle + Range Selector + Stamp to Chart */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
           <div
             className="inline-flex rounded bg-slate-950 p-0.5 border border-slate-700 text-[10px]"
             title="Switch between Horizontal Scroll View and Paginated 4-Bar System Sheet View"
@@ -2377,16 +2377,16 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
         data-testid="tab-sticky-transport-bar"
         className="relative sticky top-0 z-30 bg-slate-950/95 backdrop-blur-xs -mx-2.5 -mt-2.5 px-2.5 py-1.5 border-b border-slate-800 flex flex-col gap-1 shadow-md font-mono"
       >
-        {/* ROW 1: Master Score, Transport & Studio Utilities Bar (Single 38px Line) */}
-        <div className="flex flex-nowrap items-center justify-between gap-1.5 overflow-x-auto no-scrollbar min-h-[34px]">
+        {/* ROW 1: Master Score, Transport & Studio Utilities Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 min-h-[34px]">
           {/* Left: Inline Editable Title Pill + Unified Key, Meter & Auto-Bar */}
-          <div className="flex items-center gap-1.5 shrink-0 min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             <div
               data-testid="tab-header-song-title-display"
-              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700"
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 min-w-0 max-w-full"
               title="Inline Editable Arrangement / MIDI Track Title"
             >
-              <span className="text-amber-400 text-xs font-extrabold">🎵</span>
+              <span className="text-amber-400 text-xs font-extrabold shrink-0">🎵</span>
               <input
                 type="text"
                 data-testid="tab-song-title-input"
@@ -2394,9 +2394,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 onChange={e => onTabStateChange({ ...tabState, title: e.target.value })}
                 placeholder="Untitled Arrangement"
                 title="Arrangement Title"
-                className="bg-transparent text-xs font-bold text-white min-w-[180px] sm:min-w-[220px] focus:outline-none"
+                className="bg-transparent text-xs font-bold text-white w-[125px] sm:w-[175px] lg:w-[210px] max-w-full focus:outline-none"
               />
-              <span className="hidden lg:inline text-[10px] text-slate-400">
+              <span className="hidden lg:inline text-[10px] text-slate-400 shrink-0">
                 ({tabState.steps.filter(s => s.type !== 'bar').length}b)
               </span>
             </div>
@@ -2500,7 +2500,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           </div>
 
           {/* Center: Primary Transport Cluster (Play/Stop + BPM + Speed Multipliers) */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             <button
               type="button"
               data-testid="sticky-play-tab-btn"
@@ -2558,7 +2558,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           </div>
 
           {/* Right: Studio Utilities (Unified MIDI Split Action, Export/Print, Maximize) */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             <div className="inline-flex rounded border border-emerald-500/50 overflow-hidden">
               <button
                 type="button"
@@ -2683,15 +2683,15 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           </div>
         )}
 
-        {/* ROW 2: Unified Note-Entry, Rhythm & Articulation Strip (Single 38px Line) */}
+        {/* ROW 2: Unified Note-Entry, Rhythm & Articulation Strip */}
         <div
           data-testid="tab-unified-entry-ribbon"
-          className="pt-1 border-t border-slate-800/90 flex flex-nowrap items-center justify-between gap-0.5 overflow-x-auto no-scrollbar text-[10px] min-h-[34px]"
+          className="pt-1.5 border-t border-slate-800/90 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-[10px] min-h-[34px]"
         >
           {/* Group 1: Cursor Navigation & Step Entry Mode */}
           <div
             data-testid="mobile-tab-step-nudge-strip"
-            className="flex items-center gap-0.5 shrink-0"
+            className="flex flex-wrap items-center gap-1 min-w-0"
           >
             <div className="inline-flex items-center rounded bg-slate-900 border border-slate-700 overflow-hidden">
               <button
@@ -2769,7 +2769,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           </div>
 
           {/* Group 2: Compact Note Durations, Rest, Subdivisions & 16 Patterns Popover */}
-          <div className="flex items-center gap-0.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1 min-w-0">
             {[
               { id: 'w', label: '1/1', tip: 'Whole Note (4 beats) — Key: 1' },
               { id: 'h', label: '1/2', tip: 'Half Note (2 beats) — Key: 2' },
@@ -2916,7 +2916,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           </div>
 
           {/* Group 3: Segmented Articulation Strip, Per-Note Accidental Override Pills, Chord Input & Morph */}
-          <div className="flex items-center gap-0.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1 min-w-0">
             <div className="inline-flex rounded bg-slate-900 p-0.5 border border-slate-700 text-[10px]">
               {[
                 { id: 'pluck', label: 'Pluck', tip: 'Standard right-hand pick attack' },
@@ -3006,7 +3006,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           </div>
 
           {/* Group 4: Compact Edit History */}
-          <div className="flex items-center gap-0.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1 min-w-0">
             <button
               type="button"
               onClick={handleUndo}
