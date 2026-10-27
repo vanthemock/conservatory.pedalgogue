@@ -250,7 +250,7 @@ export const PrintSheetModal: React.FC<PrintSheetModalProps> = ({
               data-testid={`print-page-${page.pageNumber}`}
             >
               {/* Sheet Header (Full Title Support without Truncation) */}
-              <div className="border-b-2 border-black pb-3 flex justify-between items-start gap-4 flex-wrap">
+              <div className="print-sheet-header border-b-2 border-black pb-3 flex justify-between items-start gap-4 flex-wrap">
                 <div className="flex-1 min-w-[260px]">
                   <h1
                     className="text-xl sm:text-2xl font-black m-0 text-black leading-snug break-words whitespace-normal"

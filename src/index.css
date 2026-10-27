@@ -841,6 +841,18 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
 .v-fret-row { border-bottom: 1px solid rgba(148, 163, 184, 0.22); }
 .v-nut-row { border-bottom: 4px solid #cbd5e1 !important; }
 
+/* Desktop 2-Column Explicit Row Placement (Preserves Top-to-Bottom Left Column then Right Column while allowing row-by-row pagination) */
+@media (min-width: 1024px) {
+  .nns-col-left-item {
+    grid-column: 1;
+    grid-row: var(--nns-grid-row, auto);
+  }
+  .nns-col-right-item {
+    grid-column: 2;
+    grid-row: var(--nns-grid-row, auto);
+  }
+}
+
 /* Nashville Number System Studio Sheet & Paginated Score Print Styles */
 @media print {
   @page {
@@ -851,8 +863,11 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
   :root,
   html,
   body,
+  #root,
+  #top,
   html.theme-dark,
-  html.theme-light {
+  html.theme-light,
+  body.mobile-mode-active {
     --pg-bg-deep: #ffffff !important;
     --pg-bg-recessed: #ffffff !important;
     --pg-bg-card: #ffffff !important;
@@ -863,10 +878,17 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
     --pg-text-muted: #334155 !important;
     background: #ffffff !important;
     background-color: #ffffff !important;
+    background-image: none !important;
     color: #000000 !important;
     margin: 0 !important;
     padding: 0 !important;
+    padding-bottom: 0 !important;
     height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    overflow-x: visible !important;
+    overflow-y: visible !important;
   }
 
   /* Hide global chrome, toolbars, and non-printable panels */
@@ -885,7 +907,8 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
   .mobile-pedal-dock,
   main:has(.nns-chart-canvas) > *:not(:has(.nns-chart-canvas)),
   main:has(.nns-chart-canvas) > div > *:not(.nns-chart-canvas):not(:has(.nns-chart-canvas)),
-  .console-unit:has(.nns-chart-canvas) > *:not(.nns-chart-canvas):not(:has(.nns-chart-canvas)) {
+  .console-unit:has(.nns-chart-canvas) > *:not(.nns-chart-canvas):not(:has(.nns-chart-canvas)),
+  section[data-module-id="chart_canvas"] > *:not(:has(.nns-chart-canvas)) {
     display: none !important;
   }
 
@@ -894,23 +917,33 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
   main > div,
   main > div > div,
   section[data-module-id="chart_canvas"],
-  section[data-module-id="chart_canvas"] > div {
+  section[data-module-id="chart_canvas"] > div,
+  .console-unit:has(.nns-chart-canvas),
+  .console-unit:has(.nns-chart-canvas) > div {
+    display: block !important;
     padding: 0 !important;
     margin: 0 !important;
     max-width: 100% !important;
     width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
     background: #ffffff !important;
     border: none !important;
     box-shadow: none !important;
+    overflow: visible !important;
   }
 
-  .console-unit:has(.nns-chart-canvas) {
-    background: #ffffff !important;
-    border: none !important;
-    box-shadow: none !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    display: block !important;
+  /* Neutralize Tailwind space-y-* margins on all print ancestor wrappers */
+  #top > :not([hidden]) ~ :not([hidden]),
+  main > :not([hidden]) ~ :not([hidden]),
+  main > div > :not([hidden]) ~ :not([hidden]),
+  main > div > div > :not([hidden]) ~ :not([hidden]),
+  .console-unit:has(.nns-chart-canvas) > :not([hidden]) ~ :not([hidden]),
+  .console-unit:has(.nns-chart-canvas) > div > :not([hidden]) ~ :not([hidden]),
+  section[data-module-id="chart_canvas"] > :not([hidden]) ~ :not([hidden]),
+  section[data-module-id="chart_canvas"] > div > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
   }
 
   .nns-chart-canvas {
@@ -924,7 +957,12 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
     padding: 0 !important;
     margin: 0 !important;
     width: 100% !important;
+    height: auto !important;
     overflow: visible !important;
+    break-before: avoid !important;
+    page-break-before: avoid !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
     zoom: var(--nns-print-scale, 1) !important;
   }
 
@@ -934,9 +972,21 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
   }
 
   .nns-sheet-header {
+    display: grid !important;
+    grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+    align-items: start !important;
+    gap: 8pt !important;
     border-bottom: 2px solid #000000 !important;
     padding-bottom: 6pt !important;
     margin-bottom: 8pt !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+
+  .nns-sheet-header > div {
+    grid-column: span 4 / span 4 !important;
   }
 
   .nns-key-circle {
@@ -966,16 +1016,50 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
     font-family: Georgia, serif !important;
   }
 
+  .nns-chart-rows,
+  .nns-two-col-grid {
+    margin-top: 8pt !important;
+    break-before: avoid !important;
+    page-break-before: avoid !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
   .nns-two-col-grid {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 14pt !important;
-    align-items: start !important;
+    column-gap: 14pt !important;
+    row-gap: 6pt !important;
+    align-items: stretch !important;
   }
 
-  .nns-col-left {
+  .nns-col-left-item {
+    grid-column: 1 !important;
+    grid-row: var(--nns-grid-row, auto) !important;
     border-right: 1.5px solid #000000 !important;
     padding-right: 10pt !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .nns-col-right-item {
+    grid-column: 2 !important;
+    grid-row: var(--nns-grid-row, auto) !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .nns-measure-grid-5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  }
+  .nns-measure-grid-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+  .nns-measure-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  .nns-measure-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 
   .nns-row {
@@ -984,10 +1068,17 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
     border: none !important;
     border-bottom: 1px dotted #cbd5e1 !important;
     padding: 3pt 0 !important;
-    margin-bottom: 6pt !important;
+    margin-bottom: 4pt !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
     overflow: visible !important;
+  }
+
+  .nns-chart-rows > .nns-row:first-child,
+  .nns-two-col-grid > .nns-col-left-item:first-child,
+  .nns-two-col-grid > .nns-col-left-item:first-child .nns-row {
+    break-before: avoid !important;
+    page-break-before: avoid !important;
   }
 
   .nns-left-badge-col {
@@ -1013,6 +1104,12 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
   .nns-measure-cell {
     min-height: 48pt !important;
     padding: 2pt 3pt !important;
+  }
+
+  .nns-measure-cell .vertical-steel-slice {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
   }
 
   .nns-measure-cell.nns-boxed-measure {
@@ -1100,12 +1197,12 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
   .print-page-sheet {
     page-break-after: always !important;
     break-after: page !important;
-    page-break-inside: avoid !important;
-    break-inside: avoid !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
     box-shadow: none !important;
     border: none !important;
     margin: 0 !important;
-    padding: 0.15in 0 !important;
+    padding: 0.1in 0 !important;
     width: 100% !important;
     max-width: 100% !important;
     overflow: visible !important;
@@ -1114,6 +1211,13 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
   .print-page-sheet:last-child {
     page-break-after: auto !important;
     break-after: auto !important;
+  }
+
+  .print-sheet-header {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
   }
 
   .print-system-block {
@@ -1157,11 +1261,18 @@ html.theme-light .engraved-rhythm-svg {
   --pg-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-html,
-body,
-#top {
-  max-width: 100%;
-  overflow-x: hidden;
+@media screen {
+  html,
+  body,
+  #top {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  body.mobile-mode-active {
+    padding-bottom: calc(var(--pg-dock-offset, var(--pg-dock-height, 88px)) + var(--pg-safe-bottom, 0px) + 16px) !important;
+    overflow-x: hidden;
+  }
 }
 
 .no-scrollbar {
@@ -1207,12 +1318,7 @@ body,
   transform: translateX(-50%) translateY(0);
 }
 
-body.mobile-mode-active {
-  padding-bottom: calc(var(--pg-dock-offset, var(--pg-dock-height, 88px)) + var(--pg-safe-bottom, 0px) + 16px) !important;
-  overflow-x: hidden;
-}
-
-@media (max-width: 767px) {
+@media screen and (max-width: 767px) {
   body {
     padding-bottom: calc(var(--pg-dock-offset, var(--pg-dock-height, 88px)) + var(--pg-safe-bottom, 0px) + 16px) !important;
     overflow-x: hidden;

@@ -318,10 +318,10 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
   const [selectedMeasureId, setSelectedMeasureId] = React.useState<string | null>('m_i1');
   const [selectedChordId, setSelectedChordId] = React.useState<string | null>('c1');
   const [showLetterHints, setShowLetterHints] = React.useState<boolean>(true);
-  const [isPaperPreview, setIsPaperPreview] = React.useState<boolean>(false);
+  const [isPaperPreviewMode, setIsPaperPreview] = React.useState<boolean>(false);
   const [isPrinting, setIsPrinting] = React.useState<boolean>(false);
-  const isPaperPreviewMode = isPaperPreview;
-  const effectivePaperPreview = isPaperPreview || isPrinting;
+  const isPaperPreview = isPaperPreviewMode || isPrinting;
+  const effectivePaperPreview = isPaperPreview;
   const [isPlayingChart, setIsPlayingChart] = React.useState<boolean>(false);
   const [activePlayMeasureId, setActivePlayMeasureId] = React.useState<string | null>(null);
   const [quickChartText, setQuickChartText] = React.useState<string>('');
@@ -637,16 +637,59 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
   // and latter rows read top-to-bottom on right
   const { splitRowIdx, computedAutoScale } = React.useMemo(() => {
     const rowHeights = doc.rows.map(r => {
-      let h = 76; // Base phrase row height in print
-      const hasLyricsOrMelody = r.measures.some(m => m.lyricsBelow || m.melodyNumbers || m.rhythmBelow || m.freestyleNote);
-      const hasGrips = r.measures.some(m => Boolean(m.stampedGrip));
-      const hasMeasureTabs = r.measures.some(m => Boolean(m.stampedTabSteps && m.stampedTabSteps.length > 0));
+      let h = 82; // Base phrase row height in print
+      const hasTopMarkers = r.measures.some(
+        m => m.rehearsalMark || m.endingNum || m.tempoText || m.roadmapMark
+      );
+      const hasChordRhythm = r.measures.some(m => m.chords.some(c => Boolean(c.rhythmStampId)));
+      const hasChordNotation = r.measures.some(m =>
+        m.chords.some(c => Boolean(c.chordMelodyNumbers || c.stampedNotation))
+      );
+      const hasChordGrips =
+        (scoreViewFilter === 'full' || scoreViewFilter === 'steel_arranger') &&
+        r.measures.some(m => m.chords.some(c => Boolean(c.stampedGrip)));
+      const hasDynamics = r.measures.some(
+        m => Boolean(m.dynamicMark || (m.hairpin && m.hairpin !== 'none'))
+      );
+      const hasRhythmCue =
+        scoreViewFilter !== 'rhythm' &&
+        r.measures.some(m => Boolean(m.rhythmFigureId || m.rhythmBelow));
+      const hasMeasureNotation =
+        scoreViewFilter !== 'rhythm' &&
+        r.measures.some(m => Boolean(m.melodyNumbers || m.stampedNotation));
+      const hasMeasureStaff =
+        hasMeasureNotation &&
+        staffMelodyMode &&
+        r.measures.some(
+          m =>
+            (m.melodyNumbers || m.stampedNotation) &&
+            m.melodyClef !== 'none' &&
+            m.stampedNotation?.mode !== 'slash' &&
+            m.stampedNotation?.mode !== 'rhythm'
+        );
+      const hasLyricsOrNote =
+        scoreViewFilter !== 'rhythm' &&
+        r.measures.some(m => Boolean(m.lyricsBelow || m.freestyleNote));
+      const hasMeasureGrips =
+        (scoreViewFilter === 'full' || scoreViewFilter === 'steel_arranger') &&
+        r.measures.some(m => Boolean(m.stampedGrip));
+      const hasMeasureTabs =
+        (scoreViewFilter === 'full' || scoreViewFilter === 'steel_arranger') &&
+        r.measures.some(m => Boolean(m.stampedTabSteps && m.stampedTabSteps.length > 0));
       const hasRowTab = Boolean(r.stampedTabSteps && r.stampedTabSteps.length > 0);
-      if (hasLyricsOrMelody) h += 28;
-      if (hasGrips) h += 215;
-      if (hasMeasureTabs) h += 150;
-      if (hasRowTab) h += 165;
-      if (r.rowNote) h += 20;
+
+      if (hasTopMarkers) h += 18;
+      if (hasChordRhythm) h += 24;
+      if (hasChordNotation) h += staffMelodyMode ? 68 : 24;
+      if (hasChordGrips) h += 275;
+      if (hasDynamics) h += 16;
+      if (hasRhythmCue) h += 28;
+      if (hasMeasureNotation) h += hasMeasureStaff ? 74 : 26;
+      if (hasLyricsOrNote) h += 24;
+      if (hasMeasureGrips) h += 275;
+      if (hasMeasureTabs) h += 165;
+      if (hasRowTab) h += 185;
+      if (r.rowNote) h += 22;
       return h;
     });
 
@@ -670,19 +713,22 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
     const leftHeight = rowHeights.slice(0, bestSplit).reduce((a, b) => a + b, 0);
     const rightHeight = rowHeights.slice(bestSplit).reduce((a, b) => a + b, 0);
     const effectiveBodyHeight = columnLayout === 2 ? Math.max(leftHeight, rightHeight) : totalRowHeight;
-    const structuralPrintHeight = 96 + effectiveBodyHeight; // Header (96px) + body
+    const structuralPrintHeight = 104 + effectiveBodyHeight; // Header (104px) + body
 
-    // Printable single-sheet Letter height target (~920px at 96dpi with 0.3in margins)
-    const targetSinglePageHeight = 920;
-    const domRefHeight = measuredCanvasHeight > 120 ? measuredCanvasHeight * 0.84 : structuralPrintHeight;
-    const controllingHeight = Math.max(structuralPrintHeight, isPaperPreview ? measuredCanvasHeight : domRefHeight * 0.9);
+    // Printable single-sheet Letter height target (~840px at 96dpi with 0.3in margins)
+    const targetSinglePageHeight = 840;
+    const controllingHeight = structuralPrintHeight;
 
     let scale = 1.0;
     if (controllingHeight > targetSinglePageHeight) {
       scale = targetSinglePageHeight / controllingHeight;
     }
     // In 2-column mode with stamped vertical grips, ensure horizontal width also fits comfortably
-    const anyGripInTwoCol = columnLayout === 2 && doc.rows.some(r => r.measures.some(m => m.stampedGrip));
+    const anyGripInTwoCol =
+      columnLayout === 2 &&
+      doc.rows.some(r =>
+        r.measures.some(m => Boolean(m.stampedGrip) || m.chords.some(c => Boolean(c.stampedGrip)))
+      );
     if (anyGripInTwoCol) {
       scale = Math.min(scale, 0.78);
     } else if (columnLayout === 2) {
@@ -693,7 +739,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
       splitRowIdx: Math.max(1, bestSplit),
       computedAutoScale: Math.max(0.24, Math.min(1.0, Number(scale.toFixed(2))))
     };
-  }, [doc.rows, columnLayout, measuredCanvasHeight, isPaperPreview]);
+  }, [doc.rows, columnLayout, scoreViewFilter, staffMelodyMode]);
 
   React.useEffect(() => {
     const el = canvasRef.current;
@@ -3573,9 +3619,23 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
 
                   {/* Measure Frames Grid (2 cols on mobile portrait < 640px unless printing, full phrase cols on >= 640px) */}
                   <div
-                    className={`flex-1 min-w-0 grid gap-2 items-stretch ${
+                    className={`nns-measure-grid ${
+                      row.measures.length >= 5
+                        ? 'nns-measure-grid-5'
+                        : row.measures.length === 4
+                        ? 'nns-measure-grid-4'
+                        : row.measures.length === 3
+                        ? 'nns-measure-grid-3'
+                        : 'nns-measure-grid-2'
+                    } flex-1 min-w-0 grid gap-2 items-stretch ${
                       effectivePaperPreview
-                        ? 'grid-cols-4'
+                        ? row.measures.length >= 5
+                          ? 'grid-cols-5'
+                          : row.measures.length === 3
+                          ? 'grid-cols-3'
+                          : row.measures.length <= 2
+                          ? 'grid-cols-2'
+                          : 'grid-cols-4'
                         : row.measures.length >= 5
                         ? 'grid-cols-2 sm:grid-cols-5'
                         : row.measures.length === 4
@@ -4590,7 +4650,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                     stringFrets={meas.stampedGrip.stringFrets}
                                     totalStrings={psg.notes.length}
                                     psg={psg}
-                                    compact={false}
+                                    compact={true}
                                     paperMode={isPaperPreview}
                                     label={meas.stampedGrip.customLabel}
                                     onStrum={() => {
@@ -5144,25 +5204,35 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             const leftRows = doc.rows.slice(0, splitRowIdx);
             const rightRows = doc.rows.slice(splitRowIdx);
             return (
-              <div className="nns-two-col-grid grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-                <div
-                  className={`nns-col-left space-y-4 ${
-                    isPaperPreview
-                      ? 'lg:border-r-2 lg:border-slate-900 lg:pr-5'
-                      : 'lg:border-r lg:border-slate-800 lg:pr-5'
-                  }`}
-                >
-                  {leftRows.map((row, idx) => renderPhraseRow(row, idx))}
-                </div>
-                <div className="nns-col-right space-y-4">
-                  {rightRows.map((row, idx) => renderPhraseRow(row, splitRowIdx + idx))}
-                </div>
+              <div className="nns-two-col-grid grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-4 items-stretch">
+                {leftRows.map((row, idx) => (
+                  <div
+                    key={row.id}
+                    style={{ '--nns-grid-row': idx + 1 } as React.CSSProperties}
+                    className={`nns-col-left nns-col-left-item ${
+                      isPaperPreview
+                        ? 'lg:border-r-2 lg:border-slate-900 lg:pr-5'
+                        : 'lg:border-r lg:border-slate-800 lg:pr-5'
+                    }`}
+                  >
+                    {renderPhraseRow(row, idx)}
+                  </div>
+                ))}
+                {rightRows.map((row, idx) => (
+                  <div
+                    key={row.id}
+                    style={{ '--nns-grid-row': idx + 1 } as React.CSSProperties}
+                    className="nns-col-right nns-col-right-item"
+                  >
+                    {renderPhraseRow(row, splitRowIdx + idx)}
+                  </div>
+                ))}
               </div>
             );
           }
 
           return (
-            <div className="space-y-4">
+            <div className="nns-chart-rows space-y-4">
               {doc.rows.map((row, rIdx) => renderPhraseRow(row, rIdx))}
             </div>
           );
