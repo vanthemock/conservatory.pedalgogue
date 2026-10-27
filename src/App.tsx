@@ -1620,7 +1620,7 @@ export default function App() {
         {/* Unified Workstation Surface (Top-to-Bottom Mental Workflow: Step 1 Target Harmony -> Step 2 Neck & Pedals -> Step 3 Active Tool) */}
         <div className="space-y-2.5">
           {/* STEP 1: Target Chord / Scale Selector Placed ABOVE the Fretboard */}
-          {activeMode !== 'quiz' && (
+          {activeMode !== 'quiz' && activeMode !== 'tabwriter' && (
             <ThreeBayConsole
               sectionFilter="target_harmony_only"
               currentNeck={currentNeck}
@@ -2020,10 +2020,23 @@ export default function App() {
             liveAudioText={liveAudioText}
             isCollapsed={isFretboardCollapsed}
             onToggleCollapsed={() => setIsFretboardCollapsed(prev => !prev)}
+            activePresetKey={selectedPresetKeys[currentNeck]}
+            onSelectPresetKey={pk => {
+              setSelectedPresetKeys(prev => ({ ...prev, [currentNeck]: pk }));
+              const preset = COPEDENT_PRESETS[pk];
+              if (preset) {
+                setCopedentMap(prev => ({ ...prev, [currentNeck]: JSON.parse(JSON.stringify(preset.data)) }));
+                showToast(`Loaded ${preset.label}`);
+              }
+            }}
+            onPedalToggle={handlePedalToggle}
+            onReleaseAllMechs={handleReleaseAllMechs}
+            onOpenCopedentStudio={() => setIsCopedentStudioOpen(true)}
           />
 
-          {/* Horizontal Mechanical Pedal & Knee Lever Bay (Hidden on mobile when MobilePedalDock is active, unless in an interactive Quiz Pedal Bay prompt) */}
-          {(!isMobileMode || !pedalDockVisible || (activeMode === 'quiz' && Boolean(quizNeckState.quizInteractivePrompt))) && (
+          {/* Horizontal Mechanical Pedal & Knee Lever Bay (Hidden on mobile when MobilePedalDock is active, or in Tab Writer where the Inline Changer Strip is docked in the Fretboard) */}
+          {activeMode !== 'tabwriter' &&
+            (!isMobileMode || !pedalDockVisible || (activeMode === 'quiz' && Boolean(quizNeckState.quizInteractivePrompt))) && (
             <PedalKneeLeverBay
               currentNeck={currentNeck}
               psg={psg}
@@ -2051,7 +2064,7 @@ export default function App() {
           )}
 
           {/* Progressive-Disclosure Roles, Pulls, Tuning & Steel Glossary Drawer (Below Pedal Bay) */}
-          {activeMode !== 'quiz' && (
+          {activeMode !== 'quiz' && activeMode !== 'tabwriter' && (
             <ThreeBayConsole
               sectionFilter="roles_tuning_only"
               defaultRolesCollapsed={densityMode === 'focused'}

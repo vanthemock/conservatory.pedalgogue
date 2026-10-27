@@ -1,5 +1,5 @@
 import React from 'react';
-import { Volume2, Plus, ChevronLeft, ChevronRight, Play, Square, ChevronDown, Send } from 'lucide-react';
+import { Volume2, Plus, ChevronLeft, ChevronRight, Play, Square, ChevronDown, Send, RotateCcw, Sliders, Minimize2, Maximize2 } from 'lucide-react';
 import {
   FretboardView,
   GripCandidate,
@@ -18,6 +18,11 @@ import {
   getRealisticFretWidths,
   PedalSteelGuitar
 } from '../utils/musicTheory';
+import { COPEDENT_PRESETS } from '../constants/copedents';
+import {
+  buildCopedentMechanicalRack,
+  resolveRackMechanismToggleKey
+} from '../utils/copedentRackEngine';
 
 interface FretboardProps {
   currentNeck: NeckType;
@@ -59,6 +64,11 @@ interface FretboardProps {
   onToggleProgressionPlay?: () => void;
   onClearGrip?: () => void;
   quizConfig?: QuizFretboardConfig | null;
+  activePresetKey?: string;
+  onSelectPresetKey?: (key: string) => void;
+  onPedalToggle?: (mech: string) => void;
+  onReleaseAllMechs?: () => void;
+  onOpenCopedentStudio?: () => void;
 }
 
 export const Fretboard: React.FC<FretboardProps> = ({
@@ -100,7 +110,12 @@ export const Fretboard: React.FC<FretboardProps> = ({
   onSelectProgressionStep,
   onToggleProgressionPlay,
   onClearGrip,
-  quizConfig = null
+  quizConfig = null,
+  activePresetKey,
+  onSelectPresetKey,
+  onPedalToggle,
+  onReleaseAllMechs,
+  onOpenCopedentStudio
 }) => {
   const isGripAnalyzer = activeMode === 'gripanalyzer';
   const isProgressionMode = activeMode === 'progression';
@@ -115,6 +130,13 @@ export const Fretboard: React.FC<FretboardProps> = ({
   const sendMenuRef = React.useRef<HTMLDivElement | null>(null);
   const [pluckedCellKey, setPluckedCellKey] = React.useState<string | null>(null);
   const [isStrummingVisual, setIsStrummingVisual] = React.useState<boolean>(false);
+  const [isTabCompactNeck, setIsTabCompactNeck] = React.useState<boolean>(true);
+
+  const rack = React.useMemo(() => buildCopedentMechanicalRack(psg), [psg]);
+  const presetsForNeck = React.useMemo(
+    () => Object.entries(COPEDENT_PRESETS).filter(([, p]) => p.neck === currentNeck),
+    [currentNeck]
+  );
 
   // Mobile Ergonomics State: Pin Neck to Top, Compact Strings, Vertical String Order, and Swipeable Pocket Start Fret
   const [isPinnedMobile, setIsPinnedMobile] = React.useState<boolean>(true);
@@ -695,6 +717,23 @@ export const Fretboard: React.FC<FretboardProps> = ({
             </button>
           </div>
 
+          {isTabMode && (
+            <button
+              type="button"
+              onClick={() => setIsTabCompactNeck(prev => !prev)}
+              data-testid="fretboard-tab-compact-neck-btn"
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                isTabCompactNeck
+                  ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+              }`}
+              title="Toggle Slim Compact Neck density in Tab Writer mode to maximize vertical room for the Score Canvas"
+            >
+              {isTabCompactNeck ? <Maximize2 className="w-3 h-3" /> : <Minimize2 className="w-3 h-3" />}
+              <span>{isTabCompactNeck ? 'Slim Neck' : 'Full Neck'}</span>
+            </button>
+          )}
+
           {onToggleCollapsed && (
             <button
               type="button"
@@ -714,15 +753,13 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
       {!isCollapsed && (
         <>
-          {/* Real-Time Sequence Fingerboard Ribbon & Frozen Voice Editor Bar (Progression Lab, Chart Writer, Tab Writer) */}
-          {isSequenceMode && progressionSteps && progressionSteps.length > 0 && (
+          {/* Real-Time Sequence Fingerboard Ribbon & Frozen Voice Editor Bar (Progression Lab, Chart Writer) */}
+          {isSequenceMode && !isTabMode && progressionSteps && progressionSteps.length > 0 && (
             <div
               className="mb-2.5 p-2 rounded-lg bg-slate-950/90 border border-slate-800 flex flex-wrap items-center justify-between gap-2 font-mono text-xs"
               data-testid={
                 isChartMode
                   ? 'fretboard-chart-strip'
-                  : isTabMode
-                  ? 'fretboard-tab-strip'
                   : 'fretboard-progression-strip'
               }
             >
@@ -1264,7 +1301,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   >
                     <th
                       onClick={() => onToggleStringMute(s)}
-                      className={`py-1.5 px-1.5 sticky left-0 z-20 border-r border-slate-800 flex items-center justify-between cursor-pointer transition-colors tabular-nums ${
+                      className={`${
+                        isTabMode && isTabCompactNeck ? 'py-0.5' : 'py-1.5'
+                      } px-1.5 sticky left-0 z-20 border-r border-slate-800 flex items-center justify-between cursor-pointer transition-colors tabular-nums ${
                         isTargetStringRow
                           ? 'bg-amber-950/90 border-r-amber-500/50'
                           : !isBlindQuiz && isPulled
@@ -1403,7 +1442,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           data-string-idx={s}
                           data-fret={f}
                           data-active-voice={role ? String(role) : undefined}
-                          className={`fret-cell ${s >= 5 ? 'wound-string' : ''} py-1.5 px-0.5 text-center font-mono cursor-pointer ${wireClass} ${
+                          className={`fret-cell ${s >= 5 ? 'wound-string' : ''} ${
+                            isTabMode && isTabCompactNeck ? 'py-0.5' : 'py-1.5'
+                          } px-0.5 text-center font-mono cursor-pointer ${wireClass} ${
                             isSlantCell
                               ? 'slant-cell-highlight'
                               : isColHi
@@ -1444,7 +1485,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             </span>
                           ) : (
                             <span
-                              className={`note-pill inline-block px-2 py-0.5 rounded font-bold text-[10.5px] leading-tight whitespace-nowrap transition-all ${
+                              className={`note-pill inline-block ${
+                                isTabMode && isTabCompactNeck
+                                  ? 'px-1.5 py-0.2 text-[10px]'
+                                  : 'px-2 py-0.5 text-[10.5px]'
+                              } rounded font-bold leading-tight whitespace-nowrap transition-all ${
                                 isPluckedNow || isStrummedVoice
                                   ? 'ring-2 ring-white scale-110 shadow-[0_0_10px_rgba(56,189,248,0.85)]'
                                   : ''
@@ -1471,6 +1516,177 @@ export const Fretboard: React.FC<FretboardProps> = ({
           </table>
         )}
       </div>
+
+      {/* Tab Writer Mode: 1-Line Inline Pedal & Knee Lever Changer Strip in Fretboard Bottom Bezel */}
+      {isTabMode && (
+        <div
+          data-testid="fretboard-tab-strip"
+          className="mt-2 px-2.5 py-1.5 rounded-lg bg-slate-950/95 border border-slate-800 flex flex-wrap items-center justify-between gap-2 font-mono text-xs"
+        >
+          {/* Left: Copedent Preset + Inline Floor Pedals + Knee Levers + Release */}
+          <div
+            data-testid="fretboard-inline-changer-bar"
+            className="flex items-center gap-1.5 flex-wrap"
+          >
+            {onSelectPresetKey && activePresetKey && (
+              <select
+                value={activePresetKey}
+                onChange={e => onSelectPresetKey(e.target.value)}
+                className="py-1 px-2 rounded bg-slate-900 border border-slate-700 text-[11px] text-sky-300 font-bold cursor-pointer max-w-[175px]"
+                aria-label="Copedent Preset"
+                title="Switch active Pedal Steel Copedent Preset"
+              >
+                {presetsForNeck.map(([k, p]) => (
+                  <option key={k} value={k}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {/* Floor Pedals */}
+            {onPedalToggle && rack.pedals.length > 0 && (
+              <div className="inline-flex items-center gap-1">
+                {rack.pedals.map(item => {
+                  const isFull = item.actuationState === 'full';
+                  const isHalf = item.actuationState === 'half';
+                  return (
+                    <button
+                      key={item.baseId}
+                      type="button"
+                      data-testid={`inline-pedal-btn-${item.baseId}`}
+                      onClick={() => onPedalToggle(resolveRackMechanismToggleKey(item, 'cycle'))}
+                      title={`Pedal ${item.displayLabel}: ${item.pullSummary || 'None'}${
+                        item.hasHalfStop ? ' (Click to cycle Off → ½ Stop → Full)' : ''
+                      }`}
+                      className={`px-2 py-1 rounded border text-[11px] font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                        isFull
+                          ? 'bg-orange-500 border-orange-300 text-slate-950 shadow-xs'
+                          : isHalf
+                          ? 'bg-amber-400 border-amber-200 text-slate-950 shadow-xs'
+                          : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200'
+                      }`}
+                    >
+                      {item.displayLabel}
+                      {isHalf ? '½' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <span aria-hidden="true" className="text-slate-700">|</span>
+
+            {/* Knee Levers */}
+            {onPedalToggle && rack.levers.length > 0 && (
+              <div className="inline-flex items-center gap-1 flex-wrap">
+                {rack.levers.map(item => {
+                  const isFull = item.actuationState === 'full';
+                  const isHalf = item.actuationState === 'half';
+                  return (
+                    <button
+                      key={item.baseId}
+                      type="button"
+                      data-testid={`inline-lever-btn-${item.baseId}`}
+                      onClick={() => onPedalToggle(resolveRackMechanismToggleKey(item, 'cycle'))}
+                      title={`Knee Lever ${item.displayLabel}: ${item.pullSummary || 'None'}${
+                        item.hasHalfStop ? ' (Click to cycle Off → ½ Stop → Full)' : ''
+                      }`}
+                      className={`px-2 py-1 rounded border text-[11px] font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                        isFull
+                          ? 'bg-orange-500 border-orange-300 text-slate-950 shadow-xs'
+                          : isHalf
+                          ? 'bg-amber-400 border-amber-200 text-slate-950 shadow-xs'
+                          : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-sky-200'
+                      }`}
+                    >
+                      {item.displayLabel}
+                      {isHalf ? '½' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Release All / Open */}
+            {onReleaseAllMechs && (
+              <button
+                type="button"
+                onClick={onReleaseAllMechs}
+                disabled={rack.engagedCount === 0}
+                data-testid="inline-release-mechs-btn"
+                title="Release all engaged pedals and knee levers (Open tuning)"
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-bold transition-colors whitespace-nowrap ${
+                  rack.engagedCount > 0
+                    ? 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/60 text-amber-200 cursor-pointer'
+                    : 'bg-slate-900/60 border-slate-800 text-slate-500 cursor-not-allowed'
+                }`}
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Open{rack.engagedCount > 0 ? ` (${rack.engagedCount})` : ''}</span>
+              </button>
+            )}
+
+            {onOpenCopedentStudio && (
+              <button
+                type="button"
+                onClick={onOpenCopedentStudio}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-semibold cursor-pointer"
+                title="Open Copedent Studio to customize pedals, knee levers, half-stops, and string pulls"
+              >
+                <Sliders className="w-3 h-3 text-amber-400" />
+                <span className="hidden xl:inline">Copedent</span>
+              </button>
+            )}
+          </div>
+
+          {/* Right: Active Beat Play/Freeze & Status Badge */}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {onToggleProgressionPlay && (
+              <button
+                type="button"
+                onClick={onToggleProgressionPlay}
+                data-testid="fretboard-prog-play-freeze-btn"
+                title={
+                  isProgressionPlaying
+                    ? 'Freeze tab beat to edit individual string voices and pedal pulls on the fretboard'
+                    : 'Play tab score in real time across the fretboard'
+                }
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded font-bold text-[11px] text-white cursor-pointer transition-colors ${
+                  isProgressionPlaying
+                    ? 'bg-rose-600 hover:bg-rose-500'
+                    : 'bg-emerald-600 hover:bg-emerald-500'
+                }`}
+              >
+                {isProgressionPlaying ? (
+                  <>
+                    <Square className="w-3 h-3" />
+                    <span>Freeze Beat</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3 h-3" />
+                    <span>Play Beat</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            <span
+              data-testid="fretboard-prog-status-badge"
+              className={`px-2 py-0.5 rounded border text-[11px] font-bold whitespace-nowrap ${
+                isProgressionPlaying
+                  ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                  : 'bg-cyan-500/15 border-cyan-400/40 text-cyan-300'
+              }`}
+            >
+              {isProgressionPlaying
+                ? `LIVE BEAT #${selectedProgressionIdx + 1}/${Math.max(1, progressionSteps?.length || 1)}`
+                : `BEAT #${selectedProgressionIdx + 1}/${Math.max(1, progressionSteps?.length || 1)} · F${highlightedFret} · ${rack.engagedSummaryLabel}`}
+            </span>
+          </div>
+        </div>
+      )}
         </>
       )}
     </section>

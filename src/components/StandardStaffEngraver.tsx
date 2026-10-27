@@ -35,6 +35,9 @@ interface StandardStaffEngraverProps {
   compact?: boolean;
   accidentalInput?: StaffAccidentalInputMode;
   preferredFret?: number | null;
+  disableInternalScroll?: boolean;
+  fixedHeaderWidth?: number;
+  customBeatXPositions?: number[];
   onSelectBeat?: (beatIdx: number, isShiftKey?: boolean) => void;
   onToggleStaffPitchOnBeat?: (
     beatIdx: number,
@@ -70,6 +73,9 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
   compact = false,
   accidentalInput = 'key',
   preferredFret = null,
+  disableInternalScroll = false,
+  fixedHeaderWidth,
+  customBeatXPositions,
   onSelectBeat,
   onToggleStaffPitchOnBeat
 }) => {
@@ -124,7 +130,25 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
     interactive && !compact ? Math.max(beats.length + 1, 8) : beats.length;
 
   const keySigExtraWidth = keySpec.count * 7.5;
-  const effectiveHeaderWidth = leftHeaderWidth + keySigExtraWidth;
+  const effectiveHeaderWidth =
+    typeof fixedHeaderWidth === 'number'
+      ? fixedHeaderWidth
+      : leftHeaderWidth + keySigExtraWidth;
+
+  const getBeatColX = React.useCallback(
+    (bIdx: number): number => {
+      if (customBeatXPositions && customBeatXPositions.length > 0) {
+        if (bIdx < customBeatXPositions.length) {
+          return customBeatXPositions[bIdx];
+        }
+        const lastKnownIdx = customBeatXPositions.length - 1;
+        const lastKnownX = customBeatXPositions[lastKnownIdx];
+        return lastKnownX + (bIdx - lastKnownIdx) * columnWidth;
+      }
+      return effectiveHeaderWidth + bIdx * columnWidth;
+    },
+    [customBeatXPositions, effectiveHeaderWidth, columnWidth]
+  );
 
   // Vertical geometry (VexFlow standard proportions)
   const lineSpacing = compact ? 7.5 : 8.5; // distance between staff lines (2 diatonic steps)
@@ -139,10 +163,11 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
     ? topPadding + staffHeight + grandStaffGap + staffHeight + bottomFooterSpace
     : topPadding + staffHeight + bottomFooterSpace;
 
-  const totalWidth = Math.max(
-    effectiveHeaderWidth + totalInteractiveCols * columnWidth + 28,
-    320
-  );
+  const lastColRightEdge =
+    totalInteractiveCols > 0
+      ? getBeatColX(totalInteractiveCols - 1) + columnWidth
+      : effectiveHeaderWidth;
+  const totalWidth = Math.max(lastColRightEdge + 28, 320);
 
   // Bottom line (offset 0) Y coordinate for a given clef
   const getBottomLineY = (clef: 'treble' | 'bass'): number => {
@@ -181,7 +206,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
   const stemGeometryByBeat = React.useMemo(() => {
     const minStemLen = compact ? 21 : 25;
     const rawStems = layouts.map((layout, bIdx) => {
-      const colX = effectiveHeaderWidth + bIdx * columnWidth;
+      const colX = getBeatColX(bIdx);
       const centerX = colX + columnWidth / 2;
       const allNotes = layout.notes;
       let stemX = centerX;
@@ -253,7 +278,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
     return rawStems;
   }, [
     layouts,
-    effectiveHeaderWidth,
+    getBeatColX,
     columnWidth,
     compact,
     sysTopY,
@@ -621,9 +646,9 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
   const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
-    if (activeBeatIdx < 0 || !scrollContainerRef.current) return;
+    if (disableInternalScroll || activeBeatIdx < 0 || !scrollContainerRef.current) return;
     const container = scrollContainerRef.current;
-    const targetX = effectiveHeaderWidth + activeBeatIdx * columnWidth;
+    const targetX = getBeatColX(activeBeatIdx);
     const viewW = container.clientWidth;
     if (viewW > 0) {
       const desiredLeft = Math.max(0, targetX - viewW * 0.35);
@@ -631,10 +656,18 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
         container.scrollTo({ left: desiredLeft, behavior: 'smooth' });
       }
     }
-  }, [activeBeatIdx, effectiveHeaderWidth, columnWidth]);
+  }, [disableInternalScroll, activeBeatIdx, getBeatColX, columnWidth]);
 
   return (
-    <div ref={scrollContainerRef} className="w-full overflow-x-auto select-none print:overflow-visible studio-scroll">
+    <div
+      ref={scrollContainerRef}
+      className={
+        disableInternalScroll
+          ? 'select-none print:overflow-visible'
+          : 'w-full overflow-x-auto select-none print:overflow-visible studio-scroll'
+      }
+      style={disableInternalScroll ? { width: `${totalWidth}px` } : undefined}
+    >
       <svg
         width={totalWidth}
         height={svgHeight}
@@ -683,11 +716,9 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
           selectedBeatRange.endBeatIdx >= selectedBeatRange.startBeatIdx && (
             <g pointerEvents="none">
               {(() => {
-                const startX =
-                  effectiveHeaderWidth + selectedBeatRange.startBeatIdx * columnWidth + 2;
-                const spanCols =
-                  selectedBeatRange.endBeatIdx - selectedBeatRange.startBeatIdx + 1;
-                const spanW = spanCols * columnWidth - 4;
+                const startX = getBeatColX(selectedBeatRange.startBeatIdx) + 2;
+                const endX = getBeatColX(selectedBeatRange.endBeatIdx) + columnWidth - 2;
+                const spanW = Math.max(12, endX - startX);
                 return (
                   <g>
                     <rect
@@ -723,7 +754,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
         {Array.from({ length: totalInteractiveCols }).map((_, bIdx) => {
           const layout = layouts[bIdx];
           const isGhostColumn = !layout;
-          const colX = effectiveHeaderWidth + bIdx * columnWidth;
+          const colX = getBeatColX(bIdx);
           const centerX = colX + columnWidth / 2;
           const isPlaying = !isGhostColumn && activeBeatIdx === bIdx;
           const isSelected = !isGhostColumn && selectedBeatIdx === bIdx;
