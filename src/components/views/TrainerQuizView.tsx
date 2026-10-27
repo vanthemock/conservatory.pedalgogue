@@ -1349,10 +1349,12 @@ export function buildSessionQuestionQueue(
 
   // Deduplicate by signatureKey and prompt text
   const uniqueBySig = new Map<string, QuizQuestion>();
+  const seenPromptTexts = new Set<string>();
   for (const q of allCandidates) {
     const sig = q.signatureKey || `${q.module}:${q.prompt}:${q.answer}`;
-    if (!uniqueBySig.has(sig)) {
+    if (!uniqueBySig.has(sig) && !seenPromptTexts.has(q.prompt)) {
       uniqueBySig.set(sig, q);
+      seenPromptTexts.add(q.prompt);
     }
   }
 

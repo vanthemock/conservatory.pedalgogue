@@ -737,6 +737,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
           {onToggleCollapsed && (
             <button
               type="button"
+              data-testid="fretboard-collapse-toggle-btn"
               onClick={onToggleCollapsed}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isCollapsed
@@ -745,7 +746,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
               }`}
               title={isCollapsed ? 'Expand full interactive Pedal Steel Neck Fretboard' : 'Collapse Neck Fretboard to maximize workspace below'}
             >
-              <span>{isCollapsed ? 'v Show' : '^ Hide'}</span>
+              <span>{isCollapsed ? '▼ Show Neck' : '▲ Collapse Neck'}</span>
             </button>
           )}
         </div>

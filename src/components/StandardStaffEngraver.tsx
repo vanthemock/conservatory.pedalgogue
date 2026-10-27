@@ -38,6 +38,8 @@ interface StandardStaffEngraverProps {
   disableInternalScroll?: boolean;
   fixedHeaderWidth?: number;
   customBeatXPositions?: number[];
+  customBarXPositions?: number[];
+  customTotalWidth?: number;
   onSelectBeat?: (beatIdx: number, isShiftKey?: boolean) => void;
   onToggleStaffPitchOnBeat?: (
     beatIdx: number,
@@ -76,6 +78,8 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
   disableInternalScroll = false,
   fixedHeaderWidth,
   customBeatXPositions,
+  customBarXPositions,
+  customTotalWidth,
   onSelectBeat,
   onToggleStaffPitchOnBeat
 }) => {
@@ -167,7 +171,10 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
     totalInteractiveCols > 0
       ? getBeatColX(totalInteractiveCols - 1) + columnWidth
       : effectiveHeaderWidth;
-  const totalWidth = Math.max(lastColRightEdge + 28, 320);
+  const totalWidth =
+    typeof customTotalWidth === 'number' && customTotalWidth > 0
+      ? Math.max(customTotalWidth, lastColRightEdge + 24, 320)
+      : Math.max(lastColRightEdge + 28, 320);
 
   // Bottom line (offset 0) Y coordinate for a given clef
   const getBottomLineY = (clef: 'treble' | 'bass'): number => {
@@ -1412,8 +1419,8 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
                 </text>
               )}
 
-              {/* Measure Barline After Beat */}
-              {barStyle !== 'none' && (
+              {/* Measure Barline After Beat (when customBarXPositions is not overriding barline placement) */}
+              {!customBarXPositions && barStyle !== 'none' && (
                 <g pointerEvents="none">
                   {barStyle === 'single' && (
                     <line
@@ -1471,6 +1478,21 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
             </g>
           );
         })}
+
+        {/* Synchronized 1:1 Measure Barlines aligned to Tablature Bar Step Columns */}
+        {customBarXPositions &&
+          customBarXPositions.map((barX, barIdx) => (
+            <g key={`sync-bar-${barIdx}`} pointerEvents="none" data-testid={`staff-sync-barline-${barIdx}`}>
+              <line
+                x1={barX}
+                y1={sysTopY}
+                x2={barX}
+                y2={sysBottomY}
+                stroke={barlineColor}
+                strokeWidth={1.5}
+              />
+            </g>
+          ))}
       </svg>
     </div>
   );

@@ -117,7 +117,10 @@ function loadStoredTabState(): TabWriterState {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.steps) && parsed.steps.length > 0) {
         return {
-          title: parsed.title || 'Untitled Pedalgogue Arrangement',
+          title:
+            parsed.title && parsed.title !== 'Untitled Pedalgogue Arrangement'
+              ? parsed.title
+              : 'Untitled Arrangement',
           timeSig: parsed.timeSig || '4/4',
           autoBar: parsed.autoBar !== undefined ? Boolean(parsed.autoBar) : true,
           bpm: parsed.bpm || 100,
@@ -135,7 +138,7 @@ function loadStoredTabState(): TabWriterState {
     }
   } catch (e) {}
   return {
-    title: 'Untitled Pedalgogue Arrangement',
+    title: 'Untitled Arrangement',
     timeSig: '4/4',
     autoBar: true,
     bpm: 100,
@@ -2389,6 +2392,11 @@ export default function App() {
                     const nextSheet = !(isFretboardCollapsed && consoleLayoutMode === 'compact');
                     setIsFretboardCollapsed(nextSheet);
                     setConsoleLayoutMode(nextSheet ? 'compact' : 'three_bay');
+                  }}
+                  onAutoCollapseFretboard={() => {
+                    if (typeof window !== 'undefined' && window.innerWidth < 640 && !isFretboardCollapsed) {
+                      setIsFretboardCollapsed(true);
+                    }
                   }}
                   onOpenPrintModal={() => setIsPrintModalOpen(true)}
                   onShareScore={handleShareLink}
