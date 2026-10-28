@@ -1,12 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import {
+  EAR_INTERVALS_24,
   EarGeneratedQuestion,
   formatPrettyNoteSpelling,
   normalizeNoteSpellingToken,
   NotationSystemId,
   formatPitchByNotationSystem
 } from '../utils/earTrainingCurriculumEngine';
-import { CIRCLE_OF_FIFTHS_ROOTS } from '../utils/trainerGripEngine';
+import {
+  CIRCLE_OF_FIFTHS_ROOTS,
+  resolveAcceptedIntervalIdentities,
+  validateTrainerIntervalAnswer
+} from '../utils/trainerGripEngine';
+import { TrainerIntervalWheelsDeck } from './TrainerIntervalWheelsDeck';
+import { TrainerChordWheelsDeck } from './TrainerChordWheelsDeck';
 import { Note } from '../utils/musicTheory';
 import { soundEngine } from '../services/soundEngine';
 
@@ -473,139 +480,147 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
     );
   }
 
-  // Non-slot engines: Interval ID, Interval Compare, Chord ID, Chord Inversion, Scale ID, Functional Harmony
-  const opts = question.options;
+  // 1. Interval ID Engine -> 2-Wheel Interval Selector (Type + Quality Wheels)
+  if (question.engine === 'interval_id') {
+    const matchedDef =
+      EAR_INTERVALS_24.find(
+        i => i.short === question.correctAnswer || i.id === question.correctAnswer
+      ) || EAR_INTERVALS_24[4];
+    const acceptedIdentities = resolveAcceptedIntervalIdentities(matchedDef.semitones);
+    const primaryDisplay = acceptedIdentities[0]?.displayName || question.correctAnswer;
+    const hasCompoundInPool = question.options.some(opt =>
+      ['m9', 'M9', 'm10', 'M10', 'P11', '♯11', 'P12', 'm13', 'M13', 'm14', 'M14', 'P15'].includes(opt)
+    );
 
-  return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-slate-800 bg-slate-950/90 p-3.5 shadow-inner">
-      {question.engine === 'chord_id' && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setShowChordWheel(false)}
-              className={`rounded-md border px-2.5 py-1 text-[11px] font-bold ${
-                !showChordWheel
-                  ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
-                  : 'border-slate-700 bg-slate-900 text-slate-400'
-              }`}
-            >
-              ▦ Categorized Matrix
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowChordWheel(true)}
-              className={`rounded-md border px-2.5 py-1 text-[11px] font-bold ${
-                showChordWheel
-                  ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
-                  : 'border-slate-700 bg-slate-900 text-slate-400'
-              }`}
-            >
-              ◎ Quality Wheel
-            </button>
-          </div>
+    return (
+      <TrainerIntervalWheelsDeck
+        difficulty={hasCompoundInPool || matchedDef.semitones > 12 ? 3 : 2}
+        isAnswered={isAnswered}
+        isCorrect={isAnswered ? selectedAnswer === question.correctAnswer : undefined}
+        correctAnswerSymbol={primaryDisplay}
+        acceptedIdentities={acceptedIdentities}
+        onAuditionDyad={() => {
+          soundEngine.init();
+          soundEngine.stopAllVoices();
+          question.playbackEvents.forEach(ev => {
+            soundEngine.playNote(new Note(ev.midi), {
+              startNote: ev.startMidi ? new Note(ev.startMidi) : undefined,
+              delay: ev.delaySec,
+              duration: ev.durationSec
+            });
+          });
+        }}
+        onSubmitIntervalAnswer={rawSubmission => {
+          const validation = validateTrainerIntervalAnswer(rawSubmission, acceptedIdentities);
+          onSubmitAnswer(
+            validation.isCorrect ? question.correctAnswer : rawSubmission,
+            validation.isCorrect
+          );
+        }}
+      />
+    );
+  }
+
+  // 2. Chord ID Engine -> 2-Wheel Chord Selector (Root Circle of 5ths + Chord Quality Ring)
+  if (question.engine === 'chord_id') {
+    const rootClean = question.rootSpelling || 'C';
+    const rootPc = Note.pitchClassFromName(rootClean);
+    const customQualities = question.options.map(opt => ({
+      id: opt,
+      wheelLabel: formatChordOptionLabel(opt),
+      displaySuffix: opt
+    }));
+
+    return (
+      <div className="space-y-2">
+        <div className="flex items-center justify-end">
           <button
             type="button"
             onClick={onToggleAltChordSymbols}
-            className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 font-mono text-[11px] font-bold text-slate-300 hover:border-slate-500"
+            className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 font-mono text-[11px] font-bold text-slate-300 hover:border-slate-500 cursor-pointer"
           >
             Symbols: {useAltChordSymbols ? 'Δ7 / ø7' : 'Maj7 / m7♭5'}
           </button>
         </div>
-      )}
-
-      {question.engine === 'chord_id' && showChordWheel ? (
-        <div className="flex justify-center py-1">
-          <svg viewBox="0 0 240 240" className="h-52 w-52 select-none">
-            {opts.map((opt, idx) => {
-              const count = Math.max(2, opts.length);
-              const step = 360 / count;
-              const startDeg = idx * step - step / 2;
-              const endDeg = idx * step + step / 2;
-              const pathD = describeAnnularSector(120, 120, 44, 110, startDeg, endDeg);
-              const labelPos = polarToCartesian(120, 120, 80, idx * step);
-              const isCorrect = isAnswered && opt === question.correctAnswer;
-              const isWrong = isAnswered && selectedAnswer === opt && opt !== question.correctAnswer;
-
-              return (
-                <g
-                  key={opt}
-                  onClick={() => {
-                    if (!isAnswered) onSubmitAnswer(opt);
-                  }}
-                  className={isAnswered ? 'cursor-default' : 'cursor-pointer'}
-                >
-                  <path
-                    d={pathD}
-                    fill={isCorrect ? '#065f46' : isWrong ? '#7f1d1d' : '#0f172a'}
-                    stroke={isCorrect ? '#10b981' : isWrong ? '#ef4444' : '#334155'}
-                    strokeWidth={1.4}
-                  />
-                  <text
-                    x={labelPos.x}
-                    y={labelPos.y}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fill="#f8fafc"
-                    className="font-mono text-[11px] font-black"
-                  >
-                    {formatChordOptionLabel(opt)}
-                  </text>
-                </g>
-              );
-            })}
-            <circle cx={120} cy={120} r={40} fill="#020617" stroke="#334155" strokeWidth={1.2} />
-            <text
-              x={120}
-              y={120}
-              textAnchor="middle"
-              dominantBaseline="central"
-              fill="#fbbf24"
-              className="font-mono text-xs font-black"
-            >
-              {question.rootSpelling}
-            </text>
-          </svg>
-        </div>
-      ) : (
-        <div
-          className="grid gap-2"
-          style={{
-            gridTemplateColumns:
-              opts.length <= 4
-                ? 'repeat(auto-fit, minmax(120px, 1fr))'
-                : 'repeat(auto-fit, minmax(96px, 1fr))'
+        <TrainerChordWheelsDeck
+          difficulty={customQualities.length > 10 ? 3 : customQualities.length > 5 ? 2 : 1}
+          bassRootNote={rootClean}
+          isAnswered={isAnswered}
+          isCorrect={isAnswered ? selectedAnswer === question.correctAnswer : undefined}
+          correctAnswerSymbol={`${rootClean} ${question.correctAnswer}`}
+          customQualities={customQualities}
+          onStrumGrip={() => {
+            soundEngine.init();
+            soundEngine.stopAllVoices();
+            question.playbackEvents.forEach(ev => {
+              soundEngine.playNote(new Note(ev.midi), {
+                delay: ev.delaySec,
+                duration: ev.durationSec
+              });
+            });
           }}
-        >
-          {opts.map((opt, idx) => {
-            const isCorrect = isAnswered && opt === question.correctAnswer;
-            const isWrong = isAnswered && selectedAnswer === opt && opt !== question.correctAnswer;
-
-            return (
-              <button
-                key={opt}
-                type="button"
-                data-testid={`ear-opt-${idx}`}
-                disabled={isAnswered}
-                onClick={() => onSubmitAnswer(opt)}
-                className={`flex items-center justify-between gap-1.5 rounded-lg border px-3 py-2.5 font-mono text-xs font-black transition-all ${
-                  isCorrect
-                    ? 'border-emerald-500 bg-emerald-950/70 text-emerald-200 ring-1 ring-emerald-400/50'
-                    : isWrong
-                    ? 'border-red-500 bg-red-950/70 text-red-200'
-                    : 'border-slate-700/90 bg-slate-900/90 text-slate-100 hover:border-amber-400/60 hover:bg-slate-800'
-                }`}
-              >
-                <span className="text-[10px] font-bold text-slate-500">{idx + 1}</span>
-                <span className="truncate">{formatChordOptionLabel(opt)}</span>
-                <span className="w-3 text-right text-[10px]">
-                  {isCorrect ? '✓' : isWrong ? '✗' : ''}
-                </span>
-              </button>
+          onSubmitChordAnswer={(submittedSymbol, selectedQualityId, selectedRoot) => {
+            const subRootPc = selectedRoot ? Note.pitchClassFromName(selectedRoot) : rootPc;
+            const rootMatches = subRootPc === rootPc;
+            const qualNorm = (selectedQualityId || '').trim().toLowerCase();
+            const targetNorm = question.correctAnswer.trim().toLowerCase();
+            const qualMatches =
+              qualNorm === targetNorm ||
+              submittedSymbol.trim().toLowerCase() === `${rootClean} ${question.correctAnswer}`.toLowerCase() ||
+              submittedSymbol.trim().toLowerCase() === `${rootClean}${question.correctAnswer}`.toLowerCase();
+            const isCorrect = rootMatches && qualMatches;
+            onSubmitAnswer(
+              isCorrect ? question.correctAnswer : submittedSymbol,
+              isCorrect
             );
-          })}
-        </div>
-      )}
+          }}
+        />
+      </div>
+    );
+  }
+
+  // Non-slot engines: Interval Compare, Chord Inversion, Scale ID, Functional Harmony
+  const opts = question.options;
+
+  return (
+    <div className="flex flex-col gap-2.5 rounded-xl border border-slate-800 bg-slate-950/90 p-3.5 shadow-inner">
+      <div
+        className="grid gap-2"
+        style={{
+          gridTemplateColumns:
+            opts.length <= 4
+              ? 'repeat(auto-fit, minmax(120px, 1fr))'
+              : 'repeat(auto-fit, minmax(96px, 1fr))'
+        }}
+      >
+        {opts.map((opt, idx) => {
+          const isCorrect = isAnswered && opt === question.correctAnswer;
+          const isWrong = isAnswered && selectedAnswer === opt && opt !== question.correctAnswer;
+
+          return (
+            <button
+              key={opt}
+              type="button"
+              data-testid={`ear-opt-${idx}`}
+              disabled={isAnswered}
+              onClick={() => onSubmitAnswer(opt)}
+              className={`flex items-center justify-between gap-1.5 rounded-lg border px-3 py-2.5 font-mono text-xs font-black transition-all ${
+                isCorrect
+                  ? 'border-emerald-500 bg-emerald-950/70 text-emerald-200 ring-1 ring-emerald-400/50'
+                  : isWrong
+                  ? 'border-red-500 bg-red-950/70 text-red-200'
+                  : 'border-slate-700/90 bg-slate-900/90 text-slate-100 hover:border-amber-400/60 hover:bg-slate-800'
+              }`}
+            >
+              <span className="text-[10px] font-bold text-slate-500">{idx + 1}</span>
+              <span className="truncate">{formatChordOptionLabel(opt)}</span>
+              <span className="w-3 text-right text-[10px]">
+                {isCorrect ? '✓' : isWrong ? '✗' : ''}
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 };

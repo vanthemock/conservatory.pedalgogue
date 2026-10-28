@@ -1,5 +1,6 @@
 import React from 'react';
 import { Check, Volume2 } from 'lucide-react';
+import { Note } from '../utils/musicTheory';
 import {
   ALL_TRAINER_QUALITY_SPECS,
   CIRCLE_OF_FIFTHS_ROOTS,
@@ -11,6 +12,12 @@ import {
   TrainerGripDifficultyLevel
 } from '../utils/trainerGripEngine';
 
+export interface CustomQualityWheelItem {
+  id: string;
+  wheelLabel: string;
+  displaySuffix: string;
+}
+
 interface TrainerChordWheelsDeckProps {
   difficulty: TrainerGripDifficultyLevel;
   bassRootNote?: string | null;
@@ -18,7 +25,8 @@ interface TrainerChordWheelsDeckProps {
   isCorrect?: boolean;
   correctAnswerSymbol: string;
   acceptedIdentities?: GripChordIdentity[];
-  onSubmitChordAnswer: (submittedSymbol: string) => void;
+  customQualities?: CustomQualityWheelItem[];
+  onSubmitChordAnswer: (submittedSymbol: string, selectedQualityId?: string, selectedRoot?: string) => void;
   onStrumGrip?: () => void;
 }
 
@@ -75,41 +83,56 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
   isCorrect,
   correctAnswerSymbol,
   acceptedIdentities = [],
+  customQualities,
   onSubmitChordAnswer,
   onStrumGrip
 }) => {
   const [selectedRoot, setSelectedRoot] = React.useState<string>('C');
-  const [selectedQuality, setSelectedQuality] = React.useState<TrainerChordQualityId>('Maj');
+  const [selectedQuality, setSelectedQuality] = React.useState<string>('Maj');
   const [textValue, setTextValue] = React.useState<string>('C Maj');
   const [includeExtBasicTriads, setIncludeExtBasicTriads] = React.useState<boolean>(true);
 
-  const qualities = React.useMemo(
-    () => getQualitiesForDifficulty(difficulty, includeExtBasicTriads),
-    [difficulty, includeExtBasicTriads]
+  const qualities = React.useMemo<CustomQualityWheelItem[]>(
+    () =>
+      customQualities && customQualities.length > 0
+        ? customQualities
+        : getQualitiesForDifficulty(difficulty, includeExtBasicTriads),
+    [customQualities, difficulty, includeExtBasicTriads]
+  );
+
+  const formatSymbol = React.useCallback(
+    (root: string, qualId: string) => {
+      const customMatch = qualities.find(q => q.id === qualId || q.wheelLabel === qualId);
+      if (customMatch) {
+        return `${root.trim()} ${customMatch.displaySuffix}`;
+      }
+      return formatTrainerChordSymbol(root, qualId as TrainerChordQualityId);
+    },
+    [qualities]
   );
 
   // Reset default selection when question changes or when bassRootNote is provided
   React.useEffect(() => {
     if (!isAnswered) {
       const initRoot = bassRootNote || 'C';
-      const initQual: TrainerChordQualityId = 'Maj';
+      const initQual = qualities[0]?.id || 'Maj';
       setSelectedRoot(initRoot);
       setSelectedQuality(initQual);
-      setTextValue(formatTrainerChordSymbol(initRoot, initQual));
+      setTextValue(formatSymbol(initRoot, initQual));
     }
-  }, [isAnswered, bassRootNote, correctAnswerSymbol]);
+  }, [isAnswered, bassRootNote, correctAnswerSymbol, qualities, formatSymbol]);
 
   const handleSelectRootWedge = (root: string) => {
     if (isAnswered) return;
     setSelectedRoot(root);
-    const nextSym = formatTrainerChordSymbol(root, selectedQuality);
+    const nextSym = formatSymbol(root, selectedQuality);
     setTextValue(nextSym);
   };
 
-  const handleSelectQualityWedge = (qual: TrainerChordQualityId) => {
+  const handleSelectQualityWedge = (qual: string) => {
     if (isAnswered) return;
     setSelectedQuality(qual);
-    const nextSym = formatTrainerChordSymbol(selectedRoot, qual);
+    const nextSym = formatSymbol(selectedRoot, qual);
     setTextValue(nextSym);
   };
 
@@ -119,14 +142,32 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
     if (parsed) {
       setSelectedRoot(parsed.root);
       setSelectedQuality(parsed.quality);
+      return;
+    }
+    // Also check if typed input matches `<Root> <customQuality>`
+    const m = raw.trim().match(/^([A-Ga-g][#♯b♭]?)\s*(.+)$/);
+    if (m) {
+      const rPart = m[1].replace('♯', '#').replace('♭', 'b');
+      const qPart = m[2].trim();
+      const matchedRoot = CIRCLE_OF_FIFTHS_ROOTS.find(
+        r => r.root.toLowerCase() === rPart.toLowerCase() || r.altLabel?.toLowerCase() === rPart.toLowerCase()
+      );
+      const matchedQual = qualities.find(
+        q =>
+          q.id.toLowerCase() === qPart.toLowerCase() ||
+          q.wheelLabel.toLowerCase() === qPart.toLowerCase() ||
+          q.displaySuffix.toLowerCase() === qPart.toLowerCase()
+      );
+      if (matchedRoot) setSelectedRoot(matchedRoot.root);
+      if (matchedQual) setSelectedQuality(matchedQual.id);
     }
   };
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (isAnswered) return;
-    const candidate = textValue.trim() || formatTrainerChordSymbol(selectedRoot, selectedQuality);
-    onSubmitChordAnswer(candidate);
+    const candidate = textValue.trim() || formatSymbol(selectedRoot, selectedQuality);
+    onSubmitChordAnswer(candidate, selectedQuality, selectedRoot);
   };
 
   const cx = 110;
@@ -138,7 +179,7 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
   const qualityCount = qualities.length;
   const qualitySweepDeg = 360 / Math.max(1, qualityCount);
 
-  const activeCombinedSymbol = formatTrainerChordSymbol(selectedRoot, selectedQuality);
+  const activeCombinedSymbol = formatSymbol(selectedRoot, selectedQuality);
   const primaryCorrectParsed = parseTrainerChordSymbol(correctAnswerSymbol);
 
   return (
@@ -254,7 +295,8 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
               const isCorrectRoot =
                 isAnswered &&
                 (primaryCorrectParsed?.rootPc === item.pitchClass ||
-                  acceptedIdentities.some(id => id.rootPc === item.pitchClass));
+                  acceptedIdentities.some(id => id.rootPc === item.pitchClass) ||
+                  (bassRootNote ? Note.pitchClassFromName(bassRootNote) === item.pitchClass : false));
 
               const fill = isCorrectRoot
                 ? '#059669'
@@ -363,7 +405,10 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
               const isCorrectQual =
                 isAnswered &&
                 (primaryCorrectParsed?.quality === qItem.id ||
-                  acceptedIdentities.some(id => id.quality === qItem.id));
+                  acceptedIdentities.some(id => id.quality === qItem.id) ||
+                  correctAnswerSymbol === qItem.id ||
+                  correctAnswerSymbol === qItem.displaySuffix ||
+                  correctAnswerSymbol.endsWith(` ${qItem.displaySuffix}`));
 
               const fill = isCorrectQual
                 ? '#059669'

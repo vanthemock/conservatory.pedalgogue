@@ -298,6 +298,11 @@ export interface QuizFretboardConfig {
   cellBadges?: QuizFretboardCellBadge[];
   interactiveCellClick?: boolean;
   interactivePedalBay?: boolean;
+  revealMusicalObject?: {
+    contains: (cellData: NoteCellData) => string | number;
+    name?: string;
+  } | null;
+  revealContextLabel?: string;
 }
 
 export interface QuizPedalBayPrompt {

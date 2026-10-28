@@ -1435,7 +1435,14 @@ export function parseTrainerIntervalSymbol(rawInput: string): {
   const lower = trimmed.toLowerCase().replace(/\s+/g, ' ');
 
   // 2. Special single-word aliases
-  if (lower === 'unison' || lower === 'prime' || lower === '1st' || lower === 'p1') {
+  if (
+    lower === 'unison' ||
+    lower === 'prime' ||
+    lower === '1st' ||
+    lower === 'p1' ||
+    lower === 'root' ||
+    lower === 'r'
+  ) {
     return {
       typeId: '1',
       qualityId: 'P',
@@ -1551,6 +1558,284 @@ export function validateTrainerIntervalAnswer(
   return {
     isCorrect: false,
     parsed
+  };
+}
+
+/**
+ * Maps any chord role code (e.g. 'R', 'm2', 'b9', 'M2', 'M9', 'm3', 'M3', 'P4', 'P11', 'd5', 'P5', 'A5', 'M6', 'M13', 'd7', 'm7', 'M7')
+ * to all accepted 2-Wheel Interval Identities (accepting both Unison P1 and Octave P8 for 'R', and both simple and compound forms for 9th/11th/13th).
+ */
+export function resolveAcceptedIntervalIdentitiesForRoleCode(
+  roleCode: string
+): TrainerIntervalIdentity[] {
+  const roleSemitoneMap: Record<string, number> = {
+    R: 0,
+    P1: 0,
+    P8: 12,
+    m2: 1,
+    b9: 13,
+    M2: 2,
+    M9: 14,
+    m3: 3,
+    '#9': 15,
+    s9: 15,
+    M3: 4,
+    P4: 5,
+    P11: 17,
+    d5: 6,
+    b5: 6,
+    '#11': 18,
+    s11: 18,
+    P5: 7,
+    A5: 8,
+    '#5': 8,
+    m6: 8,
+    b13: 20,
+    M6: 9,
+    M13: 21,
+    d7: 9,
+    m7: 10,
+    M7: 11
+  };
+  const semi = roleSemitoneMap[roleCode] ?? 0;
+  const baseIds = resolveAcceptedIntervalIdentities(semi);
+
+  // If the chord role is 'R' (Root), accept both Perfect Unison (P1) and Perfect Octave (P8)
+  if (roleCode === 'R' || semi === 0 || semi === 12) {
+    const combined = [
+      ...resolveAcceptedIntervalIdentities(0),
+      ...resolveAcceptedIntervalIdentities(12)
+    ];
+    const dedup: TrainerIntervalIdentity[] = [];
+    for (const item of combined) {
+      if (!dedup.some(d => d.typeId === item.typeId && d.qualityId === item.qualityId)) {
+        dedup.push(item);
+      }
+    }
+    return dedup;
+  }
+
+  // Also include compound equivalents for M2/M9, P4/P11, M6/M13
+  if (semi < 12 && [1, 2, 3, 5, 6, 8, 9].includes(semi)) {
+    const compoundIds = resolveAcceptedIntervalIdentities(semi + 12);
+    for (const cid of compoundIds) {
+      if (!baseIds.some(d => d.typeId === cid.typeId && d.qualityId === cid.qualityId)) {
+        baseIds.push(cid);
+      }
+    }
+  }
+
+  // If roleCode is 'd7', put Diminished 7th (d7) first before Major 6th (M6)
+  if (roleCode === 'd7') {
+    baseIds.sort((a, b) => (a.shortCode === 'd7' ? -1 : b.shortCode === 'd7' ? 1 : 0));
+  }
+
+  return baseIds;
+}
+
+/**
+ * Maps a semitone offset (mod 12) to its canonical CSS role badge class for fretboard illumination.
+ */
+export function cssRoleFromSemitones(semitones: number): string {
+  const mod = ((Math.round(semitones) % 12) + 12) % 12;
+  switch (mod) {
+    case 0:
+      return 'R';
+    case 1:
+      return 'm2';
+    case 2:
+      return 'M2';
+    case 3:
+      return 'm3';
+    case 4:
+      return 'M3';
+    case 5:
+      return 'P4';
+    case 6:
+      return 'd5';
+    case 7:
+      return 'P5';
+    case 8:
+      return 'm6';
+    case 9:
+      return 'M6';
+    case 10:
+      return 'm7';
+    case 11:
+      return 'M7';
+    default:
+      return 'R';
+  }
+}
+
+/**
+ * Builds a contextual `revealMusicalObject` for Interval / Dyad questions so that when an answer is revealed,
+ * the fretboard diagram illuminates all instances of the requested interval notes (or the band chord + interval tones)
+ * across the entire neck.
+ */
+export function createIntervalRevealMusicalObject(params: {
+  nodeAPitchClass: number;
+  nodeBPitchClass: number;
+  semitones: number;
+  bandChordRoot?: string | null;
+  bandChordQuality?: string | null;
+  label?: string;
+}): {
+  contains: (cellData: NoteCellData) => string | number;
+  name?: string;
+} {
+  const { nodeAPitchClass, nodeBPitchClass, semitones, bandChordRoot, bandChordQuality, label } = params;
+  const pcA = ((nodeAPitchClass % 12) + 12) % 12;
+  const pcB = ((nodeBPitchClass % 12) + 12) % 12;
+  const roleB = pcB === pcA ? 'P8' : cssRoleFromSemitones(semitones);
+
+  if (bandChordRoot && bandChordQuality) {
+    const bandChord = new Chord(bandChordRoot, bandChordQuality, 'any');
+    const rootPc = Note.pitchClassFromName(bandChordRoot);
+    return {
+      name: label || `${bandChordRoot} ${bandChordQuality}`,
+      contains: (cellData: NoteCellData) => {
+        if (!cellData?.note) return 0;
+        const pc = cellData.note.getPitchClass();
+        if (pc === pcA) return pc === rootPc ? 'R' : cssRoleFromSemitones(pc - rootPc);
+        if (pc === pcB) return cssRoleFromSemitones(pc - rootPc);
+        return bandChord.contains(cellData) || 0;
+      }
+    };
+  }
+
+  return {
+    name: label || 'Interval Reveal',
+    contains: (cellData: NoteCellData) => {
+      if (!cellData?.note) return 0;
+      const pc = cellData.note.getPitchClass();
+      if (pc === pcA) return 'R';
+      if (pc === pcB) return roleB;
+      return 0;
+    }
+  };
+}
+
+/**
+ * Builds a contextual `revealMusicalObject` for a Chord (either from a Chord instance, a chordTypeKey, or an array of semitone intervals from root).
+ * Highlights all locations of the chord's tones (R, m3/M3, d5/P5/A5, M6/d7/m7/M7, 9, 11, 13) across the entire fretboard on reveal.
+ */
+export function createChordRevealMusicalObject(params: {
+  rootName: string;
+  chordTypeKey?: string;
+  intervals?: number[];
+  label?: string;
+}): {
+  contains: (cellData: NoteCellData) => string | number;
+  name?: string;
+} {
+  const { rootName, chordTypeKey, intervals, label } = params;
+  const rootPc = Note.pitchClassFromName(rootName);
+
+  if (intervals && intervals.length > 0) {
+    const roleByRelPc = new Map<number, string>();
+    intervals.forEach(semi => {
+      const mod = ((semi % 12) + 12) % 12;
+      if (mod === 0) roleByRelPc.set(0, 'R');
+      else if (semi === 13) roleByRelPc.set(mod, 'b9');
+      else if (semi === 14) roleByRelPc.set(mod, 'M9');
+      else if (semi === 15) roleByRelPc.set(mod, 's9');
+      else if (semi === 17) roleByRelPc.set(mod, 'P11');
+      else if (semi === 18) roleByRelPc.set(mod, 's11');
+      else if (semi === 21) roleByRelPc.set(mod, 'M13');
+      else if (!roleByRelPc.has(mod)) {
+        roleByRelPc.set(mod, cssRoleFromSemitones(mod));
+      }
+    });
+    return {
+      name: label || rootName,
+      contains: (cellData: NoteCellData) => {
+        if (!cellData?.note) return 0;
+        const pc = cellData.note.getPitchClass();
+        const rel = (((pc - rootPc) % 12) + 12) % 12;
+        return roleByRelPc.get(rel) || 0;
+      }
+    };
+  }
+
+  try {
+    const chordObj = new Chord(rootName, chordTypeKey || 'M', 'any');
+    if (label) chordObj.name = label;
+    return chordObj;
+  } catch (e) {
+    return {
+      name: label || rootName,
+      contains: (cellData: NoteCellData) => {
+        if (!cellData?.note) return 0;
+        return cellData.note.getPitchClass() === rootPc ? 'R' : 0;
+      }
+    };
+  }
+}
+
+/**
+ * Builds a contextual `revealMusicalObject` for Single-Note / Copedent / Sight-Reading questions
+ * so all unison/octave locations of the target pitch (and optional open-string reference pitch) illuminate across the neck.
+ */
+export function createPitchRevealMusicalObject(params: {
+  targetPitchClass: number;
+  secondaryPitchClass?: number | null;
+  label?: string;
+}): {
+  contains: (cellData: NoteCellData) => string | number;
+  name?: string;
+} {
+  const targetPc = ((params.targetPitchClass % 12) + 12) % 12;
+  const secPc =
+    params.secondaryPitchClass !== undefined && params.secondaryPitchClass !== null
+      ? ((params.secondaryPitchClass % 12) + 12) % 12
+      : null;
+  const secRole =
+    secPc !== null && secPc !== targetPc ? cssRoleFromSemitones(targetPc - secPc) : 'P5';
+
+  return {
+    name: params.label || 'Target Pitch Locations',
+    contains: (cellData: NoteCellData) => {
+      if (!cellData?.note) return 0;
+      const pc = cellData.note.getPitchClass();
+      if (pc === targetPc) return 'R';
+      if (secPc !== null && pc === secPc) return secRole;
+      return 0;
+    }
+  };
+}
+
+/**
+ * Builds a contextual `revealMusicalObject` for Scale / Mode / Melodic Dictation / Functional Degree questions
+ * so the key's scale degrees (with Tonic = 'R' and optional highlighted target degree) illuminate across the neck.
+ */
+export function createScaleRevealMusicalObject(params: {
+  rootPitchClass: number;
+  intervals: number[];
+  targetPitchClass?: number | null;
+  label?: string;
+}): {
+  contains: (cellData: NoteCellData) => string | number;
+  name?: string;
+} {
+  const rootPc = ((params.rootPitchClass % 12) + 12) % 12;
+  const targetPc =
+    params.targetPitchClass !== undefined && params.targetPitchClass !== null
+      ? ((params.targetPitchClass % 12) + 12) % 12
+      : null;
+  const allowedRels = new Set(params.intervals.map(s => ((s % 12) + 12) % 12));
+
+  return {
+    name: params.label || 'Key / Scale Context',
+    contains: (cellData: NoteCellData) => {
+      if (!cellData?.note) return 0;
+      const pc = cellData.note.getPitchClass();
+      const rel = (((pc - rootPc) % 12) + 12) % 12;
+      if (pc === rootPc) return 'R';
+      if (targetPc !== null && pc === targetPc) return cssRoleFromSemitones(rel);
+      if (allowedRels.has(rel)) return cssRoleFromSemitones(rel);
+      return 0;
+    }
   };
 }
 

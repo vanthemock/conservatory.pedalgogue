@@ -4,6 +4,11 @@ import {
   QuizFretboardConfig
 } from '../types/pedalSteel';
 import { Note, PedalSteelGuitar } from './musicTheory';
+import {
+  createChordRevealMusicalObject,
+  createIntervalRevealMusicalObject,
+  createScaleRevealMusicalObject
+} from './trainerGripEngine';
 
 export type TrainerOperatingModeId =
   | 'applied_steel'
@@ -996,6 +1001,14 @@ export function generateEarDrillQuestion(params: {
     const dirLabel =
       dir === 'harm' ? 'Harmonic ‖' : dir === 'gliss' ? 'Pedal Gliss ↗' : dir === 'desc' ? 'Melodic ↓' : 'Melodic ↑';
 
+    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)} → ${targetSpell.display} (${def.short})`;
+    const revealMusicalObject = createIntervalRevealMusicalObject({
+      nodeAPitchClass: anchorMidi % 12,
+      nodeBPitchClass: ((secondMidi % 12) + 12) % 12,
+      semitones: def.semitones,
+      label: revealContextLabel
+    });
+
     return {
       id: `ear-int-${seedIndex}-${Date.now()}`,
       engine,
@@ -1012,7 +1025,9 @@ export function generateEarDrillQuestion(params: {
         blindMode: true,
         isAnswered: true,
         instructionBanner: `✓ ${def.name} (${formatPrettyNoteSpelling(rootSpelling)} → ${targetSpell.display})`,
-        cellBadges: revealMap.badges
+        cellBadges: revealMap.badges,
+        revealMusicalObject,
+        revealContextLabel
       },
       explanationShort: `${formatPrettyNoteSpelling(rootSpelling)} → ${targetSpell.display} (${def.name} · ${def.semitones} st)`
     };
@@ -1053,6 +1068,13 @@ export function generateEarDrillQuestion(params: {
       anchorFret
     );
 
+    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)} Span A (${defA.short}) vs B (${defB.short})`;
+    const revealMusicalObject = createScaleRevealMusicalObject({
+      rootPitchClass: anchorMidi % 12,
+      intervals: [0, defA.semitones, defB.semitones],
+      label: revealContextLabel
+    });
+
     return {
       id: `ear-cmp-${seedIndex}-${Date.now()}`,
       engine,
@@ -1073,7 +1095,9 @@ export function generateEarDrillQuestion(params: {
         blindMode: true,
         isAnswered: true,
         instructionBanner: `✓ A=${defA.short} vs B=${defB.short}`,
-        cellBadges: revealMap.badges
+        cellBadges: revealMap.badges,
+        revealMusicalObject,
+        revealContextLabel
       },
       explanationShort: `Span A = ${defA.short} (${defA.semitones} st) vs. Span B = ${defB.short} (${defB.semitones} st)`
     };
@@ -1097,6 +1121,14 @@ export function generateEarDrillQuestion(params: {
       anchorFret
     );
 
+    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)} ${arrow} ${def.short} = ${targetSpell.display}`;
+    const revealMusicalObject = createIntervalRevealMusicalObject({
+      nodeAPitchClass: anchorMidi % 12,
+      nodeBPitchClass: ((secondMidi % 12) + 12) % 12,
+      semitones: def.semitones,
+      label: revealContextLabel
+    });
+
     return {
       id: `ear-ispell-${seedIndex}-${Date.now()}`,
       engine,
@@ -1117,7 +1149,9 @@ export function generateEarDrillQuestion(params: {
         blindMode: true,
         isAnswered: true,
         instructionBanner: `✓ ${formatPrettyNoteSpelling(rootSpelling)} ${arrow} ${def.short} = ${targetSpell.display}`,
-        cellBadges: revealMap.badges
+        cellBadges: revealMap.badges,
+        revealMusicalObject,
+        revealContextLabel
       },
       explanationShort: `${formatPrettyNoteSpelling(rootSpelling)} ${arrow} ${def.short} = ${targetSpell.display}`
     };
@@ -1154,6 +1188,13 @@ export function generateEarDrillQuestion(params: {
       anchorFret
     );
 
+    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)}${def.short} Chord Tones`;
+    const revealMusicalObject = createChordRevealMusicalObject({
+      rootName: rootSpelling,
+      intervals: def.intervals,
+      label: revealContextLabel
+    });
+
     return {
       id: `ear-chd-${seedIndex}-${Date.now()}`,
       engine,
@@ -1171,8 +1212,9 @@ export function generateEarDrillQuestion(params: {
         isAnswered: true,
         instructionBanner: `✓ ${formatPrettyNoteSpelling(rootSpelling)}${def.short}`,
         cellBadges: revealMap.badges,
-        dimNonGripStrings: true,
-        activeGripStringIndices: revealMap.activeStrings
+        activeGripStringIndices: revealMap.activeStrings,
+        revealMusicalObject,
+        revealContextLabel
       },
       explanationShort: `${formatPrettyNoteSpelling(rootSpelling)}${def.short} (${spelled.map(s => s.display).join(' – ')})`
     };
@@ -1216,6 +1258,13 @@ export function generateEarDrillQuestion(params: {
       anchorFret
     );
 
+    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)}${def.short} (${correctAnswer})`;
+    const revealMusicalObject = createChordRevealMusicalObject({
+      rootName: rootSpelling,
+      intervals: def.intervals,
+      label: revealContextLabel
+    });
+
     return {
       id: `ear-inv-${seedIndex}-${Date.now()}`,
       engine,
@@ -1233,8 +1282,9 @@ export function generateEarDrillQuestion(params: {
         isAnswered: true,
         instructionBanner: `✓ ${formatPrettyNoteSpelling(rootSpelling)}${def.short} (${correctAnswer})`,
         cellBadges: revealMap.badges,
-        dimNonGripStrings: true,
-        activeGripStringIndices: revealMap.activeStrings
+        activeGripStringIndices: revealMap.activeStrings,
+        revealMusicalObject,
+        revealContextLabel
       },
       explanationShort: `${formatPrettyNoteSpelling(rootSpelling)}${def.short} in ${correctAnswer}`
     };
@@ -1255,6 +1305,13 @@ export function generateEarDrillQuestion(params: {
       })),
       anchorFret
     );
+
+    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)}${def.short} Chord Tones`;
+    const revealMusicalObject = createChordRevealMusicalObject({
+      rootName: rootSpelling,
+      intervals: def.intervals,
+      label: revealContextLabel
+    });
 
     return {
       id: `ear-cspell-${seedIndex}-${Date.now()}`,
@@ -1277,7 +1334,9 @@ export function generateEarDrillQuestion(params: {
         blindMode: true,
         isAnswered: true,
         instructionBanner: `✓ ${formatPrettyNoteSpelling(rootSpelling)}${def.short} = ${spelled.map(s => s.display).join(' – ')}`,
-        cellBadges: revealMap.badges
+        cellBadges: revealMap.badges,
+        revealMusicalObject,
+        revealContextLabel
       },
       explanationShort: `${formatPrettyNoteSpelling(rootSpelling)}${def.short} = ${spelled.map(s => s.display).join(' – ')}`
     };
@@ -1308,6 +1367,13 @@ export function generateEarDrillQuestion(params: {
       anchorFret
     );
 
+    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)} ${def.short}`;
+    const revealMusicalObject = createScaleRevealMusicalObject({
+      rootPitchClass: anchorMidi % 12,
+      intervals: def.intervals,
+      label: revealContextLabel
+    });
+
     return {
       id: `ear-scl-${seedIndex}-${Date.now()}`,
       engine,
@@ -1323,7 +1389,9 @@ export function generateEarDrillQuestion(params: {
         blindMode: true,
         isAnswered: true,
         instructionBanner: `✓ ${formatPrettyNoteSpelling(rootSpelling)} ${def.name}`,
-        cellBadges: revealMap.badges
+        cellBadges: revealMap.badges,
+        revealMusicalObject,
+        revealContextLabel
       },
       explanationShort: `${formatPrettyNoteSpelling(rootSpelling)} ${def.name} (${def.degreeFormula.join(' ')})`
     };
@@ -1344,6 +1412,13 @@ export function generateEarDrillQuestion(params: {
       })),
       anchorFret
     );
+
+    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)} ${def.short}`;
+    const revealMusicalObject = createScaleRevealMusicalObject({
+      rootPitchClass: anchorMidi % 12,
+      intervals: def.intervals,
+      label: revealContextLabel
+    });
 
     return {
       id: `ear-sspell-${seedIndex}-${Date.now()}`,
@@ -1366,7 +1441,9 @@ export function generateEarDrillQuestion(params: {
         blindMode: true,
         isAnswered: true,
         instructionBanner: `✓ ${formatPrettyNoteSpelling(rootSpelling)} ${def.short}`,
-        cellBadges: revealMap.badges
+        cellBadges: revealMap.badges,
+        revealMusicalObject,
+        revealContextLabel
       },
       explanationShort: `${formatPrettyNoteSpelling(rootSpelling)} ${def.name}: ${spelled.map(s => s.display).join(' – ')}`
     };
@@ -1374,6 +1451,7 @@ export function generateEarDrillQuestion(params: {
 
   if (engine === 'melodic_dictation') {
     const scaleId = poolIds[0] || 'ionian';
+    const scaleDef = EAR_SCALES_28.find(s => s.id === scaleId) || EAR_SCALES_28[0];
     const spelled = spellScaleDegrees(rootSpelling, scaleId);
     const phraseLen = easyMode ? 3 : 4;
     const patterns = [
@@ -1386,6 +1464,13 @@ export function generateEarDrillQuestion(params: {
     const pat = patterns[seedIndex % patterns.length].slice(0, phraseLen);
     const phraseNotes = pat.map(idx => spelled[idx % spelled.length]);
 
+    const revealContextLabel = `Key of ${formatPrettyNoteSpelling(rootSpelling)} (${scaleDef.short})`;
+    const revealMusicalObject = createScaleRevealMusicalObject({
+      rootPitchClass: anchorMidi % 12,
+      intervals: scaleDef.intervals,
+      label: revealContextLabel
+    });
+
     const stepConfigs = phraseNotes.map((n, stepIdx) => {
       const m = mapMidiNotesToSlimNeckBadges(
         psg,
@@ -1396,7 +1481,9 @@ export function generateEarDrillQuestion(params: {
         blindMode: true,
         isAnswered: true,
         instructionBanner: `♪ Note ${stepIdx + 1}: ${n.display}`,
-        cellBadges: m.badges
+        cellBadges: m.badges,
+        revealMusicalObject,
+        revealContextLabel
       };
     });
 
@@ -1431,7 +1518,9 @@ export function generateEarDrillQuestion(params: {
         blindMode: true,
         isAnswered: true,
         instructionBanner: `✓ Melody: ${phraseNotes.map(n => n.display).join(' → ')}`,
-        cellBadges: revealMap.badges
+        cellBadges: revealMap.badges,
+        revealMusicalObject,
+        revealContextLabel
       },
       stepFretboardConfigs: stepConfigs,
       explanationShort: `Melody: ${phraseNotes.map(n => `${n.display} (${n.degree})`).join(' → ')}`
@@ -1484,6 +1573,14 @@ export function generateEarDrillQuestion(params: {
       anchorFret
     );
 
+    const revealContextLabel = `Key of ${formatPrettyNoteSpelling(rootSpelling)} · Degree ${targetMeta.display}`;
+    const revealMusicalObject = createScaleRevealMusicalObject({
+      rootPitchClass: anchorMidi % 12,
+      intervals: [0, 2, 4, 5, 7, 9, 11, targetMeta.semi],
+      targetPitchClass: targetMidi % 12,
+      label: revealContextLabel
+    });
+
     return {
       id: `ear-func-${seedIndex}-${Date.now()}`,
       engine,
@@ -1499,7 +1596,9 @@ export function generateEarDrillQuestion(params: {
         blindMode: true,
         isAnswered: true,
         instructionBanner: `✓ Degree ${targetMeta.display}`,
-        cellBadges: revealMap.badges
+        cellBadges: revealMap.badges,
+        revealMusicalObject,
+        revealContextLabel
       },
       explanationShort: `Degree ${targetMeta.display} in Key of ${formatPrettyNoteSpelling(rootSpelling)}`
     };
@@ -1544,13 +1643,21 @@ export function generateEarDrillQuestion(params: {
       })),
       anchorFret
     );
+    const barContextLabel = `Key of ${formatPrettyNoteSpelling(rootSpelling)} · Bar ${barIdx + 1}: ${barRoman}`;
+    const barRevealMusicalObj = createScaleRevealMusicalObject({
+      rootPitchClass: (anchorMidi + offsets[0]) % 12,
+      intervals: offsets.map(o => o - offsets[0]),
+      label: barContextLabel
+    });
+
     stepConfigs.push({
       blindMode: true,
       isAnswered: true,
       instructionBanner: `✓ Bar ${barIdx + 1}: ${barRoman}`,
       cellBadges: stepMap.badges,
-      dimNonGripStrings: true,
-      activeGripStringIndices: stepMap.activeStrings
+      activeGripStringIndices: stepMap.activeStrings,
+      revealMusicalObject: barRevealMusicalObj,
+      revealContextLabel: barContextLabel
     });
   });
 

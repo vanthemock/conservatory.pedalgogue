@@ -1862,8 +1862,10 @@ export function validateSameFretVoiceLeadingPivot(params: {
     }
   });
 
-  // Check if starting state already voices targetChord on the active strings
+  // Check if starting state already voices targetChord on the active strings,
+  // AND verify that the target state (with requiredMechs engaged) actually forms targetChord on those strings!
   let startAlreadyFormsTargetChord = false;
+  let targetFormsTargetChord = true;
   if (targetChord && typeof targetChord.contains === 'function') {
     const startRoles = activeStringIndices.map(sIdx => {
       const f = stringFrets && stringFrets[sIdx] !== null && stringFrets[sIdx] !== undefined
@@ -1878,6 +1880,24 @@ export function validateSameFretVoiceLeadingPivot(params: {
     if (hasAllRoles && hasEssentials) {
       startAlreadyFormsTargetChord = true;
     }
+
+    const targetRoles = activeStringIndices.map(sIdx => {
+      const f = stringFrets && stringFrets[sIdx] !== null && stringFrets[sIdx] !== undefined
+        ? stringFrets[sIdx]!
+        : fret;
+      const cell = targetPsg.getNoteAt(sIdx, f);
+      return cell?.note ? targetChord.contains(cell.note) : false;
+    });
+    const targetRoleSet = new Set(targetRoles.filter(Boolean));
+    const targetHasAllRoles = targetRoles.every(Boolean);
+    const targetHasEssentials = (targetChord.essentialTones || []).every((t: string) =>
+      targetRoleSet.has(t)
+    );
+    const distinctTargetPcs = new Set(targetPitchClasses.filter(pc => pc >= 0)).size;
+    const hasMinDistinctPcs = distinctTargetPcs >= Math.min(3, activeStringIndices.length);
+
+    targetFormsTargetChord =
+      targetHasAllRoles && targetHasEssentials && hasMinDistinctPcs;
   }
 
   const pitchesDiffer = mutatedActiveStringIndices.length > 0 &&
@@ -1886,6 +1906,7 @@ export function validateSameFretVoiceLeadingPivot(params: {
   const valid =
     pitchesDiffer &&
     !startAlreadyFormsTargetChord &&
+    targetFormsTargetChord &&
     irrelevantMechs.length === 0;
 
   return {
@@ -1896,4 +1917,5 @@ export function validateSameFretVoiceLeadingPivot(params: {
     irrelevantMechs
   };
 }
+
 

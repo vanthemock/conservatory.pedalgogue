@@ -321,4 +321,48 @@ test('Applied Steel question generation is strictly specific to the selected nec
   }
 });
 
+test('validateSameFretVoiceLeadingPivot strictly rejects incorrect Pedal Bay inputs in Same-Fret Voice-Leading Pivot', async () => {
+  const { validateSameFretVoiceLeadingPivot } = await import('../ProceduralQuizEngine');
+  const { Chord } = await import('../musicTheory');
+  const e9Psg = new PedalSteelGuitar(DEFAULT_E9_COPEDENT, E9_EXCLUSIVITY);
+  const pivots = generateViableSameFretPivotCandidates({
+    psg: e9Psg,
+    maxFret: 12
+  });
 
+  // Find a 2-mechanism pivot such as A + B (e.g., E Maj -> A Maj at Fret 0 on Strings 3, 4, 5)
+  const abPivot =
+    pivots.find(p => p.targetMechs.includes('A') && p.targetMechs.includes('B')) || pivots[0];
+  assert.ok(abPivot, 'Expected a viable E9 pivot candidate');
+
+  const targetChord = new Chord(abPivot.targetChordRoot, abPivot.targetChordQuality, 'any');
+
+  // 1. Exact target mechanisms must validate as true
+  const correctCheck = validateSameFretVoiceLeadingPivot({
+    psg: e9Psg,
+    fret: abPivot.fret,
+    gripStrings: abPivot.targetGrip.strings,
+    startingMechs: abPivot.startingMechs,
+    requiredMechs: abPivot.targetMechs,
+    targetChord
+  });
+  assert.equal(correctCheck.valid, true, 'True target mechanisms should validate as correct');
+
+  // 2. Wrong partial/single mechanisms that pull an active string (e.g. only A, only B, or LKL) must validate as false!
+  for (const wrongCombo of [['A'], ['B'], ['C'], ['LKL'], ['LKR'], ['B', 'C']]) {
+    if (wrongCombo.sort().join(',') === [...abPivot.targetMechs].sort().join(',')) continue;
+    const wrongCheck = validateSameFretVoiceLeadingPivot({
+      psg: e9Psg,
+      fret: abPivot.fret,
+      gripStrings: abPivot.targetGrip.strings,
+      startingMechs: abPivot.startingMechs,
+      requiredMechs: wrongCombo,
+      targetChord
+    });
+    assert.equal(
+      wrongCheck.valid,
+      false,
+      `Wrong Pedal Bay input [${wrongCombo.join(' + ')}] should be graded as FALSE for target ${abPivot.targetChordName} (expected [${abPivot.targetMechs.join(' + ')}])`
+    );
+  }
+});

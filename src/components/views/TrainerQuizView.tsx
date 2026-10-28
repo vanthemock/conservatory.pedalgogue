@@ -2082,11 +2082,19 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
             psg,
             fret: q.targetFret ?? 0,
             gripStrings: q.grip!.strings,
-            startingMechs: [],
+            startingMechs: q.startingMechs || [],
             requiredMechs: engagedRaw,
             targetChord
           });
-          if (check.valid) {
+          const expectedTargetPcs = activeStrSet.map(sIdx => {
+            const n = q.grip?.notesData?.[sIdx]?.note;
+            return n ? n.getPitchClass() : -1;
+          });
+          const matchesExpectedTargetVoicing =
+            expectedTargetPcs.every(pc => pc >= 0) &&
+            check.targetPitchClasses.join(',') === expectedTargetPcs.join(',');
+
+          if (check.valid && matchesExpectedTargetVoicing) {
             isCorrect = true;
           }
         }
@@ -2178,6 +2186,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               fret: targetFret
             });
           }
+        } else if (currentQ.moduleId === 'pedal-pivot' && currentQ.grip) {
+          const notesAtFret = tempPsg.getNotesAt(targetFret);
+          onStrumGrip(notesAtFret, currentQ.grip.strings);
         }
       }
     };

@@ -322,6 +322,29 @@ export const Fretboard: React.FC<FretboardProps> = ({
     let role: string | number = 0;
     let isBassAnchor = false;
 
+    if (isQuizMode) {
+      if (!quizConfig?.isAnswered) {
+        return { role: 0, isBassAnchor: false };
+      }
+      if (effectiveGripOverride) {
+        const targetFretForStr = effectiveGripOverride.stringFrets
+          ? effectiveGripOverride.stringFrets[s]
+          : effectiveGripOverride.fret;
+        if (targetFretForStr === f && effectiveGripOverride.strings[s]) {
+          role = effectiveGripOverride.strings[s] || 0;
+          isBassAnchor = effectiveGripOverride.bassStringIdx === s;
+        }
+      }
+      if (!role) {
+        if (quizConfig.revealMusicalObject) {
+          role = quizConfig.revealMusicalObject.contains(cellD) || 0;
+        } else if (effectiveGripOverride?.chord && typeof effectiveGripOverride.chord.contains === 'function') {
+          role = effectiveGripOverride.chord.contains(cellD) || 0;
+        }
+      }
+      return { role, isBassAnchor };
+    }
+
     if (isGripAnalyzer) {
       if (selectedStrings[s] === f) {
         role = musicalObject ? (musicalObject.contains(cellD) || 'R') : 'R';
@@ -447,21 +470,35 @@ export const Fretboard: React.FC<FretboardProps> = ({
           </h2>
 
           {isQuizMode && (
-            <span
-              data-testid="fretboard-blind-quiz-pill"
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[11px] font-extrabold whitespace-nowrap ${
-                quizConfig?.isAnswered
-                  ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
-                  : 'bg-amber-500/20 border-amber-400/60 text-amber-300'
-              }`}
-              title={
-                quizConfig?.isAnswered
-                  ? 'Answer revealed on fretboard'
-                  : 'Note names, interval roles, and pedal pull functions are masked until answered'
-              }
-            >
-              <span>{quizConfig?.isAnswered ? '✓ Revealed' : '🎯 Blind Quiz Mode'}</span>
-            </span>
+            <>
+              <span
+                data-testid="fretboard-blind-quiz-pill"
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[11px] font-extrabold whitespace-nowrap ${
+                  quizConfig?.isAnswered
+                    ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
+                    : 'bg-amber-500/20 border-amber-400/60 text-amber-300'
+                }`}
+                title={
+                  quizConfig?.isAnswered
+                    ? 'Answer revealed on fretboard'
+                    : 'Note names, interval roles, and pedal pull functions are masked until answered'
+                }
+              >
+                <span>{quizConfig?.isAnswered ? '✓ Revealed' : '🎯 Blind Quiz Mode'}</span>
+              </span>
+              {quizConfig?.isAnswered &&
+                (quizConfig.revealContextLabel || quizConfig.revealMusicalObject?.name) && (
+                  <span
+                    data-testid="fretboard-reveal-context-pill"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border bg-sky-500/20 border-sky-400/60 text-sky-200 font-mono text-[11px] font-extrabold whitespace-nowrap"
+                    title="Other locations of the question's chord tones, interval notes, or key degrees illuminated across the neck"
+                  >
+                    <span>
+                      🗺 Neck Context: {quizConfig.revealContextLabel || quizConfig.revealMusicalObject?.name}
+                    </span>
+                  </span>
+                )}
+            </>
           )}
 
           {/* Interactive Bar Position Stepper */}
@@ -1268,7 +1305,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     : '';
 
                 const isNonGripDimmed = Boolean(
-                  quizConfig?.dimNonGripStrings &&
+                  !quizConfig?.isAnswered &&
+                    quizConfig?.dimNonGripStrings &&
                     Array.isArray(quizConfig.activeGripStringIndices) &&
                     !quizConfig.activeGripStringIndices.includes(s)
                 );
@@ -1419,7 +1457,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           : 'bg-sky-500 text-slate-950 ring-1 ring-sky-200 font-extrabold shadow-xs'
                         : '';
 
-                      const hasActiveVoicingContext = !isBlindQuiz && (Boolean(effectiveGripOverride) || Boolean(musicalObject));
+                      const hasActiveVoicingContext =
+                        !isBlindQuiz &&
+                        (Boolean(effectiveGripOverride) ||
+                          Boolean(quizConfig?.revealMusicalObject) ||
+                          (!isQuizMode && Boolean(musicalObject)));
 
                       return (
                         <td
