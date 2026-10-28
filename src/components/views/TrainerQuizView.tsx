@@ -1444,6 +1444,32 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   );
   const externalResumeTriggerRef = React.useRef<(() => void) | null>(null);
 
+  const handleSelectTimbre = React.useCallback((nextTimbre: TimbreProfileId) => {
+    setSelectedTimbre(nextTimbre);
+    soundEngine.timbreProfile = nextTimbre;
+    try {
+      localStorage.setItem('pedalgogue_timbre_profile', nextTimbre);
+    } catch (e) {}
+    soundEngine.init();
+    soundEngine.playNote(new Note(60), { duration: 0.9 });
+  }, []);
+
+  const handleChangeAutoRotate = React.useCallback((nextMode: AutoRotateTimbreMode) => {
+    setAutoRotateTimbre(nextMode);
+    soundEngine.autoRotateTimbre = nextMode;
+    try {
+      localStorage.setItem('pedalgogue_autorotate_timbre', nextMode);
+    } catch (e) {}
+  }, []);
+
+  const handleChangeSustainMode = React.useCallback((nextSustain: SustainMode) => {
+    setSustainMode(nextSustain);
+    soundEngine.sustainMode = nextSustain;
+    try {
+      localStorage.setItem('pedalgogue_sustain_mode', nextSustain);
+    } catch (e) {}
+  }, []);
+
   React.useEffect(() => {
     // Keep Slim Neck Fretboard & Pedal Bay expanded across Applied Steel and Ear Training
     onRequestFretboardCollapsed?.(false);
