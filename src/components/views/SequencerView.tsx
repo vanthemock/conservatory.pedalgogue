@@ -24,7 +24,10 @@ import {
 } from '../../utils/workspaceUxEngine';
 
 const DEFAULT_SEQ_MODULES = [
-  { id: 'presets_and_parser', defaultCollapsed: false },
+  {
+    id: 'presets_and_parser',
+    defaultCollapsed: typeof window !== 'undefined' && window.innerWidth < 768
+  },
   { id: 'chord_slots', defaultCollapsed: false },
   { id: 'voice_leading_path', defaultCollapsed: false },
   { id: 'cadence_assistant', defaultCollapsed: true }

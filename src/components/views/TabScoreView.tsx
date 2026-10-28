@@ -109,7 +109,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   const [showFigureDrawer, setShowFigureDrawer] = React.useState<boolean>(false);
   const [showMidiSamplesDrawer, setShowMidiSamplesDrawer] = React.useState<boolean>(false);
   const [showExportMenu, setShowExportMenu] = React.useState<boolean>(false);
-  const [scoreLensMode, setScoreLensMode] = React.useState<'split' | 'tab' | 'staff'>('split');
+  const [scoreLensMode, setScoreLensMode] = React.useState<'split' | 'tab' | 'staff'>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768 ? 'tab' : 'split'
+  );
   const [focusedTabCell, setFocusedTabCell] = React.useState<{
     stepIdx: number;
     stringIdx: number;
@@ -131,6 +133,8 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   const tabScrollRef = React.useRef<HTMLDivElement | null>(null);
   const [tabScrollColIdx, setTabScrollColIdx] = React.useState<number>(0);
   const [mobileShowGrandStaff, setMobileShowGrandStaff] = React.useState<boolean>(false);
+  const [mobileShowNoteTools, setMobileShowNoteTools] = React.useState<boolean>(false);
+  const [mobileShowStaffOptions, setMobileShowStaffOptions] = React.useState<boolean>(false);
 
   // Key Signature: synced with tabState.keySignature and globalRootNote
   const tabKeyRoot = React.useMemo(
@@ -1574,9 +1578,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             onClick={() => {
               const nextShow = !mobileShowGrandStaff;
               setMobileShowGrandStaff(nextShow);
-              if (nextShow && scoreLensMode === 'tab') {
-                setScoreLensMode('split');
-              }
+              setScoreLensMode(nextShow ? 'split' : 'tab');
             }}
             className={`md:hidden px-1.5 py-0.5 rounded border font-extrabold text-[10px] cursor-pointer whitespace-nowrap ${
               mobileShowGrandStaff
@@ -1587,9 +1589,22 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             {mobileShowGrandStaff ? 'Hide Staff ▲' : 'Show Staff ▼'}
           </button>
 
+          <button
+            type="button"
+            data-testid="mobile-staff-options-toggle-btn"
+            onClick={() => setMobileShowStaffOptions(prev => !prev)}
+            className={`md:hidden px-1.5 py-0.5 rounded border font-extrabold text-[10px] cursor-pointer whitespace-nowrap ${
+              mobileShowStaffOptions
+                ? 'bg-sky-600/30 text-sky-200 border-sky-400'
+                : 'bg-slate-950 text-slate-300 border-slate-700'
+            }`}
+          >
+            ⚙️ View &amp; Voices {mobileShowStaffOptions ? '▴' : '▾'}
+          </button>
+
           {/* Contextual Staff Clef & Enharmonic Spelling (Auto-Hidden in Tab-Only Mode) */}
           {showStaffControls && (
-            <>
+            <div className={`${mobileShowStaffOptions ? 'inline-flex' : 'hidden md:inline-flex'} items-center gap-1`}>
               <div
                 className="inline-flex rounded bg-slate-950 p-0.5 border border-slate-700 text-[10px]"
                 title="Staff Clef Mode: Grand Staff (G+F), Treble (G), or Bass (F)"
@@ -1625,14 +1640,14 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               >
                 Spell: {preferFlats ? '♭' : '♯'}
               </button>
-            </>
+            </div>
           )}
 
           <button
             type="button"
             onClick={() => onTabStateChange({ ...tabState, rhythmEnabled: !rhythmEnabled })}
             title="Toggle Rhythm Transcription Row On or Off (enables or hides note durations, rests, dotted/triplet subdivisions, and rhythm row)"
-            className={`px-1.5 py-0.5 rounded font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+            className={`${mobileShowStaffOptions ? 'inline-flex' : 'hidden md:inline-flex'} px-1.5 py-0.5 rounded font-bold border transition-colors cursor-pointer whitespace-nowrap ${
               rhythmEnabled
                 ? 'bg-sky-600/30 text-sky-200 border-sky-400/60'
                 : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-600'
@@ -1643,7 +1658,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
         </div>
 
         {/* Center: Condensed Multi-Voice Separation & Ergonomic Solver Pills */}
-        <div className="flex flex-wrap items-center gap-1 min-w-0">
+        <div className={`${mobileShowStaffOptions ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1 min-w-0`}>
           <span className="text-[10px] font-bold uppercase text-sky-400 mr-0.5">
             Voices:
           </span>
@@ -2536,7 +2551,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             </div>
 
             <div
-              className="inline-flex rounded bg-slate-900 p-0.5 border border-slate-700 text-[10px]"
+              className={`${mobileShowNoteTools ? 'inline-flex' : 'hidden sm:inline-flex'} rounded bg-slate-900 p-0.5 border border-slate-700 text-[10px]`}
               title="Practice Playback Speed Multiplier (scales BPM without altering score tempo)"
             >
               {([0.5, 0.75, 1.0] as const).map(spd => (
@@ -2761,15 +2776,28 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             <button
               type="button"
               onClick={handleCarryTiedBeat}
-              className="px-1 py-0.5 rounded bg-emerald-600/90 hover:bg-emerald-500 text-[10px] font-extrabold text-white shadow cursor-pointer whitespace-nowrap"
+              className="px-1.5 py-0.5 rounded bg-emerald-600/90 hover:bg-emerald-500 text-[10px] font-extrabold text-white shadow cursor-pointer whitespace-nowrap"
               title="Copy current beat into the next beat column as Partial Ties (+Pedal Morph) (Key: T)"
             >
               Carry
             </button>
+
+            <button
+              type="button"
+              data-testid="mobile-tab-note-tools-toggle-btn"
+              onClick={() => setMobileShowNoteTools(prev => !prev)}
+              className={`md:hidden px-2 py-0.5 rounded border font-extrabold text-[10px] cursor-pointer whitespace-nowrap ${
+                mobileShowNoteTools
+                  ? 'bg-sky-600/30 text-sky-200 border-sky-400'
+                  : 'bg-slate-900 text-sky-300 border-slate-700'
+              }`}
+            >
+              ⚙️ Note Tools {mobileShowNoteTools ? '▴' : '▾'}
+            </button>
           </div>
 
           {/* Group 2: Compact Note Durations, Rest, Subdivisions & 16 Patterns Popover */}
-          <div className="flex flex-wrap items-center gap-1 min-w-0">
+          <div className={`${mobileShowNoteTools ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1 min-w-0`}>
             {[
               { id: 'w', label: '1/1', tip: 'Whole Note (4 beats) — Key: 1' },
               { id: 'h', label: '1/2', tip: 'Half Note (2 beats) — Key: 2' },
@@ -2916,7 +2944,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           </div>
 
           {/* Group 3: Segmented Articulation Strip, Per-Note Accidental Override Pills, Chord Input & Morph */}
-          <div className="flex flex-wrap items-center gap-1 min-w-0">
+          <div className={`${mobileShowNoteTools ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1 min-w-0`}>
             <div className="inline-flex rounded bg-slate-900 p-0.5 border border-slate-700 text-[10px]">
               {[
                 { id: 'pluck', label: 'Pluck', tip: 'Standard right-hand pick attack' },

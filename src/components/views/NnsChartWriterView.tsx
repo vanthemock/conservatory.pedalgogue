@@ -383,6 +383,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
   const [showTravelRulerDrawer, setShowTravelRulerDrawer] = React.useState<boolean>(false);
   const [showLibraryDrawer, setShowLibraryDrawer] = React.useState<boolean>(false);
   const [showViewMenuPopover, setShowViewMenuPopover] = React.useState<boolean>(false);
+  const [showMobileToolsRow, setShowMobileToolsRow] = React.useState<boolean>(false);
   const [isInspectorModalOpen, setIsInspectorModalOpen] = React.useState<boolean>(false);
   const [isSheetMaximized, setIsSheetMaximized] = React.useState<boolean>(false);
   const [staffMelodyMode, setStaffMelodyMode] = React.useState<boolean>(true);
@@ -2606,13 +2607,26 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             >
               <span>⛶ {isSheetMaximized ? 'Restore Console' : 'Maximize Sheet'}</span>
             </button>
+            {/* Mobile Tools & View Toggle Button (< 768px) */}
+            <button
+              type="button"
+              data-testid="chart-mobile-tools-toggle-btn"
+              onClick={() => setShowMobileToolsRow(prev => !prev)}
+              className={`md:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                showMobileToolsRow
+                  ? 'bg-sky-600/30 border-sky-400 text-sky-200'
+                  : 'bg-slate-900 border-slate-700 text-slate-300'
+              }`}
+            >
+              <span>⚙️ Tools &amp; View {showMobileToolsRow ? '▴' : '▾'}</span>
+            </button>
           </div>
         </div>
 
         {libraryStatusMsg && (
           <div
             data-testid="nns-library-toast"
-            className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-950/95 border border-emerald-500/60 text-xs font-mono font-bold text-emerald-300 shadow-2xl flex items-center gap-3"
+            className="fixed bottom-[calc(var(--pg-dock-height,110px)+12px)] md:bottom-5 right-3 md:right-5 z-50 px-4 py-2.5 rounded-xl bg-slate-950/95 border border-emerald-500/60 text-xs font-mono font-bold text-emerald-300 shadow-2xl flex items-center gap-3"
           >
             <span>✓ {libraryStatusMsg}</span>
             <button
@@ -2626,7 +2640,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
         )}
 
         {/* Row 2: Compact View Controls, Export Links & Collapsible Tool Drawers */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/70 font-mono text-[11px]">
+        <div className={`${showMobileToolsRow ? 'flex' : 'hidden md:flex'} flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/70 font-mono text-[11px]`}>
           {/* Left: Collapsible Tool Drawers */}
           <div className="flex items-center gap-1.5 flex-wrap">
             <button

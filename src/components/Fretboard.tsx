@@ -139,7 +139,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
       const raw = localStorage.getItem('pedalgogue_slim_neck');
       if (raw !== null) return raw === '1' || raw === 'true';
     } catch (e) {}
-    return activeMode === 'tabwriter' || activeMode === 'quiz';
+    return Boolean(isMobileMode) || activeMode === 'tabwriter' || activeMode === 'quiz';
   });
 
   const effectiveSlimNeck = isSlimNeck !== undefined ? isSlimNeck : internalSlimNeck;
@@ -163,8 +163,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
     [currentNeck]
   );
 
-  // Mobile Ergonomics State: Pin Neck to Top, Compact Strings, Vertical String Order, and Swipeable Pocket Start Fret
-  const [isPinnedMobile, setIsPinnedMobile] = React.useState<boolean>(true);
+  // Mobile Ergonomics State: Pin Neck to Top (defaults to false so all 10 strings fit unclipped), Compact Strings, Vertical String Order, and Swipeable Pocket Start Fret
+  const [isPinnedMobile, setIsPinnedMobile] = React.useState<boolean>(false);
   const [isCompactStringsMobile, setIsCompactStringsMobile] = React.useState<boolean>(false);
   const [verticalStringOrder, setVerticalStringOrder] = React.useState<'bass_left' | 'high_left'>('bass_left');
   const [pocketStartFret, setPocketStartFret] = React.useState<number>(() => {
@@ -357,11 +357,23 @@ export const Fretboard: React.FC<FretboardProps> = ({
   };
 
   // Determine Fret Window (Pocket vs Full)
-  const isPocketWindow = isMobileMode && mobileFretboardMode === 'pocket';
+  const quizBadgeFrets = (quizConfig?.cellBadges || []).map(b => b.fret);
+  const quizBadgeMinFret = quizBadgeFrets.length > 0 ? Math.min(...quizBadgeFrets) : null;
+  const quizBadgeMaxFret = quizBadgeFrets.length > 0 ? Math.max(...quizBadgeFrets) : null;
+  const quizSpanExceedsPocket =
+    quizBadgeMinFret !== null &&
+    quizBadgeMaxFret !== null &&
+    quizBadgeMaxFret - quizBadgeMinFret > 5;
+
+  const isPocketWindow = isMobileMode && mobileFretboardMode === 'pocket' && !quizSpanExceedsPocket;
   let startFret = 0;
   let endFret = fbMaxFret;
   if (isPocketWindow) {
-    startFret = Math.max(0, Math.min(19, pocketStartFret));
+    if (quizBadgeMinFret !== null && quizBadgeMaxFret !== null && quizBadgeMaxFret - quizBadgeMinFret > 0) {
+      startFret = Math.max(0, Math.min(19, quizBadgeMinFret - 1));
+    } else {
+      startFret = Math.max(0, Math.min(19, pocketStartFret));
+    }
     endFret = Math.min(24, startFret + 5);
   }
 
@@ -427,10 +439,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
       aria-label="Pedal Steel Fretboard"
     >
       {/* Unified Single-Row Fretboard Action & Navigation Bar */}
-      <div className={`flex flex-wrap items-center justify-between gap-2.5 ${isCollapsed ? '' : 'pb-2.5 mb-2.5 border-b border-slate-800'}`}>
+      <div className={`flex flex-wrap items-center justify-between gap-1.5 sm:gap-2.5 ${isCollapsed ? '' : 'pb-1.5 sm:pb-2.5 mb-1.5 sm:mb-2.5 border-b border-slate-800'}`}>
         {/* Left: Neck Title, Blind Quiz Badge, Bar Fret Stepper & Quick Inlay Landmarks */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <h2 className="text-sm sm:text-base font-console font-bold text-white tracking-tight whitespace-nowrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+          <h2 className="text-xs sm:text-base font-console font-bold text-white tracking-tight whitespace-nowrap">
             {neckTitle}
           </h2>
 
@@ -531,14 +543,14 @@ export const Fretboard: React.FC<FretboardProps> = ({
         </div>
 
         {/* Right: Unified Strum/Audition Cluster + Send/Stamp Split Action + Display Switches */}
-        <div className="flex items-center gap-2 flex-wrap font-mono">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap font-mono">
           {/* Unified Strum / Audition Button with Visual Audio Waveform Confirmation */}
           <button
             type="button"
             onClick={handleVisualStrumClick}
             data-testid="fretboard-strum-grip-btn"
             data-audio-active={activeAudioGlow ? 'true' : 'false'}
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-bold text-white transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`${isCollapsed ? 'hidden sm:inline-flex' : 'inline-flex'} items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs font-bold text-white transition-all whitespace-nowrap shrink-0 cursor-pointer ${
               activeAudioGlow
                 ? 'bg-emerald-500 ring-2 ring-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.5)] scale-102'
                 : 'bg-sky-600 hover:bg-sky-500 shadow-xs'
@@ -573,7 +585,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
               onClick={onClearGrip}
               data-testid="fretboard-clear-grip-btn"
               title="Clear all selected strings on the fretboard and reset harmonic lens (Esc / Backspace)"
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`${isCollapsed ? 'hidden sm:inline-flex' : 'inline-flex'} items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md border text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 selectedNoteCount > 0
                   ? 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-400 text-rose-200 shadow-xs'
                   : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-300'
@@ -585,7 +597,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
           {/* Unified Send / Stamp Selection Split-Button Cluster */}
           {!isQuizMode && (
-            <div className="relative inline-flex items-center" ref={sendMenuRef}>
+            <div className={`relative ${isCollapsed ? 'hidden sm:inline-flex' : 'inline-flex'} items-center`} ref={sendMenuRef}>
               <button
                 type="button"
                 onClick={onStampToTab}
@@ -698,7 +710,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
           {/* Display Mode: BOTH / NOTES / ROLES */}
           <div
-            className="inline-flex rounded-md bg-slate-900 p-0.5 border border-slate-700/80 text-[11px]"
+            className={`${isCollapsed ? 'hidden sm:inline-flex' : 'inline-flex'} rounded-md bg-slate-900 p-0.5 border border-slate-700/80 text-[11px]`}
             title="Choose whether fretboard cells display Note Names, Interval Roles, or Both"
           >
             <button
@@ -733,32 +745,34 @@ export const Fretboard: React.FC<FretboardProps> = ({
             </button>
           </div>
 
-          {/* 12F / 24F Range Switch */}
-          <div
-            className="inline-flex rounded-md bg-slate-900 p-0.5 border border-slate-700/80 text-[11px]"
-            title="Toggle between 12-Fret compact view (roomier cells) and full 24-Fret neck"
-          >
-            <button
-              type="button"
-              onClick={() => onFbMaxFretChange(12)}
-              title="12-Fret First Octave View (wider cells, ideal for standard positions and touch screens)"
-              className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                fbMaxFret === 12 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
-              }`}
+          {/* 12F / 24F Range Switch (Desktop or Scroll/Vertical Mode) */}
+          {(!isMobileMode || mobileFretboardMode !== 'pocket') && (
+            <div
+              className="inline-flex rounded-md bg-slate-900 p-0.5 border border-slate-700/80 text-[11px]"
+              title="Toggle between 12-Fret compact view (roomier cells) and full 24-Fret neck"
             >
-              12F
-            </button>
-            <button
-              type="button"
-              onClick={() => onFbMaxFretChange(24)}
-              title="Full 24-Fret Two-Octave Neck View"
-              className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                fbMaxFret === 24 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              24F
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => onFbMaxFretChange(12)}
+                title="12-Fret First Octave View (wider cells, ideal for standard positions and touch screens)"
+                className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  fbMaxFret === 12 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                12F
+              </button>
+              <button
+                type="button"
+                onClick={() => onFbMaxFretChange(24)}
+                title="Full 24-Fret Two-Octave Neck View"
+                className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  fbMaxFret === 24 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                24F
+              </button>
+            </div>
+          )}
 
           {/* Global Slim Neck Toggle Across All 8 Workstation Modes */}
           <button
@@ -766,7 +780,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
             onClick={handleToggleSlimNeck}
             data-testid="fretboard-slim-neck-btn"
             aria-pressed={effectiveSlimNeck}
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               effectiveSlimNeck
                 ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
                 : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
@@ -800,14 +814,14 @@ export const Fretboard: React.FC<FretboardProps> = ({
           {/* Real-Time Sequence Fingerboard Ribbon & Frozen Voice Editor Bar (Progression Lab, Chart Writer) */}
           {isSequenceMode && !isTabMode && progressionSteps && progressionSteps.length > 0 && (
             <div
-              className="mb-2.5 p-2 rounded-lg bg-slate-950/90 border border-slate-800 flex flex-wrap items-center justify-between gap-2 font-mono text-xs"
+              className="mb-1.5 sm:mb-2.5 p-1.5 sm:p-2 rounded-lg bg-slate-950/90 border border-slate-800 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 font-mono text-xs"
               data-testid={
                 isChartMode
                   ? 'fretboard-chart-strip'
                   : 'fretboard-progression-strip'
               }
             >
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 {onToggleProgressionPlay && (
                   <button
                     type="button"
@@ -818,7 +832,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                         ? `Freeze ${isChartMode ? 'chart measure' : isTabMode ? 'tab beat' : 'progression step'} to edit individual string voices and pedal pulls on the fretboard`
                         : `Play ${isChartMode ? 'chart' : isTabMode ? 'tab score' : 'progression'} in real time across the fretboard`
                     }
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-bold text-white cursor-pointer transition-colors ${
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md font-bold text-[11px] sm:text-xs text-white cursor-pointer transition-colors ${
                       isProgressionPlaying
                         ? 'bg-rose-600 hover:bg-rose-500'
                         : 'bg-emerald-600 hover:bg-emerald-500'
@@ -840,15 +854,22 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
                 <span
                   data-testid="fretboard-prog-status-badge"
-                  className={`px-2 py-0.5 rounded border text-[11px] font-bold ${
+                  className={`px-2 py-0.5 rounded border text-[10px] sm:text-[11px] font-bold ${
                     isProgressionPlaying
                       ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
                       : 'bg-cyan-500/15 border-cyan-400/40 text-cyan-300'
                   }`}
                 >
-                  {isProgressionPlaying
-                    ? `LIVE ${isChartMode ? 'BAR' : isTabMode ? 'BEAT' : 'STEP'} #${selectedProgressionIdx + 1}/${progressionSteps.length}`
-                    : `FROZEN ${isChartMode ? 'BAR' : isTabMode ? 'BEAT' : 'STEP'} #${selectedProgressionIdx + 1}/${progressionSteps.length} · Click fretboard cells or pedals to toggle/alter voices`}
+                  <span className="sm:hidden">
+                    {isProgressionPlaying
+                      ? `LIVE #${selectedProgressionIdx + 1}/${progressionSteps.length}`
+                      : `STEP #${selectedProgressionIdx + 1}/${progressionSteps.length} · Tap cells/pedals`}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {isProgressionPlaying
+                      ? `LIVE ${isChartMode ? 'BAR' : isTabMode ? 'BEAT' : 'STEP'} #${selectedProgressionIdx + 1}/${progressionSteps.length}`
+                      : `FROZEN ${isChartMode ? 'BAR' : isTabMode ? 'BEAT' : 'STEP'} #${selectedProgressionIdx + 1}/${progressionSteps.length} · Click fretboard cells or pedals to toggle/alter voices`}
+                  </span>
                 </span>
               </div>
 
@@ -865,7 +886,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       data-testid={`fretboard-prog-step-pill-${idx}`}
                       onClick={() => onSelectProgressionStep && onSelectProgressionStep(idx)}
                       title={`Select ${unitLabel} #${idx + 1}: ${st.chord?.name || 'Voicing'} @ Fret ${st.fret} (${st.mechLabel || 'Open'}) · ${activeNoteCount} voices`}
-                      className={`px-2 py-1 rounded-md border text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      className={`px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-md border text-[10px] sm:text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                         isSelected
                           ? isProgressionPlaying
                             ? 'bg-emerald-600 border-emerald-300 text-white'
@@ -877,7 +898,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                         {idx + 1}. {st.chord?.name || 'Voicing'}
                       </span>
                       <span
-                        className={`ml-1 text-[10px] ${
+                        className={`ml-1 text-[9.5px] sm:text-[10px] ${
                           isSelected && !isProgressionPlaying ? 'text-slate-900' : 'text-sky-300'
                         }`}
                       >
@@ -890,154 +911,94 @@ export const Fretboard: React.FC<FretboardProps> = ({
             </div>
           )}
 
-      {/* Mobile Neck Control Bar */}
+      {/* Compact Single-Row Mobile View Mode & Ergonomics Bar */}
       {isMobileMode && (
-        <div className="mb-2.5 p-2 rounded-lg bg-slate-950/90 border border-slate-800 flex flex-col gap-2 font-mono text-[11px]">
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1 flex-wrap">
-              <span className="text-[10px] font-bold uppercase text-amber-400 mr-0.5">
-                View:
-              </span>
-              <button
-                type="button"
-                data-testid="fretboard-view-pocket-btn"
-                onClick={() => onMobileFretboardModeChange('pocket')}
-                className={`px-2 py-1 rounded font-bold whitespace-nowrap shrink-0 cursor-pointer ${
-                  mobileFretboardMode === 'pocket'
-                    ? 'bg-amber-500 text-slate-950 shadow-xs'
-                    : 'bg-slate-800 text-slate-300'
-                }`}
-              >
-                6F POCKET
-              </button>
-              <button
-                type="button"
-                data-testid="fretboard-view-vertical-btn"
-                onClick={() => onMobileFretboardModeChange('vertical')}
-                className={`px-2 py-1 rounded font-bold whitespace-nowrap shrink-0 cursor-pointer ${
-                  mobileFretboardMode === 'vertical'
-                    ? 'bg-amber-500 text-slate-950 shadow-xs'
-                    : 'bg-slate-800 text-slate-300'
-                }`}
-              >
-                VERTICAL
-              </button>
-              <button
-                type="button"
-                data-testid="fretboard-view-scroll-btn"
-                onClick={() => onMobileFretboardModeChange('scroll')}
-                className={`px-2 py-1 rounded font-bold whitespace-nowrap shrink-0 cursor-pointer ${
-                  mobileFretboardMode === 'scroll'
-                    ? 'bg-amber-500 text-slate-950 shadow-xs'
-                    : 'bg-slate-800 text-slate-300'
-                }`}
-              >
-                SCROLL
-              </button>
-
-              {/* Pin Neck to Top & Compact Strings Toggles */}
-              <button
-                type="button"
-                data-testid="fretboard-mobile-pin-btn"
-                onClick={() => setIsPinnedMobile(prev => !prev)}
-                className={`px-2 py-1 rounded border font-bold whitespace-nowrap shrink-0 cursor-pointer ${
-                  isPinnedMobile
-                    ? 'bg-sky-500/20 border-sky-400 text-sky-300'
-                    : 'bg-slate-900 border-slate-700 text-slate-400'
-                }`}
-                title="Pin Fretboard Cabinet to top of mobile screen while scrolling workbench below"
-              >
-                📌 {isPinnedMobile ? 'Pinned' : 'Pin'}
-              </button>
-
-              {mobileFretboardMode !== 'vertical' && (
-                <button
-                  type="button"
-                  data-testid="fretboard-mobile-compact-strings-btn"
-                  onClick={() => setIsCompactStringsMobile(prev => !prev)}
-                  className={`px-2 py-1 rounded border font-bold whitespace-nowrap shrink-0 cursor-pointer ${
-                    isCompactStringsMobile
-                      ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                      : 'bg-slate-900 border-slate-700 text-slate-400'
-                  }`}
-                  title="Toggle between Active Strings Only (compact height) and Full 10/12 Strings"
-                >
-                  {isCompactStringsMobile ? 'Active Str' : 'All Str'}
-                </button>
-              )}
-
-              {mobileFretboardMode === 'vertical' && (
-                <button
-                  type="button"
-                  data-testid="fretboard-vertical-order-btn"
-                  onClick={() =>
-                    setVerticalStringOrder(prev =>
-                      prev === 'bass_left' ? 'high_left' : 'bass_left'
-                    )
-                  }
-                  className="px-2 py-1 rounded border bg-slate-900 border-slate-700 text-sky-300 font-bold whitespace-nowrap shrink-0 cursor-pointer"
-                  title="Flip string column order between Bass Left (S10→S1) and High Left (S1→S10)"
-                >
-                  {verticalStringOrder === 'bass_left' ? `S${numStrings}→S1` : `S1→S${numStrings}`}
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1 tabular-nums">
-              {onClearGrip && (isGripAnalyzer || selectedNoteCount > 0) && (
-                <button
-                  type="button"
-                  onClick={onClearGrip}
-                  data-testid="fretboard-mobile-clear-grip-btn"
-                  className="px-2 py-1 rounded bg-rose-500/20 border border-rose-400 font-bold text-rose-200 cursor-pointer"
-                >
-                  ✕ Clear Grip{selectedNoteCount > 0 ? ` (${selectedNoteCount})` : ''}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => onFretClick(Math.max(0, highlightedFret - 1))}
-                className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-sky-300 cursor-pointer"
-              >
-                ◀ -1F
-              </button>
-              <span className="px-2 py-1 rounded bg-slate-900 border border-slate-800 font-bold text-amber-300">
-                FRET {highlightedFret}
-              </span>
-              <button
-                type="button"
-                onClick={() => onFretClick(Math.min(24, highlightedFret + 1))}
-                className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-sky-300 cursor-pointer"
-              >
-                +1F ▶
-              </button>
-            </div>
+        <div className="mb-1.5 px-2 py-1 rounded-lg bg-slate-950/90 border border-slate-800 flex flex-wrap items-center justify-between gap-1 font-mono text-[10.5px]">
+          <div className="flex items-center gap-1 flex-wrap">
+            <button
+              type="button"
+              data-testid="fretboard-view-pocket-btn"
+              onClick={() => onMobileFretboardModeChange('pocket')}
+              className={`px-2 py-0.5 rounded font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                mobileFretboardMode === 'pocket'
+                  ? 'bg-amber-500 text-slate-950 shadow-xs'
+                  : 'bg-slate-800 text-slate-300'
+              }`}
+            >
+              6F POCKET
+            </button>
+            <button
+              type="button"
+              data-testid="fretboard-view-vertical-btn"
+              onClick={() => onMobileFretboardModeChange('vertical')}
+              className={`px-2 py-0.5 rounded font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                mobileFretboardMode === 'vertical'
+                  ? 'bg-amber-500 text-slate-950 shadow-xs'
+                  : 'bg-slate-800 text-slate-300'
+              }`}
+            >
+              VERTICAL
+            </button>
+            <button
+              type="button"
+              data-testid="fretboard-view-scroll-btn"
+              onClick={() => onMobileFretboardModeChange('scroll')}
+              className={`px-2 py-0.5 rounded font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                mobileFretboardMode === 'scroll'
+                  ? 'bg-amber-500 text-slate-950 shadow-xs'
+                  : 'bg-slate-800 text-slate-300'
+              }`}
+            >
+              SCROLL
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 pb-0.5">
-            <span className="text-[10px] uppercase text-slate-400 font-bold shrink-0 mr-1">
-              {isPocketWindow ? `Pocket F${startFret}–F${endFret}:` : 'Jump Zone:'}
-            </span>
-            {[
-              { fret: 0, label: 'Nut (0–5)' },
-              { fret: 3, label: 'Low (2–7)' },
-              { fret: 5, label: 'Mid (4–9)' },
-              { fret: 8, label: 'Upper (7–12)' },
-              { fret: 12, label: 'Octave (10–15)' },
-              { fret: 15, label: 'High (14–19)' }
-            ].map(z => (
+          <div className="flex items-center gap-1">
+            {mobileFretboardMode !== 'vertical' && (
               <button
-                key={z.fret}
                 type="button"
-                onClick={() => {
-                  setPocketStartFret(Math.max(0, Math.min(19, z.fret)));
-                  onFretClick(z.fret);
-                }}
-                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold shrink-0 cursor-pointer"
+                data-testid="fretboard-mobile-compact-strings-btn"
+                onClick={() => setIsCompactStringsMobile(prev => !prev)}
+                className={`px-1.5 py-0.5 rounded border font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                  isCompactStringsMobile
+                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                    : 'bg-slate-900 border-slate-700 text-slate-400'
+                }`}
+                title="Toggle between Active Strings Only (compact height) and Full 10/12 Strings"
               >
-                {z.label}
+                {isCompactStringsMobile ? 'Active Str' : 'All Str'}
               </button>
-            ))}
+            )}
+
+            {mobileFretboardMode === 'vertical' && (
+              <button
+                type="button"
+                data-testid="fretboard-vertical-order-btn"
+                onClick={() =>
+                  setVerticalStringOrder(prev =>
+                    prev === 'bass_left' ? 'high_left' : 'bass_left'
+                  )
+                }
+                className="px-1.5 py-0.5 rounded border bg-slate-900 border-slate-700 text-sky-300 font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                title="Flip string column order between Bass Left (S10→S1) and High Left (S1→S10)"
+              >
+                {verticalStringOrder === 'bass_left' ? `S${numStrings}→S1` : `S1→S${numStrings}`}
+              </button>
+            )}
+
+            <button
+              type="button"
+              data-testid="fretboard-mobile-pin-btn"
+              onClick={() => setIsPinnedMobile(prev => !prev)}
+              className={`px-1.5 py-0.5 rounded border font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                isPinnedMobile
+                  ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+                  : 'bg-slate-900 border-slate-700 text-slate-400'
+              }`}
+              title="Pin Fretboard Cabinet to top of mobile screen while scrolling workbench below"
+            >
+              📌 {isPinnedMobile ? 'Pinned' : 'Pin'}
+            </button>
           </div>
         </div>
       )}
@@ -1113,7 +1074,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   const isMuted = mutedStrings.has(s);
                   const openD = psg.getNoteAt(s, 0);
                   const deltaStr = openD.delta > 0 ? `+${openD.delta}` : (openD.delta < 0 ? `${openD.delta}` : '');
-                  const isTargetStr = quizConfig?.highlightedStringIdx === s;
+                  const isTargetStr =
+                    quizConfig?.highlightedStringIdx === s ||
+                    Boolean(quizConfig?.highlightedStringIndices?.includes(s));
                   const strHeaderLabel = numStrings > 10 ? `${s + 1}` : `S${s + 1}`;
                   return (
                     <th
@@ -1291,7 +1254,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 const openD = psg.getNoteAt(s, 0);
                 const deltaStr = openD.delta > 0 ? `+${openD.delta}` : (openD.delta < 0 ? `${openD.delta}` : '');
                 const isPulled = openD.delta !== 0;
-                const isTargetStringRow = quizConfig?.highlightedStringIdx === s;
+                const isTargetStringRow =
+                  quizConfig?.highlightedStringIdx === s ||
+                  Boolean(quizConfig?.highlightedStringIndices?.includes(s));
                 const animKind = animatingStrings[s];
                 const animClass =
                   animKind === 'raise'
@@ -1541,6 +1506,39 @@ export const Fretboard: React.FC<FretboardProps> = ({
           </table>
         )}
       </div>
+
+      {/* Mobile Quick Fret Zone Jump Strip (Below Fretboard Grid so Strings 1–10 sit at top of neck) */}
+      {isMobileMode && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1 px-1.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800/80 font-mono text-[10px]">
+          <span className="uppercase text-slate-400 font-bold shrink-0 mr-0.5">
+            {isPocketWindow ? `F${startFret}–F${endFret}:` : 'Jump:'}
+          </span>
+          {[
+            { fret: 0, label: 'Nut (0–5)' },
+            { fret: 3, label: 'Low (2–7)' },
+            { fret: 5, label: 'Mid (4–9)' },
+            { fret: 8, label: 'Upper (7–12)' },
+            { fret: 12, label: 'Octave (10–15)' },
+            { fret: 15, label: 'High (14–19)' }
+          ].map(z => (
+            <button
+              key={z.fret}
+              type="button"
+              onClick={() => {
+                setPocketStartFret(Math.max(0, Math.min(19, z.fret)));
+                onFretClick(z.fret);
+              }}
+              className={`px-1.5 py-0.5 rounded border font-bold shrink-0 cursor-pointer transition-colors ${
+                highlightedFret === z.fret
+                  ? 'bg-sky-600 border-sky-400 text-white'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+              }`}
+            >
+              {z.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Tab Writer Mode: 1-Line Inline Pedal & Knee Lever Changer Strip in Fretboard Bottom Bezel */}
       {isTabMode && (

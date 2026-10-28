@@ -252,6 +252,7 @@ export type AnswerBoardType =
   | 'fretboard-click'
   | 'staff-position'
   | 'grip-chord-wheels'
+  | 'interval-wheels'
   | 'concept-board';
 
 export interface QuizAttemptRecord {
@@ -291,6 +292,7 @@ export interface QuizFretboardConfig {
   isAnswered: boolean;
   instructionBanner?: string;
   highlightedStringIdx?: number | null;
+  highlightedStringIndices?: number[];
   dimNonGripStrings?: boolean;
   activeGripStringIndices?: number[];
   cellBadges?: QuizFretboardCellBadge[];
@@ -319,7 +321,8 @@ export interface QuizQuestion {
     | 'fretboard-click'
     | 'ear'
     | 'staff-sightread'
-    | 'grip-chord-id';
+    | 'grip-chord-id'
+    | 'name-that-interval';
   prompt: string;
   subPrompt?: string;
   answer: string;
@@ -336,7 +339,38 @@ export interface QuizQuestion {
   pivotChordQuality?: string;
   startingGrip?: GripCandidate;
   grip?: GripCandidate;
-  gripDifficulty?: 1 | 2 | 3;
+  gripDifficulty?: 1 | 2 | 3 | 4;
+  intervalDifficulty?: 1 | 2 | 3 | 4;
+  intervalVariant?: 'dyad' | 'band_chord';
+  bandChordSymbol?: string | null;
+  bandChordRoot?: string | null;
+  bandChordQuality?: string | null;
+  bandChordNotesData?: (NoteCellData | null)[];
+  bandChordMask?: (string | number)[] | null;
+  intervalNodeA?: {
+    stringIdx: number;
+    fret: number;
+    midi: number;
+    noteName: string;
+    noteNameWithOctave: string;
+    roleLabel?: string;
+  };
+  intervalNodeB?: {
+    stringIdx: number;
+    fret: number;
+    midi: number;
+    noteName: string;
+    noteNameWithOctave: string;
+    roleLabel?: string;
+  };
+  intervalSemitones?: number;
+  acceptedIntervalIdentities?: {
+    typeId: string;
+    qualityId: string;
+    semitones: number;
+    shortCode: string;
+    displayName: string;
+  }[];
   bassRootNote?: string | null;
   bassMidi?: number | null;
   acceptedIdentities?: {

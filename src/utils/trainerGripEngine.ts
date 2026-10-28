@@ -8,7 +8,8 @@ import {
   PedalSteelGuitar
 } from './musicTheory';
 
-export type TrainerGripDifficultyLevel = 1 | 2 | 3;
+export type TrainerGripDifficultyLevel = 1 | 2 | 3 | 4;
+export type TrainerIntervalDifficultyLevel = 1 | 2 | 3 | 4;
 
 export type TrainerChordQualityId =
   | 'Maj'
@@ -594,8 +595,106 @@ export interface GeneratedGripChordIdItem {
 }
 
 /**
+ * Computes a deterministic fingerprint of the active neck, open string tuning, and copedent pulls
+ * so all Applied Steel questions are strictly scoped to the selected neck and copedent.
+ */
+export function computeCopedentFingerprint(
+  psg: PedalSteelGuitar,
+  currentNeck: NeckType
+): string {
+  const openNums = psg.notes.map(n => n.num).join('.');
+  const mechTokens = psg.allMechanisms
+    .filter(m => psg.pedals[m]?.some(v => v !== 0))
+    .map(m => `${m}:${(psg.pedals[m] || []).join(',')}`)
+    .join('|');
+  return `${currentNeck}:${openNums}:${mechTokens}`;
+}
+
+/**
+ * Dynamically builds physically playable single-mechanism and two-mechanism combinations
+ * directly from the active `psg` copedent and its exclusivity rules (works for E9, C6, U12, and custom copedents).
+ */
+export function buildValidCopedentMechCombos(
+  psg: PedalSteelGuitar,
+  options: {
+    includeOpen?: boolean;
+    includeSingle?: boolean;
+    includePairs?: boolean;
+    maxSingles?: number;
+    maxPairs?: number;
+  } = {}
+): string[][] {
+  const {
+    includeOpen = true,
+    includeSingle = true,
+    includePairs = true,
+    maxSingles = 10,
+    maxPairs = 10
+  } = options;
+
+  const rawActiveMechs = psg.allMechanisms.filter(m => psg.pedals[m]?.some(v => v !== 0));
+  const combos: string[][] = [];
+  if (includeOpen) {
+    combos.push([]);
+  }
+  if (includeSingle) {
+    rawActiveMechs.slice(0, maxSingles).forEach(m => combos.push([m]));
+  }
+  if (includePairs && rawActiveMechs.length >= 2) {
+    const seenPairKeys = new Set<string>();
+    const addPairIfCompatible = (m1: string, m2: string) => {
+      if (m1 === m2) return;
+      if (!rawActiveMechs.includes(m1) || !rawActiveMechs.includes(m2)) return;
+      // Respect exclusivity rules (e.g. LKL + LKR on same knee, or non-adjacent floor pedals)
+      const excl1 = psg.exclusivity?.[m1] || [];
+      const excl2 = psg.exclusivity?.[m2] || [];
+      if (excl1.includes(m2) || excl2.includes(m1)) return;
+      // Avoid pairing a half-stop and full-stop of the same mechanism
+      const base1 = m1.replace(/_(Half|Full)$/, '');
+      const base2 = m2.replace(/_(Half|Full)$/, '');
+      if (base1 === base2) return;
+
+      const sortedKey = [m1, m2].sort().join('+');
+      if (seenPairKeys.has(sortedKey)) return;
+      seenPairKeys.add(sortedKey);
+      combos.push([m1, m2]);
+    };
+
+    // Priority ergonomic pairs first
+    const priorityPairs = [
+      ['A', 'B'],
+      ['B', 'C'],
+      ['A', 'LKL'],
+      ['A', 'LKR'],
+      ['B', 'LKL'],
+      ['B', 'LKR'],
+      ['B', 'RKL'],
+      ['B', 'RKR'],
+      ['P5', 'P6'],
+      ['P6', 'P7'],
+      ['P7', 'P8'],
+      ['P5', 'LKL'],
+      ['P6', 'RKL']
+    ];
+    for (const [p1, p2] of priorityPairs) {
+      if (seenPairKeys.size >= maxPairs) break;
+      addPairIfCompatible(p1, p2);
+    }
+
+    // Also discover any custom copedent compatible pairs dynamically
+    for (let i = 0; i < rawActiveMechs.length && seenPairKeys.size < maxPairs; i++) {
+      for (let j = i + 1; j < rawActiveMechs.length && seenPairKeys.size < maxPairs; j++) {
+        addPairIfCompatible(rawActiveMechs[i], rawActiveMechs[j]);
+      }
+    }
+  }
+
+  return combos;
+}
+
+/**
  * Generates viable, physically playable 3- and 4-string chord grip prompts on the active neck
- * across Difficulty Levels 1 (Basic), 2 (Intermediate), and 3 (Advanced + Implied Bass Voicings).
+ * across Difficulty Levels 1 (Basic), 2 (Intermediate), and 3/4 (Advanced + Implied Bass Voicings).
  */
 export function generateGripChordIdCandidates(params: {
   psg: PedalSteelGuitar;
@@ -603,30 +702,17 @@ export function generateGripChordIdCandidates(params: {
   difficulty: TrainerGripDifficultyLevel;
   maxFret: number;
 }): GeneratedGripChordIdItem[] {
-  const { psg, difficulty, maxFret } = params;
+  const { psg, currentNeck, difficulty, maxFret } = params;
   const numStrings = psg.notes.length;
-  const rawActiveMechs = psg.allMechanisms.filter(m => psg.pedals[m]?.some(v => v !== 0));
 
-  // Build valid pedal/lever combinations for the active difficulty tier
-  const mechCombos: string[][] = [[]]; // Always include Open
-  if (difficulty >= 2) {
-    rawActiveMechs.slice(0, 8).forEach(m => mechCombos.push([m]));
-    const pairs = [
-      ['A', 'B'],
-      ['B', 'C'],
-      ['A', 'LKL'],
-      ['A', 'LKR'],
-      ['B', 'LKR'],
-      ['B', 'RKL'],
-      ['P5', 'P6'],
-      ['P6', 'P7']
-    ];
-    pairs.forEach(pair => {
-      if (pair.every(m => rawActiveMechs.includes(m))) {
-        mechCombos.push(pair);
-      }
-    });
-  }
+  // Build valid pedal/lever combinations for the active difficulty tier directly from `psg`
+  const mechCombos = buildValidCopedentMechCombos(psg, {
+    includeOpen: true,
+    includeSingle: difficulty >= 2,
+    includePairs: difficulty >= 2,
+    maxSingles: 10,
+    maxPairs: 8
+  });
 
   const validStringSets = VIABLE_GRIP_STRING_SETS.filter(set =>
     set.every(s => s < numStrings)
@@ -675,7 +761,7 @@ export function generateGripChordIdCandidates(params: {
         // Require at least 3 distinct pitch classes so the grip is harmonically unambiguous
         if (pitchClasses.length < 3) continue;
 
-        // 1. Direct On-Neck Grips (Levels 1, 2, 3)
+        // 1. Direct On-Neck Grips (Levels 1, 2, 3, 4)
         for (const qualSpec of allowedQualities) {
           for (const rootEntry of CIRCLE_OF_FIFTHS_ROOTS) {
             const rootPc = rootEntry.pitchClass;
@@ -689,7 +775,7 @@ export function generateGripChordIdCandidates(params: {
             // For 4-note qualities in Level 2/3, require 4 distinct pitch classes if the chord has 4 required tones
             if (qualSpec.intervals.length >= 4 && pitchClasses.length < 3) continue;
 
-            const sigKey = `grip-chord-id:direct:F${fret}:${mechLabel}:S${strSet.join('-')}:${rootEntry.root}:${qualSpec.id}`;
+            const sigKey = `grip-chord-id:${currentNeck}:direct:F${fret}:${mechLabel}:S${strSet.join('-')}:${rootEntry.root}:${qualSpec.id}`;
             if (seenSignatures.has(sigKey)) continue;
             seenSignatures.add(sigKey);
 
@@ -758,7 +844,7 @@ export function generateGripChordIdCandidates(params: {
               acceptedIdentities: accepted,
               grip,
               prompt: `Name the ${strSet.length}-String Grip at Fret ${fret} (${mechLabel} · S${strLabel})`,
-              explanation: `Strings ${strLabel} at Fret ${fret} (${mechLabel}) voice ${noteNamesSummary} → ${formatTrainerChordSymbol(
+              explanation: `Strings ${strLabel} at Fret ${fret} (${mechLabel}) on ${currentNeck.toUpperCase()} voice ${noteNamesSummary} → ${formatTrainerChordSymbol(
                 rootEntry.root,
                 qualSpec.id
               )}${altNames}.`
@@ -766,16 +852,8 @@ export function generateGripChordIdCandidates(params: {
           }
         }
 
-        // 2. Level 3 Implied Rootless Upper-Structure Voicings Over External Bass Player Root
-        if (difficulty === 3) {
-          // Check classic pedal steel upper-structure pockets over a Bass Player root:
-          // - Minor triad (1, b3, 5) a Major 3rd above Bass -> Maj7 (e.g., Em over C = CMaj7)
-          // - Minor 7th (1, b3, 5, b7) a Major 3rd above Bass -> Maj9 (e.g., Am7 over F = FMaj9)
-          // - Half-diminished m7b5 a Major 3rd above Bass -> Dom9 (e.g., Bm7b5 over G = G9)
-          // - Major 6th a Perfect 5th above Bass -> Maj9 (e.g., G6 over C = CMaj9)
-          // - Minor 7th a Perfect 5th above Bass -> 7sus4 / 9sus4 (e.g., Dm7 over G = G7sus4)
-          // - Dominant 7th a Major 2nd above Bass -> 13 / 9 (e.g., A7/G over F -> F7alt or G9)
-          // - Major triad a Whole Step below Bass -> 7sus4 (e.g., F Maj over G = G7sus4)
+        // 2. Level 3/4 Implied Rootless Upper-Structure Voicings Over External Bass Player Root
+        if (difficulty >= 3) {
           const impliedTemplates: {
             bassIntervalBelowUpperRoot: number;
             upperRequiredPcs: number[];
@@ -807,13 +885,13 @@ export function generateGripChordIdCandidates(params: {
               impliedQuality: '7sus4'
             },
             {
-              bassIntervalBelowUpperRoot: 2, // Upper root is M2 above bass (e.g. Dm6 over C = C6/9 or G9)
+              bassIntervalBelowUpperRoot: 2, // Upper root is M2 above bass (e.g. Dm7 over C = Cm9)
               upperRequiredPcs: [0, 3, 7, 10],
               upperSuffix: 'm7',
               impliedQuality: 'm9'
             },
             {
-              bassIntervalBelowUpperRoot: 4, // Upper root is M3 above bass (e.g. E7b5/G#dim over C = C7alt)
+              bassIntervalBelowUpperRoot: 4, // Upper root is M3 above bass (e.g. Edim7 over C = C7alt)
               upperRequiredPcs: [0, 3, 6, 9],
               upperSuffix: 'dim7',
               impliedQuality: '7alt'
@@ -829,7 +907,6 @@ export function generateGripChordIdCandidates(params: {
               if (!tmpl.upperRequiredPcs.every(req => relToUpper.includes(req))) continue;
 
               const bassPc = (((upperPc - tmpl.bassIntervalBelowUpperRoot) % 12) + 12) % 12;
-              // Skip if bassPc is already the root of the upper grip
               if (bassPc === upperPc) continue;
 
               const bassEntry =
@@ -838,7 +915,7 @@ export function generateGripChordIdCandidates(params: {
               const bassRootNote = bassEntry.root;
               const bassMidi = 36 + bassPc; // Low bass register (C2..B2)
 
-              const sigKey = `grip-chord-id:bass:F${fret}:${mechLabel}:S${strSet.join('-')}:Bass${bassRootNote}:${tmpl.impliedQuality}`;
+              const sigKey = `grip-chord-id:${currentNeck}:bass:F${fret}:${mechLabel}:S${strSet.join('-')}:Bass${bassRootNote}:${tmpl.impliedQuality}`;
               if (seenSignatures.has(sigKey)) continue;
               seenSignatures.add(sigKey);
 
@@ -908,8 +985,8 @@ export function generateGripChordIdCandidates(params: {
     }
   }
 
-  // If Level 3, balance ~50% direct grips and ~50% implied bass rootless voicings
-  if (difficulty === 3) {
+  // If Level 3 or 4, balance ~50% direct grips and ~50% implied bass rootless voicings
+  if (difficulty >= 3) {
     const directList = results.filter(r => !r.bassRootNote);
     const impliedList = results.filter(r => Boolean(r.bassRootNote));
     const balanced: GeneratedGripChordIdItem[] = [];
@@ -945,7 +1022,7 @@ export interface GeneratedViablePivotItem {
 
 /**
  * Generates Same-Fret Voice-Leading Pivot prompts strictly from viable, playable
- * 3- or 4-note grips (`Grip A -> Grip B`) at the same anchor fret `F`.
+ * 3- or 4-note grips (`Grip A -> Grip B`) at the same anchor fret `F` on the active copedent.
  */
 export function generateViableSameFretPivotCandidates(params: {
   psg: PedalSteelGuitar;
@@ -960,20 +1037,12 @@ export function generateViableSameFretPivotCandidates(params: {
     m.replace('_Half', ' ½').replace('_Full', ' Full')
   );
 
-  const mechCombos: string[][] = rawActiveMechs.slice(0, 8).map(m => [m]);
-  const multiPairs = [
-    ['A', 'B'],
-    ['B', 'C'],
-    ['A', 'LKL'],
-    ['A', 'LKR'],
-    ['B', 'LKR'],
-    ['P5', 'P6'],
-    ['P6', 'P7']
-  ];
-  multiPairs.forEach(pair => {
-    if (pair.every(m => rawActiveMechs.includes(m))) {
-      mechCombos.push(pair);
-    }
+  const mechCombos = buildValidCopedentMechCombos(psg, {
+    includeOpen: false,
+    includeSingle: true,
+    includePairs: true,
+    maxSingles: 10,
+    maxPairs: 10
   });
 
   const pivotOptionPool = Array.from(
@@ -1129,3 +1198,689 @@ export function generateViableSameFretPivotCandidates(params: {
 
   return items;
 }
+
+// ============================================================================
+// APPLIED STEEL: "NAME THAT INTERVAL" (2-WHEEL DYAD & BAND CHORD CONTEXT ENGINE)
+// ============================================================================
+
+export type TrainerIntervalTypeId =
+  | '1'
+  | '2'
+  | '3'
+  | '4'
+  | '5'
+  | '6'
+  | '7'
+  | '8'
+  | '9'
+  | '10'
+  | '11'
+  | '12'
+  | '13'
+  | '14'
+  | '15';
+
+export type TrainerIntervalQualityId = 'P' | 'M' | 'm' | 'd' | 'A';
+
+export interface TrainerIntervalTypeWheelItem {
+  id: TrainerIntervalTypeId;
+  wheelLabel: string;
+  compoundHintLabel?: string;
+  fullLabel: string;
+  isCompound?: boolean;
+  simpleEquivalentId: TrainerIntervalTypeId;
+  defaultQuality: TrainerIntervalQualityId;
+}
+
+export interface TrainerIntervalQualityWheelItem {
+  id: TrainerIntervalQualityId;
+  wheelLabel: string;
+  shortPrefix: string;
+  fullName: string;
+}
+
+export const INTERVAL_TYPE_WHEEL_ITEMS: TrainerIntervalTypeWheelItem[] = [
+  { id: '1', wheelLabel: 'Unison', fullLabel: 'Unison', simpleEquivalentId: '1', defaultQuality: 'P' },
+  { id: '2', wheelLabel: '2nd', compoundHintLabel: '2nd / 9th', fullLabel: '2nd', simpleEquivalentId: '2', defaultQuality: 'M' },
+  { id: '3', wheelLabel: '3rd', compoundHintLabel: '3rd / 10th', fullLabel: '3rd', simpleEquivalentId: '3', defaultQuality: 'M' },
+  { id: '4', wheelLabel: '4th', compoundHintLabel: '4th / 11th', fullLabel: '4th', simpleEquivalentId: '4', defaultQuality: 'P' },
+  { id: '5', wheelLabel: '5th', compoundHintLabel: '5th / 12th', fullLabel: '5th', simpleEquivalentId: '5', defaultQuality: 'P' },
+  { id: '6', wheelLabel: '6th', compoundHintLabel: '6th / 13th', fullLabel: '6th', simpleEquivalentId: '6', defaultQuality: 'M' },
+  { id: '7', wheelLabel: '7th', compoundHintLabel: '7th / 14th', fullLabel: '7th', simpleEquivalentId: '7', defaultQuality: 'M' },
+  { id: '8', wheelLabel: 'Octave', compoundHintLabel: 'Octave', fullLabel: 'Octave', simpleEquivalentId: '8', defaultQuality: 'P' }
+];
+
+export const COMPOUND_INTERVAL_TYPE_WHEEL_ITEMS: TrainerIntervalTypeWheelItem[] = [
+  ...INTERVAL_TYPE_WHEEL_ITEMS,
+  { id: '9', wheelLabel: '9th', fullLabel: '9th', isCompound: true, simpleEquivalentId: '2', defaultQuality: 'M' },
+  { id: '10', wheelLabel: '10th', fullLabel: '10th', isCompound: true, simpleEquivalentId: '3', defaultQuality: 'M' },
+  { id: '11', wheelLabel: '11th', fullLabel: '11th', isCompound: true, simpleEquivalentId: '4', defaultQuality: 'P' },
+  { id: '12', wheelLabel: '12th', fullLabel: '12th', isCompound: true, simpleEquivalentId: '5', defaultQuality: 'P' },
+  { id: '13', wheelLabel: '13th', fullLabel: '13th', isCompound: true, simpleEquivalentId: '6', defaultQuality: 'M' },
+  { id: '14', wheelLabel: '14th', fullLabel: '14th', isCompound: true, simpleEquivalentId: '7', defaultQuality: 'M' },
+  { id: '15', wheelLabel: '15th', fullLabel: '15th (2 Oct)', isCompound: true, simpleEquivalentId: '8', defaultQuality: 'P' }
+];
+
+export const INTERVAL_QUALITY_WHEEL_ITEMS: TrainerIntervalQualityWheelItem[] = [
+  { id: 'P', wheelLabel: 'Perfect', shortPrefix: 'P', fullName: 'Perfect' },
+  { id: 'M', wheelLabel: 'Major', shortPrefix: 'M', fullName: 'Major' },
+  { id: 'm', wheelLabel: 'Minor', shortPrefix: 'm', fullName: 'Minor' },
+  { id: 'd', wheelLabel: 'Diminished', shortPrefix: 'd', fullName: 'Diminished' },
+  { id: 'A', wheelLabel: 'Augmented', shortPrefix: 'A', fullName: 'Augmented' }
+];
+
+export interface TrainerIntervalIdentity {
+  typeId: TrainerIntervalTypeId;
+  qualityId: TrainerIntervalQualityId;
+  semitones: number;
+  shortCode: string;
+  displayName: string;
+}
+
+export function formatTrainerIntervalSymbol(
+  typeId: TrainerIntervalTypeId,
+  qualityId: TrainerIntervalQualityId
+): string {
+  const qualSpec =
+    INTERVAL_QUALITY_WHEEL_ITEMS.find(q => q.id === qualityId) ||
+    INTERVAL_QUALITY_WHEEL_ITEMS[0];
+  const typeSpec =
+    COMPOUND_INTERVAL_TYPE_WHEEL_ITEMS.find(t => t.id === typeId) ||
+    INTERVAL_TYPE_WHEEL_ITEMS[0];
+  const shortCode = `${qualSpec.shortPrefix}${typeSpec.id}`;
+  return `${qualSpec.fullName} ${typeSpec.fullLabel} (${shortCode})`;
+}
+
+/**
+ * Returns all valid (typeId, qualityId) identities for a given semitone span >= 0.
+ * Primary identity is first in the returned array.
+ * Includes enharmonic equivalents (e.g., Diminished 5th === Augmented 4th for 6 semitones)
+ * AND when `semitones > 12`, accepts BOTH the simple interval (e.g., Major 3rd) and compound interval (e.g., Major 10th)
+ * so the user can answer using the 8-wedge simple wheel or compound numbers seamlessly.
+ */
+export function resolveAcceptedIntervalIdentities(semitones: number): TrainerIntervalIdentity[] {
+  const absSemi = Math.max(0, Math.round(Math.abs(semitones)));
+  const mod12 = absSemi % 12;
+  const isZero = absSemi === 0;
+  const isExactOctaveMultiple = absSemi > 0 && mod12 === 0;
+
+  const baseSimpleSpecs: Record<
+    number,
+    Array<{ typeId: TrainerIntervalTypeId; qualityId: TrainerIntervalQualityId }>
+  > = {
+    0: [{ typeId: '1', qualityId: 'P' }, { typeId: '2', qualityId: 'd' }],
+    1: [{ typeId: '2', qualityId: 'm' }, { typeId: '1', qualityId: 'A' }],
+    2: [{ typeId: '2', qualityId: 'M' }, { typeId: '3', qualityId: 'd' }],
+    3: [{ typeId: '3', qualityId: 'm' }, { typeId: '2', qualityId: 'A' }],
+    4: [{ typeId: '3', qualityId: 'M' }, { typeId: '4', qualityId: 'd' }],
+    5: [{ typeId: '4', qualityId: 'P' }, { typeId: '3', qualityId: 'A' }],
+    6: [
+      { typeId: '5', qualityId: 'd' },
+      { typeId: '4', qualityId: 'A' }
+    ],
+    7: [{ typeId: '5', qualityId: 'P' }, { typeId: '6', qualityId: 'd' }],
+    8: [
+      { typeId: '6', qualityId: 'm' },
+      { typeId: '5', qualityId: 'A' }
+    ],
+    9: [
+      { typeId: '6', qualityId: 'M' },
+      { typeId: '7', qualityId: 'd' }
+    ],
+    10: [
+      { typeId: '7', qualityId: 'm' },
+      { typeId: '6', qualityId: 'A' }
+    ],
+    11: [
+      { typeId: '7', qualityId: 'M' },
+      { typeId: '8', qualityId: 'd' }
+    ],
+    12: [
+      { typeId: '8', qualityId: 'P' },
+      { typeId: '7', qualityId: 'A' }
+    ]
+  };
+
+  const compoundMap: Record<TrainerIntervalTypeId, TrainerIntervalTypeId> = {
+    '1': '8',
+    '2': '9',
+    '3': '10',
+    '4': '11',
+    '5': '12',
+    '6': '13',
+    '7': '14',
+    '8': '15',
+    '9': '9',
+    '10': '10',
+    '11': '11',
+    '12': '12',
+    '13': '13',
+    '14': '14',
+    '15': '15'
+  };
+
+  const results: TrainerIntervalIdentity[] = [];
+  const addId = (typeId: TrainerIntervalTypeId, qualityId: TrainerIntervalQualityId) => {
+    if (results.some(r => r.typeId === typeId && r.qualityId === qualityId)) return;
+    results.push({
+      typeId,
+      qualityId,
+      semitones: absSemi,
+      shortCode: `${qualityId}${typeId}`,
+      displayName: formatTrainerIntervalSymbol(typeId, qualityId)
+    });
+  };
+
+  if (isZero) {
+    baseSimpleSpecs[0].forEach(s => addId(s.typeId, s.qualityId));
+    return results;
+  }
+
+  if (isExactOctaveMultiple) {
+    // 12 semitones = Octave (P8), 24 semitones = 15th (P15) or Octave (P8)
+    addId('8', 'P');
+    if (absSemi >= 24) {
+      addId('15', 'P');
+    }
+    addId('7', 'A');
+    return results;
+  }
+
+  const simpleList = baseSimpleSpecs[mod12] || [{ typeId: '1', qualityId: 'P' }];
+  // Always put the simple interval first so the 8-wedge Left Wheel (Unison..Octave) is the primary canonical answer
+  simpleList.forEach(s => addId(s.typeId, s.qualityId));
+
+  // If the interval is wider than an octave (e.g. 14 semitones = M9 / M2), also accept the compound interval
+  if (absSemi > 12) {
+    simpleList.forEach(s => {
+      const compType = compoundMap[s.typeId];
+      if (compType) {
+        addId(compType, s.qualityId);
+      }
+    });
+  }
+
+  return results;
+}
+
+/**
+ * Forgiving parser for interval answers (from the Dual Interval Wheels or typed text).
+ * Accepts:
+ *  - Formatted wheel strings: "Major 3rd (M3)", "Perfect 5th (P5)", "Diminished 5th (d5)"
+ *  - Short codes: "P1", "m2", "M2", "m3", "M3", "P4", "d5", "b5", "A4", "#4", "TT", "P5", "m6", "M6", "m7", "M7", "P8", "M9", "m10", "M10", "P11", "P12", "M13"
+ *  - Natural phrases: "unison", "octave", "tritone", "minor 3rd", "major 6th", "perfect 4th", "dim 5th", "aug 4th"
+ */
+export function parseTrainerIntervalSymbol(rawInput: string): {
+  typeId: TrainerIntervalTypeId;
+  qualityId: TrainerIntervalQualityId;
+  shortCode: string;
+  displayName: string;
+} | null {
+  const trimmed = (rawInput || '').trim();
+  if (!trimmed) return null;
+
+  // 1. Check parenthesized shortCode at end, e.g., "Major 3rd (M3)"
+  const parenMatch = trimmed.match(/\(([PMmdA])(1[0-5]|[1-9])\)\s*$/);
+  if (parenMatch) {
+    const qualityId = parenMatch[1] as TrainerIntervalQualityId;
+    const typeId = parenMatch[2] as TrainerIntervalTypeId;
+    return {
+      typeId,
+      qualityId,
+      shortCode: `${qualityId}${typeId}`,
+      displayName: formatTrainerIntervalSymbol(typeId, qualityId)
+    };
+  }
+
+  const lower = trimmed.toLowerCase().replace(/\s+/g, ' ');
+
+  // 2. Special single-word aliases
+  if (lower === 'unison' || lower === 'prime' || lower === '1st' || lower === 'p1') {
+    return {
+      typeId: '1',
+      qualityId: 'P',
+      shortCode: 'P1',
+      displayName: formatTrainerIntervalSymbol('1', 'P')
+    };
+  }
+  if (lower === 'octave' || lower === '8ve' || lower === '8th' || lower === 'p8') {
+    return {
+      typeId: '8',
+      qualityId: 'P',
+      shortCode: 'P8',
+      displayName: formatTrainerIntervalSymbol('8', 'P')
+    };
+  }
+  if (lower === 'tritone' || lower === 'tt' || lower === 'b5' || lower === '♭5') {
+    return {
+      typeId: '5',
+      qualityId: 'd',
+      shortCode: 'd5',
+      displayName: formatTrainerIntervalSymbol('5', 'd')
+    };
+  }
+  if (lower === '#4' || lower === '♯4') {
+    return {
+      typeId: '4',
+      qualityId: 'A',
+      shortCode: 'A4',
+      displayName: formatTrainerIntervalSymbol('4', 'A')
+    };
+  }
+
+  // 3. Direct short code like M3, m3, P5, d5, A4, b3, b7, b2, b6, #5, M9, P11
+  const shortMatch = trimmed.match(/^([PMmdAb♭#♯])(1[0-5]|[1-9])(?:st|nd|rd|th|ve)?$/);
+  if (shortMatch) {
+    const rawQ = shortMatch[1];
+    const typeId = shortMatch[2] as TrainerIntervalTypeId;
+    let qualityId: TrainerIntervalQualityId = 'P';
+    if (rawQ === 'P') qualityId = 'P';
+    else if (rawQ === 'M') qualityId = 'M';
+    else if (rawQ === 'm') qualityId = 'm';
+    else if (rawQ === 'd' || rawQ === '°') qualityId = 'd';
+    else if (rawQ === 'A' || rawQ === '+' || rawQ === '#' || rawQ === '♯') qualityId = 'A';
+    else if (rawQ === 'b' || rawQ === '♭') {
+      qualityId = ['1', '4', '5', '8', '11', '12', '15'].includes(typeId) ? 'd' : 'm';
+    }
+    return {
+      typeId,
+      qualityId,
+      shortCode: `${qualityId}${typeId}`,
+      displayName: formatTrainerIntervalSymbol(typeId, qualityId)
+    };
+  }
+
+  // 4. Natural language "[Quality] [Type]" e.g. "Minor 7th", "Perfect Unison", "Diminished 5th", "Maj 3rd"
+  const wordsMatch = lower.match(
+    /^(perfect|perf|p|major|maj|minor|min|diminished|dim|augmented|aug)\s+(unison|octave|8ve|1[0-5]|[1-9])(?:st|nd|rd|th|ve)?$/
+  );
+  if (wordsMatch) {
+    const qWord = wordsMatch[1];
+    const tWord = wordsMatch[2];
+    const isCaseSensitiveM = /^M\s/.test(trimmed);
+
+    let qualityId: TrainerIntervalQualityId = 'M';
+    if (qWord.startsWith('perf') || qWord === 'p') qualityId = 'P';
+    else if (qWord.startsWith('dim')) qualityId = 'd';
+    else if (qWord.startsWith('aug')) qualityId = 'A';
+    else if (qWord.startsWith('min') || (qWord === 'm' && !isCaseSensitiveM)) qualityId = 'm';
+    else qualityId = 'M';
+
+    let typeId: TrainerIntervalTypeId = '1';
+    if (tWord === 'unison') typeId = '1';
+    else if (tWord === 'octave' || tWord === '8ve') typeId = '8';
+    else typeId = tWord as TrainerIntervalTypeId;
+
+    return {
+      typeId,
+      qualityId,
+      shortCode: `${qualityId}${typeId}`,
+      displayName: formatTrainerIntervalSymbol(typeId, qualityId)
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Validates a user's interval submission against the accepted interval identities for the question.
+ */
+export function validateTrainerIntervalAnswer(
+  userInput: string,
+  acceptedIdentities: TrainerIntervalIdentity[]
+): {
+  isCorrect: boolean;
+  parsed: ReturnType<typeof parseTrainerIntervalSymbol>;
+  matchedIdentity?: TrainerIntervalIdentity;
+} {
+  const parsed = parseTrainerIntervalSymbol(userInput);
+  if (!parsed) {
+    return { isCorrect: false, parsed: null };
+  }
+
+  for (const id of acceptedIdentities) {
+    if (id.typeId === parsed.typeId && id.qualityId === parsed.qualityId) {
+      return {
+        isCorrect: true,
+        parsed,
+        matchedIdentity: id
+      };
+    }
+  }
+
+  return {
+    isCorrect: false,
+    parsed
+  };
+}
+
+export interface GeneratedNameThatIntervalItem {
+  signatureKey: string;
+  difficulty: TrainerIntervalDifficultyLevel;
+  variant: 'dyad' | 'band_chord';
+  mechList: string[];
+  mechLabel: string;
+  centerFret: number;
+  nodeA: {
+    stringIdx: number;
+    fret: number;
+    midi: number;
+    noteName: string;
+    noteNameWithOctave: string;
+    roleLabel?: string;
+  };
+  nodeB: {
+    stringIdx: number;
+    fret: number;
+    midi: number;
+    noteName: string;
+    noteNameWithOctave: string;
+    roleLabel?: string;
+  };
+  semitones: number;
+  targetDisplaySymbol: string;
+  acceptedIdentities: TrainerIntervalIdentity[];
+  bandChordSymbol: string | null;
+  bandChordRoot: string | null;
+  bandChordQuality: string | null;
+  bandChordNotesData?: (NoteCellData | null)[];
+  bandChordMask?: (string | number)[] | null;
+  prompt: string;
+  explanation: string;
+}
+
+/**
+ * Generates "Name That Interval" questions specific to the selected neck (`currentNeck`) and `psg` copedent
+ * across all 4 progressive difficulty levels and both the pure 2-Node Dyad mode and Band Chord Context variant:
+ *
+ *  - Difficulty 1: Adjacent strings (`|strA - strB| === 1`) on a single fret (`fretA === fretB`), with or without pedals/levers.
+ *  - Difficulty 2: Strings further apart (`|strA - strB| >= 1`), frets within `+/- 3` frets (`|fretA - fretB| <= 3`), remaining within 1 octave (`0 <= semitones <= 12`).
+ *  - Difficulty 3: Width of all strings (`1..N`) and `+/- 3` frets (`|fretA - fretB| <= 3`).
+ *  - Difficulty 4: Width of all strings (`1..N`) and `+/- 12` frets (`|fretA - fretB| <= 12`).
+ *  - Variant (`'band_chord'`): "If the band is playing [X chord], what interval is this?"
+ */
+export function generateNameThatIntervalCandidates(params: {
+  psg: PedalSteelGuitar;
+  currentNeck: NeckType;
+  difficulty: TrainerIntervalDifficultyLevel;
+  variantMode?: 'both' | 'dyad' | 'band_chord';
+  maxFret: number;
+}): GeneratedNameThatIntervalItem[] {
+  const {
+    psg,
+    currentNeck,
+    difficulty,
+    variantMode = 'both',
+    maxFret
+  } = params;
+
+  const numStrings = psg.notes.length;
+  const copedentFp = computeCopedentFingerprint(psg, currentNeck);
+
+  // All 4 difficulty levels use the active copedent's Open state AND active Pedals/Knee Levers
+  const mechCombos = buildValidCopedentMechCombos(psg, {
+    includeOpen: true,
+    includeSingle: true,
+    includePairs: difficulty >= 2,
+    maxSingles: 8,
+    maxPairs: 6
+  });
+
+  const anchorFrets =
+    maxFret > 12
+      ? [0, 2, 3, 5, 7, 8, 10, 12, 15]
+      : [0, 1, 3, 5, 7, 8, 10, 12];
+
+  // Candidate string pairs (sA < sB so String sA is higher string number / lower index)
+  const stringPairs: Array<[number, number]> = [];
+  if (difficulty === 1) {
+    // Difficulty 1: Strictly adjacent strings (|sA - sB| === 1)
+    for (let s = 0; s < numStrings - 1; s++) {
+      stringPairs.push([s, s + 1]);
+    }
+  } else if (difficulty === 2) {
+    // Difficulty 2: Strings further apart (|sA - sB| >= 2, plus adjacent when fret offset != 0)
+    for (let sA = 0; sA < numStrings; sA++) {
+      for (let sB = sA + 2; sB <= Math.min(numStrings - 1, sA + 5); sB++) {
+        stringPairs.push([sA, sB]);
+      }
+    }
+    for (let s = 0; s < numStrings - 1; s++) {
+      stringPairs.push([s, s + 1]);
+    }
+  } else {
+    // Difficulty 3 & 4: Width of ALL strings across the entire neck
+    for (let sA = 0; sA < numStrings; sA++) {
+      for (let sB = sA + 1; sB < numStrings; sB++) {
+        stringPairs.push([sA, sB]);
+      }
+    }
+  }
+
+  // Fret offsets (fretB - fretA) allowed per difficulty level
+  const fretDeltas: number[] =
+    difficulty === 1
+      ? [0]
+      : difficulty === 2 || difficulty === 3
+      ? [0, 1, -1, 2, -2, 3, -3]
+      : [0, 2, -2, 4, -4, 5, -5, 7, -7, 9, -9, 12, -12];
+
+  const bandQualities: Array<{ suffix: string; chordTypeKey: string; rolesMap: Record<number, string> }> = [
+    {
+      suffix: 'Maj',
+      chordTypeKey: 'M',
+      rolesMap: {
+        0: 'Root',
+        2: '9th (2nd)',
+        4: 'Major 3rd',
+        5: '11th (4th)',
+        7: 'Perfect 5th',
+        9: 'Major 6th',
+        11: 'Major 7th'
+      }
+    },
+    {
+      suffix: '7',
+      chordTypeKey: 'dom7',
+      rolesMap: {
+        0: 'Root',
+        2: '9th (2nd)',
+        4: 'Major 3rd',
+        6: '♭5 / ♯11',
+        7: 'Perfect 5th',
+        9: '13th (6th)',
+        10: 'Minor 7th (♭7)'
+      }
+    },
+    {
+      suffix: 'm7',
+      chordTypeKey: 'm7',
+      rolesMap: {
+        0: 'Root',
+        2: '9th (2nd)',
+        3: 'Minor 3rd (♭3)',
+        5: '11th (4th)',
+        7: 'Perfect 5th',
+        9: 'Major 6th',
+        10: 'Minor 7th (♭7)'
+      }
+    }
+  ];
+
+  const dyadItems: GeneratedNameThatIntervalItem[] = [];
+  const bandItems: GeneratedNameThatIntervalItem[] = [];
+  const seenSignatures = new Set<string>();
+
+  for (const fretA of anchorFrets) {
+    for (const combo of mechCombos) {
+      const tempPsg = psg.getCopy();
+      const actMap: Record<string, boolean> = {};
+      combo.forEach(m => {
+        actMap[m] = true;
+      });
+      tempPsg.applyActuatedState(actMap);
+      const mechLabel =
+        combo.length > 0
+          ? combo.map(m => m.replace('_Half', ' ½').replace('_Full', ' Full')).join(' + ')
+          : 'Open';
+
+      for (const [sA, sB] of stringPairs) {
+        // If pedals/levers are engaged, require at least one of the two strings to be pulled by the engaged combo
+        if (
+          combo.length > 0 &&
+          !combo.every(
+            m => (psg.pedals[m]?.[sA] || 0) !== 0 || (psg.pedals[m]?.[sB] || 0) !== 0
+          )
+        ) {
+          continue;
+        }
+
+        for (const dFret of fretDeltas) {
+          const fretB = fretA + dFret;
+          if (fretB < 0 || fretB > Math.max(12, maxFret)) continue;
+
+          // In Difficulty 2, if strings are adjacent, require a non-zero fret offset so it's distinct from Difficulty 1
+          if (difficulty === 2 && Math.abs(sA - sB) === 1 && dFret === 0) {
+            continue;
+          }
+
+          const cellA = tempPsg.getNoteAt(sA, fretA);
+          const cellB = tempPsg.getNoteAt(sB, fretB);
+          if (!cellA.note || !cellB.note) continue;
+
+          const midiA = cellA.note.num;
+          const midiB = cellB.note.num;
+          const semitones = Math.abs(midiA - midiB);
+
+          // Difficulty 1 & Difficulty 2 must remain within 1 octave (0 <= semitones <= 12)
+          if ((difficulty === 1 || difficulty === 2) && semitones > 12) {
+            continue;
+          }
+          // Cap max semitones at 24 (2 octaves) so all intervals map cleanly to the wheel
+          if (semitones > 24) continue;
+
+          const accepted = resolveAcceptedIntervalIdentities(semitones);
+          const primaryIdentity = accepted[0];
+          const centerFret = Math.round((fretA + fretB) / 2);
+
+          const nodeA = {
+            stringIdx: sA,
+            fret: fretA,
+            midi: midiA,
+            noteName: cellA.note.getName(),
+            noteNameWithOctave: cellA.note.getNameWithOctave()
+          };
+          const nodeB = {
+            stringIdx: sB,
+            fret: fretB,
+            midi: midiB,
+            noteName: cellB.note.getName(),
+            noteNameWithOctave: cellB.note.getNameWithOctave()
+          };
+
+          const lowerNode = midiA <= midiB ? nodeA : nodeB;
+          const upperNode = midiA <= midiB ? nodeB : nodeA;
+
+          const posSummary =
+            fretA === fretB
+              ? `Strings ${sA + 1} & ${sB + 1} at Fret ${fretA} (${mechLabel})`
+              : `String ${sA + 1}@F${fretA} & String ${sB + 1}@F${fretB} (${mechLabel})`;
+
+          // 1. Standard 2-Node Dyad Item
+          if (variantMode === 'both' || variantMode === 'dyad') {
+            const sigKey = `name-that-interval:${copedentFp}:dyad:lv${difficulty}:S${sA + 1}F${fretA}_S${sB + 1}F${fretB}:${mechLabel}`;
+            if (!seenSignatures.has(sigKey)) {
+              seenSignatures.add(sigKey);
+              const altText =
+                accepted.length > 1
+                  ? ` (Also accepted: ${accepted
+                      .slice(1)
+                      .map(a => a.displayName)
+                      .join(' / ')})`
+                  : '';
+
+              dyadItems.push({
+                signatureKey: sigKey,
+                difficulty,
+                variant: 'dyad',
+                mechList: combo,
+                mechLabel,
+                centerFret,
+                nodeA,
+                nodeB,
+                semitones,
+                targetDisplaySymbol: primaryIdentity.displayName,
+                acceptedIdentities: accepted,
+                bandChordSymbol: null,
+                bandChordRoot: null,
+                bandChordQuality: null,
+                prompt: `Name the Interval on ${currentNeck.toUpperCase()}: ${posSummary}`,
+                explanation: `On ${currentNeck.toUpperCase()} (${mechLabel}), String ${lowerNode.stringIdx + 1}@Fret ${lowerNode.fret} (${lowerNode.noteNameWithOctave}) to String ${upperNode.stringIdx + 1}@Fret ${upperNode.fret} (${upperNode.noteNameWithOctave}) spans ${semitones} semitone${semitones === 1 ? '' : 's'} → ${primaryIdentity.displayName}${altText}.`
+              });
+            }
+          }
+
+          // 2. Band Chord Context Variant ("If the band is playing [X chord], what interval is this?")
+          if (variantMode === 'both' || variantMode === 'band_chord') {
+            // Anchor the Band Chord Root on `lowerNode` so the interval between the two highlighted nodes
+            // AND the interval of `upperNode` relative to the band's chord `[X]` are identical!
+            const bandRootName = lowerNode.noteName;
+            const modSemi = semitones % 12;
+            const matchedBandQual = bandQualities.find(bq => bq.rolesMap[modSemi] !== undefined) || bandQualities[0];
+            const bandChordSymbol = `${bandRootName} ${matchedBandQual.suffix}`;
+            const sigKey = `name-that-interval:${copedentFp}:band:${bandChordSymbol}:lv${difficulty}:S${sA + 1}F${fretA}_S${sB + 1}F${fretB}:${mechLabel}`;
+
+            if (!seenSignatures.has(sigKey)) {
+              seenSignatures.add(sigKey);
+              const roleInBand = matchedBandQual.rolesMap[modSemi] || primaryIdentity.displayName;
+              const notesAtCenter = tempPsg.getNotesAt(lowerNode.fret);
+              const mask: (string | number)[] = Array(numStrings).fill(0);
+              mask[lowerNode.stringIdx] = 'R';
+              mask[upperNode.stringIdx] = primaryIdentity.shortCode;
+
+              bandItems.push({
+                signatureKey: sigKey,
+                difficulty,
+                variant: 'band_chord',
+                mechList: combo,
+                mechLabel,
+                centerFret,
+                nodeA: {
+                  ...lowerNode,
+                  roleLabel: `Band Root (${bandRootName})`
+                },
+                nodeB: {
+                  ...upperNode,
+                  roleLabel: roleInBand
+                },
+                semitones,
+                targetDisplaySymbol: primaryIdentity.displayName,
+                acceptedIdentities: accepted,
+                bandChordSymbol,
+                bandChordRoot: bandRootName,
+                bandChordQuality: matchedBandQual.chordTypeKey,
+                bandChordNotesData: notesAtCenter,
+                bandChordMask: mask,
+                prompt: `If the band is playing [ ${bandChordSymbol} ], what interval is this (${posSummary})?`,
+                explanation: `Over the band's [ ${bandChordSymbol} ] chord, String ${lowerNode.stringIdx + 1}@Fret ${lowerNode.fret} anchors the Root (${lowerNode.noteNameWithOctave}) and String ${upperNode.stringIdx + 1}@Fret ${upperNode.fret} voices ${upperNode.noteNameWithOctave} (${semitones} semitones above) → ${primaryIdentity.displayName}.`
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (variantMode === 'dyad') return dyadItems;
+  if (variantMode === 'band_chord') return bandItems;
+
+  // Interleave Dyad items and Band Chord Context items so both appear naturally when variantMode === 'both'
+  const interleaved: GeneratedNameThatIntervalItem[] = [];
+  const maxLen = Math.max(dyadItems.length, bandItems.length);
+  for (let i = 0; i < maxLen; i++) {
+    if (i < dyadItems.length) interleaved.push(dyadItems[i]);
+    if (i < bandItems.length && i % 2 === 0) interleaved.push(bandItems[i]);
+  }
+  return interleaved;
+}
+

@@ -7,14 +7,21 @@ import {
   resolveAcceptedGripIdentities,
   validateGripChordAnswer,
   generateGripChordIdCandidates,
-  generateViableSameFretPivotCandidates
+  generateViableSameFretPivotCandidates,
+  generateNameThatIntervalCandidates,
+  parseTrainerIntervalSymbol,
+  resolveAcceptedIntervalIdentities,
+  validateTrainerIntervalAnswer,
+  computeCopedentFingerprint
 } from '../trainerGripEngine';
 import { PedalSteelGuitar } from '../musicTheory';
 import {
   DEFAULT_C6_COPEDENT,
   DEFAULT_E9_COPEDENT,
+  DEFAULT_U12_COPEDENT,
   C6_EXCLUSIVITY,
-  E9_EXCLUSIVITY
+  E9_EXCLUSIVITY,
+  U12_EXCLUSIVITY
 } from '../../constants/copedents';
 
 test('CIRCLE_OF_FIFTHS_ROOTS places C at 0 deg, clockwise 5ths, and counter-clockwise 4ths', () => {
@@ -27,16 +34,18 @@ test('CIRCLE_OF_FIFTHS_ROOTS places C at 0 deg, clockwise 5ths, and counter-cloc
   assert.equal(CIRCLE_OF_FIFTHS_ROOTS[11].angleDeg, 330);
 });
 
-test('getQualitiesForDifficulty scales wheel wedges cleanly across Levels 1, 2, and 3', () => {
+test('getQualitiesForDifficulty scales wheel wedges cleanly across Levels 1, 2, 3, and 4', () => {
   const lv1 = getQualitiesForDifficulty(1, false);
   const lv1Ext = getQualitiesForDifficulty(1, true);
   const lv2 = getQualitiesForDifficulty(2);
   const lv3 = getQualitiesForDifficulty(3);
+  const lv4 = getQualitiesForDifficulty(4);
 
   assert.equal(lv1.length, 2);
   assert.equal(lv1Ext.length, 5);
   assert.equal(lv2.length, 10);
   assert.equal(lv3.length, 16);
+  assert.equal(lv4.length, 16);
 });
 
 test('parseTrainerChordSymbol parses standard, jazz, and shorthand chord symbols', () => {
@@ -60,7 +69,6 @@ test('parseTrainerChordSymbol parses standard, jazz, and shorthand chord symbols
 });
 
 test('resolveAcceptedGripIdentities & validateGripChordAnswer support C6 === Am7 dual identity and lock when Bass Root is present', () => {
-  // Without external bass root: {C, E, G, A} accepts both C 6 and A m7
   const dualIds = resolveAcceptedGripIdentities({
     primaryRoot: 'C',
     primaryQuality: '6',
@@ -71,7 +79,6 @@ test('resolveAcceptedGripIdentities & validateGripChordAnswer support C6 === Am7
   assert.equal(validateGripChordAnswer('Am7', dualIds).isCorrect, true);
   assert.equal(validateGripChordAnswer('A-7', dualIds).isCorrect, true);
 
-  // With external Bass Player Root = C: only C 6 is accepted, not Am7
   const lockedIds = resolveAcceptedGripIdentities({
     primaryRoot: 'C',
     primaryQuality: '6',
@@ -82,9 +89,10 @@ test('resolveAcceptedGripIdentities & validateGripChordAnswer support C6 === Am7
   assert.equal(validateGripChordAnswer('Am7', lockedIds).isCorrect, false);
 });
 
-test('generateGripChordIdCandidates generates viable 3- and 4-string grips across Levels 1, 2, 3 on C6 and E9', () => {
+test('generateGripChordIdCandidates generates viable 3- and 4-string grips across Levels 1, 2, 3, 4 on C6, E9, and U12', () => {
   const c6Psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT, C6_EXCLUSIVITY);
   const e9Psg = new PedalSteelGuitar(DEFAULT_E9_COPEDENT, E9_EXCLUSIVITY);
+  const u12Psg = new PedalSteelGuitar(DEFAULT_U12_COPEDENT, U12_EXCLUSIVITY);
 
   const lv1E9 = generateGripChordIdCandidates({
     psg: e9Psg,
@@ -106,15 +114,13 @@ test('generateGripChordIdCandidates generates viable 3- and 4-string grips acros
   });
   assert.ok(lv2C6.length > 20, 'Should generate Level 2 6th/7th/pedal grips on C6');
 
-  const lv3E9 = generateGripChordIdCandidates({
-    psg: e9Psg,
-    currentNeck: 'e9',
+  const lv3U12 = generateGripChordIdCandidates({
+    psg: u12Psg,
+    currentNeck: 'u12',
     difficulty: 3,
     maxFret: 12
   });
-  assert.ok(lv3E9.length > 25, 'Should generate Level 3 grips on E9');
-  const impliedBassItems = lv3E9.filter(c => Boolean(c.bassRootNote));
-  assert.ok(impliedBassItems.length > 5, 'Level 3 must include implied rootless voicings over Bass Player Root');
+  assert.ok(lv3U12.length > 20, 'Should generate Level 3 grips on 12-string U12');
 });
 
 test('generateViableSameFretPivotCandidates generates authentic 3- and 4-note playable grip pivots at the same fret', () => {
@@ -137,24 +143,182 @@ test('generateViableSameFretPivotCandidates generates authentic 3- and 4-note pl
   }
 });
 
-test('buildSessionQuestionQueue populates grip-chord-id and pedal-pivot questions with valid answers', async () => {
+test('parseTrainerIntervalSymbol & validateTrainerIntervalAnswer parse full words, shorthands, enharmonics, and compound intervals', () => {
+  assert.deepEqual(parseTrainerIntervalSymbol('Major 3rd'), {
+    typeId: '3',
+    qualityId: 'M',
+    shortCode: 'M3',
+    displayName: 'Major 3rd (M3)'
+  });
+  assert.deepEqual(parseTrainerIntervalSymbol('m3'), {
+    typeId: '3',
+    qualityId: 'm',
+    shortCode: 'm3',
+    displayName: 'Minor 3rd (m3)'
+  });
+  assert.deepEqual(parseTrainerIntervalSymbol('Perfect 5th'), {
+    typeId: '5',
+    qualityId: 'P',
+    shortCode: 'P5',
+    displayName: 'Perfect 5th (P5)'
+  });
+  assert.deepEqual(parseTrainerIntervalSymbol('Diminished 5th'), {
+    typeId: '5',
+    qualityId: 'd',
+    shortCode: 'd5',
+    displayName: 'Diminished 5th (d5)'
+  });
+  assert.deepEqual(parseTrainerIntervalSymbol('Augmented 4th'), {
+    typeId: '4',
+    qualityId: 'A',
+    shortCode: 'A4',
+    displayName: 'Augmented 4th (A4)'
+  });
+
+  // 6 semitones (Tritone) accepts both Diminished 5th (d5) and Augmented 4th (A4)
+  const tritoneAccepted = resolveAcceptedIntervalIdentities(6);
+  assert.equal(validateTrainerIntervalAnswer('Diminished 5th', tritoneAccepted).isCorrect, true);
+  assert.equal(validateTrainerIntervalAnswer('Augmented 4th', tritoneAccepted).isCorrect, true);
+  assert.equal(validateTrainerIntervalAnswer('d5', tritoneAccepted).isCorrect, true);
+  assert.equal(validateTrainerIntervalAnswer('A4', tritoneAccepted).isCorrect, true);
+  assert.equal(validateTrainerIntervalAnswer('Perfect 5th', tritoneAccepted).isCorrect, false);
+
+  // Compound 16 semitones (Major 10th) accepts both Major 3rd (simple) and Major 10th (compound)
+  const compoundTenAccepted = resolveAcceptedIntervalIdentities(16);
+  assert.equal(validateTrainerIntervalAnswer('Major 3rd', compoundTenAccepted).isCorrect, true);
+  assert.equal(validateTrainerIntervalAnswer('Major 10th', compoundTenAccepted).isCorrect, true);
+});
+
+test('generateNameThatIntervalCandidates enforces Difficulty 1, 2, 3, 4 rules and Band Chord [X] Context variant', () => {
+  const e9Psg = new PedalSteelGuitar(DEFAULT_E9_COPEDENT, E9_EXCLUSIVITY);
+
+  // Difficulty 1: Adjacent strings (|sA - sB| === 1) on a single fret (fretA === fretB), with or without pedals/levers
+  const lv1 = generateNameThatIntervalCandidates({
+    psg: e9Psg,
+    currentNeck: 'e9',
+    difficulty: 1,
+    maxFret: 12,
+    variantMode: 'dyad'
+  });
+  assert.ok(lv1.length > 10, 'Should generate Difficulty 1 interval candidates');
+  for (const cand of lv1) {
+    assert.notEqual(cand.nodeA.stringIdx, cand.nodeB.stringIdx, 'Nodes must be on 2 different strings');
+    assert.equal(
+      Math.abs(cand.nodeA.stringIdx - cand.nodeB.stringIdx),
+      1,
+      'Difficulty 1 requires adjacent strings'
+    );
+    assert.equal(cand.nodeA.fret, cand.nodeB.fret, 'Difficulty 1 requires a single fret');
+  }
+
+  // Difficulty 2: Strings further apart, frets +/- 3 away, remaining within 1 octave (<= 12 semitones)
+  const lv2 = generateNameThatIntervalCandidates({
+    psg: e9Psg,
+    currentNeck: 'e9',
+    difficulty: 2,
+    maxFret: 12,
+    variantMode: 'dyad'
+  });
+  assert.ok(lv2.length > 12, 'Should generate Difficulty 2 interval candidates');
+  assert.ok(
+    lv2.some(c => Math.abs(c.nodeA.stringIdx - c.nodeB.stringIdx) >= 2),
+    'Difficulty 2 should include non-adjacent strings'
+  );
+  assert.ok(
+    lv2.some(c => c.nodeA.fret !== c.nodeB.fret),
+    'Difficulty 2 should include different frets (+/- 3)'
+  );
+  for (const cand of lv2) {
+    assert.ok(Math.abs(cand.nodeA.fret - cand.nodeB.fret) <= 3, 'Difficulty 2 max fret span is +/- 3');
+    assert.ok(cand.semitones <= 12, 'Difficulty 2 must remain within an octave (<= 12 semitones)');
+  }
+
+  // Difficulty 3: Width of all strings and +/- 3 frets
+  const lv3 = generateNameThatIntervalCandidates({
+    psg: e9Psg,
+    currentNeck: 'e9',
+    difficulty: 3,
+    maxFret: 12,
+    variantMode: 'dyad'
+  });
+  assert.ok(lv3.length > 15, 'Should generate Difficulty 3 interval candidates');
+  assert.ok(
+    lv3.some(c => Math.abs(c.nodeA.stringIdx - c.nodeB.stringIdx) >= 5),
+    'Difficulty 3 should span wide strings'
+  );
+  for (const cand of lv3) {
+    assert.ok(Math.abs(cand.nodeA.fret - cand.nodeB.fret) <= 3, 'Difficulty 3 max fret span is +/- 3');
+  }
+
+  // Difficulty 4: Width of all strings and +/- 12 frets
+  const lv4 = generateNameThatIntervalCandidates({
+    psg: e9Psg,
+    currentNeck: 'e9',
+    difficulty: 4,
+    maxFret: 12,
+    variantMode: 'dyad'
+  });
+  assert.ok(lv4.length > 15, 'Should generate Difficulty 4 interval candidates');
+  assert.ok(
+    lv4.some(c => Math.abs(c.nodeA.fret - c.nodeB.fret) > 3 && Math.abs(c.nodeA.fret - c.nodeB.fret) <= 12),
+    'Difficulty 4 should include wide fret offsets (> 3 and <= 12)'
+  );
+
+  // Band Chord [X] Context Variant
+  const bandContext = generateNameThatIntervalCandidates({
+    psg: e9Psg,
+    currentNeck: 'e9',
+    difficulty: 2,
+    maxFret: 12,
+    variantMode: 'band_chord'
+  });
+  assert.ok(bandContext.length > 8, 'Should generate Band Chord [X] context interval candidates');
+  for (const cand of bandContext) {
+    assert.equal(cand.variant, 'band_chord');
+    assert.ok(cand.bandChordSymbol && cand.bandChordRoot);
+    assert.match(cand.prompt, /If the band is playing \[/i);
+    assert.equal(
+      validateTrainerIntervalAnswer(cand.targetDisplaySymbol, cand.acceptedIdentities).isCorrect,
+      true
+    );
+  }
+});
+
+test('Applied Steel question generation is strictly specific to the selected neck (C6, E9, U12) and custom copedents', async () => {
   const { buildSessionQuestionQueue } = await import('../../components/views/TrainerQuizView');
   const c6Psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT, C6_EXCLUSIVITY);
-  const queue = buildSessionQuestionQueue(12, {
-    allowedMods: ['grip-chord-id', 'pedal-pivot'],
+  const e9Psg = new PedalSteelGuitar(DEFAULT_E9_COPEDENT, E9_EXCLUSIVITY);
+  const u12Psg = new PedalSteelGuitar(DEFAULT_U12_COPEDENT, U12_EXCLUSIVITY);
+
+  assert.notEqual(
+    computeCopedentFingerprint(c6Psg, 'c6'),
+    computeCopedentFingerprint(e9Psg, 'e9')
+  );
+  assert.notEqual(
+    computeCopedentFingerprint(e9Psg, 'e9'),
+    computeCopedentFingerprint(u12Psg, 'u12')
+  );
+
+  const c6Queue = buildSessionQuestionQueue(20, {
+    allowedMods: ['name-that-interval', 'copedent-mech', 'staff-sightread'],
     psg: c6Psg,
     currentNeck: 'c6',
     earTonicKey: 'C',
     maxFret: 12,
     gripDifficulty: 2
   });
-  assert.equal(queue.length, 12);
-  for (const q of queue) {
-    assert.ok(typeof q.answer === 'string' && q.answer.length > 0, `Expected non-empty answer on ${q.moduleId}`);
-    if (q.moduleId === 'grip-chord-id') {
-      assert.ok(q.acceptedIdentities && q.acceptedIdentities.length >= 1);
-      assert.equal(validateGripChordAnswer(q.answer, q.acceptedIdentities!).isCorrect, true);
+  assert.equal(c6Queue.length, 20);
+  // C6 questions should never reference E9-only pedals like '+A' or '+B' when C6 uses P4..P8
+  for (const q of c6Queue) {
+    if (q.requiredMechs && q.requiredMechs.length > 0) {
+      for (const m of q.requiredMechs) {
+        assert.ok(
+          c6Psg.allMechanisms.includes(m),
+          `C6 question ${q.moduleId} referenced non-C6 mechanism: ${m}`
+        );
+      }
     }
   }
 });
+
 

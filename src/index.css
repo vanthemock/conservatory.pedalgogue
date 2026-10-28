@@ -1324,12 +1324,15 @@ html.theme-light .engraved-rhythm-svg {
     overflow-x: hidden;
   }
 
-  /* Sticky Split-Screen Fretboard */
+  /* Sticky Split-Screen Fretboard (when explicitly pinned by user) */
+  .neck-cabinet-frame {
+    padding: 8px 10px;
+  }
   .neck-cabinet-frame.is-pinned-mobile {
     position: sticky;
-    top: 48px;
+    top: 44px;
     z-index: 30;
-    max-height: 36dvh;
+    max-height: 48dvh;
     overflow-y: auto;
   }
 

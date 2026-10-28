@@ -343,7 +343,7 @@ export const ModularSection: React.FC<ModularSectionProps> = ({
         <div className="flex items-center gap-2 min-w-0 flex-1">
           {onDragStart && (
             <span
-              className="cursor-grab active:cursor-grabbing text-slate-500 hover:text-amber-300 p-0.5 rounded transition-colors shrink-0"
+              className="hidden sm:inline-flex cursor-grab active:cursor-grabbing text-slate-500 hover:text-amber-300 p-0.5 rounded transition-colors shrink-0"
               title="Drag to reposition this module up or down"
               aria-label="Drag handle to reorder module"
             >
@@ -439,7 +439,7 @@ export const ModuleLayoutToolbar: React.FC<ModuleLayoutToolbarProps> = ({
   onResetLayout
 }) => {
   return (
-    <div className="no-print flex items-center justify-end gap-1.5 text-[11px] font-mono">
+    <div className="no-print hidden sm:flex items-center justify-end gap-1.5 text-[11px] font-mono">
       <button
         type="button"
         onClick={onExpandAll}

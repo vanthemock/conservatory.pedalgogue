@@ -174,7 +174,7 @@ export default function App() {
   const [mobileFretboardMode, setMobileFretboardMode] = React.useState<MobileFretboardMode>(() => {
     return typeof window !== 'undefined' && window.innerWidth < 768 ? 'pocket' : 'scroll';
   });
-  const [mobileActiveBay, setMobileActiveBay] = React.useState<'1' | '2' | '3' | 'none'>('1');
+  const [mobileActiveBay, setMobileActiveBay] = React.useState<'1' | '2' | '3' | 'none'>('none');
   const [pedalDockVisible, setPedalDockVisible] = React.useState<boolean>(() => {
     return typeof window !== 'undefined' && window.innerWidth < 768;
   });
@@ -231,7 +231,7 @@ export default function App() {
       const raw = localStorage.getItem(STORAGE_KEY_SLIM_NECK);
       if (raw !== null) return raw === '1' || raw === 'true';
     } catch (e) {}
-    return false;
+    return typeof window !== 'undefined' && window.innerWidth < 1024;
   });
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   const [toastAction, setToastAction] = React.useState<{
@@ -246,9 +246,19 @@ export default function App() {
 
   React.useEffect(() => {
     const rec = getRecommendedLayoutForMode(activeMode, densityMode);
-    setIsFretboardCollapsed(
-      activeMode === 'righthand' ? true : rec.fretboardCollapsed
-    );
+    const isPhoneScreen = typeof window !== 'undefined' && window.innerWidth < 768;
+    if (isPhoneScreen) {
+      setIsFretboardCollapsed(
+        activeMode === 'righthand' ||
+        activeMode === 'nnschart' ||
+        activeMode === 'tabwriter'
+      );
+      setMobileActiveBay('none');
+    } else {
+      setIsFretboardCollapsed(
+        activeMode === 'righthand' ? true : rec.fretboardCollapsed
+      );
+    }
     setConsoleLayoutMode(rec.consoleMode);
   }, [activeMode, densityMode]);
 
@@ -1484,7 +1494,7 @@ export default function App() {
           role="status"
           aria-live="polite"
           data-testid="actionable-toast"
-          className="no-print fixed bottom-5 right-5 z-50 flex items-center gap-3 px-4 py-2.5 rounded-xl bg-slate-900/95 border border-sky-400/60 text-white text-xs font-bold shadow-2xl backdrop-blur-md"
+          className="no-print fixed bottom-[calc(var(--pg-dock-height,110px)+12px)] md:bottom-5 right-3 md:right-5 left-3 md:left-auto z-50 flex items-center justify-between md:justify-start gap-3 px-4 py-2.5 rounded-xl bg-slate-900/95 border border-sky-400/60 text-white text-xs font-bold shadow-2xl backdrop-blur-md"
         >
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
           <span className="text-slate-100">{toastMessage}</span>

@@ -36,12 +36,18 @@ import { Star, Check, X, RotateCcw } from 'lucide-react';
 import { validateSameFretVoiceLeadingPivot } from '../../utils/ProceduralQuizEngine';
 import {
   TrainerGripDifficultyLevel,
+  TrainerIntervalDifficultyLevel,
+  computeCopedentFingerprint,
   generateGripChordIdCandidates,
+  generateNameThatIntervalCandidates,
   generateViableSameFretPivotCandidates,
   validateGripChordAnswer,
-  getQualitiesForDifficulty
+  validateTrainerIntervalAnswer,
+  getQualitiesForDifficulty,
+  INTERVAL_TYPE_WHEEL_ITEMS
 } from '../../utils/trainerGripEngine';
 import { TrainerChordWheelsDeck } from '../TrainerChordWheelsDeck';
+import { TrainerIntervalWheelsDeck } from '../TrainerIntervalWheelsDeck';
 import { NotationSystemId } from '../../utils/earTrainingCurriculumEngine';
 import { TrainerEarModeWorkspace } from '../TrainerEarModeWorkspace';
 
@@ -110,6 +116,16 @@ export const TRAINER_MODULES_META: {
     badge: 'Applied Steel • Tier 2',
     sourceMode: 'Animated Pedal & Knee Lever Bay',
     desc: 'Click the animated pedal or knee lever toggle directly in the Pedal Bay (pull functions masked) that performs the requested string raise or lower'
+  },
+  {
+    id: 'name-that-interval',
+    curriculumGroup: 'pedal_steel_applied',
+    category: 'harmony',
+    label: '📐 Name That Interval (2-Node & Band Context)',
+    shortLabel: '📐 Name That Interval',
+    badge: 'Applied Steel • Tier 2',
+    sourceMode: '2-Node Fretboard + Interval & Quality Wheels',
+    desc: 'Inspect two highlighted nodes on two different strings (or against a band chord [X]) and identify the Interval Type & Quality via the Dual Interval Wheels'
   },
   {
     id: 'grip-anatomy',
@@ -565,25 +581,55 @@ const HARMONY_ROLE_BOARD_OPTIONS = [
   'Major 9th'
 ];
 
-const STAFF_SIGHTREAD_BOARD_POSITIONS: {
+/**
+ * Dynamically builds staff sight-reading fretboard positions specific to the active
+ * neck (`psg.notes`) and active copedent (`psg.allMechanisms` & `psg.pedals`).
+ */
+function buildDynamicStaffSightreadPositions(
+  psg: PedalSteelGuitar,
+  maxFret: number
+): {
   strIdx: number;
   fret: number;
   mech: string | null;
   label: string;
-}[] = [
-  { strIdx: 7, fret: 0, mech: null, label: 'String 8 • Fret 0 (Open)' },
-  { strIdx: 5, fret: 0, mech: null, label: 'String 6 • Fret 0 (Open)' },
-  { strIdx: 4, fret: 0, mech: null, label: 'String 5 • Fret 0 (Open)' },
-  { strIdx: 4, fret: 0, mech: 'A', label: 'String 5 • Fret 0 (+A)' },
-  { strIdx: 3, fret: 0, mech: null, label: 'String 4 • Fret 0 (Open)' },
-  { strIdx: 2, fret: 0, mech: 'B', label: 'String 3 • Fret 0 (+B)' },
-  { strIdx: 4, fret: 3, mech: null, label: 'String 5 • Fret 3 (Open)' },
-  { strIdx: 3, fret: 3, mech: null, label: 'String 4 • Fret 3 (Open)' },
-  { strIdx: 4, fret: 5, mech: null, label: 'String 5 • Fret 5 (Open)' },
-  { strIdx: 3, fret: 7, mech: null, label: 'String 4 • Fret 7 (Open)' },
-  { strIdx: 4, fret: 8, mech: 'A', label: 'String 5 • Fret 8 (+A)' },
-  { strIdx: 5, fret: 10, mech: 'B', label: 'String 6 • Fret 10 (+B)' }
-];
+}[] {
+  const numStrings = psg.notes.length;
+  const activeMechs = psg.allMechanisms.filter(m => psg.pedals[m]?.some(v => v !== 0));
+  const candidateStrings = [7, 5, 4, 3, 2, 1].filter(s => s < numStrings);
+  const candidateFrets = [0, 3, 5, 7, 8, 10].filter(f => f <= maxFret);
+
+  const positions: {
+    strIdx: number;
+    fret: number;
+    mech: string | null;
+    label: string;
+  }[] = [];
+  const seenLabels = new Set<string>();
+
+  for (const f of candidateFrets) {
+    for (const sIdx of candidateStrings) {
+      if (positions.length >= 12) break;
+      const openLabel = `String ${sIdx + 1} • Fret ${f} (Open)`;
+      if (!seenLabels.has(openLabel)) {
+        seenLabels.add(openLabel);
+        positions.push({ strIdx: sIdx, fret: f, mech: null, label: openLabel });
+      }
+      // Also add a copedent-specific pull on this string if one exists on the active neck
+      const pullingMech = activeMechs.find(m => (psg.pedals[m]?.[sIdx] || 0) !== 0);
+      if (pullingMech && (f === 0 || f === 3 || f === 8 || f === 10) && positions.length < 12) {
+        const cleanMech = pullingMech.replace('_Half', ' ½').replace('_Full', ' Full');
+        const mechLabel = `String ${sIdx + 1} • Fret ${f} (+${cleanMech})`;
+        if (!seenLabels.has(mechLabel)) {
+          seenLabels.add(mechLabel);
+          positions.push({ strIdx: sIdx, fret: f, mech: pullingMech, label: mechLabel });
+        }
+      }
+    }
+  }
+
+  return positions;
+}
 
 /**
  * Cadential Priming sequence builder.
@@ -703,6 +749,7 @@ export function buildSessionQuestionQueue(
     earTonicKey: string;
     maxFret: number;
     gripDifficulty?: TrainerGripDifficultyLevel;
+    intervalVariantMode?: 'both' | 'dyad' | 'band_chord';
     failedSignatures?: Set<string>;
     encounteredSignatures?: Set<string>;
   }
@@ -714,11 +761,13 @@ export function buildSessionQuestionQueue(
     earTonicKey,
     maxFret,
     gripDifficulty = 2,
+    intervalVariantMode = 'both',
     failedSignatures = new Set<string>(),
     encounteredSignatures = new Set<string>()
   } = params;
 
   const activeMods = allowedMods.length > 0 ? allowedMods : ALL_MODULE_IDS;
+  const copedentFp = computeCopedentFingerprint(psg, currentNeck);
   const activeMechsPool = psg.allMechanisms
     .filter(m => psg.pedals[m]?.some(v => v !== 0))
     .map(m => m.replace('_Half', ' ½').replace('_Full', ' Full'));
@@ -1047,11 +1096,12 @@ export function buildSessionQuestionQueue(
       });
     } else if (mod === 'note-radar') {
       const fretsToSample = [0, 3, 5, 7, 8, 10, 12].filter(f => f <= maxFret);
-      for (let sIdx = 0; sIdx < Math.min(10, psg.notes.length); sIdx++) {
+      for (let sIdx = 0; sIdx < psg.notes.length; sIdx++) {
+        const stringPullMechs = rawActiveMechs.filter(m => (psg.pedals[m]?.[sIdx] || 0) !== 0);
         for (const f of fretsToSample) {
           const chosenMech =
-            rawActiveMechs.length > 0 && (sIdx + f) % 2 === 1
-              ? rawActiveMechs[(sIdx + f) % rawActiveMechs.length]
+            stringPullMechs.length > 0 && (sIdx + f) % 2 === 1
+              ? stringPullMechs[(sIdx + f) % stringPullMechs.length]
               : null;
           const tempPsg = psg.getCopy();
           tempPsg.applyActuatedState(chosenMech ? { [chosenMech]: true } : {});
@@ -1064,7 +1114,7 @@ export function buildSessionQuestionQueue(
           allCandidates.push({
             module: '📍 Fretboard Note Radar',
             moduleId: 'note-radar',
-            signatureKey: `note-radar:S${sIdx + 1}:F${f}:${chosenMech || 'open'}`,
+            signatureKey: `note-radar:${copedentFp}:S${sIdx + 1}:F${f}:${chosenMech || 'open'}`,
             boardType: 'chromatic',
             category: 'fretboard',
             type: 'chromatic-pad',
@@ -1075,18 +1125,19 @@ export function buildSessionQuestionQueue(
             requiredMechs: chosenMech ? [chosenMech] : [],
             answer: ansNote,
             options: [...CHROMATIC_SHARP],
-            explanation: `String ${sIdx + 1} at Fret ${f} (${mechShort}) sounds ${cellD.note!.getNameWithOctave()}.`,
+            explanation: `On ${currentNeck.toUpperCase()}, String ${sIdx + 1} at Fret ${f} (${mechShort}) sounds ${cellD.note!.getNameWithOctave()}.`,
             previewNote: cellD.note!,
             previewStartNote: cellD.openFretNote!
           });
         }
       }
     } else if (mod === 'string-target') {
-      for (let sIdx = 0; sIdx < Math.min(10, psg.notes.length); sIdx++) {
+      for (let sIdx = 0; sIdx < psg.notes.length; sIdx++) {
+        const stringPullMechs = rawActiveMechs.filter(m => (psg.pedals[m]?.[sIdx] || 0) !== 0);
         for (const targetFret of [0, 2, 3, 5, 7, 8, 10, 12]) {
           const chosenMech =
-            rawActiveMechs.length > 0 && targetFret % 3 === 1
-              ? rawActiveMechs[sIdx % rawActiveMechs.length]
+            stringPullMechs.length > 0 && targetFret % 3 === 1
+              ? stringPullMechs[sIdx % stringPullMechs.length]
               : null;
           const tempPsg = psg.getCopy();
           tempPsg.applyActuatedState(chosenMech ? { [chosenMech]: true } : {});
@@ -1099,7 +1150,7 @@ export function buildSessionQuestionQueue(
           allCandidates.push({
             module: '🎯 String Target Finder',
             moduleId: 'string-target',
-            signatureKey: `string-target:S${sIdx + 1}:${targetName}:${chosenMech || 'open'}`,
+            signatureKey: `string-target:${copedentFp}:S${sIdx + 1}:${targetName}:${chosenMech || 'open'}`,
             boardType: 'fretboard-click',
             category: 'fretboard',
             type: 'fretboard-click',
@@ -1111,7 +1162,7 @@ export function buildSessionQuestionQueue(
             requiredMechs: chosenMech ? [chosenMech] : [],
             answer: `Fret ${targetFret}`,
             options: Array.from({ length: 13 }, (_, f) => `Fret ${f}`),
-            explanation: `On String ${sIdx + 1} (${mechShort}), ${targetName} is located at Fret ${targetFret}.`,
+            explanation: `On ${currentNeck.toUpperCase()} String ${sIdx + 1} (${mechShort}), ${targetName} is located at Fret ${targetFret}.`,
             previewNote: targetCell.note!
           });
         }
@@ -1130,7 +1181,7 @@ export function buildSessionQuestionQueue(
           allCandidates.push({
             module: '⚙️ Copedent Changer & Split Mechanics',
             moduleId: 'copedent-mech',
-            signatureKey: `copedent-mech:${targetMech}:S${targetStrIdx + 1}`,
+            signatureKey: `copedent-mech:${copedentFp}:${targetMech}:S${targetStrIdx + 1}`,
             boardType: 'copedent-mech',
             category: 'copedent',
             type: 'mc',
@@ -1138,13 +1189,60 @@ export function buildSessionQuestionQueue(
             targetFret: 0,
             mechKey: targetMech,
             requiredMechs: [targetMech],
-            prompt: `Which Pedal or Lever ${dirWord} String ${targetStrIdx + 1} (${openNote.getName()} → ${bentNote.getName()})?`,
+            prompt: `Which ${currentNeck.toUpperCase()} Pedal or Lever ${dirWord} String ${targetStrIdx + 1} (${openNote.getName()} → ${bentNote.getName()})?`,
             answer: cleanMech,
             options: activeMechsPool,
-            explanation: `${cleanMech} ${dirWord} String ${targetStrIdx + 1} (${openNote.getNameWithOctave()} → ${bentNote.getNameWithOctave()}).`,
+            explanation: `On ${currentNeck.toUpperCase()}, ${cleanMech} ${dirWord} String ${targetStrIdx + 1} (${openNote.getNameWithOctave()} → ${bentNote.getNameWithOctave()}).`,
             previewNote: bentNote,
             previewStartNote: openNote
           });
+        });
+      });
+    } else if (mod === 'name-that-interval') {
+      const intervalCandidates = generateNameThatIntervalCandidates({
+        psg,
+        currentNeck,
+        difficulty: gripDifficulty as TrainerIntervalDifficultyLevel,
+        maxFret,
+        variantMode: intervalVariantMode
+      });
+      const fallbackIntervalOptions = INTERVAL_TYPE_WHEEL_ITEMS.slice(0, 8).map(
+        it => `${it.defaultQuality === 'P' ? 'Perfect' : 'Major'} ${it.wheelLabel}`
+      );
+
+      intervalCandidates.forEach(cand => {
+        const dyadSequenceNotes = [
+          { midi: cand.nodeA.midi, delaySec: 0, durationSec: 0.95 },
+          { midi: cand.nodeB.midi, delaySec: 0.04, durationSec: 0.95 },
+          { midi: cand.nodeA.midi, delaySec: 0.65, durationSec: 0.5 },
+          { midi: cand.nodeB.midi, delaySec: 1.05, durationSec: 0.65 }
+        ];
+
+        allCandidates.push({
+          module: '📐 Name That Interval (2-Node & Band Context)',
+          moduleId: 'name-that-interval',
+          signatureKey: cand.signatureKey,
+          boardType: 'interval-wheels',
+          category: 'harmony',
+          type: 'name-that-interval',
+          prompt: cand.prompt,
+          targetFret: cand.centerFret,
+          requiredMechs: cand.mechList,
+          intervalDifficulty: cand.difficulty,
+          intervalVariant: cand.variant,
+          bandChordSymbol: cand.bandChordSymbol,
+          bandChordRoot: cand.bandChordRoot,
+          bandChordQuality: cand.bandChordQuality,
+          bandChordNotesData: cand.bandChordNotesData,
+          bandChordMask: cand.bandChordMask,
+          intervalNodeA: cand.nodeA,
+          intervalNodeB: cand.nodeB,
+          intervalSemitones: cand.semitones,
+          acceptedIntervalIdentities: cand.acceptedIdentities,
+          answer: cand.targetDisplaySymbol,
+          options: fallbackIntervalOptions,
+          explanation: cand.explanation,
+          earSequenceNotes: dyadSequenceNotes
         });
       });
     } else if (mod === 'grip-anatomy') {
@@ -1163,7 +1261,7 @@ export function buildSessionQuestionQueue(
             allCandidates.push({
               module: '🧩 Grip Voicing Anatomy',
               moduleId: 'grip-anatomy',
-              signatureKey: `grip-anatomy:${chord.name}:F${g.fret}:S${targetS + 1}`,
+              signatureKey: `grip-anatomy:${copedentFp}:${chord.name}:F${g.fret}:S${targetS + 1}`,
               boardType: 'harmony-role',
               category: 'harmony',
               type: 'grip-diagram',
@@ -1174,7 +1272,7 @@ export function buildSessionQuestionQueue(
               requiredMechs: g.mechList || [],
               answer: ansName,
               options: HARMONY_ROLE_BOARD_OPTIONS,
-              explanation: `At Fret ${g.fret} (${g.mechLabel}), String ${targetS + 1} sounds ${
+              explanation: `On ${currentNeck.toUpperCase()} at Fret ${g.fret} (${g.mechLabel}), String ${targetS + 1} sounds ${
                 g.notesData?.[targetS]?.note?.getNameWithOctave() || ''
               }, which is the ${ansName} (${roleCode}) of ${chord.name}.`,
               strumNotesData: g.notesData,
@@ -1191,7 +1289,7 @@ export function buildSessionQuestionQueue(
         maxFret
       });
       const wheelQualOptions = getQualitiesForDifficulty(gripDifficulty, true).map(
-        q => `C ${q.wedgeLabel}`
+        q => `C ${q.wheelLabel}`
       );
       const fallbackOptions =
         wheelQualOptions.length >= 6
@@ -1264,8 +1362,9 @@ export function buildSessionQuestionQueue(
         });
       });
     } else if (mod === 'staff-sightread') {
-      const allPosOptions = STAFF_SIGHTREAD_BOARD_POSITIONS.map(p => p.label);
-      STAFF_SIGHTREAD_BOARD_POSITIONS.forEach((pos, idx) => {
+      const dynamicPositions = buildDynamicStaffSightreadPositions(psg, maxFret);
+      const allPosOptions = dynamicPositions.map(p => p.label);
+      dynamicPositions.forEach((pos, idx) => {
         if (pos.strIdx >= psg.notes.length) return;
         const hasMech = Boolean(pos.mech && rawActiveMechs.includes(pos.mech));
         const tempPsg = psg.getCopy();
@@ -1293,7 +1392,7 @@ export function buildSessionQuestionQueue(
         allCandidates.push({
           module: '🎼 Standard Staff to Pedal Steel Tab',
           moduleId: 'staff-sightread',
-          signatureKey: `staff-sightread:${pos.label}:${idx}`,
+          signatureKey: `staff-sightread:${copedentFp}:${pos.label}:${idx}`,
           boardType: 'staff-position',
           category: 'notation',
           type: 'staff-sightread',
@@ -1305,7 +1404,7 @@ export function buildSessionQuestionQueue(
           prompt: `Sight-Read the Engraved Staff Note on ${currentNeck.toUpperCase()} (#${idx + 1})`,
           answer: pos.label,
           options: allPosOptions,
-          explanation: `The engraved note is ${targetNote.getNameWithOctave()} (MIDI ${targetNote.num}), played at ${pos.label}.`,
+          explanation: `On ${currentNeck.toUpperCase()}, the engraved note is ${targetNote.getNameWithOctave()} (MIDI ${targetNote.num}), played at ${pos.label}.`,
           previewNote: targetNote,
           staffSteps,
           staffClef: 'grand'
@@ -1425,6 +1524,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   >('levels');
   const [sessionFormat, setSessionFormat] = React.useState<'standard' | 'blitz'>('standard');
   const [gripDifficulty, setGripDifficulty] = React.useState<TrainerGripDifficultyLevel>(2);
+  const [intervalVariantMode, setIntervalVariantMode] = React.useState<'both' | 'dyad' | 'band_chord'>('both');
 
   // Studio Timbre, Auto-Rotate, Sustain Mode & International Notation State
   const [selectedTimbre, setSelectedTimbre] = React.useState<TimbreProfileId>(
@@ -1605,6 +1705,22 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         offsetSec = cad.totalDurationSec + 0.12;
       }
 
+      if (q.moduleId === 'name-that-interval') {
+        if (q.intervalVariant === 'band_chord' && q.bandChordNotesData) {
+          onStrumGrip(q.bandChordNotesData, q.bandChordMask);
+          offsetSec += 0.55;
+        }
+        if (q.earSequenceNotes && q.earSequenceNotes.length > 0) {
+          q.earSequenceNotes.forEach(item => {
+            soundEngine.playNote(new Note(item.midi), {
+              delay: offsetSec + item.delaySec,
+              duration: item.durationSec || 0.65
+            });
+          });
+          return;
+        }
+      }
+
       if (q.earSequenceNotes && q.earSequenceNotes.length > 0) {
         q.earSequenceNotes.forEach(item => {
           soundEngine.playNote(new Note(item.midi), {
@@ -1676,9 +1792,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         return [appliedCategoryFilter];
       }
       if (level === 1) return ['note-radar', 'string-target'];
-      if (level === 2) return ['copedent-mech'];
+      if (level === 2) return ['copedent-mech', 'name-that-interval'];
       if (level === 3) return ['grip-anatomy', 'grip-chord-id', 'staff-sightread'];
-      return ['pedal-pivot', 'grip-chord-id', 'copedent-mech', 'grip-anatomy', 'staff-sightread'];
+      return ['pedal-pivot', 'name-that-interval', 'grip-chord-id', 'copedent-mech', 'grip-anatomy', 'staff-sightread'];
     }
     if (mode === 'custom') {
       return selectedMods.length > 0 ? selectedMods : ALL_MODULE_IDS;
@@ -1724,6 +1840,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
             earTonicKey,
             maxFret,
             gripDifficulty,
+            intervalVariantMode,
             failedSignatures: failedSignaturesRef.current,
             encounteredSignatures: encounteredSignaturesRef.current
           });
@@ -1735,6 +1852,52 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     setQuestions(queue);
     setSessionActive(true);
   };
+
+  // Rebuild active Applied Steel question queue automatically if user changes Neck (C6/E9/U12) or Copedent mid-session
+  const activeCopedentFp = React.useMemo(
+    () => computeCopedentFingerprint(psg, currentNeck),
+    [psg, currentNeck]
+  );
+  const lastSessionFpRef = React.useRef<string>(activeCopedentFp);
+
+  React.useEffect(() => {
+    if (lastSessionFpRef.current === activeCopedentFp) return;
+    lastSessionFpRef.current = activeCopedentFp;
+    if (!sessionActive) return;
+
+    const allowedMods = resolveAllowedModules();
+    const isBlitz = sessionFormat === 'blitz';
+    const targetCount = isBlitz ? 40 : questionCount;
+    const rebuiltQueue = buildSessionQuestionQueue(targetCount, {
+      allowedMods,
+      psg,
+      currentNeck,
+      earTonicKey,
+      maxFret: fretRange,
+      gripDifficulty,
+      intervalVariantMode,
+      failedSignatures: failedSignaturesRef.current,
+      encounteredSignatures: encounteredSignaturesRef.current
+    });
+    setQuestions(rebuiltQueue);
+    setCurrentIdx(0);
+    setAnsweredCurrent(false);
+    setLastFeedback(null);
+    setUserEngagedMechs({});
+    setUserClickedCell(null);
+  }, [
+    activeCopedentFp,
+    sessionActive,
+    resolveAllowedModules,
+    sessionFormat,
+    questionCount,
+    psg,
+    currentNeck,
+    earTonicKey,
+    fretRange,
+    gripDifficulty,
+    intervalVariantMode
+  ]);
 
   React.useEffect(() => {
     setUserEngagedMechs({});
@@ -1858,6 +2021,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         soundEngine.scheduleTimeout(() => {
           onStrumGrip(q.strumNotesData!, q.strumMask);
         }, 550);
+      } else if (q.moduleId === 'name-that-interval' && q.earSequenceNotes) {
+        playQuestionAudio(q);
       } else if (q.previewNote) {
         onAuditionNote(q.previewNote);
       } else if (q.strumNotesData) {
@@ -1877,6 +2042,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           earTonicKey,
           maxFret: fretRange,
           gripDifficulty,
+          intervalVariantMode,
           failedSignatures: failedSignaturesRef.current,
           encounteredSignatures: encounteredSignaturesRef.current
         });
@@ -2303,6 +2469,73 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       return;
     }
 
+    // 5B. NAME THAT INTERVAL (TWO-NODE DYAD & BAND CHORD CONTEXT)
+    if (modId === 'name-that-interval' && currentQ.intervalNodeA && currentQ.intervalNodeB) {
+      const nodeA = currentQ.intervalNodeA;
+      const nodeB = currentQ.intervalNodeB;
+      const actMap: Record<string, boolean> = {};
+      (currentQ.requiredMechs || []).forEach(m => {
+        actMap[m] = true;
+      });
+
+      const activeIndices = [nodeA.stringIdx, nodeB.stringIdx];
+      const isBandContext = currentQ.intervalVariant === 'band_chord' && Boolean(currentQ.bandChordSymbol);
+      const centerFret = currentQ.targetFret ?? Math.round((nodeA.fret + nodeB.fret) / 2);
+
+      const badges: QuizFretboardCellBadge[] = [
+        {
+          stringIdx: nodeA.stringIdx,
+          fret: nodeA.fret,
+          label: answeredCurrent
+            ? `✓ ${nodeA.noteName}${isBandContext ? ' (Root)' : ''}`
+            : isBandContext
+            ? `🎸 ${currentQ.bandChordRoot || 'ROOT'} (S${nodeA.stringIdx + 1})`
+            : `● NODE 1 (S${nodeA.stringIdx + 1})`,
+          variant: answeredCurrent
+            ? isCorrect
+              ? 'quiz-correct'
+              : 'quiz-grip'
+            : isBandContext
+            ? 'quiz-grip'
+            : 'quiz-target'
+        },
+        {
+          stringIdx: nodeB.stringIdx,
+          fret: nodeB.fret,
+          label: answeredCurrent
+            ? `✓ ${nodeB.noteName} (${currentQ.answer})`
+            : `? NODE 2 (S${nodeB.stringIdx + 1})`,
+          variant: answeredCurrent
+            ? isCorrect
+              ? 'quiz-correct'
+              : 'quiz-wrong'
+            : 'quiz-target'
+        }
+      ];
+
+      onSyncQuizNeckState({
+        actuated: actMap,
+        highlightedFret: centerFret,
+        activeGripOverride: null,
+        quizFretboardConfig: {
+          blindMode: true,
+          isAnswered: answeredCurrent,
+          highlightedStringIdx: nodeB.stringIdx,
+          highlightedStringIndices: activeIndices,
+          dimNonGripStrings: true,
+          activeGripStringIndices: activeIndices,
+          instructionBanner: answeredCurrent
+            ? `✓ Interval = ${currentQ.answer} (${nodeA.noteName} ↔ ${nodeB.noteName})`
+            : isBandContext
+            ? `📐 Band Playing [ ${currentQ.bandChordSymbol} ] — ID Interval: S${nodeA.stringIdx + 1}@F${nodeA.fret} ↔ S${nodeB.stringIdx + 1}@F${nodeB.fret}`
+            : `📐 Name That Interval: S${nodeA.stringIdx + 1}@F${nodeA.fret} ↔ S${nodeB.stringIdx + 1}@F${nodeB.fret}`,
+          cellBadges: badges
+        },
+        quizInteractivePrompt: null
+      });
+      return;
+    }
+
     // 6. SAME-FRET VOICE-LEADING PIVOT (VIABLE 3- & 4-NOTE GRIPS)
     if (modId === 'pedal-pivot') {
       const f = currentQ.targetFret ?? 0;
@@ -2544,6 +2777,34 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
             handleAnswer(
               validation.isCorrect,
               validation.matchedIdentity?.displaySymbol || rawSubmission,
+              q
+            );
+          }}
+        />
+      );
+    }
+
+    // 0B. Dual-Input Interval Type + Quality Wheels Deck for Name That Interval
+    if (q.type === 'name-that-interval' || boardType === 'interval-wheels') {
+      return (
+        <TrainerIntervalWheelsDeck
+          difficulty={(q.intervalDifficulty || gripDifficulty) as TrainerIntervalDifficultyLevel}
+          bandChordSymbol={q.bandChordSymbol}
+          nodeA={q.intervalNodeA}
+          nodeB={q.intervalNodeB}
+          isAnswered={answeredCurrent}
+          isCorrect={lastFeedback?.isCorrect}
+          correctAnswerSymbol={q.answer}
+          acceptedIdentities={q.acceptedIntervalIdentities as any}
+          onAuditionDyad={() => playQuestionAudio(q)}
+          onSubmitIntervalAnswer={rawSubmission => {
+            const validation = validateTrainerIntervalAnswer(
+              rawSubmission,
+              (q.acceptedIntervalIdentities as any) || []
+            );
+            handleAnswer(
+              validation.isCorrect,
+              validation.matchedIdentity?.displayName || rawSubmission,
               q
             );
           }}
@@ -2799,11 +3060,11 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     },
     {
       lvl: 2,
-      tag: 'Tier 2 • Copedent Mechanics',
-      title: 'Animated Pedal & Split Mechanics',
-      desc: 'Identify which pedal or knee lever raises or lowers each string.',
+      tag: 'Tier 2 • Copedent & Intervals',
+      title: 'Copedent Pulls & Name That Interval',
+      desc: 'Identify string raises/lowers and two-node intervals (Lv 1–4 & Band [X] Context) via the Dual Wheels.',
       color: 'border-emerald-500',
-      moduleIds: ['copedent-mech']
+      moduleIds: ['copedent-mech', 'name-that-interval']
     },
     {
       lvl: 3,
@@ -3236,9 +3497,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                 <div
                   data-testid="trainer-grip-difficulty-selector"
                   className="inline-flex items-center rounded-lg bg-slate-950 p-0.5 border border-slate-700 text-[11px]"
-                  title="Chord & Grip Difficulty Level"
+                  title="Applied Steel Difficulty Level (Lv 1: Adjacent/Single Fret • Lv 2: ≤3 Frets & ≤1 Oct • Lv 3: All Strings & ≤3 Frets • Lv 4: All Strings & ±12 Frets)"
                 >
-                  {([1, 2, 3] as TrainerGripDifficultyLevel[]).map(dLvl => (
+                  {([1, 2, 3, 4] as TrainerGripDifficultyLevel[]).map(dLvl => (
                     <button
                       key={dLvl}
                       type="button"
@@ -3251,6 +3512,34 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       }`}
                     >
                       Lv {dLvl}
+                    </button>
+                  ))}
+                </div>
+
+                <div
+                  data-testid="trainer-interval-variant-selector"
+                  className="inline-flex items-center rounded-lg bg-slate-950 p-0.5 border border-slate-700 text-[11px]"
+                  title="Name That Interval Variant Mode: Both, 2-Node Dyad Only, or Band Chord [X] Context"
+                >
+                  {(
+                    [
+                      { id: 'both', label: '📐 Both' },
+                      { id: 'dyad', label: '2-Node' },
+                      { id: 'band_chord', label: '🎸 Band [X]' }
+                    ] as const
+                  ).map(vOpt => (
+                    <button
+                      key={vOpt.id}
+                      type="button"
+                      data-testid={`trainer-interval-variant-${vOpt.id}`}
+                      onClick={() => setIntervalVariantMode(vOpt.id)}
+                      className={`px-2 py-1 rounded font-extrabold cursor-pointer transition-colors ${
+                        intervalVariantMode === vOpt.id
+                          ? 'bg-emerald-500 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {vOpt.label}
                     </button>
                   ))}
                 </div>
@@ -3457,7 +3746,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                         : 'bg-slate-950 text-amber-300 border border-slate-700 hover:border-amber-500/50'
                     }`}
                   >
-                    All 7 Applied Steel Drills Mix
+                    All {APPLIED_STUDIES_MODULE_IDS.length} Applied Steel Drills Mix
                   </button>
                 </div>
 
@@ -3623,7 +3912,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                           onClick={() => setSelectedMods(APPLIED_STUDIES_MODULE_IDS)}
                           className="px-2.5 py-1 rounded bg-sky-950/60 border border-sky-500/40 text-sky-300 hover:text-white font-semibold cursor-pointer"
                         >
-                          All 7 Applied Steel ({APPLIED_STUDIES_MODULE_IDS.length})
+                          All {APPLIED_STUDIES_MODULE_IDS.length} Applied Steel ({APPLIED_STUDIES_MODULE_IDS.length})
                         </button>
                         <button
                           type="button"

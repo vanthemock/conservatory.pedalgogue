@@ -814,53 +814,55 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
   };
 
   if (isMobileMode) {
-    if (sectionFilter === 'roles_tuning_only') {
+    if (
+      sectionFilter === 'roles_tuning_only' ||
+      activeMode === 'nnschart' ||
+      activeMode === 'righthand'
+    ) {
       return null;
     }
-    const isCoreHarmonyMode = activeMode === 'chords' || activeMode === 'scales' || activeMode === 'gripanalyzer';
-    const effectiveBay =
-      mobileActiveBay === 'none' && isCoreHarmonyMode ? '1' : mobileActiveBay;
+    const effectiveBay = mobileActiveBay;
     const toggleBay = (bay: '1' | '2' | '3') => {
       onMobileActiveBayChange(effectiveBay === bay ? 'none' : bay);
     };
     return (
-      <div className="space-y-2" data-testid="mobile-three-bay-drawer-bar">
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950/95 border border-slate-800 font-mono text-[11px]">
+      <div className="space-y-1.5" data-testid="mobile-three-bay-drawer-bar">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950/95 border border-slate-800 font-mono text-[10.5px]">
           <button
             type="button"
             data-testid="mobile-bay-tab-1"
             onClick={() => toggleBay('1')}
-            className={`min-h-[42px] px-2 py-1.5 rounded-lg font-bold transition-colors cursor-pointer truncate ${
+            className={`min-h-[34px] px-2 py-1 rounded-lg font-bold transition-colors cursor-pointer truncate ${
               effectiveBay === '1'
                 ? 'bg-sky-600 text-white shadow-xs'
                 : 'bg-slate-900/70 text-slate-300 hover:text-white'
             }`}
           >
-            1. Harmony &amp; Root
+            1. Harmony &amp; Root {effectiveBay === '1' ? '▴' : '▾'}
           </button>
           <button
             type="button"
             data-testid="mobile-bay-tab-2"
             onClick={() => toggleBay('2')}
-            className={`min-h-[42px] px-2 py-1.5 rounded-lg font-bold transition-colors cursor-pointer truncate ${
+            className={`min-h-[34px] px-2 py-1 rounded-lg font-bold transition-colors cursor-pointer truncate ${
               effectiveBay === '2'
                 ? 'bg-amber-500 text-slate-950 shadow-xs'
                 : 'bg-slate-900/70 text-slate-300 hover:text-white'
             }`}
           >
-            2. Copedent ({activeMechs.length})
+            2. Copedent ({activeMechs.length}) {effectiveBay === '2' ? '▴' : '▾'}
           </button>
           <button
             type="button"
             data-testid="mobile-bay-tab-3"
             onClick={() => toggleBay('3')}
-            className={`min-h-[42px] px-2 py-1.5 rounded-lg font-bold transition-colors cursor-pointer truncate ${
+            className={`min-h-[34px] px-2 py-1 rounded-lg font-bold transition-colors cursor-pointer truncate ${
               effectiveBay === '3'
                 ? 'bg-emerald-600 text-white shadow-xs'
                 : 'bg-slate-900/70 text-slate-300 hover:text-white'
             }`}
           >
-            3. Tuning &amp; Roles
+            3. Tuning &amp; Roles {effectiveBay === '3' ? '▴' : '▾'}
           </button>
         </div>
 
