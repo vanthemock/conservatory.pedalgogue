@@ -95,6 +95,7 @@ const STORAGE_KEY_MARKER = 'pedalgogue_marker_style_v1';
 const STORAGE_KEY_TAB = 'pedalgogue_tabwriter_v1';
 const STORAGE_KEY_TUTORIAL = 'psg_tutorial_dismissed_v1';
 const STORAGE_KEY_DENSITY = 'pedalgogue_density_v1';
+const STORAGE_KEY_SLIM_NECK = 'pedalgogue_slim_neck';
 
 function loadStoredCopedent(neck: NeckType, fallback: CopedentData): CopedentData {
   try {
@@ -225,6 +226,13 @@ export default function App() {
   });
   const [showPipelineBar, setShowPipelineBar] = React.useState<boolean>(true);
   const [isFretboardCollapsed, setIsFretboardCollapsed] = React.useState<boolean>(false);
+  const [isSlimNeck, setIsSlimNeck] = React.useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_SLIM_NECK);
+      if (raw !== null) return raw === '1' || raw === 'true';
+    } catch (e) {}
+    return false;
+  });
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   const [toastAction, setToastAction] = React.useState<{
     label: string;
@@ -239,7 +247,7 @@ export default function App() {
   React.useEffect(() => {
     const rec = getRecommendedLayoutForMode(activeMode, densityMode);
     setIsFretboardCollapsed(
-      activeMode === 'righthand' || activeMode === 'quiz' ? true : rec.fretboardCollapsed
+      activeMode === 'righthand' ? true : rec.fretboardCollapsed
     );
     setConsoleLayoutMode(rec.consoleMode);
   }, [activeMode, densityMode]);
@@ -1135,8 +1143,14 @@ export default function App() {
     const rec = getRecommendedLayoutForMode(mode, densityMode);
     setConsoleLayoutMode(rec.consoleMode);
     setIsFretboardCollapsed(
-      mode === 'righthand' || mode === 'quiz' ? true : rec.fretboardCollapsed
+      mode === 'righthand' ? true : rec.fretboardCollapsed
     );
+    if (mode === 'quiz' || mode === 'tabwriter') {
+      setIsSlimNeck(true);
+      try {
+        localStorage.setItem(STORAGE_KEY_SLIM_NECK, '1');
+      } catch (e) {}
+    }
     if (mode === 'righthand' || mode === 'quiz' || mode === 'nnschart' || mode === 'tabwriter') {
       setMobileActiveBay('none');
     } else if (mode === 'chord' || mode === 'scale') {
@@ -1859,6 +1873,27 @@ export default function App() {
               }
               setHighlightedFret(f);
               if (isReverseLookup) setAnalyzedFret(f);
+
+              // In Grip Lab: play note audio ONLY when selecting a note, never when deselecting an active note
+              if (activeMode === 'gripanalyzer') {
+                const isDeselecting = selectedGripStrings[s] === f;
+                if (!isDeselecting && cellD.note) {
+                  soundEngine.playNote(cellD.note, {
+                    startNote: cellD.openFretNote,
+                    stringIdx: s,
+                    fret: f
+                  });
+                  triggerAudioVisualPulse(450);
+                }
+                setSelectedGripStrings(prev => {
+                  const next = { ...prev };
+                  if (next[s] === f) delete next[s];
+                  else next[s] = f;
+                  return next;
+                });
+                return;
+              }
+
               if (cellD.note) {
                 soundEngine.playNote(cellD.note, {
                   startNote: cellD.openFretNote,
@@ -1896,13 +1931,6 @@ export default function App() {
                 }
               } else if (activeMode === 'nnschart' && chartCommandRef.current) {
                 chartCommandRef.current.toggleVoiceAtCell(s, f);
-              } else if (activeMode === 'gripanalyzer') {
-                setSelectedGripStrings(prev => {
-                  const next = { ...prev };
-                  if (next[s] === f) delete next[s];
-                  else next[s] = f;
-                  return next;
-                });
               } else if (activeMode === 'tabwriter') {
                 if (isTabPlaying) setIsTabPlaying(false);
                 const nextSteps = [...tabWriterState.steps];
@@ -2037,6 +2065,16 @@ export default function App() {
             onPedalToggle={handlePedalToggle}
             onReleaseAllMechs={handleReleaseAllMechs}
             onOpenCopedentStudio={() => setIsCopedentStudioOpen(true)}
+            isSlimNeck={isSlimNeck}
+            onToggleSlimNeck={() => {
+              setIsSlimNeck(prev => {
+                const next = !prev;
+                try {
+                  localStorage.setItem(STORAGE_KEY_SLIM_NECK, next ? '1' : '0');
+                } catch (e) {}
+                return next;
+              });
+            }}
           />
 
           {/* Horizontal Mechanical Pedal & Knee Lever Bay (Hidden on mobile when MobilePedalDock is active, or in Tab Writer where the Inline Changer Strip is docked in the Fretboard) */}

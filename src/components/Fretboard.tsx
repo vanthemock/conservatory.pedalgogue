@@ -69,6 +69,8 @@ interface FretboardProps {
   onPedalToggle?: (mech: string) => void;
   onReleaseAllMechs?: () => void;
   onOpenCopedentStudio?: () => void;
+  isSlimNeck?: boolean;
+  onToggleSlimNeck?: () => void;
 }
 
 export const Fretboard: React.FC<FretboardProps> = ({
@@ -115,7 +117,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
   onSelectPresetKey,
   onPedalToggle,
   onReleaseAllMechs,
-  onOpenCopedentStudio
+  onOpenCopedentStudio,
+  isSlimNeck,
+  onToggleSlimNeck
 }) => {
   const isGripAnalyzer = activeMode === 'gripanalyzer';
   const isProgressionMode = activeMode === 'progression';
@@ -130,7 +134,28 @@ export const Fretboard: React.FC<FretboardProps> = ({
   const sendMenuRef = React.useRef<HTMLDivElement | null>(null);
   const [pluckedCellKey, setPluckedCellKey] = React.useState<string | null>(null);
   const [isStrummingVisual, setIsStrummingVisual] = React.useState<boolean>(false);
-  const [isTabCompactNeck, setIsTabCompactNeck] = React.useState<boolean>(true);
+  const [internalSlimNeck, setInternalSlimNeck] = React.useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem('pedalgogue_slim_neck');
+      if (raw !== null) return raw === '1' || raw === 'true';
+    } catch (e) {}
+    return activeMode === 'tabwriter' || activeMode === 'quiz';
+  });
+
+  const effectiveSlimNeck = isSlimNeck !== undefined ? isSlimNeck : internalSlimNeck;
+  const handleToggleSlimNeck = () => {
+    if (onToggleSlimNeck) {
+      onToggleSlimNeck();
+    } else {
+      setInternalSlimNeck(prev => {
+        const next = !prev;
+        try {
+          localStorage.setItem('pedalgogue_slim_neck', next ? '1' : '0');
+        } catch (e) {}
+        return next;
+      });
+    }
+  };
 
   const rack = React.useMemo(() => buildCopedentMechanicalRack(psg), [psg]);
   const presetsForNeck = React.useMemo(
@@ -403,11 +428,29 @@ export const Fretboard: React.FC<FretboardProps> = ({
     >
       {/* Unified Single-Row Fretboard Action & Navigation Bar */}
       <div className={`flex flex-wrap items-center justify-between gap-2.5 ${isCollapsed ? '' : 'pb-2.5 mb-2.5 border-b border-slate-800'}`}>
-        {/* Left: Neck Title, Bar Fret Stepper & Quick Inlay Landmarks */}
+        {/* Left: Neck Title, Blind Quiz Badge, Bar Fret Stepper & Quick Inlay Landmarks */}
         <div className="flex items-center gap-2 flex-wrap">
           <h2 className="text-sm sm:text-base font-console font-bold text-white tracking-tight whitespace-nowrap">
             {neckTitle}
           </h2>
+
+          {isQuizMode && (
+            <span
+              data-testid="fretboard-blind-quiz-pill"
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[11px] font-extrabold whitespace-nowrap ${
+                quizConfig?.isAnswered
+                  ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
+                  : 'bg-amber-500/20 border-amber-400/60 text-amber-300'
+              }`}
+              title={
+                quizConfig?.isAnswered
+                  ? 'Answer revealed on fretboard'
+                  : 'Note names, interval roles, and pedal pull functions are masked until answered'
+              }
+            >
+              <span>{quizConfig?.isAnswered ? '✓ Revealed' : '🎯 Blind Quiz Mode'}</span>
+            </span>
+          )}
 
           {/* Interactive Bar Position Stepper */}
           <div className="inline-flex items-center rounded-md bg-slate-900 border border-slate-700/80 p-0.5 font-mono text-xs tabular-nums">
@@ -717,22 +760,22 @@ export const Fretboard: React.FC<FretboardProps> = ({
             </button>
           </div>
 
-          {isTabMode && (
-            <button
-              type="button"
-              onClick={() => setIsTabCompactNeck(prev => !prev)}
-              data-testid="fretboard-tab-compact-neck-btn"
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                isTabCompactNeck
-                  ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
-                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
-              }`}
-              title="Toggle Slim Compact Neck density in Tab Writer mode to maximize vertical room for the Score Canvas"
-            >
-              {isTabCompactNeck ? <Maximize2 className="w-3 h-3" /> : <Minimize2 className="w-3 h-3" />}
-              <span>{isTabCompactNeck ? 'Slim Neck' : 'Full Neck'}</span>
-            </button>
-          )}
+          {/* Global Slim Neck Toggle Across All 8 Workstation Modes */}
+          <button
+            type="button"
+            onClick={handleToggleSlimNeck}
+            data-testid="fretboard-slim-neck-btn"
+            aria-pressed={effectiveSlimNeck}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              effectiveSlimNeck
+                ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
+                : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+            }`}
+            title="Toggle Slim Neck compact string row height across all workstation modes"
+          >
+            {effectiveSlimNeck ? <Maximize2 className="w-3 h-3" /> : <Minimize2 className="w-3 h-3" />}
+            <span>↕ Slim Neck</span>
+          </button>
 
           {onToggleCollapsed && (
             <button
@@ -999,35 +1042,6 @@ export const Fretboard: React.FC<FretboardProps> = ({
         </div>
       )}
 
-      {/* Active Quiz Instruction Banner on Main Fretboard */}
-      {quizConfig?.instructionBanner && (
-        <div
-          data-testid="fretboard-quiz-instruction-banner"
-          className={`mb-2 px-3 py-1.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 font-mono text-xs ${
-            quizConfig.isAnswered
-              ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-200'
-              : 'bg-amber-950/35 border-amber-500/45 text-amber-200'
-          }`}
-        >
-          <div className="flex items-center gap-2 flex-wrap">
-            <span
-              className={`px-2 py-0.5 rounded font-extrabold text-[10px] uppercase tracking-wider ${
-                quizConfig.isAnswered
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'bg-amber-500 text-slate-950'
-              }`}
-            >
-              {quizConfig.isAnswered ? 'REVEALED' : isBlindQuiz ? 'BLIND QUIZ MODE' : 'QUIZ NECK'}
-            </span>
-            <span className="font-bold">{quizConfig.instructionBanner}</span>
-          </div>
-          {isBlindQuiz && (
-            <span className="text-[10px] text-slate-400">
-              Note names &amp; pull functions masked until answered
-            </span>
-          )}
-        </div>
-      )}
 
       {/* Main Fretboard Mount */}
       <div
@@ -1288,11 +1302,19 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     ? 'string-pull-anim-release'
                     : '';
 
+                const isNonGripDimmed = Boolean(
+                  quizConfig?.dimNonGripStrings &&
+                    Array.isArray(quizConfig.activeGripStringIndices) &&
+                    !quizConfig.activeGripStringIndices.includes(s)
+                );
+
                 return (
                   <tr
                     key={s}
                     data-testid={`fretboard-row-s${s + 1}`}
-                    className={`border-b border-slate-800/70 transition-colors ${isMuted ? 'opacity-35' : ''} ${
+                    className={`border-b border-slate-800/70 transition-colors ${
+                      isMuted ? 'opacity-35' : isNonGripDimmed ? 'opacity-25' : ''
+                    } ${
                       isTargetStringRow
                         ? 'bg-amber-500/[0.12]'
                         : !isBlindQuiz && isPulled
@@ -1303,7 +1325,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     <th
                       onClick={() => onToggleStringMute(s)}
                       className={`${
-                        isTabMode && isTabCompactNeck ? 'py-0.5' : 'py-1.5'
+                        effectiveSlimNeck ? 'py-0.5' : 'py-1.5'
                       } px-1.5 sticky left-0 z-20 border-r border-slate-800 flex items-center justify-between cursor-pointer transition-colors tabular-nums ${
                         isTargetStringRow
                           ? 'bg-amber-950/90 border-r-amber-500/50'
@@ -1444,7 +1466,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           data-fret={f}
                           data-active-voice={role ? String(role) : undefined}
                           className={`fret-cell ${s >= 5 ? 'wound-string' : ''} ${
-                            isTabMode && isTabCompactNeck ? 'py-0.5' : 'py-1.5'
+                            effectiveSlimNeck ? 'py-0.5' : 'py-1.5'
                           } px-0.5 text-center font-mono cursor-pointer ${wireClass} ${
                             isSlantCell
                               ? 'slant-cell-highlight'
@@ -1459,12 +1481,14 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           {quizBadge ? (
                             <span
                               data-testid={`quiz-badge-s${s + 1}-f${f}`}
-                              className={`note-pill inline-block px-2 py-0.5 rounded text-[10.5px] leading-tight whitespace-nowrap ${badgePillClass}`}
+                              className={`note-pill inline-block ${
+                                effectiveSlimNeck ? 'px-1.5 py-0.2 text-[10px]' : 'px-2 py-0.5 text-[10.5px]'
+                              } rounded leading-tight whitespace-nowrap ${badgePillClass}`}
                             >
                               {quizBadge.label}
                             </span>
                           ) : isBlindQuiz ? (
-                            <span className="note-pill inline-block px-2 py-0.5 rounded font-bold text-[10.5px] leading-tight whitespace-nowrap text-slate-600 hover:text-amber-300">
+                            <span className="note-pill inline-block px-1.5 py-0.2 rounded font-bold text-[10px] leading-tight whitespace-nowrap text-slate-600 hover:text-amber-300">
                               ·
                             </span>
                           ) : isStackedMobilePill ? (
@@ -1487,7 +1511,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           ) : (
                             <span
                               className={`note-pill inline-block ${
-                                isTabMode && isTabCompactNeck
+                                effectiveSlimNeck
                                   ? 'px-1.5 py-0.2 text-[10px]'
                                   : 'px-2 py-0.5 text-[10.5px]'
                               } rounded font-bold leading-tight whitespace-nowrap transition-all ${

@@ -251,6 +251,7 @@ export type AnswerBoardType =
   | 'harmony-role'
   | 'fretboard-click'
   | 'staff-position'
+  | 'grip-chord-wheels'
   | 'concept-board';
 
 export interface QuizAttemptRecord {
@@ -267,6 +268,12 @@ export interface QuizFretboardCellBadge {
   stringIdx: number;
   fret: number;
   label: string;
+  variant?:
+    | 'quiz-target'
+    | 'quiz-grip'
+    | 'quiz-correct'
+    | 'quiz-wrong'
+    | 'quiz-clickable';
   toneClass?:
     | 'quiz-target'
     | 'quiz-grip-member'
@@ -284,6 +291,8 @@ export interface QuizFretboardConfig {
   isAnswered: boolean;
   instructionBanner?: string;
   highlightedStringIdx?: number | null;
+  dimNonGripStrings?: boolean;
+  activeGripStringIndices?: number[];
   cellBadges?: QuizFretboardCellBadge[];
   interactiveCellClick?: boolean;
   interactivePedalBay?: boolean;
@@ -303,7 +312,14 @@ export interface QuizQuestion {
   signatureKey?: string;
   boardType?: AnswerBoardType;
   category?: 'ear' | 'copedent' | 'harmony' | 'notation' | 'fretboard';
-  type: 'mc' | 'grip-diagram' | 'chromatic-pad' | 'fretboard-click' | 'ear' | 'staff-sightread';
+  type:
+    | 'mc'
+    | 'grip-diagram'
+    | 'chromatic-pad'
+    | 'fretboard-click'
+    | 'ear'
+    | 'staff-sightread'
+    | 'grip-chord-id';
   prompt: string;
   subPrompt?: string;
   answer: string;
@@ -318,7 +334,17 @@ export interface QuizQuestion {
   startingMechs?: string[];
   pivotChordRoot?: string;
   pivotChordQuality?: string;
+  startingGrip?: GripCandidate;
   grip?: GripCandidate;
+  gripDifficulty?: 1 | 2 | 3;
+  bassRootNote?: string | null;
+  bassMidi?: number | null;
+  acceptedIdentities?: {
+    root: string;
+    rootPc: number;
+    quality: string;
+    displaySymbol: string;
+  }[];
   previewNote?: NoteLike;
   previewStartNote?: NoteLike;
   strumNotesData?: (NoteCellData | null)[];

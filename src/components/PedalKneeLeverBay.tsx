@@ -613,9 +613,14 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
   React.useEffect(() => {
     if (quizInteractivePrompt?.active) {
       setIsCollapsed(false);
-    } else if (activeMode === 'righthand' || activeMode === 'quiz') {
+    } else if (activeMode === 'righthand') {
       setIsCollapsed(true);
-    } else if (activeMode === 'chord' || activeMode === 'scale' || activeMode === 'gripanalyzer') {
+    } else if (
+      activeMode === 'chord' ||
+      activeMode === 'scale' ||
+      activeMode === 'gripanalyzer' ||
+      activeMode === 'quiz'
+    ) {
       setIsCollapsed(false);
     }
   }, [activeMode, quizInteractivePrompt?.active]);

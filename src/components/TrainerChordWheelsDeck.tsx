@@ -1,0 +1,450 @@
+import React from 'react';
+import { Check, Volume2 } from 'lucide-react';
+import {
+  ALL_TRAINER_QUALITY_SPECS,
+  CIRCLE_OF_FIFTHS_ROOTS,
+  formatTrainerChordSymbol,
+  getQualitiesForDifficulty,
+  GripChordIdentity,
+  parseTrainerChordSymbol,
+  TrainerChordQualityId,
+  TrainerGripDifficultyLevel
+} from '../utils/trainerGripEngine';
+
+interface TrainerChordWheelsDeckProps {
+  difficulty: TrainerGripDifficultyLevel;
+  bassRootNote?: string | null;
+  isAnswered: boolean;
+  isCorrect?: boolean;
+  correctAnswerSymbol: string;
+  acceptedIdentities?: GripChordIdentity[];
+  onSubmitChordAnswer: (submittedSymbol: string) => void;
+  onStrumGrip?: () => void;
+}
+
+/**
+ * Helper to compute an SVG annular sector (wedge) path centered at (cx, cy).
+ * Angle 0 deg is 12 o'clock (top), increasing clockwise.
+ */
+function buildAnnularWedgePath(
+  cx: number,
+  cy: number,
+  innerR: number,
+  outerR: number,
+  startDeg: number,
+  endDeg: number
+): string {
+  const toRad = (deg: number) => ((deg - 90) * Math.PI) / 180;
+  const startRad = toRad(startDeg);
+  const endRad = toRad(endDeg);
+
+  const x1Outer = cx + outerR * Math.cos(startRad);
+  const y1Outer = cy + outerR * Math.sin(startRad);
+  const x2Outer = cx + outerR * Math.cos(endRad);
+  const y2Outer = cy + outerR * Math.sin(endRad);
+
+  const x1Inner = cx + innerR * Math.cos(endRad);
+  const y1Inner = cy + innerR * Math.sin(endRad);
+  const x2Inner = cx + innerR * Math.cos(startRad);
+  const y2Inner = cy + innerR * Math.sin(startRad);
+
+  const span = ((endDeg - startDeg) % 360 + 360) % 360;
+  const largeArc = span > 180 ? 1 : 0;
+
+  return [
+    `M ${x1Outer.toFixed(2)} ${y1Outer.toFixed(2)}`,
+    `A ${outerR} ${outerR} 0 ${largeArc} 1 ${x2Outer.toFixed(2)} ${y2Outer.toFixed(2)}`,
+    `L ${x1Inner.toFixed(2)} ${y1Inner.toFixed(2)}`,
+    `A ${innerR} ${innerR} 0 ${largeArc} 0 ${x2Inner.toFixed(2)} ${y2Inner.toFixed(2)}`,
+    'Z'
+  ].join(' ');
+}
+
+function polarPoint(cx: number, cy: number, r: number, angleDeg: number): { x: number; y: number } {
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  return {
+    x: cx + r * Math.cos(rad),
+    y: cy + r * Math.sin(rad)
+  };
+}
+
+export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
+  difficulty,
+  bassRootNote,
+  isAnswered,
+  isCorrect,
+  correctAnswerSymbol,
+  acceptedIdentities = [],
+  onSubmitChordAnswer,
+  onStrumGrip
+}) => {
+  const [selectedRoot, setSelectedRoot] = React.useState<string>('C');
+  const [selectedQuality, setSelectedQuality] = React.useState<TrainerChordQualityId>('Maj');
+  const [textValue, setTextValue] = React.useState<string>('C Maj');
+  const [includeExtBasicTriads, setIncludeExtBasicTriads] = React.useState<boolean>(true);
+
+  const qualities = React.useMemo(
+    () => getQualitiesForDifficulty(difficulty, includeExtBasicTriads),
+    [difficulty, includeExtBasicTriads]
+  );
+
+  // Reset default selection when question changes or when bassRootNote is provided
+  React.useEffect(() => {
+    if (!isAnswered) {
+      const initRoot = bassRootNote || 'C';
+      const initQual: TrainerChordQualityId = 'Maj';
+      setSelectedRoot(initRoot);
+      setSelectedQuality(initQual);
+      setTextValue(formatTrainerChordSymbol(initRoot, initQual));
+    }
+  }, [isAnswered, bassRootNote, correctAnswerSymbol]);
+
+  const handleSelectRootWedge = (root: string) => {
+    if (isAnswered) return;
+    setSelectedRoot(root);
+    const nextSym = formatTrainerChordSymbol(root, selectedQuality);
+    setTextValue(nextSym);
+  };
+
+  const handleSelectQualityWedge = (qual: TrainerChordQualityId) => {
+    if (isAnswered) return;
+    setSelectedQuality(qual);
+    const nextSym = formatTrainerChordSymbol(selectedRoot, qual);
+    setTextValue(nextSym);
+  };
+
+  const handleTextChange = (raw: string) => {
+    setTextValue(raw);
+    const parsed = parseTrainerChordSymbol(raw);
+    if (parsed) {
+      setSelectedRoot(parsed.root);
+      setSelectedQuality(parsed.quality);
+    }
+  };
+
+  const handleSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (isAnswered) return;
+    const candidate = textValue.trim() || formatTrainerChordSymbol(selectedRoot, selectedQuality);
+    onSubmitChordAnswer(candidate);
+  };
+
+  const cx = 110;
+  const cy = 110;
+  const outerR = 102;
+  const innerR = 42;
+  const labelR = 73;
+
+  const qualityCount = qualities.length;
+  const qualitySweepDeg = 360 / Math.max(1, qualityCount);
+
+  const activeCombinedSymbol = formatTrainerChordSymbol(selectedRoot, selectedQuality);
+  const primaryCorrectParsed = parseTrainerChordSymbol(correctAnswerSymbol);
+
+  return (
+    <div
+      data-testid="full-palette-answer-board"
+      data-board-type="grip-chord-wheels"
+      className="space-y-3"
+    >
+      {/* Top Bar: Direct Text Input + Bass Root Badge + Strum Grip + Submit Button */}
+      <form
+        onSubmit={handleSubmit}
+        className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-wrap items-center justify-between gap-2.5 font-mono text-xs"
+      >
+        <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+          <label
+            htmlFor="trainerChordTextInput"
+            className="text-[11px] font-extrabold uppercase text-sky-400 shrink-0"
+          >
+            ⌨ Chord:
+          </label>
+          <input
+            id="trainerChordTextInput"
+            data-testid="trainer-chord-text-input"
+            type="text"
+            disabled={isAnswered}
+            value={textValue}
+            onChange={e => handleTextChange(e.target.value)}
+            placeholder="Type chord (e.g. FMaj9, Cm7, G7#9) & press Enter"
+            className="flex-1 min-w-[150px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-sky-400 focus:outline-none text-sm font-bold text-white"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {bassRootNote && (
+            <span
+              data-testid="trainer-bass-player-root-badge"
+              className="px-2.5 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/70 text-amber-300 font-extrabold text-xs"
+            >
+              🎸 Bass Root: [ {bassRootNote} ]
+            </span>
+          )}
+
+          {difficulty === 1 && (
+            <button
+              type="button"
+              onClick={() => setIncludeExtBasicTriads(prev => !prev)}
+              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                includeExtBasicTriads
+                  ? 'bg-sky-950/70 border-sky-500/50 text-sky-200'
+                  : 'bg-slate-950 border-slate-800 text-slate-400'
+              }`}
+              title="Toggle optional dim, aug, and sus4 triads on the Basic Quality Wheel"
+            >
+              {includeExtBasicTriads ? '5 Triads (Maj/m/dim/aug/sus4)' : '2 Core Triads (Maj/m)'}
+            </button>
+          )}
+
+          {onStrumGrip && (
+            <button
+              type="button"
+              data-testid="trainer-strum-grip-btn"
+              onClick={onStrumGrip}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-200 font-bold cursor-pointer"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              <span>🔊 Strum Grip</span>
+            </button>
+          )}
+
+          <button
+            type="submit"
+            disabled={isAnswered}
+            data-testid="trainer-submit-chord-btn"
+            className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg font-extrabold text-xs shadow transition-colors ${
+              isAnswered
+                ? isCorrect
+                  ? 'bg-emerald-600 text-white cursor-default'
+                  : 'bg-rose-700 text-white cursor-default'
+                : 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
+            }`}
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>✓ Submit: {textValue.trim() || activeCombinedSymbol} (↵)</span>
+          </button>
+        </div>
+      </form>
+
+      {/* Dual SVG Selector Wheels: Wheel 1 (Root Circle of 5ths) + Wheel 2 (Dynamic Chord Quality Ring) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {/* WHEEL 1: ROOT SELECTOR WHEEL (Circle of Fifths) */}
+        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center">
+          <div className="w-full flex items-center justify-between text-[11px] font-mono text-slate-400 mb-1">
+            <span className="font-bold uppercase text-sky-400">
+              Wheel 1: Root (Circle of 5ths)
+            </span>
+            <span>C @ 12:00 · 5ths ↻ · 4ths ↺</span>
+          </div>
+
+          <svg
+            viewBox="0 0 220 220"
+            className="w-[216px] h-[216px] select-none"
+            role="group"
+            aria-label="Root Note Circle of Fifths Selector Wheel"
+            data-testid="trainer-root-wheel-svg"
+          >
+            {CIRCLE_OF_FIFTHS_ROOTS.map((item, idx) => {
+              const startDeg = item.angleDeg - 15;
+              const endDeg = item.angleDeg + 15;
+              const pathD = buildAnnularWedgePath(cx, cy, innerR, outerR, startDeg, endDeg);
+              const labelPos = polarPoint(cx, cy, labelR, item.angleDeg);
+
+              const isSelected = selectedRoot === item.root;
+              const isCorrectRoot =
+                isAnswered &&
+                (primaryCorrectParsed?.rootPc === item.pitchClass ||
+                  acceptedIdentities.some(id => id.rootPc === item.pitchClass));
+
+              const fill = isCorrectRoot
+                ? '#059669'
+                : isSelected
+                ? isAnswered && !isCorrect
+                  ? '#be123c'
+                  : '#0284c7'
+                : idx % 2 === 0
+                ? '#0f172a'
+                : '#1e293b';
+
+              const stroke = isCorrectRoot
+                ? '#6ee7b7'
+                : isSelected
+                ? '#7dd3fc'
+                : '#334155';
+
+              return (
+                <g
+                  key={item.root}
+                  onClick={() => handleSelectRootWedge(item.root)}
+                  data-testid={`wheel-root-${item.root}`}
+                  className={isAnswered ? 'cursor-default' : 'cursor-pointer hover:opacity-90'}
+                >
+                  <path
+                    d={pathD}
+                    fill={fill}
+                    stroke={stroke}
+                    strokeWidth={isSelected || isCorrectRoot ? '2' : '1.1'}
+                  />
+                  <text
+                    x={labelPos.x.toFixed(1)}
+                    y={labelPos.y.toFixed(1)}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize={item.displayLabel.length > 3 ? '9.5' : '11.5'}
+                    fontFamily="monospace"
+                    fontWeight="800"
+                    fill={isSelected || isCorrectRoot ? '#ffffff' : '#e2e8f0'}
+                  >
+                    {item.displayLabel}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Center Hub Readout */}
+            <circle
+              cx={cx}
+              cy={cy}
+              r={innerR - 3}
+              fill="#020617"
+              stroke="#38bdf8"
+              strokeWidth="1.5"
+            />
+            <text
+              x={cx}
+              y={cy - 7}
+              textAnchor="middle"
+              fontSize="8.5"
+              fontFamily="monospace"
+              fontWeight="700"
+              fill="#94a3b8"
+            >
+              ROOT
+            </text>
+            <text
+              x={cx}
+              y={cy + 9}
+              textAnchor="middle"
+              fontSize="15"
+              fontFamily="monospace"
+              fontWeight="900"
+              fill="#38bdf8"
+              data-testid="wheel-root-hub-readout"
+            >
+              {selectedRoot}
+            </text>
+          </svg>
+        </div>
+
+        {/* WHEEL 2: CHORD QUALITY WHEEL (Dynamic Difficulty-Scoped Ring) */}
+        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center">
+          <div className="w-full flex items-center justify-between text-[11px] font-mono text-slate-400 mb-1">
+            <span className="font-bold uppercase text-amber-400">
+              Wheel 2: Chord Quality ({qualityCount} Wedges)
+            </span>
+            <span>Level {difficulty} Palette</span>
+          </div>
+
+          <svg
+            viewBox="0 0 220 220"
+            className="w-[216px] h-[216px] select-none"
+            role="group"
+            aria-label="Chord Quality Selector Wheel"
+            data-testid="trainer-quality-wheel-svg"
+          >
+            {qualities.map((qItem, idx) => {
+              const centerDeg = idx * qualitySweepDeg;
+              const startDeg = centerDeg - qualitySweepDeg / 2;
+              const endDeg = centerDeg + qualitySweepDeg / 2;
+              const pathD = buildAnnularWedgePath(cx, cy, innerR, outerR, startDeg, endDeg);
+              const labelPos = polarPoint(cx, cy, labelR, centerDeg);
+
+              const isSelected = selectedQuality === qItem.id;
+              const isCorrectQual =
+                isAnswered &&
+                (primaryCorrectParsed?.quality === qItem.id ||
+                  acceptedIdentities.some(id => id.quality === qItem.id));
+
+              const fill = isCorrectQual
+                ? '#059669'
+                : isSelected
+                ? isAnswered && !isCorrect
+                  ? '#be123c'
+                  : '#d97706'
+                : idx % 2 === 0
+                ? '#0f172a'
+                : '#1e293b';
+
+              const stroke = isCorrectQual
+                ? '#6ee7b7'
+                : isSelected
+                ? '#fde68a'
+                : '#334155';
+
+              return (
+                <g
+                  key={qItem.id}
+                  onClick={() => handleSelectQualityWedge(qItem.id)}
+                  data-testid={`wheel-quality-${qItem.id}`}
+                  className={isAnswered ? 'cursor-default' : 'cursor-pointer hover:opacity-90'}
+                >
+                  <path
+                    d={pathD}
+                    fill={fill}
+                    stroke={stroke}
+                    strokeWidth={isSelected || isCorrectQual ? '2' : '1.1'}
+                  />
+                  <text
+                    x={labelPos.x.toFixed(1)}
+                    y={labelPos.y.toFixed(1)}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize={qualityCount >= 14 ? '9.5' : '11'}
+                    fontFamily="monospace"
+                    fontWeight="800"
+                    fill={isSelected || isCorrectQual ? '#ffffff' : '#e2e8f0'}
+                  >
+                    {qItem.wheelLabel}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Center Hub Readout */}
+            <circle
+              cx={cx}
+              cy={cy}
+              r={innerR - 3}
+              fill="#020617"
+              stroke="#fbbf24"
+              strokeWidth="1.5"
+            />
+            <text
+              x={cx}
+              y={cy - 7}
+              textAnchor="middle"
+              fontSize="8.5"
+              fontFamily="monospace"
+              fontWeight="700"
+              fill="#94a3b8"
+            >
+              CHORD
+            </text>
+            <text
+              x={cx}
+              y={cy + 9}
+              textAnchor="middle"
+              fontSize="12.5"
+              fontFamily="monospace"
+              fontWeight="900"
+              fill="#fbbf24"
+              data-testid="wheel-quality-hub-readout"
+            >
+              {activeCombinedSymbol}
+            </text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  );
+};
