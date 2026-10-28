@@ -23,7 +23,13 @@ import {
   isSmartFlatKey,
   FUNCTION_NAMES
 } from '../../utils/musicTheory';
-import { soundEngine } from '../../services/soundEngine';
+import {
+  soundEngine,
+  TIMBRE_PROFILES_META,
+  TimbreProfileId,
+  AutoRotateTimbreMode,
+  SustainMode
+} from '../../services/soundEngine';
 import { StandardStaffEngraver } from '../StandardStaffEngraver';
 import { convertTabStepsToEngravedBeats } from '../../utils/notationEngravingEngine';
 import { Star, Check, X, RotateCcw } from 'lucide-react';
@@ -36,6 +42,8 @@ import {
   getQualitiesForDifficulty
 } from '../../utils/trainerGripEngine';
 import { TrainerChordWheelsDeck } from '../TrainerChordWheelsDeck';
+import { NotationSystemId } from '../../utils/earTrainingCurriculumEngine';
+import { TrainerEarModeWorkspace } from '../TrainerEarModeWorkspace';
 
 export interface QuizNeckSyncPayload {
   actuated?: Record<string, boolean>;
@@ -1412,15 +1420,33 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   onRequestFretboardCollapsed
 }) => {
   // Default landing track: 'levels' (🎸 Applied Steel) with Slim Neck & Pedal Bay expanded
-  const [mode, setMode] = React.useState<'levels' | 'ear_academy' | 'custom'>('levels');
+  const [mode, setMode] = React.useState<
+    'levels' | 'ear_classic' | 'ear_easy' | 'arcade_blitz' | 'custom' | 'ear_academy'
+  >('levels');
   const [sessionFormat, setSessionFormat] = React.useState<'standard' | 'blitz'>('standard');
   const [gripDifficulty, setGripDifficulty] = React.useState<TrainerGripDifficultyLevel>(2);
 
+  // Studio Timbre, Auto-Rotate, Sustain Mode & International Notation State
+  const [selectedTimbre, setSelectedTimbre] = React.useState<TimbreProfileId>(
+    soundEngine.timbreProfile || 'pedal_steel'
+  );
+  const [autoRotateTimbre, setAutoRotateTimbre] = React.useState<AutoRotateTimbreMode>(
+    soundEngine.autoRotateTimbre || 'off'
+  );
+  const [sustainMode, setSustainMode] = React.useState<SustainMode>(
+    soundEngine.sustainMode || 'natural'
+  );
+  const [notationSystem, setNotationSystem] = React.useState<NotationSystemId>('english');
+  const [audioPopoverOpen, setAudioPopoverOpen] = React.useState<boolean>(false);
+  const [earDrillActive, setEarDrillActive] = React.useState<boolean>(false);
+  const [continueBannerLabel, setContinueBannerLabel] = React.useState<string>(
+    'Ch 1.1 · Open Consonances (P4, P5, P8)'
+  );
+  const externalResumeTriggerRef = React.useRef<(() => void) | null>(null);
+
   React.useEffect(() => {
-    // Keep Fretboard & Pedal Bay expanded for Applied Steel and Custom
-    if (mode === 'levels' || mode === 'custom') {
-      onRequestFretboardCollapsed?.(false);
-    }
+    // Keep Slim Neck Fretboard & Pedal Bay expanded across Applied Steel and Ear Training
+    onRequestFretboardCollapsed?.(false);
   }, [mode, onRequestFretboardCollapsed]);
 
   const [appliedCategoryFilter, setAppliedCategoryFilter] = React.useState<string>('tier');
@@ -1977,6 +2003,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     if (!onSyncQuizNeckState) return;
 
     if (!sessionActive || !currentQ) {
+      if (mode !== 'levels') return;
       onSyncQuizNeckState({
         actuated: {},
         highlightedFret: 0,
@@ -2821,9 +2848,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         {/* ================================================================= */}
         <div
           data-testid="trainer-session-control-bar"
-          className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-800"
+          className="relative flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-800"
         >
-          {/* Left: 3-Tab Curriculum Track Selector */}
+          {/* Left: 5-Tab Operating Mode Selector + Continue Pill */}
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex flex-wrap rounded-lg bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
               <button
@@ -2835,7 +2862,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   setSessionActive(false);
                   setSessionSummaryOpen(false);
                 }}
-                className={`px-3 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
                   mode === 'levels'
                     ? 'bg-sky-600 text-white shadow'
                     : 'text-sky-300 hover:text-white'
@@ -2848,17 +2875,51 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                 data-testid="trainer-mode-ear-academy"
                 onClick={() => {
                   soundEngine.stopAllVoices();
-                  setMode('ear_academy');
+                  setMode('ear_classic');
                   setSessionActive(false);
                   setSessionSummaryOpen(false);
                 }}
-                className={`px-3 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
-                  mode === 'ear_academy'
+                className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                  mode === 'ear_classic'
                     ? 'bg-emerald-600 text-white shadow'
                     : 'text-emerald-300 hover:text-white'
                 }`}
               >
-                🎧 Ear Training
+                🎧 Ear: Classic
+              </button>
+              <button
+                type="button"
+                data-testid="trainer-mode-ear-easy"
+                onClick={() => {
+                  soundEngine.stopAllVoices();
+                  setMode('ear_easy');
+                  setSessionActive(false);
+                  setSessionSummaryOpen(false);
+                }}
+                className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                  mode === 'ear_easy'
+                    ? 'bg-teal-600 text-white shadow'
+                    : 'text-teal-300 hover:text-white'
+                }`}
+              >
+                🌱 Ear: Easy
+              </button>
+              <button
+                type="button"
+                data-testid="trainer-mode-arcade-blitz"
+                onClick={() => {
+                  soundEngine.stopAllVoices();
+                  setMode('arcade_blitz');
+                  setSessionActive(false);
+                  setSessionSummaryOpen(false);
+                }}
+                className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                  mode === 'arcade_blitz'
+                    ? 'bg-amber-500 text-slate-950 shadow'
+                    : 'text-amber-300 hover:text-white'
+                }`}
+              >
+                ⚡ Arcade Blitz
               </button>
               <button
                 type="button"
@@ -2869,85 +2930,271 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   setSessionActive(false);
                   setSessionSummaryOpen(false);
                 }}
-                className={`px-3 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
                   mode === 'custom'
                     ? 'bg-indigo-600 text-white shadow'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                🎛 Custom ({TRAINER_MODULES_META.length})
+                🎛 Custom &amp; Programs
               </button>
             </div>
 
-            {/* Universal Session Format Switch: Standard vs Blitz */}
-            <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
+            {/* Persistent Quick-Resume Continue Pill */}
+            {!sessionActive && !earDrillActive && continueBannerLabel && (
               <button
                 type="button"
-                data-testid="trainer-format-standard"
+                data-testid="trainer-continue-pill"
                 onClick={() => {
-                  setSessionFormat('standard');
-                  setSessionActive(false);
+                  if (mode === 'levels') {
+                    handleStartSession();
+                  } else if (externalResumeTriggerRef.current) {
+                    externalResumeTriggerRef.current();
+                  } else {
+                    setMode('ear_classic');
+                    setTimeout(() => externalResumeTriggerRef.current?.(), 40);
+                  }
                 }}
-                className={`px-2.5 py-1.5 rounded-md font-bold transition-colors cursor-pointer ${
-                  sessionFormat === 'standard'
-                    ? 'bg-slate-800 text-white border border-slate-600'
-                    : 'text-slate-400 hover:text-white'
-                }`}
+                className="px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-500/40 text-emerald-300 text-[11px] font-mono font-extrabold cursor-pointer truncate max-w-[230px]"
+                title={`Resume ${continueBannerLabel}`}
               >
-                🎯 Standard
+                ▶ Continue: {continueBannerLabel}
               </button>
-              {sessionFormat === 'standard' && !sessionActive && (
-                <select
-                  aria-label="Question Count"
-                  value={questionCount}
-                  onChange={e => setQuestionCount(parseInt(e.target.value, 10) || 10)}
-                  className="px-1.5 py-1 rounded bg-slate-900 border border-slate-700 text-amber-300 font-bold text-[11px]"
+            )}
+
+            {/* Applied Steel Format Switch: Standard vs Blitz */}
+            {mode === 'levels' && (
+              <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
+                <button
+                  type="button"
+                  data-testid="trainer-format-standard"
+                  onClick={() => {
+                    setSessionFormat('standard');
+                    setSessionActive(false);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-md font-bold transition-colors cursor-pointer ${
+                    sessionFormat === 'standard'
+                      ? 'bg-slate-800 text-white border border-slate-600'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
                 >
-                  <option value={5}>5 Qs</option>
-                  <option value={10}>10 Qs</option>
-                  <option value={15}>15 Qs</option>
-                  <option value={20}>20 Qs</option>
-                  <option value={30}>30 Qs</option>
-                </select>
-              )}
+                  🎯 Standard
+                </button>
+                {sessionFormat === 'standard' && !sessionActive && (
+                  <select
+                    aria-label="Question Count"
+                    value={questionCount}
+                    onChange={e => setQuestionCount(parseInt(e.target.value, 10) || 10)}
+                    className="px-1.5 py-1 rounded bg-slate-900 border border-slate-700 text-amber-300 font-bold text-[11px]"
+                  >
+                    <option value={5}>5 Qs</option>
+                    <option value={10}>10 Qs</option>
+                    <option value={15}>15 Qs</option>
+                    <option value={20}>20 Qs</option>
+                    <option value={30}>30 Qs</option>
+                  </select>
+                )}
+                <button
+                  type="button"
+                  data-testid="trainer-mode-timetrial"
+                  onClick={() => {
+                    setSessionFormat('blitz');
+                    setSessionActive(false);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                    sessionFormat === 'blitz'
+                      ? 'bg-amber-500 text-slate-950 shadow'
+                      : 'text-amber-300 hover:text-white'
+                  }`}
+                >
+                  ⏱ Blitz
+                </button>
+                {sessionFormat === 'blitz' && !sessionActive && (
+                  <div className="inline-flex items-center gap-0.5 pr-1">
+                    {[60, 120, 180, 300].map(s => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setBlitzSec(s)}
+                        className={`px-1.5 py-0.5 rounded text-[11px] font-extrabold cursor-pointer ${
+                          blitzSec === s
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-slate-900 text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {s / 60}m
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Center/Right Context Controls: Multi-Timbre Selector + Audio Options + Primary Action */}
+          <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+            {/* Multi-Timbre Studio Selector */}
+            <div className="inline-flex items-center gap-1.5 rounded-lg bg-slate-950 px-2 py-1 border border-slate-700">
+              <span className="text-[11px] font-bold text-amber-300">🔊 Timbre:</span>
+              <select
+                aria-label="Timbre Profile"
+                data-testid="trainer-timbre-select"
+                value={selectedTimbre}
+                onChange={e => handleSelectTimbre(e.target.value as TimbreProfileId)}
+                className="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] font-bold text-white cursor-pointer"
+              >
+                {TIMBRE_PROFILES_META.map(t => (
+                  <option key={t.id} value={t.id}>
+                    {t.icon} {t.shortLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Audio / Options Popover Button */}
+            <div className="relative">
               <button
                 type="button"
-                data-testid="trainer-mode-timetrial"
-                onClick={() => {
-                  setSessionFormat('blitz');
-                  setSessionActive(false);
-                }}
-                className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
-                  sessionFormat === 'blitz'
-                    ? 'bg-amber-500 text-slate-950 shadow'
-                    : 'text-amber-300 hover:text-white'
+                data-testid="trainer-audio-options-btn"
+                onClick={() => setAudioPopoverOpen(prev => !prev)}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs font-extrabold transition-colors cursor-pointer ${
+                  audioPopoverOpen
+                    ? 'bg-sky-600 text-white border-sky-400'
+                    : 'bg-slate-950 text-slate-200 border-slate-700 hover:border-slate-500'
                 }`}
               >
-                ⏱ Blitz
+                ⚙ Audio / Options ▾
               </button>
-              {sessionFormat === 'blitz' && !sessionActive && (
-                <div className="inline-flex items-center gap-0.5 pr-1">
-                  {[60, 120, 180, 300].map(s => (
+
+              {audioPopoverOpen && (
+                <div
+                  data-testid="trainer-audio-options-popover"
+                  className="absolute right-0 mt-1.5 w-80 p-3.5 rounded-2xl bg-slate-950 border-2 border-slate-700 shadow-2xl z-50 space-y-3 text-xs font-mono"
+                >
+                  <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
+                    <span className="font-extrabold text-amber-400 uppercase text-[11px]">
+                      🎛 Audio &amp; Ear Studio Options
+                    </span>
                     <button
-                      key={s}
                       type="button"
-                      onClick={() => setBlitzSec(s)}
-                      className={`px-1.5 py-0.5 rounded text-[11px] font-extrabold cursor-pointer ${
-                        blitzSec === s
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'bg-slate-900 text-slate-300 hover:text-white'
-                      }`}
+                      onClick={() => setAudioPopoverOpen(false)}
+                      className="text-slate-400 hover:text-white font-bold cursor-pointer"
                     >
-                      {s / 60}m
+                      ✕
                     </button>
-                  ))}
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-bold uppercase text-slate-400">
+                      Auto-Rotate Timbre (Prevent Timbre Memorization)
+                    </label>
+                    <select
+                      aria-label="Auto-Rotate Timbre"
+                      data-testid="trainer-autorotate-timbre-select"
+                      value={autoRotateTimbre}
+                      onChange={e =>
+                        handleChangeAutoRotate(e.target.value as AutoRotateTimbreMode)
+                      }
+                      className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-bold text-xs"
+                    >
+                      <option value="off">Off (Fixed Instrument)</option>
+                      <option value="every_drill">Every New Drill</option>
+                      <option value="every_1">Every Question (1 Q)</option>
+                      <option value="every_4">Every 4 Questions</option>
+                      <option value="every_6">Every 6 Questions</option>
+                      <option value="every_8">Every 8 Questions</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-bold uppercase text-slate-400">
+                      Sustain &amp; Gate Mode
+                    </label>
+                    <select
+                      aria-label="Sustain Mode"
+                      data-testid="trainer-sustain-mode-select"
+                      value={sustainMode}
+                      onChange={e => handleChangeSustainMode(e.target.value as SustainMode)}
+                      className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-bold text-xs"
+                    >
+                      <option value="natural">Natural Decay</option>
+                      <option value="gated_on_answer">Gated on Answer (Auto-Mute on Submit)</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-bold uppercase text-slate-400">
+                      Notation Display System
+                    </label>
+                    <select
+                      aria-label="Notation System"
+                      data-testid="trainer-notation-system-select"
+                      value={notationSystem}
+                      onChange={e =>
+                        setNotationSystem(
+                          e.target.value as 'english' | 'roman' | 'movable_do' | 'scale_degrees'
+                        )
+                      }
+                      className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-bold text-xs"
+                    >
+                      <option value="english">English Pitch Names (C, D, E)</option>
+                      <option value="roman">Roman Numerals (I, IV, V7)</option>
+                      <option value="movable_do">Movable-Do Solfege (Do, Re, Mi)</option>
+                      <option value="scale_degrees">Scale Degrees (1, 2, 3, 4)</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5 pt-1 border-t border-slate-800">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-emerald-400">Tonic Key:</span>
+                      <select
+                        aria-label="Ear Training Tonic Key"
+                        data-testid="ear-tonic-key-select"
+                        value={earTonicKey}
+                        onChange={e => {
+                          const nextK = e.target.value;
+                          Note.setGlobalPreferFlats(isSmartFlatKey(nextK));
+                          setEarTonicKey(nextK);
+                        }}
+                        className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-xs font-bold text-amber-300"
+                      >
+                        {CHROMATIC_SMART.map(k => {
+                          const kMeta = getSmartKeySignatureMeta(k);
+                          return (
+                            <option key={k} value={k}>
+                              {k} ({kMeta.signatureBadge})
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <label className="inline-flex items-center gap-1.5 text-amber-300 text-[11px] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          data-testid="toggle-cadential-priming"
+                          checked={cadentialPrimingEnabled}
+                          onChange={e => setCadentialPrimingEnabled(e.target.checked)}
+                          className="rounded text-amber-500"
+                        />
+                        <span>Cadence I–IV–V7–I</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-slate-300 text-[11px] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={autoPlayEarAudio}
+                          onChange={e => setAutoPlayEarAudio(e.target.checked)}
+                          className="rounded text-emerald-500"
+                        />
+                        <span>Auto-Play Audio</span>
+                      </label>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
-          </div>
 
-          {/* Center/Right Context Controls & Primary Action */}
-          <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
             {!sessionActive && (mode === 'levels' || mode === 'custom') && (
               <>
                 <select
@@ -2984,62 +3231,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               </>
             )}
 
-            {!sessionActive && (mode === 'ear_academy' || mode === 'custom') && (
-              <div className="flex flex-wrap items-center gap-2 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800">
-                <span className="font-bold text-emerald-400">Key:</span>
-                <select
-                  aria-label="Ear Training Tonic Key"
-                  data-testid="ear-tonic-key-select"
-                  value={earTonicKey}
-                  onChange={e => {
-                    const nextK = e.target.value;
-                    Note.setGlobalPreferFlats(isSmartFlatKey(nextK));
-                    setEarTonicKey(nextK);
-                  }}
-                  className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-xs font-bold text-amber-300"
-                >
-                  {CHROMATIC_SMART.map(k => {
-                    const kMeta = getSmartKeySignatureMeta(k);
-                    return (
-                      <option key={k} value={k}>
-                        {k} ({kMeta.signatureBadge})
-                      </option>
-                    );
-                  })}
-                </select>
-                <button
-                  type="button"
-                  data-testid="play-cadence-anchor-btn"
-                  onClick={() =>
-                    playCadentialAnchorOnly(60 + Note.pitchClassFromName(earTonicKey))
-                  }
-                  className="px-2 py-0.5 rounded bg-sky-600/30 hover:bg-sky-600/50 border border-sky-400/50 text-[11px] font-bold text-sky-200 cursor-pointer"
-                >
-                  🎹 Hear Cadence
-                </button>
-                <label className="inline-flex items-center gap-1 text-amber-300 text-[11px] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    data-testid="toggle-cadential-priming"
-                    checked={cadentialPrimingEnabled}
-                    onChange={e => setCadentialPrimingEnabled(e.target.checked)}
-                    className="rounded text-amber-500"
-                  />
-                  <span>Cadence First</span>
-                </label>
-                <label className="inline-flex items-center gap-1 text-slate-300 text-[11px] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={autoPlayEarAudio}
-                    onChange={e => setAutoPlayEarAudio(e.target.checked)}
-                    className="rounded text-emerald-500"
-                  />
-                  <span>Auto-Play</span>
-                </label>
-              </div>
-            )}
-
-            {!sessionActive ? (
+            {mode === 'levels' && !sessionActive && (
               <button
                 type="button"
                 data-testid="launch-training-session-btn"
@@ -3048,7 +3240,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               >
                 ▶ Start {sessionFormat === 'blitz' ? `Blitz (${blitzSec / 60}m)` : 'Session'}
               </button>
-            ) : (
+            )}
+
+            {sessionActive && (
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   data-testid="trainer-hud-score-streak"
@@ -3218,7 +3412,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           </div>
         ) : !sessionActive ? (
           /* ================================================================= */
-          /* STATE 2: UNIFIED CURRICULUM CARDS (WITH EMBEDDED DRILL PILLS)     */
+          /* STATE 2: UNIFIED CURRICULUM CARDS & NEXT-GEN EAR TRAINING HUB     */
           /* ================================================================= */
           <div className="space-y-3">
             {mode === 'levels' && (
@@ -3346,197 +3540,130 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               </div>
             )}
 
-            {mode === 'ear_academy' && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 font-mono">
-                    🎧 Functional Ear Training — Select a World or Click Any Individual Ear Drill Pill:
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                  {earWorldsSpec.map(item => {
-                    const isWorldSelected =
-                      earCategoryFilter === 'world' && earWorld === item.w;
-                    const worldMods = item.moduleIds
-                      .map(id => TRAINER_MODULES_META.find(m => m.id === id))
-                      .filter(Boolean) as typeof TRAINER_MODULES_META;
-
-                    return (
-                      <div
-                        key={item.w}
-                        data-testid={`ear-world-btn-${item.w}`}
-                        onClick={() => {
-                          setEarCategoryFilter('world');
-                          setEarWorld(item.w);
-                        }}
-                        className={`p-3.5 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
-                          isWorldSelected
-                            ? `${item.color} bg-emerald-950/25 shadow-md`
-                            : 'border-slate-800 bg-slate-950 hover:border-slate-700'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[10px] font-extrabold uppercase text-emerald-400 font-mono">
-                              {item.tag}
-                            </span>
-                            {isWorldSelected && (
-                              <span className="px-2 py-0.5 rounded bg-emerald-600 text-[10px] font-mono font-extrabold text-white">
-                                Active World
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-sm font-bold text-white mt-0.5">{item.title}</div>
-                          <p className="text-[11px] text-slate-400 mt-0.5">{item.desc}</p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80">
-                          {worldMods.map(modItem => {
-                            const isFocused = earCategoryFilter === modItem.id;
-                            const st = moduleStats[modItem.id];
-                            const pct =
-                              st && st.total > 0 ? `${Math.round((st.correct / st.total) * 100)}%` : null;
-                            return (
-                              <div
-                                key={modItem.id}
-                                className={`inline-flex items-center rounded-lg border text-[11px] font-mono transition-colors ${
-                                  isFocused
-                                    ? 'bg-amber-500 text-slate-950 border-amber-300 font-extrabold shadow'
-                                    : 'bg-slate-900 text-slate-200 border-slate-700 hover:border-emerald-400'
-                                }`}
-                              >
-                                <button
-                                  type="button"
-                                  data-testid={`practice-module-${modItem.id}`}
-                                  onClick={e => {
-                                    e.stopPropagation();
-                                    setEarCategoryFilter(modItem.id);
-                                  }}
-                                  title={modItem.desc}
-                                  className="px-2.5 py-1 cursor-pointer flex items-center gap-1.5"
-                                >
-                                  <span>{modItem.shortLabel}</span>
-                                  {pct && (
-                                    <span
-                                      className={`text-[9.5px] px-1 rounded ${
-                                        isFocused
-                                          ? 'bg-slate-950/20 text-slate-950'
-                                          : 'bg-slate-800 text-emerald-300'
-                                      }`}
-                                    >
-                                      {pct}
-                                    </span>
-                                  )}
-                                </button>
-                                <button
-                                  type="button"
-                                  data-testid={`quick-start-${modItem.id}`}
-                                  onClick={e => {
-                                    e.stopPropagation();
-                                    setEarCategoryFilter(modItem.id);
-                                    handleStartSession(undefined, [modItem.id]);
-                                  }}
-                                  title={`Launch ${modItem.label} immediately`}
-                                  className={`px-2 py-1 border-l cursor-pointer font-extrabold ${
-                                    isFocused
-                                      ? 'border-amber-700/40 hover:bg-amber-400 text-slate-950'
-                                      : 'border-slate-700 hover:bg-emerald-600 hover:text-white text-emerald-400'
-                                  }`}
-                                >
-                                  ▶
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+            {(mode === 'ear_classic' || mode === 'ear_easy' || mode === 'arcade_blitz') && (
+              <TrainerEarModeWorkspace
+                psg={psg}
+                activeSubMode={mode}
+                tonicKey={earTonicKey}
+                cadentialPrimingEnabled={cadentialPrimingEnabled}
+                autoPlayAudio={autoPlayEarAudio}
+                notationSystem={notationSystem}
+                onSyncQuizNeckState={onSyncQuizNeckState}
+                onLaunchAppliedBlitz={(moduleId, durationSec) => {
+                  setMode('levels');
+                  setSessionFormat('blitz');
+                  setBlitzSec(durationSec);
+                  setAppliedCategoryFilter(moduleId);
+                  handleStartSession(undefined, [moduleId], 'blitz', durationSec);
+                }}
+                onActiveDrillChange={setEarDrillActive}
+                onUpdateContinueBanner={label => setContinueBannerLabel(label)}
+                externalResumeTriggerRef={externalResumeTriggerRef}
+              />
             )}
 
             {mode === 'custom' && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-bold uppercase text-slate-300 font-mono">
-                    Custom Curriculum Checklist ({selectedMods.length} of {TRAINER_MODULES_META.length} active):
-                  </span>
-                  <div className="flex flex-wrap gap-1.5 font-mono">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedMods(ALL_MODULE_IDS)}
-                      className="px-2.5 py-1 rounded bg-slate-800 text-sky-300 hover:text-white font-semibold cursor-pointer"
-                    >
-                      All ({TRAINER_MODULES_META.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedMods(APPLIED_STUDIES_MODULE_IDS)}
-                      className="px-2.5 py-1 rounded bg-sky-950/60 border border-sky-500/40 text-sky-300 hover:text-white font-semibold cursor-pointer"
-                    >
-                      Applied Steel ({APPLIED_STUDIES_MODULE_IDS.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedMods(FUNCTIONAL_EAR_MODULE_IDS)}
-                      className="px-2.5 py-1 rounded bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 hover:text-white font-semibold cursor-pointer"
-                    >
-                      Ear Training ({FUNCTIONAL_EAR_MODULE_IDS.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedMods([])}
-                      className="px-2.5 py-1 rounded bg-slate-950 text-slate-400 hover:text-white cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  </div>
-                </div>
+              <div className="space-y-4">
+                <TrainerEarModeWorkspace
+                  psg={psg}
+                  activeSubMode="custom_programs"
+                  tonicKey={earTonicKey}
+                  cadentialPrimingEnabled={cadentialPrimingEnabled}
+                  autoPlayAudio={autoPlayEarAudio}
+                  notationSystem={notationSystem}
+                  onSyncQuizNeckState={onSyncQuizNeckState}
+                  onLaunchAppliedBlitz={(moduleId, durationSec) => {
+                    setMode('levels');
+                    setSessionFormat('blitz');
+                    setBlitzSec(durationSec);
+                    setAppliedCategoryFilter(moduleId);
+                    handleStartSession(undefined, [moduleId], 'blitz', durationSec);
+                  }}
+                  onActiveDrillChange={setEarDrillActive}
+                  onUpdateContinueBanner={label => setContinueBannerLabel(label)}
+                  externalResumeTriggerRef={externalResumeTriggerRef}
+                />
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
-                  {TRAINER_MODULES_META.map(modItem => {
-                    const checked = selectedMods.includes(modItem.id);
-                    return (
-                      <label
-                        key={modItem.id}
-                        title={modItem.desc}
-                        className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-colors cursor-pointer ${
-                          checked
-                            ? 'bg-slate-950 border-sky-500/50 text-white'
-                            : 'bg-slate-950/60 border-slate-800 text-slate-400 opacity-75'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={e => {
-                              if (e.target.checked)
-                                setSelectedMods([...selectedMods, modItem.id]);
-                              else
-                                setSelectedMods(selectedMods.filter(m => m !== modItem.id));
-                            }}
-                            className="rounded text-sky-500 shrink-0"
-                          />
-                          <span className="font-bold truncate">{modItem.label}</span>
-                        </div>
-                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-sky-400 shrink-0">
-                          {modItem.badge.split('•')[1]?.trim() || modItem.badge}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
+                {!earDrillActive && (
+                  <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-bold uppercase text-sky-400 font-mono">
+                        🎸 Applied Steel Custom Module Mix ({selectedMods.length} of{' '}
+                        {TRAINER_MODULES_META.length} active):
+                      </span>
+                      <div className="flex flex-wrap gap-1.5 font-mono">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedMods(APPLIED_STUDIES_MODULE_IDS)}
+                          className="px-2.5 py-1 rounded bg-sky-950/60 border border-sky-500/40 text-sky-300 hover:text-white font-semibold cursor-pointer"
+                        >
+                          All 7 Applied Steel ({APPLIED_STUDIES_MODULE_IDS.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedMods([])}
+                          className="px-2.5 py-1 rounded bg-slate-900 text-slate-400 hover:text-white cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="launch-custom-applied-session-btn"
+                          onClick={() => handleStartSession(undefined, selectedMods)}
+                          className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold cursor-pointer"
+                        >
+                          ▶ Launch Custom Applied Mix
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+                      {TRAINER_MODULES_META.filter(m =>
+                        APPLIED_STUDIES_MODULE_IDS.includes(m.id)
+                      ).map(modItem => {
+                        const checked = selectedMods.includes(modItem.id);
+                        return (
+                          <label
+                            key={modItem.id}
+                            title={modItem.desc}
+                            className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                              checked
+                                ? 'bg-slate-900 border-sky-500/50 text-white'
+                                : 'bg-slate-950/60 border-slate-800 text-slate-400 opacity-75'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={e => {
+                                  if (e.target.checked)
+                                    setSelectedMods([...selectedMods, modItem.id]);
+                                  else
+                                    setSelectedMods(selectedMods.filter(m => m !== modItem.id));
+                                }}
+                                className="rounded text-sky-500 shrink-0"
+                              />
+                              <span className="font-bold truncate">{modItem.label}</span>
+                            </div>
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-950 text-sky-400 shrink-0">
+                              {modItem.badge.split('•')[1]?.trim() || modItem.badge}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
             {/* Compact 1-Row Collapsible Scoreboard Telemetry Strip (Setup View Only) */}
-            <div
-              data-testid="trainer-compact-scoreboard-strip"
-              className="pt-2 border-t border-slate-800 space-y-2"
-            >
+            {!earDrillActive && (
+              <div
+                data-testid="trainer-compact-scoreboard-strip"
+                className="pt-2 border-t border-slate-800 space-y-2"
+              >
               <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="text-slate-400">
@@ -3607,6 +3734,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                 </div>
               )}
             </div>
+            )}
           </div>
         ) : (
           /* ================================================================= */

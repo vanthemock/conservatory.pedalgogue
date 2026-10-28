@@ -28,6 +28,154 @@ const JI_ROLE_CENTS: Record<string, number> = {
   M13: -15.6
 };
 
+export type TimbreProfileId =
+  | 'pedal_steel'
+  | 'grand_piano'
+  | 'upright_piano'
+  | 'rhodes'
+  | 'clean_guitar'
+  | 'harpsichord'
+  | 'concert_harp'
+  | 'strings_arco'
+  | 'strings_pizz';
+
+export type AutoRotateTimbreMode = 'off' | 'every_drill' | 'every_1' | 'every_4' | 'every_6' | 'every_8';
+export type SustainMode = 'natural' | 'gated_on_answer';
+
+export interface TimbreProfileMeta {
+  id: TimbreProfileId;
+  label: string;
+  shortLabel: string;
+  harmonics: number[];
+  attackSec: number;
+  bloomSec: number;
+  sustainRatio: number;
+  cutoffMult: number;
+  vibratoDepthRatio: number;
+  peakingFreq: number;
+  peakingGain: number;
+}
+
+export const TIMBRE_PROFILES_META: TimbreProfileMeta[] = [
+  {
+    id: 'pedal_steel',
+    label: 'Pedal Steel Guitar (Show-Pro Console)',
+    shortLabel: 'Pedal Steel',
+    harmonics: [0, 1.0, 0.58, 0.32, 0.16, 0.09, 0.05, 0.015, 0.02],
+    attackSec: 0.012,
+    bloomSec: 0.065,
+    sustainRatio: 0.48,
+    cutoffMult: 7.5,
+    vibratoDepthRatio: 0.0021,
+    peakingFreq: 1950,
+    peakingGain: 2.2
+  },
+  {
+    id: 'grand_piano',
+    label: 'Concert Grand Piano',
+    shortLabel: 'Grand Piano',
+    harmonics: [0, 1.0, 0.42, 0.24, 0.14, 0.08, 0.04, 0.02, 0.01],
+    attackSec: 0.005,
+    bloomSec: 0.022,
+    sustainRatio: 0.32,
+    cutoffMult: 8.5,
+    vibratoDepthRatio: 0.0001,
+    peakingFreq: 2400,
+    peakingGain: 1.5
+  },
+  {
+    id: 'upright_piano',
+    label: 'Vintage Upright Piano',
+    shortLabel: 'Upright Piano',
+    harmonics: [0, 1.0, 0.52, 0.35, 0.19, 0.11, 0.03, 0.01, 0.005],
+    attackSec: 0.007,
+    bloomSec: 0.028,
+    sustainRatio: 0.28,
+    cutoffMult: 5.2,
+    vibratoDepthRatio: 0.0004,
+    peakingFreq: 1350,
+    peakingGain: 2.6
+  },
+  {
+    id: 'rhodes',
+    label: 'Rhodes Electric Piano',
+    shortLabel: 'Rhodes EP',
+    harmonics: [0, 1.0, 0.28, 0.18, 0.04, 0.02, 0.08, 0.01, 0.005],
+    attackSec: 0.008,
+    bloomSec: 0.04,
+    sustainRatio: 0.42,
+    cutoffMult: 4.8,
+    vibratoDepthRatio: 0.0014,
+    peakingFreq: 1100,
+    peakingGain: 2.8
+  },
+  {
+    id: 'clean_guitar',
+    label: 'Clean Electric Guitar',
+    shortLabel: 'Clean Guitar',
+    harmonics: [0, 1.0, 0.64, 0.38, 0.22, 0.12, 0.07, 0.03, 0.02],
+    attackSec: 0.006,
+    bloomSec: 0.025,
+    sustainRatio: 0.36,
+    cutoffMult: 6.8,
+    vibratoDepthRatio: 0.0009,
+    peakingFreq: 2150,
+    peakingGain: 2.4
+  },
+  {
+    id: 'harpsichord',
+    label: 'Harpsichord',
+    shortLabel: 'Harpsichord',
+    harmonics: [0, 0.75, 0.85, 0.65, 0.48, 0.36, 0.25, 0.18, 0.12],
+    attackSec: 0.003,
+    bloomSec: 0.014,
+    sustainRatio: 0.18,
+    cutoffMult: 11.0,
+    vibratoDepthRatio: 0.0,
+    peakingFreq: 3200,
+    peakingGain: 3.0
+  },
+  {
+    id: 'concert_harp',
+    label: 'Concert Harp',
+    shortLabel: 'Concert Harp',
+    harmonics: [0, 1.0, 0.32, 0.12, 0.05, 0.02, 0.01, 0.005, 0.0],
+    attackSec: 0.006,
+    bloomSec: 0.03,
+    sustainRatio: 0.35,
+    cutoffMult: 5.6,
+    vibratoDepthRatio: 0.0003,
+    peakingFreq: 1600,
+    peakingGain: 1.4
+  },
+  {
+    id: 'strings_arco',
+    label: 'Orchestral Strings (Sustained Arco)',
+    shortLabel: 'Strings Arco',
+    harmonics: [0, 1.0, 0.5, 0.33, 0.25, 0.2, 0.16, 0.14, 0.12],
+    attackSec: 0.065,
+    bloomSec: 0.16,
+    sustainRatio: 0.68,
+    cutoffMult: 6.2,
+    vibratoDepthRatio: 0.0028,
+    peakingFreq: 1750,
+    peakingGain: 1.8
+  },
+  {
+    id: 'strings_pizz',
+    label: 'Pizzicato Strings (Transient Pluck)',
+    shortLabel: 'Strings Pizz',
+    harmonics: [0, 1.0, 0.44, 0.18, 0.07, 0.02, 0.01, 0.0, 0.0],
+    attackSec: 0.004,
+    bloomSec: 0.016,
+    sustainRatio: 0.14,
+    cutoffMult: 4.5,
+    vibratoDepthRatio: 0.0002,
+    peakingFreq: 1200,
+    peakingGain: 2.0
+  }
+];
+
 interface ActiveSynthVoice {
   id: number;
   startedAt: number;
@@ -45,6 +193,7 @@ export class SoundEngine {
 
   private ctx: AudioContext | null = null;
   private steelWave: PeriodicWave | null = null;
+  private timbreWaves: Partial<Record<TimbreProfileId, PeriodicWave>> = {};
   private masterBus: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private reverbConvolver: ConvolverNode | null = null;
@@ -86,7 +235,33 @@ export class SoundEngine {
   public audioEnabled = true;
   public bendGlissando = false;
   public useJustIntonation = false;
+  public timbreProfile: TimbreProfileId = 'pedal_steel';
+  public autoRotateTimbre: AutoRotateTimbreMode = 'off';
+  public sustainMode: SustainMode = 'natural';
   public onLiveNoteCallback: ((info: { noteName: string; freq: number; stringIdx?: number | null; fret?: number | null }) => void) | null = null;
+
+  public rotateTimbreIfNeeded(questionCount: number, isDrillStart = false): TimbreProfileId {
+    if (this.autoRotateTimbre === 'off') return this.timbreProfile;
+    const shouldRotate =
+      (this.autoRotateTimbre === 'every_drill' && isDrillStart) ||
+      this.autoRotateTimbre === 'every_1' ||
+      (this.autoRotateTimbre === 'every_4' && questionCount > 0 && questionCount % 4 === 0) ||
+      (this.autoRotateTimbre === 'every_6' && questionCount > 0 && questionCount % 6 === 0) ||
+      (this.autoRotateTimbre === 'every_8' && questionCount > 0 && questionCount % 8 === 0);
+
+    if (shouldRotate) {
+      const others = TIMBRE_PROFILES_META.map(t => t.id).filter(id => id !== this.timbreProfile);
+      const next = others[Math.floor(Math.random() * others.length)] || 'pedal_steel';
+      this.timbreProfile = next;
+    }
+    return this.timbreProfile;
+  }
+
+  public gateOnAnswerIfConfigured(): void {
+    if (this.sustainMode === 'gated_on_answer') {
+      this.stopAllVoices();
+    }
+  }
 
   init() {
     if (!this.ctx && typeof window !== 'undefined') {
@@ -188,28 +363,22 @@ export class SoundEngine {
   }
 
   /**
-   * Builds a custom Pedal Steel harmonic PeriodicWave (single-coil pickup + heavy steel bar overtones)
+   * Builds custom PeriodicWaves for all 9 studio timbres
    * and a lush vintage tube-amp spring reverb + soft studio limiter bus.
    */
   private setupPedalSteelChain() {
     if (!this.ctx) return;
 
     const real = new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    const imag = new Float32Array([
-      0,
-      1.0,    // 1st harmonic (Fundamental warmth)
-      0.58,   // 2nd harmonic (Octave fullness - bridge single-coil pickup character)
-      0.32,   // 3rd harmonic (Twelfth singing resonance)
-      0.16,   // 4th harmonic (Double-octave bell clarity)
-      0.09,   // 5th harmonic (Sweet major 3rd overtone)
-      0.05,   // 6th harmonic (Fingerpick metallic shimmer)
-      0.015,  // 7th harmonic (Lightly damped by heavy bar mass)
-      0.02    // 8th harmonic
-    ]);
-    try {
-      this.steelWave = this.ctx.createPeriodicWave(real, imag, { disableNormalization: false });
-    } catch (e) {
-      this.steelWave = null;
+    for (const profile of TIMBRE_PROFILES_META) {
+      try {
+        const imag = new Float32Array(profile.harmonics);
+        const wave = this.ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+        this.timbreWaves[profile.id] = wave;
+        if (profile.id === 'pedal_steel') {
+          this.steelWave = wave;
+        }
+      } catch (e) {}
     }
 
     this.compressor = this.ctx.createDynamicsCompressor();
@@ -268,6 +437,7 @@ export class SoundEngine {
       fret?: number | null;
       role?: string | null;
       centsOffset?: number;
+      timbreOverride?: TimbreProfileId;
     } = {}
   ) {
     if (!this.audioEnabled || !noteObj) return;
@@ -282,7 +452,8 @@ export class SoundEngine {
       stringIdx = null,
       fret = null,
       role = null,
-      centsOffset = 0
+      centsOffset = 0,
+      timbreOverride
     } = options;
 
     const effectiveDelay =
@@ -324,6 +495,10 @@ export class SoundEngine {
         ? Math.max(this.ctx.currentTime + 0.002, audioTime)
         : this.ctx.currentTime + Math.max(0.002, effectiveDelay || 0.002);
 
+    const activeTimbreId = timbreOverride || this.timbreProfile || 'pedal_steel';
+    const profile =
+      TIMBRE_PROFILES_META.find(p => p.id === activeTimbreId) || TIMBRE_PROFILES_META[0];
+
     const jiCents =
       this.useJustIntonation && role && JI_ROLE_CENTS[role] !== undefined
         ? JI_ROLE_CENTS[role]
@@ -333,19 +508,20 @@ export class SoundEngine {
     const targetFreq = Math.max(30, Math.min(8000, noteObj.getFrequency(totalCents)));
     const hasPullSlide = startNote && startNote.num !== noteObj.num;
     const startFreq =
-      this.bendGlissando && hasPullSlide
+      (this.bendGlissando || activeTimbreId === 'pedal_steel') && this.bendGlissando && hasPullSlide
         ? Math.max(30, Math.min(8000, startNote.getFrequency(totalCents)))
         : targetFreq;
 
     const oscMain = this.ctx.createOscillator();
-    if (this.steelWave) {
-      oscMain.setPeriodicWave(this.steelWave);
+    const customWave = this.timbreWaves[profile.id] || this.steelWave;
+    if (customWave) {
+      oscMain.setPeriodicWave(customWave);
     } else {
       oscMain.type = 'sawtooth';
     }
 
     const oscBody = this.ctx.createOscillator();
-    oscBody.type = 'sine';
+    oscBody.type = profile.id === 'harpsichord' ? 'triangle' : 'sine';
 
     oscMain.frequency.setValueAtTime(startFreq, now);
     oscBody.frequency.setValueAtTime(startFreq, now);
@@ -361,7 +537,7 @@ export class SoundEngine {
     const vibratoGain = this.ctx.createGain();
     vibratoOsc.type = 'sine';
     vibratoOsc.frequency.setValueAtTime(5.2, now);
-    const maxVibHz = targetFreq * 0.0021;
+    const maxVibHz = Math.max(0.0001, targetFreq * profile.vibratoDepthRatio);
     vibratoGain.gain.setValueAtTime(0.0001, now);
     vibratoGain.gain.linearRampToValueAtTime(0.0001, now + 0.18);
     vibratoGain.gain.linearRampToValueAtTime(maxVibHz, now + 0.45);
@@ -372,26 +548,27 @@ export class SoundEngine {
     const lowpass = this.ctx.createBiquadFilter();
     lowpass.type = 'lowpass';
     lowpass.Q.setValueAtTime(1.6, now);
-    const peakCutoff = Math.min(6200, Math.max(2400, targetFreq * 7.5));
-    const sustainCutoff = Math.min(2800, Math.max(950, targetFreq * 3.4));
-    const noteDuration = Math.max(0.32, Math.min(6.0, duration));
+    const peakCutoff = Math.min(7200, Math.max(2000, targetFreq * profile.cutoffMult));
+    const sustainCutoff = Math.min(3200, Math.max(850, targetFreq * (profile.cutoffMult * 0.45)));
+    const rawDur = profile.id === 'strings_pizz' ? Math.min(duration, 0.55) : duration;
+    const noteDuration = Math.max(0.28, Math.min(6.0, rawDur));
     lowpass.frequency.setValueAtTime(peakCutoff, now);
     lowpass.frequency.exponentialRampToValueAtTime(sustainCutoff, now + 0.19);
     lowpass.frequency.exponentialRampToValueAtTime(
-      Math.max(700, sustainCutoff * 0.72),
+      Math.max(650, sustainCutoff * 0.72),
       now + noteDuration
     );
 
     const cabinetFilter = this.ctx.createBiquadFilter();
     cabinetFilter.type = 'peaking';
-    cabinetFilter.frequency.setValueAtTime(1950, now);
+    cabinetFilter.frequency.setValueAtTime(profile.peakingFreq, now);
     cabinetFilter.Q.setValueAtTime(1.1, now);
-    cabinetFilter.gain.setValueAtTime(2.2, now);
+    cabinetFilter.gain.setValueAtTime(profile.peakingGain, now);
 
     const mainMix = this.ctx.createGain();
-    mainMix.gain.value = 0.55;
+    mainMix.gain.value = 0.58;
     const bodyMix = this.ctx.createGain();
-    bodyMix.gain.value = 0.45;
+    bodyMix.gain.value = 0.42;
 
     // Polyphony headroom scaling: prevent multi-chord accumulation from clipping Web Audio buffers
     const polyphonyScale = 1 / Math.sqrt(Math.max(1, (this.activeVoices.length + 1) / 3.5));
@@ -401,9 +578,9 @@ export class SoundEngine {
 
     const ampEnv = this.ctx.createGain();
     ampEnv.gain.setValueAtTime(0.0001, now);
-    ampEnv.gain.linearRampToValueAtTime(attackGain, now + 0.012);
-    ampEnv.gain.linearRampToValueAtTime(bloomGain, now + 0.065);
-    ampEnv.gain.exponentialRampToValueAtTime(sustainGain, now + noteDuration * 0.48);
+    ampEnv.gain.linearRampToValueAtTime(attackGain, now + profile.attackSec);
+    ampEnv.gain.linearRampToValueAtTime(bloomGain, now + profile.bloomSec);
+    ampEnv.gain.exponentialRampToValueAtTime(sustainGain, now + noteDuration * profile.sustainRatio);
     ampEnv.gain.exponentialRampToValueAtTime(0.0004, now + noteDuration);
 
     oscMain.connect(mainMix);
