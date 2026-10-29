@@ -18,9 +18,26 @@ export type FretboardView = 'both' | 'note' | 'interval';
 
 export type MobileFretboardMode = 'pocket' | 'vertical' | 'scroll';
 
-export type GrabFilter = 'all' | '4' | '3' | 'shell';
+export type VoicingTypeId =
+  | 'four_way_close'
+  | 'drop_2'
+  | 'drop_3'
+  | 'drop_2_4'
+  | 'two_note_shell'
+  | 'three_note_shell'
+  | 'rootless_ab'
+  | 'tenth_voicing'
+  | 'quartal'
+  | 'quintal'
+  | 'clusters'
+  | 'so_what'
+  | 'upper_structures'
+  | 'true_polychord'
+  | 'overtone_pyramid';
 
-export type ScaleView = 'pockets' | 'harmonized';
+export type GrabFilter = 'all' | '4' | '3' | 'shell' | VoicingTypeId;
+
+export type ScaleView = 'pockets' | 'harmonized' | 'bh4note' | 'single';
 
 export interface SplitRule {
   string?: number;
@@ -81,6 +98,28 @@ export interface GripCandidate {
   notesData?: (NoteCellData | null)[];
   chord?: any;
   customNoteMeta?: Record<number, { tie?: boolean; art?: string }>;
+  voicingTags?: string[];
+  primaryVoicingTag?: string;
+  voicingBadgeLabel?: string;
+  polychordLabel?: string;
+}
+
+export interface BarryHarrisPathwayStep {
+  stepNum: number;
+  scaleDegreeLabel: string;
+  roleCode: string;
+  degreeNoteName: string;
+  harmonyFamily: 'tonic6' | 'dim7';
+  chordSymbol: string;
+  inversionLabel: string;
+  fret: number;
+  mechList: string[];
+  mechLabel: string;
+  sIndices: number[];
+  cellNotes: { sIdx: number; data: NoteCellData; role: string }[];
+  voicingBadgeLabel: string;
+  borrowPivotHint?: string;
+  gripCandidate: GripCandidate;
 }
 
 export interface ScalePocket {
@@ -253,6 +292,7 @@ export type AnswerBoardType =
   | 'staff-position'
   | 'grip-chord-wheels'
   | 'interval-wheels'
+  | 'chord-input'
   | 'concept-board';
 
 export interface QuizAttemptRecord {
@@ -327,7 +367,8 @@ export interface QuizQuestion {
     | 'ear'
     | 'staff-sightread'
     | 'grip-chord-id'
-    | 'name-that-interval';
+    | 'name-that-interval'
+    | 'chord-input';
   prompt: string;
   subPrompt?: string;
   answer: string;
@@ -345,6 +386,12 @@ export interface QuizQuestion {
   startingGrip?: GripCandidate;
   grip?: GripCandidate;
   gripDifficulty?: 1 | 2 | 3 | 4;
+  chordInputDifficulty?: 1 | 2 | 3;
+  chordInputTargetRoot?: string;
+  chordInputTargetQuality?: string;
+  chordInputTargetSymbol?: string;
+  chordInputTargetStrings?: number[] | null;
+  chordInputCanonicalGrip?: GripCandidate;
   intervalDifficulty?: 1 | 2 | 3 | 4;
   intervalVariant?: 'dyad' | 'band_chord';
   bandChordSymbol?: string | null;

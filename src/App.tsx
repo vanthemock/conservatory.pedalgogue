@@ -1596,6 +1596,10 @@ export default function App() {
           setScaleType(st);
           setHighlightedPocketFrets([]);
         }}
+        bendGlissando={bendGlissando}
+        onToggleGlissando={() => setBendGlissando(!bendGlissando)}
+        useJustIntonation={useJustIntonation}
+        onToggleJustIntonation={() => setUseJustIntonation(!useJustIntonation)}
       />
 
       <main className="max-w-[1640px] mx-auto px-4 sm:px-6 pt-2.5 space-y-2.5">
@@ -2113,11 +2117,15 @@ export default function App() {
               quizInteractivePrompt={
                 activeMode === 'quiz' ? quizNeckState.quizInteractivePrompt : null
               }
+              bendGlissando={bendGlissando}
+              onToggleGlissando={() => setBendGlissando(!bendGlissando)}
+              useJustIntonation={useJustIntonation}
+              onToggleJustIntonation={() => setUseJustIntonation(!useJustIntonation)}
             />
           )}
 
-          {/* Progressive-Disclosure Roles, Pulls, Tuning & Steel Glossary Drawer (Below Pedal Bay) */}
-          {activeMode !== 'quiz' && activeMode !== 'tabwriter' && (
+          {/* Progressive-Disclosure Roles, Pulls, Tuning & Steel Glossary Drawer (Hidden in Chord Explorer for clean 3-stage layout) */}
+          {activeMode !== 'quiz' && activeMode !== 'tabwriter' && activeMode !== 'chord' && (
             <ThreeBayConsole
               sectionFilter="roles_tuning_only"
               defaultRolesCollapsed={densityMode === 'focused'}
@@ -2200,18 +2208,29 @@ export default function App() {
                   rootNote={rootNote}
                   chordType={chordType}
                   bassFilter={bassFilter}
+                  onBassFilterChange={b => {
+                    setBassFilter(b);
+                    setActiveGripOverride(null);
+                  }}
                   grabFilter={grabFilter}
                   onGrabFilterChange={setGrabFilter}
                   scaleType={scaleType}
                   scaleView={scaleView}
                   harmonizedStrings={harmonizedStrings}
+                  onHarmonizedStringsChange={setHarmonizedStrings}
                   isReverseLookup={isReverseLookup}
                   analyzedFret={analyzedFret}
                   highlightedFret={highlightedFret}
                   includeSlants={includeSlants}
+                  onToggleSlants={sl => {
+                    setIncludeSlants(sl);
+                    setActiveGripOverride(null);
+                  }}
                   maxSlantSpan={maxSlantSpan}
+                  onMaxSlantSpanChange={setMaxSlantSpan}
                   mutedStrings={mutedStringsMap[currentNeck]}
                   activeGripOverride={activeGripOverride}
+                  onClearActiveGrip={() => setActiveGripOverride(null)}
                   markerStyle={markerStyle}
                   onSelectRootAndQuality={(nextRoot, nextType) => {
                     setRootNote(nextRoot);

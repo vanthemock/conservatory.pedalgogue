@@ -54,7 +54,9 @@ import {
   createIntervalRevealMusicalObject,
   createChordRevealMusicalObject,
   createPitchRevealMusicalObject,
-  createScaleRevealMusicalObject
+  createScaleRevealMusicalObject,
+  generateChordInputCandidates,
+  validateChordInputSubmission
 } from '../../utils/trainerGripEngine';
 import { TrainerChordWheelsDeck } from '../TrainerChordWheelsDeck';
 import { TrainerIntervalWheelsDeck } from '../TrainerIntervalWheelsDeck';
@@ -156,6 +158,16 @@ export const TRAINER_MODULES_META: {
     badge: 'Applied Steel • Tier 3',
     sourceMode: 'Fretboard Grip + Root & Quality Wheels',
     desc: 'Inspect the 3- or 4-string playable right-hand grip on the Blind Fretboard Cabinet and name its Root + Chord Quality via the Circle-of-Fifths Root Wheel, Quality Wheel, or text box'
+  },
+  {
+    id: 'chord-input',
+    curriculumGroup: 'pedal_steel_applied',
+    category: 'harmony',
+    label: '🎹 Chord Input (Construct Chord on Neck)',
+    shortLabel: '🎹 Chord Input',
+    badge: 'Applied Steel • Tier 3',
+    sourceMode: 'Interactive Neck + Pedal Bay Construction',
+    desc: 'Construct the requested chord directly on the Slim Neck Fretboard Cabinet by selecting strings/frets (or clicking a Fret Header bar) and engaging any needed Pedals or Knee Levers'
   },
   {
     id: 'staff-sightread',
@@ -1397,6 +1409,46 @@ export function buildSessionQuestionQueue(
           strumMask: cand.grip.strings
         });
       });
+    } else if (mod === 'chord-input') {
+      const chordInputTier = Math.min(3, Math.max(1, gripDifficulty)) as 1 | 2 | 3;
+      const chordInputCandidates = generateChordInputCandidates({
+        psg,
+        currentNeck,
+        difficulty: chordInputTier,
+        maxFret
+      });
+
+      chordInputCandidates.forEach(cand => {
+        const strGroupIndices = cand.targetStringIndices || undefined;
+        const strGroupLabel = strGroupIndices
+          ? `Strings ${strGroupIndices.map(s => s + 1).join(' · ')}`
+          : undefined;
+        const activeCanonicalCount = cand.canonicalGrip.strings.filter(Boolean).length;
+
+        allCandidates.push({
+          module: '🎹 Chord Input (Construct Chord on Neck)',
+          moduleId: 'chord-input',
+          signatureKey: cand.signatureKey,
+          boardType: 'chord-input',
+          category: 'harmony',
+          type: 'chord-input',
+          prompt: cand.prompt,
+          targetFret: cand.canonicalGrip.fret,
+          requiredMechs: cand.canonicalGrip.mechList || [],
+          grip: cand.canonicalGrip,
+          chordInputRoot: cand.targetRoot,
+          chordInputType: cand.targetQuality,
+          chordInputSymbol: cand.targetDisplaySymbol,
+          chordInputRequiredNotes: Math.max(3, activeCanonicalCount),
+          targetStringGroupIndices: strGroupIndices,
+          targetStringGroupLabel: strGroupLabel,
+          answer: `${cand.targetDisplaySymbol} (Fret ${cand.canonicalGrip.fret} · ${cand.canonicalGrip.mechLabel})`,
+          options: [],
+          explanation: cand.explanation,
+          strumNotesData: cand.canonicalGrip.notesData,
+          strumMask: cand.canonicalGrip.strings
+        });
+      });
     } else if (mod === 'pedal-pivot') {
       const viablePivots = generateViableSameFretPivotCandidates({
         psg,
@@ -1684,6 +1736,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   } | null>(null);
   const [userEngagedMechs, setUserEngagedMechs] = React.useState<Record<string, boolean>>({});
   const [userClickedCell, setUserClickedCell] = React.useState<{ stringIdx: number; fret: number } | null>(null);
+  const [userConstructedStrings, setUserConstructedStrings] = React.useState<Record<number, number>>({});
   const [blitzRemainingSec, setBlitzRemainingSec] = React.useState<number>(60);
   const [scoreboard, setScoreboard] = React.useState<ScoreboardEntry[]>([]);
 
@@ -1871,8 +1924,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       }
       if (level === 1) return ['note-radar', 'string-target'];
       if (level === 2) return ['copedent-mech', 'name-that-interval'];
-      if (level === 3) return ['grip-anatomy', 'grip-chord-id', 'staff-sightread'];
-      return ['pedal-pivot', 'name-that-interval', 'grip-chord-id', 'copedent-mech', 'grip-anatomy', 'staff-sightread'];
+      if (level === 3) return ['grip-anatomy', 'grip-chord-id', 'chord-input', 'staff-sightread'];
+      return ['pedal-pivot', 'chord-input', 'name-that-interval', 'grip-chord-id', 'copedent-mech', 'grip-anatomy', 'staff-sightread'];
     }
     if (mode === 'custom') {
       return selectedMods.length > 0 ? selectedMods : ALL_MODULE_IDS;
@@ -1895,6 +1948,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     setLastFeedback(null);
     setUserEngagedMechs({});
     setUserClickedCell(null);
+    setUserConstructedStrings({});
     setSessionAttempts([]);
     setSessionSummaryOpen(false);
 
@@ -1963,6 +2017,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     setLastFeedback(null);
     setUserEngagedMechs({});
     setUserClickedCell(null);
+    setUserConstructedStrings({});
   }, [
     activeCopedentFp,
     sessionActive,
@@ -1980,6 +2035,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   React.useEffect(() => {
     setUserEngagedMechs({});
     setUserClickedCell(null);
+    setUserConstructedStrings({});
   }, [currentIdx, sessionActive]);
 
   React.useEffect(() => {
@@ -2183,6 +2239,69 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     [psg, answeredCurrent, sessionFormat, attempted, score, streak, bestStreak, currentIdx, questions]
   );
 
+  const strumUserConstructedGrip = React.useCallback(
+    (stringsMap: Record<number, number>, engagedMap: Record<string, boolean>) => {
+      const selectedEntries = Object.entries(stringsMap)
+        .map(([sKey, fVal]) => ({ sIdx: Number(sKey), fret: fVal }))
+        .filter(item => Number.isFinite(item.sIdx) && Number.isFinite(item.fret))
+        .sort((a, b) => b.sIdx - a.sIdx); // Strum low string to high string
+      if (selectedEntries.length === 0) return;
+
+      soundEngine.init();
+      const tempPsg = psg.getCopy();
+      tempPsg.applyActuatedState(engagedMap);
+      selectedEntries.forEach((item, idx) => {
+        const cellD = tempPsg.getNoteAt(item.sIdx, item.fret);
+        if (cellD.note) {
+          soundEngine.playNote(cellD.note, {
+            startNote: cellD.openFretNote,
+            stringIdx: item.sIdx,
+            fret: item.fret,
+            delay: idx * 0.035,
+            duration: 0.95
+          });
+        }
+      });
+    },
+    [psg]
+  );
+
+  const evaluateChordInputSelection = React.useCallback(
+    (q: QuizQuestion) => {
+      const engagedRaw = Object.keys(userEngagedMechs).filter(k => userEngagedMechs[k]);
+      const validation = validateChordInputSubmission({
+        psg,
+        selectedCells: userConstructedStrings,
+        engagedMechs: engagedRaw,
+        targetRoot: q.chordInputRoot || 'C',
+        targetQuality: (q.chordInputType as TrainerChordQualityId) || 'maj',
+        targetStringIndices: q.targetStringGroupIndices || null
+      });
+
+      handleAnswer(
+        validation.isCorrect,
+        validation.isCorrect ? q.answer : validation.userSummary,
+        q
+      );
+    },
+    [psg, userConstructedStrings, userEngagedMechs, answeredCurrent, sessionFormat, attempted, score, streak, bestStreak, currentIdx, questions]
+  );
+
+  // Enter key shortcut to submit Chord Input grip
+  React.useEffect(() => {
+    if (!sessionActive || answeredCurrent || !currentQ || currentQ.moduleId !== 'chord-input') {
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' && Object.keys(userConstructedStrings).length >= 3) {
+        e.preventDefault();
+        evaluateChordInputSelection(currentQ);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sessionActive, answeredCurrent, currentQ, userConstructedStrings, evaluateChordInputSelection]);
+
   React.useEffect(() => {
     if (!quizInteractionRef) return;
     if (!sessionActive || !currentQ || answeredCurrent) {
@@ -2210,6 +2329,30 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           const isAns = cell.note?.getName() === currentQ.targetNoteName;
           setUserClickedCell({ stringIdx: targetS, fret: f });
           handleAnswer(isAns, `Fret ${f}`, currentQ);
+          return;
+        }
+
+        if (currentQ.moduleId === 'chord-input') {
+          const existingStrings = Object.keys(userConstructedStrings)
+            .map(Number)
+            .filter(Number.isFinite);
+          const targetGroup =
+            currentQ.targetStringGroupIndices && currentQ.targetStringGroupIndices.length > 0
+              ? currentQ.targetStringGroupIndices
+              : existingStrings.length >= (currentQ.chordInputRequiredNotes || 3)
+              ? existingStrings
+              : (currentQ.chordInputRequiredNotes || 3) >= 4
+              ? [3, 4, 5, 7]
+              : [3, 4, 5];
+
+          const nextMap: Record<number, number> = {};
+          targetGroup.forEach(sIdx => {
+            if (sIdx >= 0 && sIdx < psg.notes.length) {
+              nextMap[sIdx] = f;
+            }
+          });
+          setUserConstructedStrings(nextMap);
+          strumUserConstructedGrip(nextMap, userEngagedMechs);
         }
       },
       onCellClick: (s: number, f: number, cellD: NoteCellData) => {
@@ -2221,6 +2364,37 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           const isAns = s === targetS && cell.note?.getName() === currentQ.targetNoteName;
           setUserClickedCell({ stringIdx: s, fret: f });
           handleAnswer(isAns, `Fret ${f}`, currentQ);
+          return;
+        }
+
+        if (currentQ.moduleId === 'chord-input') {
+          // Single-fret-per-string click logic with SILENT DESELECTION on re-click
+          if (userConstructedStrings[s] === f) {
+            setUserConstructedStrings(prev => {
+              const next = { ...prev };
+              delete next[s];
+              return next;
+            });
+            // Silent deselection: do NOT play any note audio when deselecting a cell!
+            return;
+          }
+
+          setUserConstructedStrings(prev => ({
+            ...prev,
+            [s]: f
+          }));
+
+          const tempPsg = psg.getCopy();
+          tempPsg.applyActuatedState(userEngagedMechs);
+          const activeCell = tempPsg.getNoteAt(s, f);
+          if (activeCell.note) {
+            soundEngine.init();
+            soundEngine.playNote(activeCell.note, {
+              startNote: activeCell.openFretNote,
+              stringIdx: s,
+              fret: f
+            });
+          }
           return;
         }
 
@@ -2255,6 +2429,12 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         const targetFret = currentQ.targetFret ?? 0;
         const tempPsg = psg.getCopy();
         tempPsg.applyActuatedState(nextActuated);
+        if (currentQ.moduleId === 'chord-input') {
+          if (Object.keys(userConstructedStrings).length > 0) {
+            strumUserConstructedGrip(userConstructedStrings, nextActuated);
+          }
+          return;
+        }
         if (currentQ.targetStringIdx !== undefined) {
           const cellD = tempPsg.getNoteAt(currentQ.targetStringIdx, targetFret);
           if (cellD.note) {
@@ -2276,6 +2456,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     currentQ,
     answeredCurrent,
     psg,
+    userConstructedStrings,
+    userEngagedMechs,
+    strumUserConstructedGrip,
     evaluatePedalBaySelection
   ]);
 
@@ -2602,6 +2785,109 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           cellBadges: badges
         },
         quizInteractivePrompt: null
+      });
+      return;
+    }
+
+    // 5A. CHORD INPUT (CONSTRUCT CHORD ON NECK)
+    if (modId === 'chord-input') {
+      const targetMechs: Record<string, boolean> = {};
+      (currentQ.requiredMechs || []).forEach(m => {
+        targetMechs[m] = true;
+      });
+      const activeActuated = answeredCurrent ? targetMechs : userEngagedMechs;
+      const engagedLabels = Object.keys(activeActuated)
+        .filter(k => activeActuated[k])
+        .map(m => m.replace('_Half', ' ½').replace('_Full', ' Full'));
+
+      const targetGroup = currentQ.targetStringGroupIndices || [];
+      const userEntries = Object.entries(userConstructedStrings)
+        .map(([sKey, fret]) => ({ stringIdx: Number(sKey), fret }))
+        .filter(item => Number.isFinite(item.stringIdx) && Number.isFinite(item.fret));
+
+      const badges: QuizFretboardCellBadge[] = [];
+      if (!answeredCurrent) {
+        userEntries.forEach(item => {
+          badges.push({
+            stringIdx: item.stringIdx,
+            fret: item.fret,
+            label: `● S${item.stringIdx + 1}·F${item.fret}`,
+            variant: 'quiz-target'
+          });
+        });
+      } else if (currentQ.grip) {
+        const g = currentQ.grip;
+        g.strings.forEach((role, sIdx) => {
+          if (!role) return;
+          const sFret = g.stringFrets && g.stringFrets[sIdx] !== null ? g.stringFrets[sIdx]! : g.fret;
+          const noteName = g.notesData?.[sIdx]?.note?.getName() || '';
+          badges.push({
+            stringIdx: sIdx,
+            fret: sFret,
+            label: `✓ ${noteName} (${role})`,
+            variant: 'quiz-correct'
+          });
+        });
+        if (!isCorrect) {
+          userEntries.forEach(item => {
+            const matchesCanonical = badges.some(
+              b => b.stringIdx === item.stringIdx && b.fret === item.fret
+            );
+            if (!matchesCanonical) {
+              badges.push({
+                stringIdx: item.stringIdx,
+                fret: item.fret,
+                label: `✗ S${item.stringIdx + 1}·F${item.fret}`,
+                variant: 'quiz-wrong'
+              });
+            }
+          });
+        }
+      }
+
+      const chordObj = createChordRevealMusicalObject({
+        rootName: currentQ.chordInputRoot || 'C',
+        qualityId: (currentQ.chordInputType as TrainerChordQualityId) || 'maj',
+        label: currentQ.chordInputSymbol || currentQ.answer
+      });
+
+      onSyncQuizNeckState({
+        actuated: activeActuated,
+        highlightedFret: answeredCurrent
+          ? currentQ.targetFret ?? 0
+          : userEntries[0]?.fret ?? 0,
+        activeGripOverride: answeredCurrent && currentQ.grip ? currentQ.grip : null,
+        quizFretboardConfig: {
+          blindMode: true,
+          isAnswered: answeredCurrent,
+          highlightedStringIndices: targetGroup.length > 0 ? targetGroup : undefined,
+          dimNonGripStrings: targetGroup.length > 0,
+          activeGripStringIndices:
+            targetGroup.length > 0
+              ? targetGroup
+              : userEntries.map(u => u.stringIdx),
+          instructionBanner: answeredCurrent
+            ? `✓ ${currentQ.chordInputSymbol || currentQ.answer}`
+            : `🎹 Construct [ ${currentQ.chordInputSymbol || ''} ]${
+                currentQ.targetStringGroupLabel ? ` on ${currentQ.targetStringGroupLabel}` : ''
+              } (${userEntries.length}/${currentQ.chordInputRequiredNotes || 3} strings placed)`,
+          revealMusicalObject: answeredCurrent ? chordObj : null,
+          revealContextLabel: answeredCurrent
+            ? `${currentQ.chordInputSymbol || chordObj.name} Chord Tones`
+            : undefined,
+          cellBadges: badges
+        },
+        quizInteractivePrompt: !answeredCurrent
+          ? {
+              active: true,
+              promptLabel: `Engage any needed Pedals/Levers & click Fretboard cells (or Fret Header number) to build [ ${
+                currentQ.chordInputSymbol || ''
+              } ]`,
+              engagedMechs: engagedLabels,
+              canSubmit: userEntries.length >= (currentQ.chordInputRequiredNotes || 3),
+              onSubmitMechs: () => evaluateChordInputSelection(currentQ)
+            }
+          : null
       });
       return;
     }
@@ -2967,8 +3253,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     lastFeedback,
     userEngagedMechs,
     userClickedCell,
+    userConstructedStrings,
     psg,
-    evaluatePedalBaySelection
+    evaluatePedalBaySelection,
+    evaluateChordInputSelection
   ]);
 
   const bestScore = scoreboard.reduce((max, s) => Math.max(max, s.score || 0), 0);
@@ -2977,6 +3265,100 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
   const renderFullPaletteAnswerBoard = (q: QuizQuestion) => {
     const boardType = q.boardType;
+
+    // 0A. Interactive Neck & Pedal Bay Chord Input Construction Bar
+    if (q.type === 'chord-input' || boardType === 'chord-input') {
+      const placedEntries = Object.entries(userConstructedStrings)
+        .map(([sKey, fVal]) => ({ stringIdx: Number(sKey), fret: fVal }))
+        .filter(it => Number.isFinite(it.stringIdx) && Number.isFinite(it.fret))
+        .sort((a, b) => a.stringIdx - b.stringIdx);
+      const activeMechsList = Object.keys(userEngagedMechs)
+        .filter(k => userEngagedMechs[k])
+        .map(m => m.replace('_Half', ' ½').replace('_Full', ' Full'));
+      const reqCount = q.chordInputRequiredNotes || 3;
+
+      return (
+        <div
+          data-testid="full-palette-answer-board"
+          data-board-type="chord-input"
+          className="p-3 rounded-xl bg-slate-950 border border-indigo-500/50 space-y-2.5 font-mono text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-0.5">
+              <div className="text-indigo-200 font-bold">
+                🎹 Click cells on the <strong>Slim Neck Fretboard</strong> (or click a{' '}
+                <strong className="text-amber-300">Fret Header #</strong> for 1-click bar placement) &amp; toggle{' '}
+                <strong>Pedals/Levers</strong> above.
+                <span className="text-slate-400 ml-1">
+                  (Click an active cell again to silently deselect it.)
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-300 flex flex-wrap items-center gap-2">
+                <span>
+                  Selected Strings ({placedEntries.length}/{reqCount}):{' '}
+                  <strong className="text-amber-300">
+                    {placedEntries.length > 0
+                      ? placedEntries.map(it => `S${it.stringIdx + 1}@F${it.fret}`).join(', ')
+                      : 'None yet'}
+                  </strong>
+                </span>
+                <span>·</span>
+                <span>
+                  Pedals/Levers:{' '}
+                  <strong className="text-emerald-300">
+                    {activeMechsList.length > 0 ? activeMechsList.join(' + ') : 'Open'}
+                  </strong>
+                </span>
+                {q.targetStringGroupLabel && (
+                  <>
+                    <span>·</span>
+                    <span className="px-1.5 py-0.5 rounded bg-indigo-950 border border-indigo-500/40 text-indigo-200 font-bold">
+                      Target: {q.targetStringGroupLabel}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="chord-input-strum-btn"
+                disabled={placedEntries.length === 0}
+                onClick={() => strumUserConstructedGrip(userConstructedStrings, userEngagedMechs)}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-600 text-amber-300 font-extrabold text-xs cursor-pointer"
+              >
+                🔊 Strum My Grip
+              </button>
+              {!answeredCurrent && (
+                <>
+                  <button
+                    type="button"
+                    data-testid="chord-input-clear-btn"
+                    onClick={() => {
+                      setUserConstructedStrings({});
+                      setUserEngagedMechs({});
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/50 text-slate-300 hover:text-rose-200 font-bold text-xs cursor-pointer"
+                  >
+                    ✕ Clear Grip
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="chord-input-submit-btn"
+                    disabled={placedEntries.length < 3}
+                    onClick={() => evaluateChordInputSelection(q)}
+                    className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-extrabold text-xs shadow cursor-pointer"
+                  >
+                    ✓ Submit Chord Grip (Enter)
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
 
     // 0. Dual-Input Root + Chord Quality Wheels Deck for Grip Chord ID
     if (q.type === 'grip-chord-id' || boardType === 'grip-chord-wheels') {
@@ -3288,11 +3670,11 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     },
     {
       lvl: 3,
-      tag: 'Tier 3 • Grips, Chord ID & Staff',
-      title: 'Grip Anatomy, Name That Grip & Staff',
-      desc: 'Name 3/4-string grips via Root & Quality Wheels, identify chord roles & sight-read.',
+      tag: 'Tier 3 • Grips, Chord Input & Staff',
+      title: 'Grip Anatomy, Name That Grip, Chord Input & Staff',
+      desc: 'Name 3/4-string grips, construct chords directly on the neck, identify chord roles & sight-read.',
       color: 'border-amber-500',
-      moduleIds: ['grip-anatomy', 'grip-chord-id', 'staff-sightread']
+      moduleIds: ['grip-anatomy', 'grip-chord-id', 'chord-input', 'staff-sightread']
     },
     {
       lvl: 4,

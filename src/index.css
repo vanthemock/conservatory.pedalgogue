@@ -772,6 +772,11 @@ html.theme-light .fret-cell::before {
 .s11  { background-color: #f43f5e !important; color: #ffffff !important; }
 .M13  { background-color: #f97316 !important; color: #ffffff !important; }
 .BASS { background-color: #f59e0b !important; color: #0f172a !important; }
+.dim-passing, .2\°, .4\°, .b6\°, .7\° {
+  background-color: #312e81 !important;
+  color: #fde68a !important;
+  border: 1.5px dashed #fbbf24 !important;
+}
 
 /* Tab Writer Interactive Staff Lines */
 .tab-col.active-cursor {

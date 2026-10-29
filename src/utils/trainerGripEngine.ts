@@ -2169,3 +2169,355 @@ export function generateNameThatIntervalCandidates(params: {
   return interleaved;
 }
 
+// ============================================================================
+// APPLIED STEEL: "CHORD INPUT" (CONSTRUCT CHORD ON NECK ENGINE)
+// ============================================================================
+
+export type TrainerChordInputDifficultyLevel = 1 | 2 | 3;
+
+export interface GeneratedChordInputItem {
+  signatureKey: string;
+  difficulty: TrainerChordInputDifficultyLevel;
+  targetRoot: string;
+  targetQuality: TrainerChordQualityId;
+  targetDisplaySymbol: string;
+  targetStringIndices: number[] | null;
+  canonicalGrip: GripCandidate;
+  prompt: string;
+  subPrompt: string;
+  explanation: string;
+}
+
+/**
+ * Generates verified playable "Chord Input (Construct Chord on Neck)" prompts for the active neck and copedent:
+ *  - Level 1 (Easy): Major ('Maj') & Minor ('m') triads across all 12 roots; any valid 3- or 4-string grip at any fret.
+ *  - Level 2 (Medium): 4-Note Chords ('Maj7', '7', 'm7', '6', 'm6', 'm7b5', 'dim7'); 50% any valid grip, 50% on a verified playable 3- or 4-string group.
+ *  - Level 3 (Advanced): Extended & Altered Chords ('9', 'Maj9', 'm9', '13', '6/9', '7sus4', '7alt') on a verified playable 3- or 4-string group.
+ */
+export function generateChordInputCandidates(params: {
+  psg: PedalSteelGuitar;
+  currentNeck: NeckType;
+  difficulty: TrainerChordInputDifficultyLevel;
+  maxFret: number;
+}): GeneratedChordInputItem[] {
+  const { psg, currentNeck, difficulty, maxFret } = params;
+  const numStrings = psg.notes.length;
+  const copedentFp = computeCopedentFingerprint(psg, currentNeck);
+
+  const mechCombos = buildValidCopedentMechCombos(psg, {
+    includeOpen: true,
+    includeSingle: true,
+    includePairs: difficulty >= 2,
+    maxSingles: 10,
+    maxPairs: 8
+  });
+
+  const validStringSets = VIABLE_GRIP_STRING_SETS.filter(set =>
+    set.every(s => s < numStrings)
+  );
+
+  const fretsToScan = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter(
+    f => f <= Math.max(12, maxFret)
+  );
+
+  const qualityPool: TrainerChordQualityId[] =
+    difficulty === 1
+      ? ['Maj', 'm']
+      : difficulty === 2
+      ? ['Maj7', '7', 'm7', '6', 'm6', 'm7b5', 'dim7']
+      : ['9', 'Maj9', 'm9', '13', '6/9', '7sus4', '7alt'];
+
+  const results: GeneratedChordInputItem[] = [];
+  const seenSignatures = new Set<string>();
+  let itemCounter = 0;
+
+  for (const qualId of qualityPool) {
+    const qualSpec = ALL_TRAINER_QUALITY_SPECS[qualId];
+    for (const rootEntry of CIRCLE_OF_FIFTHS_ROOTS) {
+      const rootPc = rootEntry.pitchClass;
+      const displaySymbol = formatTrainerChordSymbol(rootEntry.root, qualId);
+
+      // Search for a canonical playable grip on the active copedent
+      let foundGrip: {
+        fret: number;
+        combo: string[];
+        mechLabel: string;
+        strSet: number[];
+        grip: GripCandidate;
+        noteNamesSummary: string;
+      } | null = null;
+
+      for (const fret of fretsToScan) {
+        if (foundGrip) break;
+        for (const combo of mechCombos) {
+          if (foundGrip) break;
+          const tempPsg = psg.getCopy();
+          const actMap: Record<string, boolean> = {};
+          combo.forEach(m => {
+            actMap[m] = true;
+          });
+          tempPsg.applyActuatedState(actMap);
+          const notesAtFret = tempPsg.getNotesAt(fret);
+          const mechLabel =
+            combo.length > 0
+              ? combo.map(m => m.replace('_Half', ' ½').replace('_Full', ' Full')).join(' + ')
+              : 'Open';
+
+          for (const strSet of validStringSets) {
+            if (difficulty >= 2 && strSet.length < 3) continue;
+            if (
+              combo.length > 0 &&
+              !combo.every(m => strSet.some(sIdx => (psg.pedals[m]?.[sIdx] || 0) !== 0))
+            ) {
+              continue;
+            }
+
+            const cellEntries = strSet
+              .map(sIdx => ({ sIdx, cell: notesAtFret[sIdx] }))
+              .filter(e => Boolean(e.cell?.note));
+            if (cellEntries.length !== strSet.length) continue;
+
+            const pitchClasses = Array.from(
+              new Set(cellEntries.map(e => e.cell!.note!.getPitchClass()))
+            );
+            if (pitchClasses.length < 3) continue;
+
+            const relPcs = pitchClasses.map(pc => (((pc - rootPc) % 12) + 12) % 12);
+            if (!relPcs.every(r => qualSpec.intervals.includes(r))) continue;
+
+            // Check required tones (for 4-string grabs of extended chords, allow rootless if 3rd, 7th/6th, and extension are present, or require all requiredTones)
+            const hitsAllRequired = qualSpec.requiredTones.every(req => relPcs.includes(req));
+            const hitsRootlessExtended =
+              difficulty === 3 &&
+              qualSpec.requiredTones.filter(req => req !== 0).every(req => relPcs.includes(req));
+            if (!hitsAllRequired && !hitsRootlessExtended) continue;
+
+            const stringsMask: (string | number)[] = Array(numStrings).fill(0);
+            const stringFrets: (number | null)[] = Array(numStrings).fill(null);
+            let lowestMidi = 999;
+            let bassStringIdx = strSet[strSet.length - 1];
+
+            cellEntries.forEach(({ sIdx, cell }) => {
+              const pc = cell!.note!.getPitchClass();
+              stringsMask[sIdx] = intervalLabelFromRoot(rootPc, pc, qualId);
+              stringFrets[sIdx] = fret;
+              if (cell!.note!.num < lowestMidi) {
+                lowestMidi = cell!.note!.num;
+                bassStringIdx = sIdx;
+              }
+            });
+
+            const chordObj = new Chord(rootEntry.root, qualSpec.chordTypeKey, 'any');
+            chordObj.name = displaySymbol;
+
+            const grip: GripCandidate = {
+              fret,
+              isSlant: false,
+              mechList: combo,
+              mechLabel,
+              strings: stringsMask,
+              stringFrets,
+              bassStringIdx,
+              notesData: notesAtFret,
+              chord: chordObj
+            };
+
+            const noteNamesSummary = cellEntries
+              .map(e => `S${e.sIdx + 1}:${e.cell!.note!.getName()}(${stringsMask[e.sIdx]})`)
+              .join(' · ');
+
+            foundGrip = {
+              fret,
+              combo,
+              mechLabel,
+              strSet,
+              grip,
+              noteNamesSummary
+            };
+            break;
+          }
+        }
+      }
+
+      if (!foundGrip) continue;
+
+      const enforceTargetStrings =
+        difficulty === 1
+          ? false
+          : difficulty === 2
+          ? itemCounter % 2 === 1
+          : true;
+      itemCounter++;
+
+      const targetStringIndices = enforceTargetStrings ? foundGrip.strSet : null;
+      const strGroupLabel = foundGrip.strSet.map(s => s + 1).join(' · ');
+      const sigKey = `chord-input:${copedentFp}:lv${difficulty}:${rootEntry.root}:${qualId}:${
+        targetStringIndices ? `S${foundGrip.strSet.join('-')}` : 'any'
+      }`;
+      if (seenSignatures.has(sigKey)) continue;
+      seenSignatures.add(sigKey);
+
+      const prompt = targetStringIndices
+        ? `Build: ${displaySymbol} on Strings ${strGroupLabel}`
+        : `Build: ${displaySymbol} (Any Valid Grip on ${currentNeck.toUpperCase()})`;
+
+      const subPrompt = targetStringIndices
+        ? `Click cells on Strings ${strGroupLabel} (or click a Fret Header) and engage any needed Pedals/Levers to voice ${displaySymbol}.`
+        : `Click 3 or more strings on the neck (or click a Fret Header) and engage any needed Pedals/Levers to voice ${displaySymbol} at any fret.`;
+
+      const explanation = `Canonical ${currentNeck.toUpperCase()} Grip for ${displaySymbol}: Fret ${
+        foundGrip.fret
+      } (${foundGrip.mechLabel}) on Strings ${strGroupLabel} → ${foundGrip.noteNamesSummary}.`;
+
+      results.push({
+        signatureKey: sigKey,
+        difficulty,
+        targetRoot: rootEntry.root,
+        targetQuality: qualId,
+        targetDisplaySymbol: displaySymbol,
+        targetStringIndices,
+        canonicalGrip: foundGrip.grip,
+        prompt,
+        subPrompt,
+        explanation
+      });
+    }
+  }
+
+  return results;
+}
+
+/**
+ * Validates a user's interactive Chord Input submission (`selectedCells` mapping `stringIdx -> fret` + `engagedMechs`)
+ * against the target chord root, quality, and optional target string group.
+ */
+export function validateChordInputSubmission(params: {
+  psg: PedalSteelGuitar;
+  selectedCells: Record<number, number>;
+  engagedMechs: string[];
+  targetRoot: string;
+  targetQuality: TrainerChordQualityId;
+  targetStringIndices?: number[] | null;
+}): {
+  isCorrect: boolean;
+  userSummary: string;
+  matchedRolesByString: Record<number, string>;
+  failureReason?: string;
+} {
+  const {
+    psg,
+    selectedCells,
+    engagedMechs,
+    targetRoot,
+    targetQuality,
+    targetStringIndices
+  } = params;
+
+  const pickedStrings = Object.keys(selectedCells)
+    .map(Number)
+    .filter(s => selectedCells[s] !== undefined && selectedCells[s] !== null)
+    .sort((a, b) => a - b);
+
+  if (pickedStrings.length < 3) {
+    return {
+      isCorrect: false,
+      userSummary: 'Incomplete grip (< 3 strings)',
+      matchedRolesByString: {},
+      failureReason: 'Select at least 3 strings on the fretboard before submitting.'
+    };
+  }
+
+  if (targetStringIndices && targetStringIndices.length > 0) {
+    const reqSorted = [...targetStringIndices].sort((a, b) => a - b);
+    const matchesTargetSet =
+      pickedStrings.length === reqSorted.length &&
+      pickedStrings.every((s, idx) => s === reqSorted[idx]);
+    if (!matchesTargetSet) {
+      return {
+        isCorrect: false,
+        userSummary: `Strings ${pickedStrings.map(s => s + 1).join('·')}`,
+        matchedRolesByString: {},
+        failureReason: `This prompt requires Strings ${reqSorted.map(s => s + 1).join(' · ')}, but you selected Strings ${pickedStrings.map(s => s + 1).join(' · ')}.`
+      };
+    }
+  }
+
+  const tempPsg = psg.getCopy();
+  const actMap: Record<string, boolean> = {};
+  engagedMechs.forEach(m => {
+    actMap[m] = true;
+  });
+  tempPsg.applyActuatedState(actMap);
+
+  const rootPc = Note.pitchClassFromName(targetRoot);
+  const qualSpec = ALL_TRAINER_QUALITY_SPECS[targetQuality] || ALL_TRAINER_QUALITY_SPECS.Maj;
+
+  const matchedRolesByString: Record<number, string> = {};
+  const soundingNotes: { sIdx: number; fret: number; noteName: string; pc: number; relPc: number }[] = [];
+
+  for (const sIdx of pickedStrings) {
+    const fret = selectedCells[sIdx];
+    const cell = tempPsg.getNoteAt(sIdx, fret);
+    if (!cell?.note) continue;
+    const pc = cell.note.getPitchClass();
+    const relPc = (((pc - rootPc) % 12) + 12) % 12;
+    const role = intervalLabelFromRoot(rootPc, pc, targetQuality);
+    matchedRolesByString[sIdx] = role;
+    soundingNotes.push({
+      sIdx,
+      fret,
+      noteName: cell.note.getName(),
+      pc,
+      relPc
+    });
+  }
+
+  const mechSummary = engagedMechs.length > 0 ? engagedMechs.join('+') : 'Open';
+  const userSummary = `${soundingNotes
+    .map(n => `S${n.sIdx + 1}@F${n.fret}(${n.noteName})`)
+    .join(' · ')} [${mechSummary}]`;
+
+  const nonChordTones = soundingNotes.filter(n => !qualSpec.intervals.includes(n.relPc));
+  if (nonChordTones.length > 0) {
+    return {
+      isCorrect: false,
+      userSummary,
+      matchedRolesByString,
+      failureReason: `Non-chord tone(s) sounding: ${nonChordTones
+        .map(n => `S${n.sIdx + 1} (${n.noteName})`)
+        .join(', ')} do not belong to ${formatTrainerChordSymbol(targetRoot, targetQuality)}.`
+    };
+  }
+
+  const presentRelPcs = new Set(soundingNotes.map(n => n.relPc));
+  if (presentRelPcs.size < 3) {
+    return {
+      isCorrect: false,
+      userSummary,
+      matchedRolesByString,
+      failureReason: 'Your grip only voices 2 distinct pitch classes; at least 3 distinct chord tones are required.'
+    };
+  }
+
+  const hitsAllRequired = qualSpec.requiredTones.every(req => presentRelPcs.has(req));
+  const hitsRootlessExtended =
+    ['9', 'Maj9', 'm9', '13', '6/9', '7alt'].includes(targetQuality) &&
+    qualSpec.requiredTones.filter(req => req !== 0).every(req => presentRelPcs.has(req));
+
+  if (!hitsAllRequired && !hitsRootlessExtended) {
+    return {
+      isCorrect: false,
+      userSummary,
+      matchedRolesByString,
+      failureReason: `Missing essential chord tone(s) for ${formatTrainerChordSymbol(targetRoot, targetQuality)}.`
+    };
+  }
+
+  return {
+    isCorrect: true,
+    userSummary,
+    matchedRolesByString
+  };
+}
+
+

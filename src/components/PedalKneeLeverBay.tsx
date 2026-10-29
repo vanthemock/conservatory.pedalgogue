@@ -21,6 +21,10 @@ interface PedalKneeLeverBayProps {
   hideFunctions?: boolean;
   quizInteractivePrompt?: QuizPedalBayPrompt | null;
   activeMode?: WorkstationMode;
+  bendGlissando?: boolean;
+  onToggleGlissando?: () => void;
+  useJustIntonation?: boolean;
+  onToggleJustIntonation?: () => void;
 }
 
 const renderPullSummaryTokens = (summary: string | undefined, hideFunctions: boolean, isFull: boolean, isHalf: boolean) => {
@@ -606,7 +610,11 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
   onOpenCopedentStudio,
   hideFunctions = false,
   quizInteractivePrompt = null,
-  activeMode
+  activeMode,
+  bendGlissando = true,
+  onToggleGlissando,
+  useJustIntonation = false,
+  onToggleJustIntonation
 }) => {
   const [isCollapsed, setIsCollapsed] = React.useState(false);
 
@@ -716,6 +724,38 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
             <RotateCcw className="w-3 h-3" />
             <span>{rack.engagedCount > 0 ? `Release (${rack.engagedCount})` : 'Release'}</span>
           </button>
+
+          {onToggleGlissando && !hideFunctions && (
+            <button
+              type="button"
+              onClick={onToggleGlissando}
+              data-testid="pedal-bay-gliss-toggle"
+              className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                bendGlissando
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                  : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+              }`}
+              title="Toggle realistic changer pitch-bend glissando when engaging pedals and knee levers"
+            >
+              <span>Gliss {bendGlissando ? 'ON' : 'OFF'}</span>
+            </button>
+          )}
+
+          {onToggleJustIntonation && !hideFunctions && (
+            <button
+              type="button"
+              onClick={onToggleJustIntonation}
+              data-testid="pedal-bay-ji-toggle"
+              className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                useJustIntonation
+                  ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                  : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+              }`}
+              title="Switch between Equal Temperament (440 Hz ET) and Newman/Emmons Sweetened Just Intonation (JI)"
+            >
+              <span>{useJustIntonation ? 'JI Sweetened' : 'ET 440Hz'}</span>
+            </button>
+          )}
 
           {onOpenCopedentStudio && (
             <button

@@ -321,10 +321,12 @@ export const Fretboard: React.FC<FretboardProps> = ({
   const resolveCellRoleAndBass = (s: number, f: number, cellD: NoteCellData) => {
     let role: string | number = 0;
     let isBassAnchor = false;
+    let isDimmedByGripSpotlight = false;
+    let isActiveGripSpotlight = false;
 
     if (isQuizMode) {
       if (!quizConfig?.isAnswered) {
-        return { role: 0, isBassAnchor: false };
+        return { role: 0, isBassAnchor: false, isDimmedByGripSpotlight: false, isActiveGripSpotlight: false };
       }
       if (effectiveGripOverride) {
         const targetFretForStr = effectiveGripOverride.stringFrets
@@ -342,7 +344,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
           role = effectiveGripOverride.chord.contains(cellD) || 0;
         }
       }
-      return { role, isBassAnchor };
+      return { role, isBassAnchor, isDimmedByGripSpotlight: false, isActiveGripSpotlight: false };
     }
 
     if (isGripAnalyzer) {
@@ -363,9 +365,13 @@ export const Fretboard: React.FC<FretboardProps> = ({
       const targetFretForStr = effectiveGripOverride.stringFrets
         ? effectiveGripOverride.stringFrets[s]
         : effectiveGripOverride.fret;
-      if (targetFretForStr === f) {
+      if (targetFretForStr === f && effectiveGripOverride.strings[s]) {
         role = effectiveGripOverride.strings[s] || 0;
         isBassAnchor = effectiveGripOverride.bassStringIdx === s;
+        isActiveGripSpotlight = true;
+      } else if (activeMode === 'chord' && musicalObject) {
+        role = musicalObject.contains(cellD) || 0;
+        isDimmedByGripSpotlight = true;
       }
     } else if (musicalObject) {
       if (activeMode === 'scale' && highlightedPocketFrets.length > 0) {
@@ -376,7 +382,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
         role = musicalObject.contains(cellD);
       }
     }
-    return { role, isBassAnchor };
+    return { role, isBassAnchor, isDimmedByGripSpotlight, isActiveGripSpotlight };
   };
 
   // Determine Fret Window (Pocket vs Full)
@@ -499,6 +505,30 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   </span>
                 )}
             </>
+          )}
+
+          {/* Active Grip Spotlight Pill in Chord Explorer */}
+          {activeMode === 'chord' && effectiveGripOverride && onClearGrip && (
+            <button
+              type="button"
+              onClick={onClearGrip}
+              data-testid="fretboard-active-grip-spotlight-pill"
+              title="Click to clear active grip spotlight and show all chord tones across the full neck"
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/70 text-sky-200 font-mono text-[11px] font-extrabold transition-colors cursor-pointer"
+            >
+              <span>
+                🎯 Showing Grip: {effectiveGripOverride.chord?.name || musicalObject?.name || 'Voicing'} (Fret{' '}
+                {effectiveGripOverride.fret} · {effectiveGripOverride.mechLabel || 'Open'} · S
+                {effectiveGripOverride.strings
+                  .map((r, idx) => (r ? idx + 1 : null))
+                  .filter(Boolean)
+                  .join('·')}
+                )
+              </span>
+              <span className="px-1.5 py-0.2 rounded bg-slate-950/80 text-amber-300 border border-sky-500/40 text-[10px]">
+                ✕ Show Full Neck
+              </span>
+            </button>
           )}
 
           {/* Interactive Bar Position Stepper */}
@@ -1170,7 +1200,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       const cellD = psg.getNoteAt(s, f);
                       const nName = cellD.note ? cellD.note.getName() : '';
                       const quizBadge = quizBadgeMap.get(`${s}:${f}`);
-                      const { role, isBassAnchor } = resolveCellRoleAndBass(s, f, cellD);
+                      const { role, isBassAnchor, isDimmedByGripSpotlight } = resolveCellRoleAndBass(s, f, cellD);
+                      const roleCss = role
+                        ? `${role} ${String(role).includes('°') ? 'dim-passing' : ''}`
+                        : '';
                       const labelText = fbView === 'note' ? nName : (fbView === 'interval' ? (role || nName) : `${nName}`);
 
                       const badgePillClass = quizBadge
@@ -1191,7 +1224,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           onClick={() => handleVisualCellClick(s, f, cellD)}
                           data-testid={`fret-cell-s${s + 1}-f${f}`}
                           className={`v-string-col ${s >= 5 ? 'wound-string' : ''} py-2 px-0.5 text-center font-mono cursor-pointer border-r border-slate-800/50 ${
-                            isMuted ? 'opacity-30' : ''
+                            isMuted ? 'opacity-30' : isDimmedByGripSpotlight ? 'opacity-20' : ''
                           }`}
                           style={{ '--wire-w': `${(1.1 + s * 0.14).toFixed(2)}px` } as any}
                         >
@@ -1206,7 +1239,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           ) : (
                             <span
                               className={`note-pill inline-block px-1.5 py-0.5 rounded font-bold text-[10px] leading-tight ${
-                                role ? `${role} ${isBassAnchor ? 'bass-anchor-ring' : ''}` : 'text-slate-500'
+                                role ? `${roleCss} ${isBassAnchor ? 'bass-anchor-ring' : ''}` : 'text-slate-500'
                               }`}
                             >
                               {role ? labelText : nName}
@@ -1403,7 +1436,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       const nName = cellD.note ? cellD.note.getName() : '';
                       const fullPitch = cellD.note ? cellD.note.getNameWithOctave() : '';
                       const quizBadge = quizBadgeMap.get(`${s}:${f}`);
-                      const { role, isBassAnchor } = resolveCellRoleAndBass(s, f, cellD);
+                      const { role, isBassAnchor, isDimmedByGripSpotlight, isActiveGripSpotlight } = resolveCellRoleAndBass(s, f, cellD);
+                      const roleCss = role
+                        ? `${role} ${String(role).includes('°') ? 'dim-passing' : ''}`
+                        : '';
                       const isStrummedVoice = Boolean(activeAudioGlow && role && (isColHi || isSlantCell));
                       const pullArrow = cellD.delta > 0 ? '↑' : cellD.delta < 0 ? '↓' : '';
 
@@ -1472,6 +1508,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           data-string-idx={s}
                           data-fret={f}
                           data-active-voice={role ? String(role) : undefined}
+                          data-grip-spotlight={isActiveGripSpotlight ? 'true' : isDimmedByGripSpotlight ? 'dimmed' : undefined}
                           className={`fret-cell ${s >= 5 ? 'wound-string' : ''} ${
                             effectiveSlimNeck ? 'py-0.5' : 'py-1.5'
                           } px-0.5 text-center font-mono cursor-pointer ${wireClass} ${
@@ -1504,9 +1541,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                 isPluckedNow || isStrummedVoice
                                   ? 'ring-2 ring-white scale-110 shadow-[0_0_10px_rgba(56,189,248,0.85)]'
                                   : ''
-                              } ${role} ${isRootRole ? 'ring-2 ring-white/90 font-extrabold' : ''} ${
+                              } ${roleCss} ${isRootRole ? 'ring-2 ring-white/90 font-extrabold' : ''} ${
                                 isBassAnchor ? 'bass-anchor-ring' : ''
-                              }`}
+                              } ${isDimmedByGripSpotlight ? 'opacity-20 hover:opacity-90' : ''}`}
                             >
                               <span className="text-[11px] font-extrabold leading-none">
                                 {nName}{pullArrow}
@@ -1527,12 +1564,12 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                   : ''
                               } ${
                                 role
-                                  ? `${role} ${isRootRole ? 'ring-2 ring-white/90 font-extrabold' : ''} ${isBassAnchor ? 'bass-anchor-ring' : ''}`
+                                  ? `${roleCss} ${isRootRole && !isDimmedByGripSpotlight ? 'ring-2 ring-white/90 font-extrabold' : ''} ${isBassAnchor ? 'bass-anchor-ring' : ''} ${isDimmedByGripSpotlight ? 'opacity-20 hover:opacity-90' : isActiveGripSpotlight ? 'ring-1 ring-white/75' : ''}`
                                   : isPluckedNow
                                   ? 'bg-emerald-500 text-slate-950 font-extrabold'
                                   : isPulled
-                                  ? `text-amber-300/90 hover:text-white ${hasActiveVoicingContext ? 'opacity-35 hover:opacity-95' : ''}`
-                                  : `text-slate-500 hover:text-white ${hasActiveVoicingContext ? 'opacity-25 hover:opacity-90' : ''}`
+                                  ? `text-amber-300/90 hover:text-white ${hasActiveVoicingContext ? 'opacity-20 hover:opacity-95' : ''}`
+                                  : `text-slate-500 hover:text-white ${hasActiveVoicingContext ? 'opacity-20 hover:opacity-90' : ''}`
                               }`}
                             >
                               {role ? labelText : `${nName}${pullArrow}`}

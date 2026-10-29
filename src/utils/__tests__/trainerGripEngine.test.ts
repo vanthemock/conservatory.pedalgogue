@@ -483,3 +483,138 @@ test('Contextual Fretboard Reveal Objects illuminate matching interval, chord (e
   assert.equal(scaleReveal.contains(makeCell(61)), 0);
 });
 
+test('Barry Harris 6th-Diminished Scales & 8-Step 4-Note Harmonized Pathway Engine', async () => {
+  const {
+    Scale,
+    BARRY_HARRIS_SCALES,
+    buildBarryHarris4NotePathway
+  } = await import('../musicTheory');
+
+  // 1. Verify 8-note scale semitones and passing degree roles
+  assert.deepEqual(BARRY_HARRIS_SCALES.bhMajor6Dim.semitones, [0, 2, 4, 5, 7, 8, 9, 11]);
+  assert.deepEqual(BARRY_HARRIS_SCALES.bhMinor6Dim.semitones, [0, 2, 3, 5, 7, 8, 9, 11]);
+
+  const cMajor6Dim = new Scale('C', 'bhMajor6Dim');
+  const makeCell = (midi: number) => ({
+    note: new Note(midi),
+    isOpen: true,
+    activeMechs: []
+  });
+  // C (R), D (2° passing), E (M3), F (4° passing), G (P5), G#/Ab (b6° passing), A (M6), B (7° passing)
+  assert.equal(cMajor6Dim.contains(makeCell(60)), 'R');
+  assert.equal(cMajor6Dim.contains(makeCell(62)), '2°');
+  assert.equal(cMajor6Dim.contains(makeCell(64)), 'M3');
+  assert.equal(cMajor6Dim.contains(makeCell(65)), '4°');
+  assert.equal(cMajor6Dim.contains(makeCell(67)), 'P5');
+  assert.equal(cMajor6Dim.contains(makeCell(68)), 'b6°');
+  assert.equal(cMajor6Dim.contains(makeCell(69)), 'M6');
+  assert.equal(cMajor6Dim.contains(makeCell(71)), '7°');
+
+  // 2. Verify 8-step harmonized pathway alternates Tonic 6th (steps 0, 2, 4, 6) and vii°7 Dim7 (steps 1, 3, 5, 7)
+  const c6Psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT, C6_EXCLUSIVITY);
+  const pathway = buildBarryHarris4NotePathway(cMajor6Dim, c6Psg, '2,3,4,5');
+  assert.equal(pathway.steps.length, 8, 'Should produce 8 harmonized scale degree steps');
+  pathway.steps.forEach((step, idx) => {
+    if (idx % 2 === 0) {
+      assert.equal(step.harmonyFamily, 'tonic6', `Step ${idx + 1} should be Tonic 6th`);
+    } else {
+      assert.equal(step.harmonyFamily, 'dim7', `Step ${idx + 1} should be Diminished 7th passing`);
+    }
+    assert.ok(step.gripCandidate, `Step ${idx + 1} (${step.scaleDegreeLabel}) should resolve a playable 4-note grip on C6`);
+  });
+});
+
+test('14-Type Voicing Classifier & Smart Harmonic Superset Expansion in findChordPositions', async () => {
+  const {
+    Chord,
+    VOICING_CATEGORY_GROUPS,
+    findChordPositions
+  } = await import('../musicTheory');
+
+  // 5 categories containing all categorized voicing architectures
+  assert.equal(VOICING_CATEGORY_GROUPS.length, 5, 'Should organize voicing types into 5 categories');
+  const totalCategorizedItems = VOICING_CATEGORY_GROUPS.reduce((sum, g) => sum + g.items.length, 0);
+  assert.ok(totalCategorizedItems >= 14, 'VOICING_CATEGORY_GROUPS must list at least 14 voicing types');
+
+  const e9Psg = new PedalSteelGuitar(DEFAULT_E9_COPEDENT, E9_EXCLUSIVITY);
+  const c6Psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT, C6_EXCLUSIVITY);
+
+  // Drop 2 on C6
+  const cMaj7Drop2 = findChordPositions(new Chord('C', 'M7', 'any'), c6Psg, false, 'drop_2');
+  assert.ok(cMaj7Drop2.length > 0, 'Should find Drop 2 4-note grips for Cmaj7 on C6');
+  for (const g of cMaj7Drop2) {
+    assert.ok(g.voicingTags?.includes('drop_2'));
+  }
+
+  // Three-Note Shell on E9
+  const c7Shells = findChordPositions(new Chord('C', 'dom7', 'any'), e9Psg, false, 'three_note_shell');
+  assert.ok(c7Shells.length > 0, 'Should find Three-Note Shell grips for C7 on E9');
+
+  // Smart Harmonic Superset Expansion: selecting 'rootless_ab' or 'upper_structures' on a basic chord
+  // automatically expands the chord pool so valid rootless or upper-structure voicings are returned
+  const cSmartRootless = findChordPositions(new Chord('C', 'M', 'any'), c6Psg, false, 'rootless_ab');
+  assert.ok(cSmartRootless.length > 0, 'Smart superset expansion should return Rootless A/B grips even when base chord is C Major');
+
+  const cSmartUpper = findChordPositions(new Chord('C', 'dom7', 'any'), e9Psg, false, 'upper_structures');
+  assert.ok(cSmartUpper.length > 0, 'Smart superset expansion should return Upper-Structure Triad grips for C7');
+});
+
+test('Chord Input (Construct Chord on Neck) generator & validator across Levels 1, 2, and 3', async () => {
+  const {
+    generateChordInputCandidates,
+    validateChordInputSubmission
+  } = await import('../trainerGripEngine');
+
+  const e9Psg = new PedalSteelGuitar(DEFAULT_E9_COPEDENT, E9_EXCLUSIVITY);
+
+  for (const diff of [1, 2, 3] as const) {
+    const cands = generateChordInputCandidates({
+      psg: e9Psg,
+      currentNeck: 'e9',
+      difficulty: diff,
+      maxFret: 12
+    });
+    assert.ok(cands.length > 5, `Level ${diff} should generate Chord Input candidates`);
+
+    const sample = cands[0];
+    // Canonical grip strings & mechs must validate as true
+    const canonicalSelectedCells: Record<number, number> = {};
+    sample.canonicalGrip.strings.forEach((role, sIdx) => {
+      if (role) {
+        canonicalSelectedCells[sIdx] =
+          sample.canonicalGrip.stringFrets?.[sIdx] ?? sample.canonicalGrip.fret;
+      }
+    });
+
+    const validRes = validateChordInputSubmission({
+      psg: e9Psg,
+      selectedCells: canonicalSelectedCells,
+      engagedMechs: sample.canonicalGrip.mechList || [],
+      targetRoot: sample.targetRoot,
+      targetQuality: sample.targetQuality,
+      targetStringIndices: sample.targetStringIndices
+    });
+    assert.equal(
+      validRes.isCorrect,
+      true,
+      `Canonical grip for ${sample.targetDisplaySymbol} must grade as correct`
+    );
+
+    // Wrong fret (+1 semitone on all strings) must grade as false
+    const wrongSelectedCells: Record<number, number> = {};
+    Object.entries(canonicalSelectedCells).forEach(([sIdx, fret]) => {
+      wrongSelectedCells[Number(sIdx)] = (fret + 1) % 12;
+    });
+    const wrongRes = validateChordInputSubmission({
+      psg: e9Psg,
+      selectedCells: wrongSelectedCells,
+      engagedMechs: sample.canonicalGrip.mechList || [],
+      targetRoot: sample.targetRoot,
+      targetQuality: sample.targetQuality,
+      targetStringIndices: sample.targetStringIndices
+    });
+    assert.equal(wrongRes.isCorrect, false, 'Shifted wrong fret grip must grade as false');
+  }
+});
+
+

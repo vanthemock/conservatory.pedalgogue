@@ -1,6 +1,6 @@
 import React from 'react';
 import { Play, Square, Plus, Trash2 } from 'lucide-react';
-import { ChordSlot, GripCandidate, MarkerStyle, ProgressionPathStep } from '../../types/pedalSteel';
+import { ChordSlot, GripCandidate, MarkerStyle, ProgressionPathStep, VoicingTypeId } from '../../types/pedalSteel';
 import {
   Chord,
   PedalSteelGuitar,
@@ -8,7 +8,9 @@ import {
   parseChordSymbolToken,
   chordSlotToNnsItem,
   nnsChordItemToChordSlot,
-  computeProgressionVoiceLeading
+  computeProgressionVoiceLeading,
+  VOICING_TYPE_CATALOG,
+  VOICING_CATEGORY_GROUPS
 } from '../../utils/musicTheory';
 import {
   getChromaticDegreeMeta,
@@ -364,19 +366,30 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
 
             <div className="md:col-span-4 flex flex-col justify-between gap-1.5">
               <span className="block text-xs font-semibold text-emerald-400">
-                Voicing
+                Voicing Type
               </span>
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <select
+                  id="selectVoicingType"
+                  data-testid="progression-select-voicing-type"
                   value={grabFilter}
                   onChange={e => onGrabFilterChange(e.target.value)}
-                  title="Filter each progression step to full grips, 4-note grabs, 3-note triads, or R-3-7 shells"
-                  className="p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono"
+                  title="Filter each progression step across all 14 pedal steel voicing architectures (Full Grips, Triad Pockets, Drop-2/Drop-3, Shells, Fourths/Clusters, or Upper-Structure Triads)"
+                  className="flex-1 min-w-[180px] p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono text-xs"
                 >
-                  <option value="all">Full Grips</option>
-                  <option value="4">4-Note Grips</option>
-                  <option value="3">3-Note Triads/Shells</option>
-                  <option value="shell">Shell (R-3-7)</option>
+                  {VOICING_CATEGORY_GROUPS.map(group => (
+                    <optgroup key={group.category} label={group.category}>
+                      {group.items.map(spec => (
+                        <option key={spec.id} value={spec.id}>
+                          {spec.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                  <optgroup label="Note-Count Presets">
+                    <option value="4">4-Note Grips (Any)</option>
+                    <option value="3">3-Note Triads/Shells (Any)</option>
+                  </optgroup>
                 </select>
                 <label
                   className="flex items-center gap-1.5 cursor-pointer select-none text-xs text-slate-300"
@@ -391,6 +404,22 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                   <span className="font-semibold text-amber-300">Auto-Tie in Tab</span>
                 </label>
               </div>
+              {VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId] && grabFilter !== 'all' && (
+                <div
+                  data-testid="progression-voicing-spec-badge"
+                  className="px-2 py-1 rounded bg-indigo-950/60 border border-indigo-500/40 text-[10.5px] font-mono text-indigo-200 flex flex-wrap items-center gap-1.5"
+                >
+                  <span className="font-extrabold text-amber-300">
+                    {VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].shortBadge}
+                  </span>
+                  <span className="text-indigo-300 font-bold">
+                    [{VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].formula}]
+                  </span>
+                  <span className="text-slate-300">
+                    {VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].description}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -1100,6 +1129,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                         compact={false}
                         isSelected={isPlayingCard || isFocusedCard}
                         label={stepGrip.chord.name}
+                        badgeTitle={stepGrip.voicingBadgeLabel || stepGrip.polychordLabel}
                         nnsBadge={stepDegMeta.romanLabel}
                         nnsColorHex={stepDegMeta.colorHex}
                         onSelect={() => {

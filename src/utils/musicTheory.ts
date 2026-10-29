@@ -1,4 +1,5 @@
 import {
+  BarryHarrisPathwayStep,
   CopedentData,
   ExclusivityRules,
   GripCandidate,
@@ -12,6 +13,7 @@ import {
   RightHandExercise,
   ScalePocket,
   TabStep,
+  VoicingTypeId,
   VoiceLeadingTransition
 } from '../types/pedalSteel';
 
@@ -71,7 +73,7 @@ export function isSmartFlatKey(root: string, qualityOrScale?: string): boolean {
   if (qualityOrScale) {
     const q = qualityOrScale.trim();
     const isMinorOrFlatMode =
-      ['m', 'm7', 'm6', 'm9', 'm11', 'm13', 'm7b5', 'dim', 'dim7', 'm(maj7)', 'dorian', 'aeolian', 'minorPentatonic', 'blues', 'phrygian', 'locrian', 'harmonicMinor', 'melodicMinor'].includes(q);
+      ['m', 'm7', 'm6', 'm9', 'm11', 'm13', 'm7b5', 'dim', 'dim7', 'm(maj7)', 'dorian', 'aeolian', 'minorPentatonic', 'blues', 'phrygian', 'locrian', 'harmonicMinor', 'melodicMinor', 'bhMinor6Dim', 'bhMajor6Dim'].includes(q);
     if (isMinorOrFlatMode && ['C', 'D', 'G'].includes(clean)) {
       return true;
     }
@@ -127,7 +129,8 @@ export const FUNCTION_NAMES: Record<string, string> = {
   's9': 'Sharp 9th', 'm3': 'Minor 3rd', 'M3': 'Major 3rd', 'P4': 'Perfect 4th',
   'P11': 'Perfect 11th', 's11': 'Sharp 11th', 'd5': 'Flat 5th', 'P5': 'Perfect 5th',
   'A5': 'Augmented 5th', 'm6': 'Minor 6th', 'M6': 'Major 6th', 'M13': 'Major 13th',
-  'd7': 'Diminished 7th', 'm7': 'Minor 7th', 'M7': 'Major 7th', 'BASS': 'Slash Bass'
+  'd7': 'Diminished 7th', 'm7': 'Minor 7th', 'M7': 'Major 7th', 'BASS': 'Slash Bass',
+  '2°': 'Dim Passing 2nd', '4°': 'Dim Passing 4th', 'b6°': 'Dim Passing ♭6th', '7°': 'Dim Passing 7th'
 };
 
 export const DURATION_DEFS: Record<string, { beats: number; code: string; symbol: string; restSymbol: string; label: string }> = {
@@ -206,34 +209,310 @@ export const CHORD_FORMULAS: Record<string, { formula: string; intervals: string
   '7alt': { formula: '1 – 3 – ♭7 – ♭9/♯9 – ♭5/♯5', intervals: ['1', '3', '♭7', '♭9/♯9', '♭5/♯5'] }
 };
 
-export const SCALE_TYPES: Record<string, { name: string }> = {
-  ionian: { name: 'Major (Ionian)' },
-  mixolydian: { name: 'Mixolydian (Dominant 7)' },
-  dorian: { name: 'Dorian Minor' },
-  aeolian: { name: 'Natural Minor (Aeolian)' },
-  majorPentatonic: { name: 'Major Pentatonic' },
-  minorPentatonic: { name: 'Minor Pentatonic' },
-  countryBlues: { name: 'Country / Hybrid Blues' },
-  blues: { name: 'Blues Scale (Hexatonic)' },
-  lydian: { name: 'Lydian (♯4)' },
-  lydianDominant: { name: 'Lydian Dominant (♯4, ♭7)' },
-  melodicMinor: { name: 'Jazz Melodic Minor' },
-  harmonicMinor: { name: 'Harmonic Minor' },
-  bebopDominant: { name: 'Bebop Dominant' },
-  bebopMajor: { name: 'Bebop Major' },
-  altered: { name: 'Altered Dominant (Super Locrian)' },
-  halfWholeDim: { name: 'Half-Whole Diminished (Dom7♭9)' },
-  wholeHalfDim: { name: 'Whole-Half Diminished (°7)' },
-  wholeTone: { name: 'Whole Tone (Augmented)' },
-  phrygian: { name: 'Phrygian' },
-  phrygianDominant: { name: 'Phrygian Dominant' },
-  locrian: { name: 'Locrian (m7♭5)' },
-  locrianS2: { name: 'Locrian ♮2 (Half-Dim)' },
-  dorianB2: { name: 'Dorian ♭2' },
-  lydianAugmented: { name: 'Lydian Augmented' },
-  mixolydianB6: { name: 'Mixolydian ♭6 (Hindu)' },
-  harmonicMajor: { name: 'Harmonic Major' }
+export const BARRY_HARRIS_SCALES = {
+  bhMajor6Dim: {
+    name: 'Barry Harris Major 6th Diminished',
+    group: 'Bebop & Barry Harris 6th-Dim',
+    semitones: [0, 2, 4, 5, 7, 8, 9, 11],
+    degrees: ['1', '2', '3', '4', '5', 'b6', '6', '7'],
+    roles: ['R', '2°', 'M3', '4°', 'P5', 'b6°', 'M6', '7°'],
+    description: 'Interlocks I6 (1-3-5-6) and vii°7 (2-4-b6-7) into an 8-note continuous chord-scale'
+  },
+  bhMinor6Dim: {
+    name: 'Barry Harris Minor 6th Diminished',
+    group: 'Bebop & Barry Harris 6th-Dim',
+    semitones: [0, 2, 3, 5, 7, 8, 9, 11],
+    degrees: ['1', '2', 'b3', '4', '5', 'b6', '6', '7'],
+    roles: ['R', '2°', 'm3', '4°', 'P5', 'b6°', 'M6', '7°'],
+    description: 'Interlocks Im6 (1-b3-5-6) and vii°7 (2-4-b6-7) into an 8-note minor chord-scale'
+  }
+} as const;
+
+export const SCALE_TYPES: Record<string, { name: string; group?: string }> = {
+  ionian: { name: 'Major (Ionian)', group: 'Diatonic & Modes' },
+  mixolydian: { name: 'Mixolydian (Dominant 7)', group: 'Diatonic & Modes' },
+  dorian: { name: 'Dorian Minor', group: 'Diatonic & Modes' },
+  aeolian: { name: 'Natural Minor (Aeolian)', group: 'Diatonic & Modes' },
+  bhMajor6Dim: { name: 'Barry Harris Major 6th Diminished', group: 'Bebop & Barry Harris 6th-Dim' },
+  bhMinor6Dim: { name: 'Barry Harris Minor 6th Diminished', group: 'Bebop & Barry Harris 6th-Dim' },
+  bebopDominant: { name: 'Bebop Dominant', group: 'Bebop & Barry Harris 6th-Dim' },
+  bebopMajor: { name: 'Bebop Major', group: 'Bebop & Barry Harris 6th-Dim' },
+  majorPentatonic: { name: 'Major Pentatonic', group: 'Pentatonic & Blues' },
+  minorPentatonic: { name: 'Minor Pentatonic', group: 'Pentatonic & Blues' },
+  countryBlues: { name: 'Country / Hybrid Blues', group: 'Pentatonic & Blues' },
+  blues: { name: 'Blues Scale (Hexatonic)', group: 'Pentatonic & Blues' },
+  lydian: { name: 'Lydian (♯4)', group: 'Diatonic & Modes' },
+  lydianDominant: { name: 'Lydian Dominant (♯4, ♭7)', group: 'Melodic & Harmonic Minor' },
+  melodicMinor: { name: 'Jazz Melodic Minor', group: 'Melodic & Harmonic Minor' },
+  harmonicMinor: { name: 'Harmonic Minor', group: 'Melodic & Harmonic Minor' },
+  altered: { name: 'Altered Dominant (Super Locrian)', group: 'Symmetrical & Altered' },
+  halfWholeDim: { name: 'Half-Whole Diminished (Dom7♭9)', group: 'Symmetrical & Altered' },
+  wholeHalfDim: { name: 'Whole-Half Diminished (°7)', group: 'Symmetrical & Altered' },
+  wholeTone: { name: 'Whole Tone (Augmented)', group: 'Symmetrical & Altered' },
+  phrygian: { name: 'Phrygian', group: 'Diatonic & Modes' },
+  phrygianDominant: { name: 'Phrygian Dominant', group: 'Melodic & Harmonic Minor' },
+  locrian: { name: 'Locrian (m7♭5)', group: 'Diatonic & Modes' },
+  locrianS2: { name: 'Locrian ♮2 (Half-Dim)', group: 'Melodic & Harmonic Minor' },
+  dorianB2: { name: 'Dorian ♭2', group: 'Melodic & Harmonic Minor' },
+  lydianAugmented: { name: 'Lydian Augmented', group: 'Melodic & Harmonic Minor' },
+  mixolydianB6: { name: 'Mixolydian ♭6 (Hindu)', group: 'Melodic & Harmonic Minor' },
+  harmonicMajor: { name: 'Harmonic Major', group: 'Melodic & Harmonic Minor' }
 };
+
+export const SCALE_GROUPS: { group: string; items: { id: string; name: string }[] }[] = [
+  {
+    group: 'Bebop & Barry Harris 6th-Dim',
+    items: [
+      { id: 'bhMajor6Dim', name: 'Barry Harris Major 6th Diminished (I6 + vii°7)' },
+      { id: 'bhMinor6Dim', name: 'Barry Harris Minor 6th Diminished (Im6 + vii°7)' },
+      { id: 'bebopDominant', name: 'Bebop Dominant' },
+      { id: 'bebopMajor', name: 'Bebop Major' }
+    ]
+  },
+  {
+    group: 'Diatonic & Modes',
+    items: [
+      { id: 'ionian', name: 'Major (Ionian)' },
+      { id: 'mixolydian', name: 'Mixolydian (Dominant 7)' },
+      { id: 'dorian', name: 'Dorian Minor' },
+      { id: 'aeolian', name: 'Natural Minor (Aeolian)' },
+      { id: 'lydian', name: 'Lydian (♯4)' },
+      { id: 'phrygian', name: 'Phrygian' },
+      { id: 'locrian', name: 'Locrian (m7♭5)' }
+    ]
+  },
+  {
+    group: 'Pentatonic & Blues',
+    items: [
+      { id: 'majorPentatonic', name: 'Major Pentatonic' },
+      { id: 'minorPentatonic', name: 'Minor Pentatonic' },
+      { id: 'countryBlues', name: 'Country / Hybrid Blues' },
+      { id: 'blues', name: 'Blues Scale (Hexatonic)' }
+    ]
+  },
+  {
+    group: 'Melodic & Harmonic Minor',
+    items: [
+      { id: 'melodicMinor', name: 'Jazz Melodic Minor' },
+      { id: 'harmonicMinor', name: 'Harmonic Minor' },
+      { id: 'lydianDominant', name: 'Lydian Dominant (♯4, ♭7)' },
+      { id: 'phrygianDominant', name: 'Phrygian Dominant' },
+      { id: 'locrianS2', name: 'Locrian ♮2 (Half-Dim)' },
+      { id: 'dorianB2', name: 'Dorian ♭2' },
+      { id: 'lydianAugmented', name: 'Lydian Augmented' },
+      { id: 'mixolydianB6', name: 'Mixolydian ♭6 (Hindu)' },
+      { id: 'harmonicMajor', name: 'Harmonic Major' }
+    ]
+  },
+  {
+    group: 'Symmetrical & Altered',
+    items: [
+      { id: 'altered', name: 'Altered Dominant (Super Locrian)' },
+      { id: 'halfWholeDim', name: 'Half-Whole Diminished (Dom7♭9)' },
+      { id: 'wholeHalfDim', name: 'Whole-Half Diminished (°7)' },
+      { id: 'wholeTone', name: 'Whole Tone (Augmented)' }
+    ]
+  }
+];
+
+export interface VoicingTypeSpec {
+  id: VoicingTypeId;
+  label: string;
+  shortBadge: string;
+  category: string;
+  formula: string;
+  description: string;
+  environment: string;
+}
+
+export const VOICING_TYPE_CATALOG: Record<VoicingTypeId, VoicingTypeSpec> = {
+  four_way_close: {
+    id: 'four_way_close',
+    label: 'Four-Way Close',
+    shortBadge: '4-Way Close',
+    category: '1. Mechanical (Drop & Close)',
+    formula: '1 – 3 – 5 – 7 within 1 Octave',
+    description: '4 voices stacked as tightly as possible inside a single octave (Span ≤ 11 semitones).',
+    environment: 'Saxophone Soli · C6th Horn Section'
+  },
+  drop_2: {
+    id: 'drop_2',
+    label: 'Drop 2',
+    shortBadge: 'Drop 2',
+    category: '1. Mechanical (Drop & Close)',
+    formula: 'Drop 2nd Highest Voice ↓ 1 Oct',
+    description: '2nd highest note of a close 4-note voicing dropped 1 octave to the bass; fits 4-string C6/E9 grips.',
+    environment: 'Workhorse Pedal Steel & Jazz Guitar'
+  },
+  drop_3: {
+    id: 'drop_3',
+    label: 'Drop 3',
+    shortBadge: 'Drop 3',
+    category: '1. Mechanical (Drop & Close)',
+    formula: 'Drop 3rd Highest Voice ↓ 1 Oct',
+    description: '3rd highest note dropped 1 octave, separating bass from upper 3-note cluster.',
+    environment: 'Skip-String Comping & Walking Bass'
+  },
+  drop_2_4: {
+    id: 'drop_2_4',
+    label: 'Drop 2 & 4',
+    shortBadge: 'Drop 2&4',
+    category: '1. Mechanical (Drop & Close)',
+    formula: 'Drop 2nd & 4th Voices ↓ 1 Oct',
+    description: 'Both 2nd and 4th voices dropped an octave for wide, lush orchestral spread.',
+    environment: 'C6th / U12 Wide Orchestral Pads'
+  },
+  two_note_shell: {
+    id: 'two_note_shell',
+    label: 'Two-Note Shell',
+    shortBadge: '2-Note Shell',
+    category: '2. Functional (Shells & Rootless)',
+    formula: 'Guide Tones (3 + 7) or (R + 3/7)',
+    description: '2-string essential guide-tone dyad (3rd & 7th/6th or Root & Guide Tone).',
+    environment: 'Bebop Comping & Fast Swing Changes'
+  },
+  three_note_shell: {
+    id: 'three_note_shell',
+    label: 'Three-Note Shell',
+    shortBadge: '3-Note Shell',
+    category: '2. Functional (Shells & Rootless)',
+    formula: 'Root + 3rd + 7th/6th (No 5th)',
+    description: '3-note functional skeleton (Root, 3rd, and 7th/6th) omitting the 5th.',
+    environment: 'Freddie Green Swing & Pocket Comping'
+  },
+  rootless_ab: {
+    id: 'rootless_ab',
+    label: 'Rootless (A & B)',
+    shortBadge: 'Rootless A/B',
+    category: '2. Functional (Shells & Rootless)',
+    formula: 'Type A: 3–5–7–9 · Type B: 7–9–3–5/13',
+    description: 'Bill Evans rootless 3- or 4-note voicings anchored on the 3rd (Type A) or 7th/6th (Type B).',
+    environment: 'Combo Playing with Bassist'
+  },
+  tenth_voicing: {
+    id: 'tenth_voicing',
+    label: '10th Voicings',
+    shortBadge: '10th Spread',
+    category: '2. Functional (Shells & Rootless)',
+    formula: 'Root + 3rd Displaced ↑ 1 Oct (15–16 st)',
+    description: 'Bass note paired with the 3rd placed a compound 10th (15–16 semitones) above.',
+    environment: 'Solo Ballad Steel & Stride Foundations'
+  },
+  quartal: {
+    id: 'quartal',
+    label: 'Quartal',
+    shortBadge: 'Quartal (4ths)',
+    category: '3. Interval Stacking (4ths, 5ths & Clusters)',
+    formula: 'Stacked 4ths (5–6 st between voices)',
+    description: 'Voices stacked primarily in Perfect and Augmented 4ths (McCoy Tyner modal sound).',
+    environment: 'Modal Jazz, Sus4 & Modern C6th'
+  },
+  quintal: {
+    id: 'quintal',
+    label: 'Quintal',
+    shortBadge: 'Quintal (5ths)',
+    category: '3. Interval Stacking (4ths, 5ths & Clusters)',
+    formula: 'Stacked Perfect 5ths (7 st)',
+    description: 'Wide open voicings built in stacked 5ths across wide string skips.',
+    environment: 'Cinematic Ambient & Open Americana'
+  },
+  clusters: {
+    id: 'clusters',
+    label: 'Clusters ("Mu" Chords)',
+    shortBadge: 'Cluster / Mu',
+    category: '3. Interval Stacking (4ths, 5ths & Clusters)',
+    formula: 'Adjacent 2nds (1–2 st Rub)',
+    description: 'Contains at least one major or minor 2nd (1–2 semitone) harmonic rub between adjacent voices.',
+    environment: 'Steely Dan "Mu" Major & E9 Open Chimes'
+  },
+  so_what: {
+    id: 'so_what',
+    label: '"So What" Voicing',
+    shortBadge: '"So What"',
+    category: '3. Interval Stacking (4ths, 5ths & Clusters)',
+    formula: '4th + 4th + 4th + Maj 3rd on Top',
+    description: 'Bill Evans / Miles Davis 5-note modal voicing (or 4-note C6th sub-grab of three 4ths + Major 3rd).',
+    environment: 'Dorian Minor & C6th Modal Vamps'
+  },
+  upper_structures: {
+    id: 'upper_structures',
+    label: 'Upper Structures (UST)',
+    shortBadge: 'Upper Struct',
+    category: '4. Polyphonic (Upper Structures & Polychords)',
+    formula: 'Upper Extension Triad over Guide Tones',
+    description: 'Major or Minor triad built on upper tensions (9, ♯11, 13, ♭9, ♯9) over the 3rd/7th tritone.',
+    environment: 'Altered Dominants & Lush Big-Band Hits'
+  },
+  true_polychord: {
+    id: 'true_polychord',
+    label: 'True Polychord',
+    shortBadge: 'Polychord',
+    category: '4. Polyphonic (Upper Structures & Polychords)',
+    formula: '[Upper Triad] / [Lower Triad]',
+    description: 'Two distinct triad planes (e.g. D/C or Bm/C) sounding simultaneously across lower and upper strings.',
+    environment: '10-String C6th & 12-String Universal'
+  },
+  overtone_pyramid: {
+    id: 'overtone_pyramid',
+    label: 'Overtone / Pyramid',
+    shortBadge: 'Pyramid',
+    category: '5. Acoustic (Overtone / Pyramid)',
+    formula: 'Wide Low Interval → Tight Upper Intervals',
+    description: 'Mirrors the natural harmonic series: widest interval at the bottom, progressively tighter toward the top.',
+    environment: 'Final Ballad Chords & Cathedral Pads'
+  }
+};
+
+export const VOICING_CATEGORY_GROUPS: { category: string; items: VoicingTypeSpec[] }[] = [
+  {
+    category: '1. Mechanical (Drop & Close)',
+    items: [
+      VOICING_TYPE_CATALOG.four_way_close,
+      VOICING_TYPE_CATALOG.drop_2,
+      VOICING_TYPE_CATALOG.drop_3,
+      VOICING_TYPE_CATALOG.drop_2_4
+    ]
+  },
+  {
+    category: '2. Functional (Shells & Rootless)',
+    items: [
+      VOICING_TYPE_CATALOG.two_note_shell,
+      VOICING_TYPE_CATALOG.three_note_shell,
+      VOICING_TYPE_CATALOG.rootless_ab,
+      VOICING_TYPE_CATALOG.tenth_voicing
+    ]
+  },
+  {
+    category: '3. Interval Stacking (4ths, 5ths & Clusters)',
+    items: [
+      VOICING_TYPE_CATALOG.quartal,
+      VOICING_TYPE_CATALOG.quintal,
+      VOICING_TYPE_CATALOG.clusters,
+      VOICING_TYPE_CATALOG.so_what
+    ]
+  },
+  {
+    category: '4. Polyphonic (Upper Structures & Polychords)',
+    items: [
+      VOICING_TYPE_CATALOG.upper_structures,
+      VOICING_TYPE_CATALOG.true_polychord
+    ]
+  },
+  {
+    category: '5. Acoustic (Overtone / Pyramid)',
+    items: [VOICING_TYPE_CATALOG.overtone_pyramid]
+  }
+];
+
+export const QUICK_VOICING_PILLS: { id: GrabFilter; label: string; title: string }[] = [
+  { id: 'all', label: 'All', title: 'Show all playable grips across the neck' },
+  { id: 'drop_2', label: 'Drop 2', title: 'Drop 2 workhorse 4-note voicings' },
+  { id: 'three_note_shell', label: '3-Note Shell', title: 'Root + 3rd + 7th/6th functional shells' },
+  { id: 'rootless_ab', label: 'Rootless A/B', title: 'Bill Evans Type A (3rd in bass) & Type B (7th/6th in bass) rootless voicings' },
+  { id: 'four_way_close', label: '4-Way Close', title: '4 voices stacked tightly within 1 octave' },
+  { id: 'quartal', label: 'Quartal', title: 'McCoy Tyner stacked 4ths voicings' },
+  { id: '3', label: 'Triads (3v)', title: 'Compact 3-string triad & shell grabs' }
+];
 
 export function getRealisticFretWidths(maxFret = 24): number[] {
   const widths = [54]; // Fret 0 (Nut)
@@ -764,6 +1043,8 @@ export class Scale {
       case 'harmonicMinor':   add(M2,'M2'); add(m3,'m3'); add(P4,'P4'); add(P5,'P5'); add(b6,'A5'); add(M7,'M7'); break;
       case 'phrygianDominant':add(b2,'b9'); add(M3,'M3'); add(P4,'P4'); add(P5,'P5'); add(b6,'A5'); add(b7,'m7'); break;
       case 'harmonicMajor':   add(M2,'M2'); add(M3,'M3'); add(P4,'P4'); add(P5,'P5'); add(b6,'A5'); add(M7,'M7'); break;
+      case 'bhMajor6Dim':     add(M2,'2°'); add(M3,'M3'); add(P4,'4°'); add(P5,'P5'); add(b6,'b6°'); add(M6,'M6'); add(M7,'7°'); break;
+      case 'bhMinor6Dim':     add(M2,'2°'); add(m3,'m3'); add(P4,'4°'); add(P5,'P5'); add(b6,'b6°'); add(M6,'M6'); add(M7,'7°'); break;
       case 'bebopDominant':   add(M2,'M2'); add(M3,'M3'); add(P4,'P4'); add(P5,'P5'); add(M6,'M6'); add(b7,'m7'); add(M7,'M7'); break;
       case 'bebopMajor':      add(M2,'M2'); add(M3,'M3'); add(P4,'P4'); add(P5,'P5'); add(b6,'A5'); add(M6,'M6'); add(M7,'M7'); break;
       case 'wholeTone':       add(M2,'M2'); add(M3,'M3'); add(s4,'s11'); add(s5,'A5'); add(b7,'m7'); break;
@@ -785,6 +1066,356 @@ export class Scale {
   getAllToneTypes(): string[] {
     return this.tones.map(t => t.type);
   }
+}
+
+/**
+ * Classifies a sorted ascending MIDI voicing (`p_0 < p_1 < ... < p_{k-1}`) and its harmonic interval roles
+ * into all applicable Voicing Type IDs across the 5 categories (14 types).
+ */
+export function classifyVoicingTypes(
+  sortedMidiPitches: number[],
+  intervalRoles: string[],
+  rootPitchClass: number
+): VoicingTypeId[] {
+  const tags: VoicingTypeId[] = [];
+  const k = sortedMidiPitches.length;
+  if (k < 2) return tags;
+
+  const span = sortedMidiPitches[k - 1] - sortedMidiPitches[0];
+  const adjDiffs: number[] = [];
+  for (let i = 0; i < k - 1; i++) {
+    adjDiffs.push(sortedMidiPitches[i + 1] - sortedMidiPitches[i]);
+  }
+
+  const hasRoot = sortedMidiPitches.some(m => ((m % 12) + 12) % 12 === ((rootPitchClass % 12) + 12) % 12);
+  const hasThird = intervalRoles.some(r => r === 'M3' || r === 'm3' || r === 'P4');
+  const hasSeventhOrSixth = intervalRoles.some(r => r === 'M7' || r === 'm7' || r === 'd7' || r === 'M6');
+  const hasFifth = intervalRoles.some(r => r === 'P5' || r === 'd5' || r === 'A5');
+
+  // 1. Mechanical Voicings (4-Note Drop & Close)
+  if (k === 4) {
+    const uniquePcs = new Set(sortedMidiPitches.map(m => ((m % 12) + 12) % 12));
+    if (uniquePcs.size >= 3) {
+      if (span <= 11 && adjDiffs.every(d => d >= 1 && d <= 5)) {
+        tags.push('four_way_close');
+      } else {
+        // Re-Testing Drop Transformations: raise dropped bass voices by +12 semitones to see if they reconstruct a close 4-way stack (span <= 11)
+        const drop2Reconstructed = [
+          sortedMidiPitches[1],
+          sortedMidiPitches[2],
+          sortedMidiPitches[0] + 12,
+          sortedMidiPitches[3]
+        ].sort((a, b) => a - b);
+        const drop2Span = drop2Reconstructed[3] - drop2Reconstructed[0];
+        if (
+          span >= 12 &&
+          span <= 18 &&
+          (drop2Span <= 11 || (adjDiffs[0] >= 4 && adjDiffs[0] <= 9 && adjDiffs[1] <= 5 && adjDiffs[2] <= 5))
+        ) {
+          tags.push('drop_2');
+        }
+
+        const drop3Reconstructed = [
+          sortedMidiPitches[0] + 12,
+          sortedMidiPitches[1],
+          sortedMidiPitches[2],
+          sortedMidiPitches[3]
+        ].sort((a, b) => a - b);
+        const drop3Span = drop3Reconstructed[3] - drop3Reconstructed[0];
+        if (span >= 13 && span <= 21 && adjDiffs[0] >= 6 && (drop3Span <= 11 || (adjDiffs[1] <= 5 && adjDiffs[2] <= 5))) {
+          tags.push('drop_3');
+        }
+
+        const drop24Reconstructed = [
+          sortedMidiPitches[0] + 12,
+          sortedMidiPitches[1] + 12,
+          sortedMidiPitches[2],
+          sortedMidiPitches[3]
+        ].sort((a, b) => a - b);
+        const drop24Span = drop24Reconstructed[3] - drop24Reconstructed[0];
+        if (span >= 15 && span <= 25 && (drop24Span <= 11 || (adjDiffs[0] >= 4 && adjDiffs[1] >= 4 && adjDiffs[2] >= 3))) {
+          tags.push('drop_2_4');
+        }
+      }
+    }
+  }
+
+  // 2. Functional Voicings (Shells, Rootless A/B, 10ths)
+  if (k === 2) {
+    if ((hasThird && hasSeventhOrSixth) || (hasRoot && (hasThird || hasSeventhOrSixth))) {
+      tags.push('two_note_shell');
+    }
+  }
+  if (k === 3 && hasRoot && hasThird && hasSeventhOrSixth && !hasFifth) {
+    tags.push('three_note_shell');
+  }
+  if ((k === 3 || k === 4) && !hasRoot && hasThird && hasSeventhOrSixth) {
+    tags.push('rootless_ab');
+  }
+  // 10th Voicings: interval of 15 or 16 semitones (compound minor/major 3rd) above the bass voice
+  if (sortedMidiPitches.slice(1).some(m => m - sortedMidiPitches[0] === 15 || m - sortedMidiPitches[0] === 16)) {
+    tags.push('tenth_voicing');
+  }
+
+  // 3. Interval Stacking (Quartal, Quintal, Clusters, "So What")
+  if (k >= 3 && adjDiffs.every(d => d === 5 || d === 6)) {
+    tags.push('quartal');
+  }
+  if (k >= 3 && adjDiffs.every(d => d === 7 || d === 6) && adjDiffs.some(d => d === 7)) {
+    tags.push('quintal');
+  }
+  if (adjDiffs.some(d => d === 1 || d === 2)) {
+    tags.push('clusters');
+  }
+  // "So What" Voicing: 5-note [5, 5, 5, 4] or 4-note pedal steel sub-voicing [5, 5, 4]
+  if (
+    (k === 5 && adjDiffs[0] === 5 && adjDiffs[1] === 5 && adjDiffs[2] === 5 && adjDiffs[3] === 4) ||
+    (k === 4 && adjDiffs[0] === 5 && adjDiffs[1] === 5 && adjDiffs[2] === 4)
+  ) {
+    tags.push('so_what');
+  }
+
+  // Helper to check if 3 pitch classes form a Major or Minor triad
+  const findTriadFromPcs = (pcs: number[]): { rootPc: number; quality: 'Maj' | 'm'; label: string } | null => {
+    const uniq = Array.from(new Set(pcs.map(p => ((p % 12) + 12) % 12)));
+    if (uniq.length < 3) return null;
+    for (const rPc of uniq) {
+      const hasM3 = uniq.includes((rPc + 4) % 12);
+      const hasm3 = uniq.includes((rPc + 3) % 12);
+      const hasP5 = uniq.includes((rPc + 7) % 12);
+      if (hasP5 && (hasM3 || hasm3)) {
+        const rName = Note.globalPreferFlats ? CHROMATIC_FLAT[rPc] : CHROMATIC_SMART[rPc];
+        return {
+          rootPc: rPc,
+          quality: hasM3 ? 'Maj' : 'm',
+          label: `${rName}${hasM3 ? '' : 'm'}`
+        };
+      }
+    }
+    return null;
+  };
+
+  // 4. Polyphonic Voicings (Upper Structures & True Polychords)
+  if (k >= 4) {
+    const top3Pcs = sortedMidiPitches.slice(k - 3).map(m => ((m % 12) + 12) % 12);
+    const upperTriad = findTriadFromPcs(top3Pcs);
+    const normRootPc = ((rootPitchClass % 12) + 12) % 12;
+    const hasExtension = intervalRoles.some(r =>
+      ['b9', 'M9', 's9', 'P11', 's11', 'M13', 'A5', 'd5'].includes(r)
+    );
+    if (upperTriad && upperTriad.rootPc !== normRootPc && (hasThird || hasSeventhOrSixth || hasExtension)) {
+      tags.push('upper_structures');
+    }
+  }
+  if (k >= 5) {
+    const lowerPcs = sortedMidiPitches.slice(0, 3).map(m => ((m % 12) + 12) % 12);
+    const upperPcs = sortedMidiPitches.slice(k - 3).map(m => ((m % 12) + 12) % 12);
+    const lowTriad = findTriadFromPcs(lowerPcs);
+    const highTriad = findTriadFromPcs(upperPcs);
+    if (lowTriad && highTriad && lowTriad.rootPc !== highTriad.rootPc) {
+      tags.push('true_polychord');
+    }
+  } else if (k === 4) {
+    // On 4-string grabs, if the upper 3 voices form a non-root triad over a distinct bass root/guide tone, also allow polychord matching when filtered
+    const top3Pcs = sortedMidiPitches.slice(1).map(m => ((m % 12) + 12) % 12);
+    const highTriad = findTriadFromPcs(top3Pcs);
+    const bassPc = ((sortedMidiPitches[0] % 12) + 12) % 12;
+    if (highTriad && highTriad.rootPc !== bassPc && !top3Pcs.includes(bassPc)) {
+      tags.push('true_polychord');
+    }
+  }
+
+  // 5. Acoustic Voicings (Overtone / Pyramid)
+  if (k >= 4 && adjDiffs[0] >= 7 && adjDiffs[0] > adjDiffs[k - 2]) {
+    let nonIncreasing = true;
+    for (let i = 0; i < adjDiffs.length - 1; i++) {
+      if (adjDiffs[i] < adjDiffs[i + 1] - 1) {
+        nonIncreasing = false;
+        break;
+      }
+    }
+    if (nonIncreasing) {
+      tags.push('overtone_pyramid');
+    }
+  }
+
+  return tags;
+}
+
+export function resolveVoicingBadgeLabel(
+  tags: VoicingTypeId[],
+  sortedMidiPitches: number[],
+  intervalRoles: string[],
+  rootPitchClass: number,
+  preferredFilter?: string
+): { primaryTag: string; badgeLabel: string; polychordLabel?: string } {
+  const k = sortedMidiPitches.length;
+  // Determine if there's an upper triad for polychord / UST notation
+  let polychordLabel: string | undefined;
+  if (k >= 4) {
+    const top3Pcs = sortedMidiPitches.slice(k - 3).map(m => ((m % 12) + 12) % 12);
+    const uniq = Array.from(new Set(top3Pcs));
+    for (const rPc of uniq) {
+      const hasM3 = uniq.includes((rPc + 4) % 12);
+      const hasm3 = uniq.includes((rPc + 3) % 12);
+      const hasP5 = uniq.includes((rPc + 7) % 12);
+      if (hasP5 && (hasM3 || hasm3) && rPc !== ((rootPitchClass % 12) + 12) % 12) {
+        const upName = (Note.globalPreferFlats ? CHROMATIC_FLAT[rPc] : CHROMATIC_SMART[rPc]) + (hasM3 ? '' : 'm');
+        const bassPc = ((sortedMidiPitches[0] % 12) + 12) % 12;
+        const lowName = Note.globalPreferFlats ? CHROMATIC_FLAT[bassPc] : CHROMATIC_SMART[bassPc];
+        polychordLabel = `${upName}/${lowName}`;
+        break;
+      }
+    }
+  }
+
+  const chosenTag: VoicingTypeId | undefined =
+    preferredFilter && tags.includes(preferredFilter as VoicingTypeId)
+      ? (preferredFilter as VoicingTypeId)
+      : tags[0];
+
+  if (chosenTag === 'rootless_ab') {
+    const bassRole = intervalRoles[0];
+    const isTypeA = bassRole === 'M3' || bassRole === 'm3' || bassRole === 'P4';
+    const isTypeB = bassRole === 'M7' || bassRole === 'm7' || bassRole === 'd7' || bassRole === 'M6';
+    return {
+      primaryTag: 'rootless_ab',
+      badgeLabel: isTypeA ? 'Rootless A' : isTypeB ? 'Rootless B' : 'Rootless A/B',
+      polychordLabel
+    };
+  }
+
+  if (chosenTag && VOICING_TYPE_CATALOG[chosenTag]) {
+    const baseBadge = VOICING_TYPE_CATALOG[chosenTag].shortBadge;
+    return {
+      primaryTag: chosenTag,
+      badgeLabel:
+        (chosenTag === 'upper_structures' || chosenTag === 'true_polychord') && polychordLabel
+          ? `${baseBadge} (${polychordLabel})`
+          : baseBadge,
+      polychordLabel
+    };
+  }
+
+  if (k === 2) return { primaryTag: 'two_note_shell', badgeLabel: '2-Voice Dyad' };
+  if (k === 3) return { primaryTag: '3', badgeLabel: '3-Note Triad' };
+  if (k === 4) return { primaryTag: '4', badgeLabel: '4-Voice Grip' };
+  return { primaryTag: 'all', badgeLabel: `${k}-Voice Full` };
+}
+
+/**
+ * Builds an expanded harmonic role map for Smart Harmonic Superset Expansion when a specialized
+ * voicing type is selected on a basic chord.
+ */
+function buildExpandedRoleMapForVoicing(
+  chord: Chord,
+  voicingFilter: string
+): Map<number, string> {
+  const map = new Map<number, string>();
+  const rootPc = chord.rootNote.getPitchClass();
+  chord.tones.forEach(t => {
+    map.set(t.note.getPitchClass(), t.type);
+  });
+
+  const isMinor = ['m', 'm7', 'm6', 'm9', 'm11', 'm13', 'm(maj7)', 'm6/9'].includes(chord.typeName);
+  const isHalfDimOrDim = ['m7b5', 'dim', 'dim7'].includes(chord.typeName);
+  const isDom = ['dom7', 'dom9', 'dom13', '7sus4', '13sus4', '7b5', '7s5', '7b9', '7s9', '7s11', '7alt'].includes(chord.typeName);
+
+  const addIfAbsent = (semitones: number, role: string) => {
+    const pc = (rootPc + semitones) % 12;
+    if (!map.has(pc)) map.set(pc, role);
+  };
+
+  if (
+    [
+      'rootless_ab',
+      'three_note_shell',
+      'two_note_shell',
+      'four_way_close',
+      'drop_2',
+      'drop_3',
+      'drop_2_4',
+      'tenth_voicing',
+      'quartal',
+      'quintal',
+      'clusters',
+      'so_what',
+      'upper_structures',
+      'true_polychord',
+      'overtone_pyramid'
+    ].includes(voicingFilter)
+  ) {
+    if (isHalfDimOrDim) {
+      addIfAbsent(10, 'm7');
+      addIfAbsent(2, 'M9');
+      addIfAbsent(5, 'P11');
+    } else if (isMinor) {
+      addIfAbsent(10, 'm7');
+      addIfAbsent(9, 'M6');
+      addIfAbsent(2, 'M9');
+      addIfAbsent(5, 'P11');
+    } else if (isDom) {
+      addIfAbsent(10, 'm7');
+      addIfAbsent(2, 'M9');
+      addIfAbsent(9, 'M13');
+      addIfAbsent(6, 's11');
+      if (voicingFilter === 'upper_structures' || voicingFilter === 'true_polychord') {
+        addIfAbsent(1, 'b9');
+        addIfAbsent(3, 's9');
+        addIfAbsent(8, 'A5');
+      }
+    } else {
+      // Major family
+      addIfAbsent(11, 'M7');
+      addIfAbsent(9, 'M6');
+      addIfAbsent(2, 'M9');
+      addIfAbsent(6, 's11');
+      if (voicingFilter === 'quartal' || voicingFilter === 'so_what') {
+        addIfAbsent(5, 'P11');
+        addIfAbsent(10, 'm7');
+      }
+    }
+  }
+
+  return map;
+}
+
+function annotateGripVoicingMetadata(
+  grip: GripCandidate,
+  rootPc: number,
+  preferredFilter?: string
+): GripCandidate {
+  const activeEntries: { sIdx: number; midi: number; role: string }[] = [];
+  grip.strings.forEach((r, sIdx) => {
+    const nd = grip.notesData?.[sIdx];
+    if (r && nd?.note) {
+      activeEntries.push({ sIdx, midi: nd.note.num, role: String(r) });
+    }
+  });
+  activeEntries.sort((a, b) => a.midi - b.midi);
+  const sortedMidis = activeEntries.map(e => e.midi);
+  const sortedRoles = activeEntries.map(e => e.role);
+
+  let tags = classifyVoicingTypes(sortedMidis, sortedRoles, rootPc);
+
+  // If the full grip has >4 strings, also check its primary 4-voice subset so 5-6 string chords still show their core Drop 2 / 4-Way Close identity
+  if (tags.length === 0 && activeEntries.length > 4) {
+    const sub4 = activeEntries.slice(0, 4);
+    tags = classifyVoicingTypes(
+      sub4.map(e => e.midi),
+      sub4.map(e => e.role),
+      rootPc
+    );
+  }
+
+  const badgeInfo = resolveVoicingBadgeLabel(tags, sortedMidis, sortedRoles, rootPc, preferredFilter);
+  grip.voicingTags = tags;
+  grip.primaryVoicingTag = badgeInfo.primaryTag;
+  grip.voicingBadgeLabel = badgeInfo.badgeLabel;
+  if (badgeInfo.polychordLabel) {
+    grip.polychordLabel = badgeInfo.polychordLabel;
+  }
+  return grip;
 }
 
 export function getMechanismCombinations(psg: PedalSteelGuitar, forceCurrentActuated = false): string[][] {
@@ -830,62 +1461,213 @@ export function findChordPositions(
   const tempPsg = psg.getCopy();
   const results: GripCandidate[] = [];
   const seen = new Set<string>();
+  const rootPc = chord.rootNote.getPitchClass();
+  const isSpecializedVoicingFilter = Boolean(
+    grabFilter &&
+      grabFilter !== 'all' &&
+      grabFilter !== '3' &&
+      grabFilter !== '4' &&
+      grabFilter !== 'shell' &&
+      VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId]
+  );
 
-  combos.forEach(mechList => {
-    const act: Record<string, boolean> = {};
-    mechList.forEach(m => { act[m] = true; });
-    tempPsg.applyActuatedState(act);
+  // 1. Standard & Legacy Grab Evaluation
+  if (!isSpecializedVoicingFilter) {
+    combos.forEach(mechList => {
+      const act: Record<string, boolean> = {};
+      mechList.forEach(m => { act[m] = true; });
+      tempPsg.applyActuatedState(act);
 
-    for (let fret = 0; fret < 12; fret++) {
-      const notesData = tempPsg.getNotesAt(fret);
-      const ev = chord.evaluateVoicingAtFret(notesData, mutedSet);
-      if (!ev) continue;
+      for (let fret = 0; fret < 12; fret++) {
+        const notesData = tempPsg.getNotesAt(fret);
+        const ev = chord.evaluateVoicingAtFret(notesData, mutedSet);
+        if (!ev) continue;
 
-      let strings = [...ev.strings];
-      if (grabFilter === 'shell') {
-        const shellSet = new Set(['R', 'BASS', 'M3', 'm3', 'P4', 'M7', 'm7', 'd7', 'M6']);
-        strings = strings.map((t, i) => (i === ev.bassStringIdx || shellSet.has(t)) ? t : 0);
-      } else if (grabFilter === '3' || grabFilter === '4') {
-        const limit = parseInt(grabFilter, 10);
-        let kept = 0;
-        strings = strings.map((t, i) => {
-          if (!t) return 0;
-          if (i === ev.bassStringIdx || kept < limit) {
-            kept++;
-            return t;
+        let strings = [...ev.strings];
+        if (grabFilter === 'shell') {
+          const shellSet = new Set(['R', 'BASS', 'M3', 'm3', 'P4', 'M7', 'm7', 'd7', 'M6']);
+          strings = strings.map((t, i) => (i === ev.bassStringIdx || shellSet.has(t)) ? t : 0);
+        } else if (grabFilter === '3' || grabFilter === '4') {
+          const limit = parseInt(grabFilter, 10);
+          let kept = 0;
+          strings = strings.map((t, i) => {
+            if (!t) return 0;
+            if (i === ev.bassStringIdx || kept < limit) {
+              kept++;
+              return t;
+            }
+            return 0;
+          });
+        }
+
+        const key = `${fret}|${strings.join(',')}|${ev.bassStringIdx}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          const candidate: GripCandidate = annotateGripVoicingMetadata(
+            {
+              fret,
+              isSlant: false,
+              mechList,
+              mechLabel: mechList.length ? mechList.join(' + ') : 'Open',
+              strings,
+              stringFrets: strings.map(r => (r ? fret : null)),
+              bassStringIdx: ev.bassStringIdx,
+              bassMidi: ev.bassMidi,
+              score: ev.score,
+              notesData,
+              chord
+            },
+            rootPc,
+            grabFilter
+          );
+          results.push(candidate);
+        }
+      }
+    });
+  } else {
+    // 2. Specialized 14-Type Voicing Sub-Grab & Smart Harmonic Superset Engine
+    const targetVoicing = grabFilter as VoicingTypeId;
+    const expandedRoleMap = buildExpandedRoleMapForVoicing(chord, targetVoicing);
+    const targetVoiceCounts: number[] =
+      targetVoicing === 'two_note_shell'
+        ? [2]
+        : targetVoicing === 'three_note_shell'
+        ? [3]
+        : ['four_way_close', 'drop_2', 'drop_3', 'drop_2_4'].includes(targetVoicing)
+        ? [4]
+        : targetVoicing === 'rootless_ab'
+        ? [4, 3]
+        : targetVoicing === 'so_what'
+        ? [5, 4]
+        : ['quartal', 'quintal', 'clusters', 'tenth_voicing'].includes(targetVoicing)
+        ? [4, 3]
+        : [4, 5];
+
+    const chooseSubsets = (arr: number[], k: number): number[][] => {
+      const out: number[][] = [];
+      const helper = (start: number, cur: number[]) => {
+        if (cur.length === k) {
+          out.push([...cur]);
+          return;
+        }
+        for (let i = start; i <= arr.length - (k - cur.length); i++) {
+          cur.push(arr[i]);
+          helper(i + 1, cur);
+          cur.pop();
+        }
+      };
+      helper(0, []);
+      return out;
+    };
+
+    combos.forEach(mechList => {
+      const act: Record<string, boolean> = {};
+      mechList.forEach(m => { act[m] = true; });
+      tempPsg.applyActuatedState(act);
+      const mechLabel = mechList.length ? mechList.join(' + ') : 'Open';
+
+      for (let fret = 0; fret < 12; fret++) {
+        const notesData = tempPsg.getNotesAt(fret);
+        const matchingStrings: number[] = [];
+        notesData.forEach((d, sIdx) => {
+          if (mutedSet.has(sIdx) || !d?.note) return;
+          const pc = d.note.getPitchClass();
+          if (expandedRoleMap.has(pc)) {
+            matchingStrings.push(sIdx);
           }
-          return 0;
         });
-      }
 
-      const key = `${fret}|${strings.join(',')}|${ev.bassStringIdx}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        results.push({
-          fret,
-          isSlant: false,
-          mechList,
-          mechLabel: mechList.length ? mechList.join(' + ') : 'Open',
-          strings,
-          stringFrets: strings.map(r => r ? fret : null),
-          bassStringIdx: ev.bassStringIdx,
-          bassMidi: ev.bassMidi,
-          score: ev.score,
-          notesData,
-          chord
-        });
+        for (const k of targetVoiceCounts) {
+          if (matchingStrings.length < k) continue;
+          const subsets = chooseSubsets(matchingStrings, k);
+          for (const sub of subsets) {
+            // Every engaged pedal/lever must pull at least one string in the sub-voicing
+            if (
+              mechList.length > 0 &&
+              !mechList.every(m => sub.some(sIdx => (psg.pedals[m]?.[sIdx] || 0) !== 0))
+            ) {
+              continue;
+            }
+            // Ergonomic right-hand guard: avoid excessive string skips unless Drop 3 / Drop 2&4 / 10th / Polychord / Pyramid
+            const maxAdjSkip = sub.reduce((mx, s, idx) => (idx === 0 ? 0 : Math.max(mx, s - sub[idx - 1])), 0);
+            if (
+              !['drop_3', 'drop_2_4', 'tenth_voicing', 'true_polychord', 'overtone_pyramid', 'quintal'].includes(targetVoicing) &&
+              maxAdjSkip > 3
+            ) {
+              continue;
+            }
+
+            const entries = sub.map(sIdx => {
+              const nd = notesData[sIdx]!;
+              const pc = nd.note!.getPitchClass();
+              const role = (chord.contains(nd) as string) || expandedRoleMap.get(pc) || 'R';
+              return { sIdx, midi: nd.note!.num, pc, role };
+            });
+
+            // Require distinct pitch classes for 2-, 3-, and 4-note voicings so we don't stack redundant unisons/octaves
+            const uniquePcs = new Set(entries.map(e => e.pc));
+            if (uniquePcs.size < Math.min(k, 4)) continue;
+
+            const sortedEntries = [...entries].sort((a, b) => a.midi - b.midi);
+            const bassEntry = sortedEntries[0];
+            if (chord.targetBassNote && !new Note(bassEntry.midi).equalIgnoreOctave(chord.targetBassNote)) {
+              continue;
+            }
+
+            const classified = classifyVoicingTypes(
+              sortedEntries.map(e => e.midi),
+              sortedEntries.map(e => e.role),
+              rootPc
+            );
+            if (!classified.includes(targetVoicing)) continue;
+
+            const strings: (string | number)[] = Array(psg.notes.length).fill(0);
+            sub.forEach((sIdx, i) => {
+              strings[sIdx] = entries[i].role;
+            });
+
+            const key = `${fret}|${mechLabel}|${strings.join(',')}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+
+            const strictHits = entries.filter(e => Boolean(chord.contains({ note: new Note(e.midi) }))).length;
+            const candidate: GripCandidate = annotateGripVoicingMetadata(
+              {
+                fret,
+                isSlant: false,
+                mechList,
+                mechLabel,
+                strings,
+                stringFrets: strings.map(r => (r ? fret : null)),
+                bassStringIdx: bassEntry.sIdx,
+                bassMidi: bassEntry.midi,
+                bassToneType: bassEntry.role,
+                score: 65 + strictHits * 8 - mechList.length * 3 - maxAdjSkip * 2,
+                notesData,
+                chord
+              },
+              rootPc,
+              targetVoicing
+            );
+            results.push(candidate);
+          }
+        }
       }
-    }
-  });
+    });
+
+    results.sort((a, b) => (b.score || 0) - (a.score || 0) || a.fret - b.fret);
+  }
 
   if (includeSlants) {
     const slantPsg = hasManual ? psg : psg.getCopy();
     if (!hasManual) slantPsg.applyActuatedState({});
-    const slants = generateAuthenticSlantGrips(chord, slantPsg, maxSlantSpan, mutedSet);
+    const slants = generateAuthenticSlantGrips(chord, slantPsg, maxSlantSpan, mutedSet).map(s =>
+      annotateGripVoicingMetadata(s, rootPc, grabFilter)
+    );
     results.push(...slants);
   }
 
-  return results;
+  return results.slice(0, 48);
 }
 
 export function generateAuthenticSlantGrips(
@@ -2129,4 +2911,306 @@ export function exportTabToMidiFile(steps: TabStep[], bpm = 100, title = 'pedal-
   a.click();
   URL.revokeObjectURL(url);
 }
+
+export const BARRY_HARRIS_STRING_GROUPS: { value: string; label: string }[] = [
+  { value: 'auto', label: '✨ Auto Best Drop-2 / Close 4-Note Path' },
+  { value: '2,3,4,5', label: 'Strings 3 · 4 · 5 · 6 (Upper Core 4-Way Close / Drop 2)' },
+  { value: '3,4,5,6', label: 'Strings 4 · 5 · 6 · 7 (Mid-Neck 4-Way Close / Drop 2)' },
+  { value: '4,5,6,7', label: 'Strings 5 · 6 · 7 · 8 (Lower Core 4-Way Close / Drop 2)' },
+  { value: '2,4,5,7', label: 'Strings 3 · 5 · 6 · 8 (E9/C6 Skip-String Drop 2)' },
+  { value: '3,5,6,8', label: 'Strings 4 · 6 · 7 · 9 (Mid-Low Skip-String Drop 2)' },
+  { value: '4,5,7,9', label: 'Strings 5 · 6 · 8 · 10 (Wide Bass Drop 2 / Drop 3)' }
+];
+
+/**
+ * Generates the 8-step Barry Harris 6th-Diminished 4-Note Harmonized Scale Pathway:
+ *  - Odd steps (Steps 1, 3, 5, 7 -> Scale Degrees 1, 3/b3, 5, 6): Tonic 6th (I6 or Im6) inversions
+ *  - Even steps (Steps 2, 4, 6, 8 -> Scale Degrees 2°, 4°, b6°, 7°): Diminished 7th (vii°7 / V7b9) inversions
+ */
+export function buildBarryHarris4NotePathway(
+  scale: Scale,
+  psg: PedalSteelGuitar,
+  targetStringSpec = 'auto'
+): {
+  steps: BarryHarrisPathwayStep[];
+  tonicChordSymbol: string;
+  dimChordSymbol: string;
+  dom7b9Symbol: string;
+  isMinor6Dim: boolean;
+  stringGroupLabel: string;
+} {
+  const numStrings = psg.notes.length;
+  const rootPc = scale.rootNote.getPitchClass();
+  const rootName = scale.rootName;
+  const isMinor6Dim =
+    scale.type === 'bhMinor6Dim' ||
+    ['dorian', 'aeolian', 'melodicMinor', 'harmonicMinor', 'minorPentatonic', 'blues', 'phrygian', 'locrian'].includes(
+      scale.type
+    );
+
+  const bhSpec = isMinor6Dim ? BARRY_HARRIS_SCALES.bhMinor6Dim : BARRY_HARRIS_SCALES.bhMajor6Dim;
+  const tonicChordType = isMinor6Dim ? 'm6' : '6';
+  const tonicChordSymbol = `${rootName}${tonicChordType}`;
+  const leadingToneName = new Note(scale.rootNote.num + 11).getName(isSmartFlatKey(rootName, scale.type));
+  const domRootName = new Note(scale.rootNote.num + 7).getName(isSmartFlatKey(rootName, scale.type));
+  const dimChordSymbol = `${leadingToneName}°7`;
+  const dom7b9Symbol = `${domRootName}7♭9`;
+
+  const tonicSemitones = isMinor6Dim ? [0, 3, 7, 9] : [0, 4, 7, 9];
+  const dimSemitones = [2, 5, 8, 11];
+
+  const tonicPcs = new Set(tonicSemitones.map(s => (rootPc + s) % 12));
+  const dimPcs = new Set(dimSemitones.map(s => (rootPc + s) % 12));
+
+  const roleMap = new Map<number, string>();
+  bhSpec.semitones.forEach((semi, idx) => {
+    roleMap.set((rootPc + semi) % 12, bhSpec.roles[idx]);
+  });
+
+  const candidateGroups: number[][] =
+    targetStringSpec && targetStringSpec !== 'auto'
+      ? [
+          targetStringSpec
+            .split(',')
+            .map(Number)
+            .filter(s => s >= 0 && s < numStrings)
+        ]
+      : [
+          [2, 3, 4, 5],
+          [3, 4, 5, 6],
+          [4, 5, 6, 7],
+          [2, 4, 5, 7],
+          [3, 5, 6, 8],
+          [4, 5, 7, 9],
+          [1, 2, 3, 4]
+        ].filter(g => g.every(s => s < numStrings));
+
+  const combos = getMechanismCombinations(psg, false);
+  const tempPsg = psg.getCopy();
+
+  // Pre-collect all 4-string voicings for tonic6 and dim7 across frets 0..15
+  interface RawVoicingCandidate {
+    fret: number;
+    sIndices: number[];
+    mechList: string[];
+    mechLabel: string;
+    cellNotes: { sIdx: number; data: NoteCellData; role: string }[];
+    topPc: number;
+    topMidi: number;
+    bassMidi: number;
+    bassPc: number;
+    uniqueCount: number;
+    voicingBadgeLabel: string;
+    notesData: NoteCellData[];
+  }
+
+  const collectFamilyCandidates = (familyPcs: Set<number>): RawVoicingCandidate[] => {
+    const list: RawVoicingCandidate[] = [];
+    for (const sIndices of candidateGroups) {
+      if (sIndices.length < 4) continue;
+      for (const mechList of combos) {
+        if (
+          mechList.length > 0 &&
+          !mechList.every(m => sIndices.some(sIdx => (psg.pedals[m]?.[sIdx] || 0) !== 0))
+        ) {
+          continue;
+        }
+        const act: Record<string, boolean> = {};
+        mechList.forEach(m => {
+          act[m] = true;
+        });
+        tempPsg.applyActuatedState(act);
+        const mechLabel = mechList.length ? mechList.join(' + ') : 'Open';
+
+        for (let fret = 0; fret <= 15; fret++) {
+          const notesData = tempPsg.getNotesAt(fret);
+          const cellNotes = sIndices.map(sIdx => {
+            const data = notesData[sIdx];
+            const pc = data?.note ? data.note.getPitchClass() : -1;
+            return {
+              sIdx,
+              data,
+              pc,
+              role: roleMap.get(pc) || 'R'
+            };
+          });
+          if (cellNotes.some(c => !c.data?.note || !familyPcs.has(c.pc))) continue;
+
+          const uniquePcs = new Set(cellNotes.map(c => c.pc));
+          if (uniquePcs.size < 3) continue;
+
+          const sortedByPitch = [...cellNotes].sort((a, b) => a.data.note!.num - b.data.note!.num);
+          const topEntry = sortedByPitch[sortedByPitch.length - 1];
+          const bassEntry = sortedByPitch[0];
+
+          const tags = classifyVoicingTypes(
+            sortedByPitch.map(c => c.data.note!.num),
+            sortedByPitch.map(c => c.role),
+            rootPc
+          );
+          const badge = resolveVoicingBadgeLabel(
+            tags,
+            sortedByPitch.map(c => c.data.note!.num),
+            sortedByPitch.map(c => c.role),
+            rootPc
+          );
+
+          list.push({
+            fret,
+            sIndices,
+            mechList,
+            mechLabel,
+            cellNotes: cellNotes.map(({ sIdx, data, role }) => ({ sIdx, data, role })),
+            topPc: topEntry.pc,
+            topMidi: topEntry.data.note!.num,
+            bassMidi: bassEntry.data.note!.num,
+            bassPc: bassEntry.pc,
+            uniqueCount: uniquePcs.size,
+            voicingBadgeLabel: badge.badgeLabel,
+            notesData
+          });
+        }
+      }
+    }
+    return list;
+  };
+
+  const tonicCandidates = collectFamilyCandidates(tonicPcs);
+  const dimCandidates = collectFamilyCandidates(dimPcs);
+
+  const steps: BarryHarrisPathwayStep[] = [];
+  let prevFret = 2;
+  let prevTopMidi = 58;
+
+  const inversionFromTopOrBassRole = (role: string, family: 'tonic6' | 'dim7'): string => {
+    if (family === 'tonic6') {
+      if (role === 'R') return 'Root Pos (6th)';
+      if (role === 'M3' || role === 'm3') return '1st Inv (6th)';
+      if (role === 'P5') return '2nd Inv (6th)';
+      return '3rd Inv (6th)';
+    }
+    if (role === '2°') return 'ii°7 Inv (V7♭9/5th)';
+    if (role === '4°') return 'iv°7 Inv (V7♭9/♭7th)';
+    if (role === 'b6°') return '♭vi°7 Inv (V7♭9/♭9th)';
+    return 'vii°7 Root (V7♭9/3rd)';
+  };
+
+  for (let idx = 0; idx < 8; idx++) {
+    const semi = bhSpec.semitones[idx];
+    const degLabel = bhSpec.degrees[idx];
+    const roleCode = bhSpec.roles[idx];
+    const targetPc = (rootPc + semi) % 12;
+    const degreeNoteName = new Note(scale.rootNote.num + semi).getName(isSmartFlatKey(rootName, scale.type));
+    const harmonyFamily: 'tonic6' | 'dim7' = idx % 2 === 0 ? 'tonic6' : 'dim7';
+    const pool = harmonyFamily === 'tonic6' ? tonicCandidates : dimCandidates;
+
+    const scored = pool.map(cand => {
+      const topMatchesDegree = cand.topPc === targetPc;
+      const anyMatchesDegree = cand.cellNotes.some(c => c.data.note?.getPitchClass() === targetPc);
+      const fourUniqueBonus = cand.uniqueCount === 4 ? 35 : 0;
+      const topMatchBonus = topMatchesDegree ? 50 : anyMatchesDegree ? 20 : -30;
+      const ascendingBonus =
+        idx === 0
+          ? -Math.abs(cand.fret - 3) * 3
+          : cand.topMidi >= prevTopMidi && cand.topMidi - prevTopMidi <= 5
+          ? 28
+          : -Math.abs(cand.topMidi - (prevTopMidi + 2)) * 2.5;
+      const fretProximity = -Math.abs(cand.fret - prevFret) * 2.2;
+      const mechPenalty = -cand.mechList.length * 3.5;
+
+      return {
+        cand,
+        totalScore: fourUniqueBonus + topMatchBonus + ascendingBonus + fretProximity + mechPenalty
+      };
+    });
+
+    scored.sort((a, b) => b.totalScore - a.totalScore || a.cand.fret - b.cand.fret);
+    const chosen = scored[0]?.cand;
+
+    if (chosen) {
+      prevFret = chosen.fret;
+      prevTopMidi = chosen.topMidi;
+
+      // Check if there is a same-fret or ±1-fret pedal/lever pivot into the opposite family
+      const oppositePool = harmonyFamily === 'tonic6' ? dimCandidates : tonicCandidates;
+      const sameFretOpposite = oppositePool.find(
+        op =>
+          Math.abs(op.fret - chosen.fret) <= 1 &&
+          op.sIndices.join(',') === chosen.sIndices.join(',') &&
+          op.mechLabel !== chosen.mechLabel
+      );
+      const borrowPivotHint = sameFretOpposite
+        ? `⇄ Borrow @ F${sameFretOpposite.fret} (${sameFretOpposite.mechLabel}) → ${
+            harmonyFamily === 'tonic6' ? dimChordSymbol : tonicChordSymbol
+          }`
+        : harmonyFamily === 'tonic6'
+        ? `Borrow 1 note from ${dimChordSymbol} (${dom7b9Symbol}) for tension`
+        : `Resolves by half-step into ${tonicChordSymbol}`;
+
+      const stringsMask: (string | number)[] = Array(numStrings).fill(0);
+      const stringFrets: (number | null)[] = Array(numStrings).fill(null);
+      let bassStringIdx = chosen.sIndices[chosen.sIndices.length - 1];
+      let lowestMidi = 999;
+
+      chosen.cellNotes.forEach(cn => {
+        stringsMask[cn.sIdx] = cn.role;
+        stringFrets[cn.sIdx] = chosen.fret;
+        if (cn.data.note && cn.data.note.num < lowestMidi) {
+          lowestMidi = cn.data.note.num;
+          bassStringIdx = cn.sIdx;
+        }
+      });
+
+      const chordObj = new Chord(
+        harmonyFamily === 'tonic6' ? rootName : leadingToneName,
+        harmonyFamily === 'tonic6' ? tonicChordType : 'dim7',
+        'any'
+      );
+      chordObj.name = harmonyFamily === 'tonic6' ? tonicChordSymbol : `${dimChordSymbol} (${dom7b9Symbol})`;
+
+      const gripCandidate: GripCandidate = {
+        fret: chosen.fret,
+        isSlant: false,
+        mechList: chosen.mechList,
+        mechLabel: chosen.mechLabel,
+        strings: stringsMask,
+        stringFrets,
+        bassStringIdx,
+        bassMidi: lowestMidi,
+        notesData: chosen.notesData,
+        chord: chordObj,
+        voicingBadgeLabel: chosen.voicingBadgeLabel
+      };
+
+      steps.push({
+        stepNum: idx + 1,
+        scaleDegreeLabel: degLabel === 'b3' ? '♭3' : degLabel === 'b6' ? '♭6°' : idx % 2 === 1 ? `${degLabel}°` : degLabel,
+        roleCode,
+        degreeNoteName,
+        harmonyFamily,
+        chordSymbol: harmonyFamily === 'tonic6' ? tonicChordSymbol : `${dimChordSymbol} (${dom7b9Symbol})`,
+        inversionLabel: inversionFromTopOrBassRole(roleCode, harmonyFamily),
+        fret: chosen.fret,
+        mechList: chosen.mechList,
+        mechLabel: chosen.mechLabel,
+        sIndices: chosen.sIndices,
+        cellNotes: chosen.cellNotes,
+        voicingBadgeLabel: chosen.voicingBadgeLabel,
+        borrowPivotHint,
+        gripCandidate
+      });
+    }
+  }
+
+  const groupEntry = BARRY_HARRIS_STRING_GROUPS.find(g => g.value === targetStringSpec);
+  return {
+    steps,
+    tonicChordSymbol,
+    dimChordSymbol,
+    dom7b9Symbol,
+    isMinor6Dim,
+    stringGroupLabel: groupEntry ? groupEntry.label : 'Auto Best Drop-2 / Close Path'
+  };
+}
+
 

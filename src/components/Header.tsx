@@ -82,6 +82,10 @@ interface HeaderProps {
   onChordTypeChange?: (type: string) => void;
   scaleType?: string;
   onScaleTypeChange?: (scale: string) => void;
+  bendGlissando?: boolean;
+  onToggleGlissando?: () => void;
+  useJustIntonation?: boolean;
+  onToggleJustIntonation?: () => void;
 }
 
 const MODE_GROUPS: {
@@ -213,7 +217,11 @@ export const Header: React.FC<HeaderProps> = ({
   chordType = 'M',
   onChordTypeChange,
   scaleType = 'Major (Ionian)',
-  onScaleTypeChange
+  onScaleTypeChange,
+  bendGlissando = true,
+  onToggleGlissando,
+  useJustIntonation = false,
+  onToggleJustIntonation
 }) => {
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
   const [isQuickHarmonyOpen, setIsQuickHarmonyOpen] = React.useState(false);
@@ -814,6 +822,47 @@ export const Header: React.FC<HeaderProps> = ({
                       ))}
                     </div>
                   </div>
+
+                  {/* Section 2B: Changer Glissando & Temperament Tuning */}
+                  {(onToggleGlissando || onToggleJustIntonation) && (
+                    <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Audio Changer Gliss &amp; Tuning Temperament
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {onToggleGlissando && (
+                          <button
+                            type="button"
+                            onClick={onToggleGlissando}
+                            data-testid="studio-options-gliss-btn"
+                            className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                              bendGlissando
+                                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                : 'bg-slate-900 border-slate-800 text-slate-300'
+                            }`}
+                          >
+                            <span>Changer Gliss</span>
+                            <span>{bendGlissando ? 'ON' : 'OFF'}</span>
+                          </button>
+                        )}
+                        {onToggleJustIntonation && (
+                          <button
+                            type="button"
+                            onClick={onToggleJustIntonation}
+                            data-testid="studio-options-ji-btn"
+                            className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                              useJustIntonation
+                                ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                                : 'bg-slate-900 border-slate-800 text-slate-300'
+                            }`}
+                          >
+                            <span>Tuning</span>
+                            <span>{useJustIntonation ? 'JI Sweet' : 'ET 440Hz'}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Section 3: MIDI, Share, Clear Tab */}
                   <div className="space-y-1.5 pt-2 border-t border-slate-800/80">

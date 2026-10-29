@@ -1,5 +1,5 @@
 import React from 'react';
-import { LayoutGrid, List, Plus, Play } from 'lucide-react';
+import { Plus, Play, Volume2 } from 'lucide-react';
 import {
   GrabFilter,
   GripCandidate,
@@ -18,25 +18,19 @@ import {
   findScalePockets,
   findHarmonizedScaleTracks,
   chordSlotToNnsItem,
-  nnsChordItemToChordSlot,
   PedalSteelGuitar,
-  CHROMATIC_SMART,
   getChromaticScaleForKey,
-  getSmartKeySignatureMeta,
-  Note
+  Note,
+  VOICING_TYPE_CATALOG,
+  VOICING_CATEGORY_GROUPS,
+  QUICK_VOICING_PILLS,
+  BARRY_HARRIS_STRING_GROUPS,
+  buildBarryHarris4NotePathway,
+  classifyVoicingTypes,
+  resolveVoicingBadgeLabel
 } from '../../utils/musicTheory';
 import { getChromaticDegreeMeta } from '../../utils/chartStudioEngine';
-import {
-  ModularSection,
-  ModuleLayoutToolbar,
-  useModuleLayout,
-  ModuleLayoutConfig
-} from '../ModularSection';
-
-const DEFAULT_CHORDS_SCALES_LAYOUT: ModuleLayoutConfig[] = [
-  { id: 'nns_key_ribbon', title: 'Song Key Chord Family & Nashville 1–7 Explorer Ribbon', defaultCollapsed: true },
-  { id: 'primary_voicings', title: 'Available Fretboard Grips, Pockets & Harmonized Pathways', defaultCollapsed: false }
-];
+import { soundEngine } from '../../services/soundEngine';
 
 interface ChordsAndScalesViewProps {
   currentNeck: NeckType;
@@ -45,18 +39,23 @@ interface ChordsAndScalesViewProps {
   rootNote: string;
   chordType: string;
   bassFilter: string;
+  onBassFilterChange?: (bass: string) => void;
   grabFilter: GrabFilter;
   onGrabFilterChange: (filter: GrabFilter) => void;
   scaleType: string;
   scaleView: ScaleView;
   harmonizedStrings: string;
+  onHarmonizedStringsChange?: (str: string) => void;
   isReverseLookup: boolean;
   analyzedFret: number;
   highlightedFret: number;
   includeSlants: boolean;
+  onToggleSlants?: (include: boolean) => void;
   maxSlantSpan: number;
+  onMaxSlantSpanChange?: (span: number) => void;
   mutedStrings: Set<number>;
   activeGripOverride: GripCandidate | null;
+  onClearActiveGrip?: () => void;
   markerStyle?: MarkerStyle;
   onSelectGrip: (grip: GripCandidate) => void;
   onSelectScalePocket: (fret: number, validFrets: number[], mechList: string[], scaleObj: Scale) => void;
@@ -74,18 +73,23 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   rootNote,
   chordType,
   bassFilter,
+  onBassFilterChange,
   grabFilter,
   onGrabFilterChange,
   scaleType,
   scaleView,
   harmonizedStrings,
+  onHarmonizedStringsChange,
   isReverseLookup,
   analyzedFret,
   highlightedFret,
   includeSlants,
+  onToggleSlants,
   maxSlantSpan,
+  onMaxSlantSpanChange,
   mutedStrings,
   activeGripOverride,
+  onClearActiveGrip,
   markerStyle = 'suits',
   onSelectGrip,
   onSelectScalePocket,
@@ -97,14 +101,17 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
 }) => {
   const [pedalFilter, setPedalFilter] = React.useState<'all' | 'open' | 'pedals' | 'latched'>('all');
   const [fretZoneFilter, setFretZoneFilter] = React.useState<'all' | 'low' | 'mid' | 'high'>('all');
-  const [pinnedSongKey, setPinnedSongKey] = React.useState<string | null>(null);
-  const refKeyCenter = pinnedSongKey || rootNote || 'C';
-  const layout = useModuleLayout('pedalgogue_layout_chords_scales_v2', DEFAULT_CHORDS_SCALES_LAYOUT);
 
+  const bhGroupOptions = BARRY_HARRIS_STRING_GROUPS;
+  const [bhStringGroup, setBhStringGroup] = React.useState<string>(bhGroupOptions[0]?.value || 'auto');
+
+  const refKeyCenter = rootNote || 'C';
   const isScale = activeMode === 'scale';
   const targetFret = analyzedFret >= 0 ? analyzedFret : highlightedFret;
 
-  // 1. Reverse Fret Scan Mode
+  // ===========================================================================
+  // 1. Reverse Fret Scan Mode (🔍 Fret Lookup)
+  // ===========================================================================
   if (!isScale && isReverseLookup) {
     const notesData = psg.getNotesAt(targetFret);
     const found: GripCandidate[] = [];
@@ -116,19 +123,31 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
         const c = new Chord(rName, q, 'any');
         const ev = c.evaluateVoicingAtFret(notesData, mutedStrings);
         if (ev) {
-          found.push({
+          const cand: GripCandidate = {
             fret: targetFret,
             isSlant: false,
             mechList: Object.keys(psg.actuated).filter(m => psg.actuated[m]),
             mechLabel: Object.keys(psg.actuated).filter(m => psg.actuated[m]).join(' + ') || 'Open',
             strings: ev.strings,
-            stringFrets: ev.strings.map((role: any) => role ? targetFret : null),
+            stringFrets: ev.strings.map((role: any) => (role ? targetFret : null)),
             bassStringIdx: ev.bassStringIdx,
             bassMidi: ev.bassMidi,
             score: ev.score,
             notesData,
             chord: c
+          };
+          const activeMidis: number[] = [];
+          const activeRoles: string[] = [];
+          ev.strings.forEach((role: any, sIdx: number) => {
+            if (role && notesData[sIdx]?.note) {
+              activeMidis.push(notesData[sIdx].note!.num);
+              activeRoles.push(String(role));
+            }
           });
+          const rootPc = c.rootNote.getPitchClass();
+          const tags = classifyVoicingTypes(activeMidis, activeRoles, rootPc);
+          cand.voicingBadgeLabel = resolveVoicingBadgeLabel(tags, activeMidis, activeRoles, rootPc).badgeLabel;
+          found.push(cand);
         }
       });
     });
@@ -136,14 +155,14 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
     found.sort((a, b) => (b.score || 0) - (a.score || 0));
 
     return (
-      <div className="console-unit p-4 space-y-3">
+      <div className="console-unit p-4 space-y-3" data-testid="reverse-fret-lookup-workbench">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
           <div>
             <h2 className="text-base font-console font-bold text-white">
-              Fret {targetFret} Reverse Chord Lookup ({found.length})
+              🔍 Fret {targetFret} Reverse Chord Lookup ({found.length})
             </h2>
             <p className="text-xs text-slate-400">
-              Showing chords playable at Fret {targetFret} with your currently engaged pedals and levers as full vertical fretboard slices.
+              Showing chords playable at Fret {targetFret} with your currently engaged pedals and levers as vertical fretboard slices.
             </p>
           </div>
         </div>
@@ -178,11 +197,11 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
     );
   }
 
-  // 2. Chords Explorer View
+  // ===========================================================================
+  // 2. Stage 3 — Unified Voicing & Grip Workbench (Chords Explorer Mode)
+  // ===========================================================================
   if (!isScale) {
     const chord = new Chord(rootNote, chordType, bassFilter);
-    // Pass respectActiveMechs = (pedalFilter === 'latched') so clicking a chord card with pedals
-    // NEVER makes the rest of the chord cards disappear unless the user explicitly filters to 'latched'
     const allPositions = findChordPositions(
       chord,
       psg,
@@ -197,314 +216,627 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
       if (pedalFilter === 'open' && g.mechList && g.mechList.length > 0) return false;
       if (pedalFilter === 'pedals' && (!g.mechList || g.mechList.length === 0)) return false;
       if (fretZoneFilter === 'low' && g.fret > 4) return false;
-      if (fretZoneFilter === 'mid' && (g.fret < 5 || g.fret > 8)) return false;
-      if (fretZoneFilter === 'high' && g.fret < 9) return false;
+      if (fretZoneFilter === 'mid' && (g.fret < 5 || g.fret > 9)) return false;
+      if (fretZoneFilter === 'high' && g.fret < 10) return false;
       return true;
     });
 
     const activeNns = chordSlotToNnsItem({ root: rootNote, type: chordType, bass: bassFilter }, refKeyCenter);
     const activeDegMeta = getChromaticDegreeMeta(activeNns.degree, activeNns.quality);
+    const activeVoicingSpec = VOICING_TYPE_CATALOG[grabFilter];
+    const hasActiveFilterOrGrip =
+      grabFilter !== 'all' ||
+      pedalFilter !== 'all' ||
+      fretZoneFilter !== 'all' ||
+      bassFilter !== 'any' ||
+      includeSlants ||
+      Boolean(activeGripOverride);
 
     return (
-      <div className="space-y-3">
-        <div className="flex items-center justify-end">
-          <ModuleLayoutToolbar
-            onExpandAll={layout.expandAll}
-            onCollapseAll={layout.collapseAll}
-            onResetLayout={layout.resetLayout}
-          />
-        </div>
-        {layout.order.map((sectionId, idx) => {
-          if (sectionId === 'nns_key_ribbon') {
-            return (
-              <ModularSection
-                key={sectionId}
-                id={sectionId}
-                title={`Key of ${refKeyCenter} — Diatonic Chords (1–7)`}
-                badge={`${activeNns.degree}${activeNns.quality} (${activeDegMeta.romanLabel})`}
-                isCollapsed={Boolean(layout.collapsed[sectionId])}
-                onToggleCollapse={() => layout.toggleCollapse(sectionId)}
-                onMoveUp={() => layout.moveSection(sectionId, 'up')}
-                onMoveDown={() => layout.moveSection(sectionId, 'down')}
-                isFirst={idx === 0}
-                isLast={idx === layout.order.length - 1}
-                onDragStart={layout.handleDragStart}
-                onDragOver={layout.handleDragOver}
-                onDrop={layout.handleDrop}
+      <div className="console-unit p-4 space-y-3.5 min-h-[420px]" data-testid="primary-voicings-container">
+        {/* Stage 3 Header & Unified Grip Filter Bar */}
+        <div className="flex flex-col gap-2.5 pb-3 border-b border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span
+                style={{ backgroundColor: activeDegMeta.colorHex, borderColor: activeDegMeta.borderHex }}
+                className="px-2 py-0.5 rounded-md border font-console font-black text-xs text-white shadow-xs"
+                title={`Scale Degree ${activeNns.degree}${activeNns.quality} (${activeDegMeta.romanLabel} — ${activeDegMeta.functionalRole}) in Song Key of ${refKeyCenter}`}
               >
-                <div className="p-3 space-y-2 font-mono text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <select
-                        value={refKeyCenter}
-                        onChange={e => setPinnedSongKey(e.target.value)}
-                        title="Choose a Song Key Center (1 = I) to explore all diatonic, secondary dominant, and borrowed chords in that key"
-                        className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-bold text-xs cursor-pointer"
-                      >
-                        {CHROMATIC_SMART.map(k => {
-                          const kMeta = getSmartKeySignatureMeta(k);
-                          return (
-                            <option key={k} value={k}>
-                              Song Key: {k} ({kMeta.signatureBadge} · 1 = {k})
-                            </option>
-                          );
-                        })}
-                      </select>
-                      {refKeyCenter !== rootNote && (
-                        <button
-                          type="button"
-                          onClick={() => setPinnedSongKey(null)}
-                          className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-sky-300 font-bold cursor-pointer"
-                          title={`Sync Song Key back to your selected root note (${rootNote})`}
-                        >
-                          Sync Key to {rootNote}
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                {activeNns.degree}{activeNns.quality} ({activeDegMeta.romanLabel})
+              </span>
+              <h2
+                className="text-base font-console font-bold text-white"
+                data-testid="available-grips-header-title"
+                title={`All playable fretboard positions and pedal/lever combinations for ${chord.name}`}
+              >
+                {chord.name}{' '}
+                <span className="text-xs font-mono text-amber-300 font-semibold">
+                  ({(CHORD_FORMULAS[chordType]?.intervals || ['1', '3', '5']).join('–')})
+                </span>{' '}
+                — {positions.length} Grips
+              </h2>
+              {positions.length !== allPositions.length && (
+                <span
+                  className="text-xs font-mono text-slate-400 tabular-nums"
+                  title={`Displaying ${positions.length} filtered voicings out of ${allPositions.length} total positions`}
+                >
+                  (of {allPositions.length})
+                </span>
+              )}
+            </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {[
-                      { deg: '1', qual: '', label: '1 (I)', role: 'Tonic' },
-                      { deg: '2', qual: '-', label: '2- (ii)', role: 'Predom' },
-                      { deg: '3', qual: '-', label: '3- (iii)', role: 'Mediant' },
-                      { deg: '4', qual: '', label: '4 (IV)', role: 'Subdom' },
-                      { deg: '5', qual: '7', label: '57 (V7)', role: 'Dom7' },
-                      { deg: '6', qual: '-', label: '6- (vi)', role: 'Rel Min' },
-                      { deg: '4', qual: '-', label: '4- (iv)', role: 'Borrowed iv' },
-                      { deg: 'b7', qual: '', label: 'b7 (bVII)', role: 'Backdoor' },
-                      { deg: '2', qual: '7', label: '27 (V7/V)', role: 'Sec Dom' }
-                    ].map(item => {
-                      const meta = getChromaticDegreeMeta(item.deg, item.qual);
-                      const slot = nnsChordItemToChordSlot(
-                        { id: item.label, degree: item.deg, quality: item.qual },
-                        refKeyCenter
-                      );
-                      const isCurr = slot.root === rootNote && slot.type === chordType;
-                      const chordNameDisplay = `${slot.root}${
-                        slot.type === 'M' ? '' : slot.type === 'dom7' ? '7' : slot.type
-                      }`;
-                      return (
-                        <button
-                          key={item.label}
-                          type="button"
-                          onClick={() => {
-                            setPinnedSongKey(refKeyCenter);
-                            onSelectRootAndQuality?.(slot.root, slot.type);
-                          }}
-                          style={{
-                            backgroundColor: isCurr ? meta.colorHex : meta.bgSoftHex,
-                            borderColor: isCurr ? '#ffffff' : meta.borderHex
-                          }}
-                          className={`px-2.5 py-1 rounded-md border text-[11px] font-bold text-white transition-transform cursor-pointer flex items-center gap-1.5 ${
-                            isCurr ? 'scale-105 ring-1 ring-white shadow' : 'hover:scale-102'
-                          }`}
-                          title={`Load ${chordNameDisplay} — ${item.label} in Key of ${refKeyCenter} (${meta.functionalRole} · ${meta.steelPivotHint})`}
-                        >
-                          <span>{item.label}</span>
-                          <span className="text-amber-300 font-extrabold">→ {chordNameDisplay}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </ModularSection>
-            );
-          }
+            {hasActiveFilterOrGrip && (
+              <button
+                type="button"
+                data-testid="clear-active-grip-filter-btn"
+                onClick={() => {
+                  onGrabFilterChange('all');
+                  setPedalFilter('all');
+                  setFretZoneFilter('all');
+                  onBassFilterChange?.('any');
+                  onToggleSlants?.(false);
+                  onClearActiveGrip?.();
+                }}
+                className="px-2.5 py-1 rounded-md bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/60 text-[11px] font-mono font-extrabold text-rose-200 cursor-pointer transition-colors"
+                title="Clear active grip spotlight and reset all voicing, inversion, pull, zone, and slant filters"
+              >
+                ✕ Clear Active Grip Filter
+              </button>
+            )}
+          </div>
 
-          return (
-            <ModularSection
-              key={sectionId}
-              id={sectionId}
-              title={`${chord.name} — ${positions.length} Grips`}
-              badge={`${activeDegMeta.functionalRole} (${activeDegMeta.romanLabel})`}
-              isCollapsed={Boolean(layout.collapsed[sectionId])}
-              onToggleCollapse={() => layout.toggleCollapse(sectionId)}
-              onMoveUp={() => layout.moveSection(sectionId, 'up')}
-              onMoveDown={() => layout.moveSection(sectionId, 'down')}
-              isFirst={idx === 0}
-              isLast={idx === layout.order.length - 1}
-              onDragStart={layout.handleDragStart}
-              onDragOver={layout.handleDragOver}
-              onDrop={layout.handleDrop}
+          {/* Unified Grip Filter Bar: Voicing Type | Inversion | Pulls | Zone | Bar Slants */}
+          <div
+            className="flex flex-wrap items-center gap-2 font-mono text-xs"
+            data-testid="stage3-unified-grip-filter-bar"
+          >
+            {/* 1. Voicing Type Dropdown (#selectVoicingType) + Quick Pills */}
+            <div
+              className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800"
+              role="group"
+              aria-label="Voicing Type Filter"
+              data-testid="filter-group-voicing-size"
             >
-              <div className="p-4 space-y-3.5 min-h-[420px]" data-testid="primary-voicings-container">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span
-                      style={{ backgroundColor: activeDegMeta.colorHex, borderColor: activeDegMeta.borderHex }}
-                      className="px-2 py-0.5 rounded-md border font-console font-black text-xs text-white shadow-xs"
-                      title={`Scale Degree ${activeNns.degree}${activeNns.quality} (${activeDegMeta.romanLabel} — ${activeDegMeta.functionalRole}) in Song Key of ${refKeyCenter} · Pivot: ${activeDegMeta.steelPivotHint}`}
-                    >
-                      {activeNns.degree}{activeNns.quality} ({activeDegMeta.romanLabel})
-                    </span>
-                    <h2
-                      className="text-base font-console font-bold text-white"
-                      data-testid="available-grips-header-title"
-                      title={`All playable fretboard positions and pedal/lever combinations for ${chord.name}`}
-                    >
-                      {chord.name}{' '}
-                      <span className="text-xs font-mono text-amber-300 font-semibold">
-                        ({(CHORD_FORMULAS[chordType]?.intervals || ['1', '3', '5']).join('–')})
-                      </span>{' '}
-                      · {positions.length} Grips
-                    </h2>
-                    {positions.length !== allPositions.length && (
-                      <span
-                        className="text-xs font-mono text-slate-400 tabular-nums"
-                        title={`Displaying ${positions.length} filtered voicings out of ${allPositions.length} total positions`}
-                      >
-                        (of {allPositions.length})
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Three Labeled Segmented Controls: Size | Pulls | Zone (Horizontal scroll strip on mobile, wrap on desktop) */}
-                  <div className="flex items-center gap-2 overflow-x-auto max-w-full studio-scroll pb-1 sm:pb-0 sm:flex-wrap font-mono">
-                    {/* 1. Size */}
-                    <div
-                      className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs shrink-0"
-                      role="group"
-                      aria-label="Voicing Size Filter"
-                      data-testid="filter-group-voicing-size"
-                    >
-                      <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
-                        Size:
-                      </span>
-                      {[
-                        { id: 'all', label: 'All', tip: 'Show full multi-string chord grips across all available strings' },
-                        { id: '4', label: '4', tip: 'Trim each grip to a 4-string right-hand grab (Thumb, Index, Middle, Ring)' },
-                        { id: '3', label: '3', tip: 'Trim each grip to a 3-string right-hand triad grab (Thumb, Index, Middle)' },
-                        { id: 'shell', label: 'Shell', tip: 'Isolate essential harmonic shell tones (Root, 3rd, and 7th/6th)' }
-                      ].map(b => (
-                        <button
-                          key={b.id}
-                          type="button"
-                          onClick={() => onGrabFilterChange((grabFilter === b.id && b.id !== 'all' ? 'all' : b.id) as GrabFilter)}
-                          title={b.tip}
-                          className={`px-2 py-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                            grabFilter === b.id ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
-                          }`}
-                        >
-                          {b.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* 2. Pulls */}
-                    <div
-                      className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs shrink-0"
-                      role="group"
-                      aria-label="Mechanics Filter"
-                      data-testid="filter-group-mechanics"
-                    >
-                      <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
-                        Pulls:
-                      </span>
-                      {[
-                        { id: 'all', label: 'All', tip: 'Show all open and pedal/lever voicings across the neck' },
-                        { id: 'open', label: 'Open', tip: 'Show only pedals-up (no floor pedals or knee levers engaged) positions' },
-                        { id: 'pedals', label: 'Pedals', tip: 'Show only voicings that use floor pedals or knee levers' },
-                        { id: 'latched', label: 'Active', tip: 'Filter strictly to voicings matching your currently engaged pedals/levers in the Pedal Bay' }
-                      ].map(p => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => setPedalFilter((pedalFilter === p.id && p.id !== 'all' ? 'all' : p.id) as any)}
-                          title={p.tip}
-                          className={`px-2 py-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                            pedalFilter === p.id ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-slate-200'
-                          }`}
-                        >
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* 3. Zone */}
-                    <div
-                      className="inline-flex items-center p-0.5 rounded-lg bg-slate-950 border border-slate-800 text-xs tabular-nums shrink-0"
-                      role="group"
-                      aria-label="Fret Zone Filter"
-                      data-testid="filter-group-fret-zone"
-                    >
-                      <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
-                        Zone:
-                      </span>
-                      {[
-                        { id: 'all', label: 'All', tip: 'Show voicings across the full first octave (Frets 0–11)' },
-                        { id: 'low', label: 'Low', tip: 'Filter to low-register voicings (Frets 0–4)' },
-                        { id: 'mid', label: 'Mid', tip: 'Filter to mid-neck sweet spot voicings (Frets 5–8)' },
-                        { id: 'high', label: 'High', tip: 'Filter to upper-register voicings (Fret 9 and above)' }
-                      ].map(z => (
-                        <button
-                          key={z.id}
-                          type="button"
-                          onClick={() => setFretZoneFilter((fretZoneFilter === z.id && z.id !== 'all' ? 'all' : z.id) as any)}
-                          title={z.tip}
-                          className={`px-2 py-1 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                            fretZoneFilter === z.id ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-slate-200'
-                          }`}
-                        >
-                          {z.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {positions.length === 0 ? (
-                  <div className="p-6 text-center rounded-lg bg-slate-950/60 border border-slate-800 space-y-2">
-                    <p className="text-xs text-slate-400">
-                      No voicings match the current filter combination for {chord.name}.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onGrabFilterChange('all');
-                        setPedalFilter('all');
-                        setFretZoneFilter('all');
-                      }}
-                      title="Reset all grab, pedal, and fret zone filters to show all available voicings"
-                      className="px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white cursor-pointer"
-                    >
-                      Reset Voicing Filters
-                    </button>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5">
-                    {positions.map((grip, gIdx) => (
-                      <GripCard
-                        key={`${grip.fret}-${grip.mechLabel}-${gIdx}`}
-                        grip={grip}
-                        psg={psg}
-                        chord={chord}
-                        songKeyCenter={refKeyCenter}
-                        markerStyle={markerStyle}
-                        isSelected={
-                          activeGripOverride?.fret === grip.fret &&
-                          activeGripOverride?.mechLabel === grip.mechLabel &&
-                          activeGripOverride?.strings.join(',') === grip.strings.join(',')
-                        }
-                        onSelectGrip={onSelectGrip}
-                        onStampGripToTab={onStampGripToTab}
-                        onStampGripToChart={onStampGripToChart}
-                        onSendGripToProgression={onSendGripToProgression}
-                      />
+              <label
+                htmlFor="selectVoicingType"
+                className="px-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400 select-none"
+              >
+                Voicing:
+              </label>
+              <select
+                id="selectVoicingType"
+                aria-label="Voicing Type"
+                data-testid="select-voicing-type"
+                value={grabFilter}
+                onChange={e => onGrabFilterChange(e.target.value as GrabFilter)}
+                className="py-1 px-2 rounded bg-slate-900 border border-emerald-500/40 text-xs font-bold text-emerald-300 cursor-pointer"
+                title="Filter grips by 14 jazz, country, shell, rootless, quartal, cluster, or spread voicing architectures"
+              >
+                <option value="all">All Voicings (Full &amp; Sub-Grips)</option>
+                {VOICING_CATEGORY_GROUPS.map(group => (
+                  <optgroup key={group.category} label={group.category}>
+                    {group.items.map(spec => (
+                      <option key={spec.id} value={spec.id}>
+                        {spec.label} ({spec.shortBadge})
+                      </option>
                     ))}
-                  </div>
-                )}
+                  </optgroup>
+                ))}
+                <optgroup label="Quick Size Filters">
+                  <option value="4">4-Note Grips (Any 4 Voices)</option>
+                  <option value="3">3-Note Grips (Any 3 Voices)</option>
+                </optgroup>
+              </select>
+
+              <div className="hidden xl:inline-flex items-center gap-0.5 pl-1 border-l border-slate-800">
+                {QUICK_VOICING_PILLS.map(pill => {
+                  const isAct = grabFilter === pill.id;
+                  return (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      data-testid={`quick-voicing-pill-${pill.id}`}
+                      onClick={() =>
+                        onGrabFilterChange((isAct && pill.id !== 'all' ? 'all' : pill.id) as GrabFilter)
+                      }
+                      className={`px-2 py-0.5 rounded text-[11px] font-bold transition-colors cursor-pointer ${
+                        isAct
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  );
+                })}
               </div>
-            </ModularSection>
-          );
-        })}
+            </div>
+
+            {/* 2. Inversion / Bass Filter (Relocated from Stage 1) */}
+            {onBassFilterChange && (
+              <div
+                className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800 shrink-0"
+                role="group"
+                aria-label="Inversion Filter"
+                data-testid="filter-group-inversion"
+              >
+                <span className="px-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-400 select-none">
+                  Inversion:
+                </span>
+                {[
+                  { id: 'any', label: 'Any Bass' },
+                  { id: 'R', label: 'Root' },
+                  { id: '3', label: '1st Inv' },
+                  { id: '5', label: '2nd Inv' },
+                  { id: '7', label: '3rd Inv' }
+                ].map(inv => (
+                  <button
+                    key={inv.id}
+                    type="button"
+                    data-testid={`inversion-pill-${inv.id}`}
+                    onClick={() => onBassFilterChange(bassFilter === inv.id && inv.id !== 'any' ? 'any' : inv.id)}
+                    className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      bassFilter === inv.id
+                        ? 'bg-amber-500 text-slate-950 font-bold'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {inv.label}
+                  </button>
+                ))}
+                <select
+                  aria-label="Slash Bass Note"
+                  value={bassFilter.startsWith('note:') ? bassFilter : ''}
+                  onChange={e => onBassFilterChange(e.target.value || 'any')}
+                  className={`py-0.5 px-1.5 rounded bg-slate-900 border text-[11px] font-bold cursor-pointer ${
+                    bassFilter.startsWith('note:')
+                      ? 'border-amber-400 text-amber-300'
+                      : 'border-slate-700 text-slate-400'
+                  }`}
+                  title="Filter to slash-chord grips with a specific concert pitch in the lowest bass voice"
+                >
+                  <option value="">/Slash...</option>
+                  {getChromaticScaleForKey(rootNote).map(n => (
+                    <option key={n} value={`note:${n}`}>
+                      /{n} Bass
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* 3. Pulls (Mechanics) */}
+            <div
+              className="inline-flex items-center p-1 rounded-lg bg-slate-950 border border-slate-800 shrink-0"
+              role="group"
+              aria-label="Mechanics Filter"
+              data-testid="filter-group-mechanics"
+            >
+              <span className="px-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
+                Pulls:
+              </span>
+              {[
+                { id: 'all', label: 'All', tip: 'Show all open and pedal/lever voicings across the neck' },
+                { id: 'open', label: 'Open', tip: 'Show only pedals-up (no floor pedals or knee levers engaged) positions' },
+                { id: 'pedals', label: 'Pedals', tip: 'Show only voicings that use floor pedals or knee levers' },
+                { id: 'latched', label: 'Active', tip: 'Filter strictly to voicings matching your currently engaged pedals/levers in the Pedal Bay' }
+              ].map(p => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setPedalFilter((pedalFilter === p.id && p.id !== 'all' ? 'all' : p.id) as any)}
+                  title={p.tip}
+                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    pedalFilter === p.id ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            {/* 4. Zone */}
+            <div
+              className="inline-flex items-center p-1 rounded-lg bg-slate-950 border border-slate-800 tabular-nums shrink-0"
+              role="group"
+              aria-label="Fret Zone Filter"
+              data-testid="filter-group-fret-zone"
+            >
+              <span className="px-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
+                Zone:
+              </span>
+              {[
+                { id: 'all', label: 'All', tip: 'Show voicings across the full first octave (Frets 0–11)' },
+                { id: 'low', label: 'Low (0–4)', tip: 'Filter to low-register voicings (Frets 0–4)' },
+                { id: 'mid', label: 'Mid (5–9)', tip: 'Filter to mid-neck sweet spot voicings (Frets 5–9)' },
+                { id: 'high', label: 'High (10+)', tip: 'Filter to upper-register voicings (Fret 10 and above)' }
+              ].map(z => (
+                <button
+                  key={z.id}
+                  type="button"
+                  onClick={() => setFretZoneFilter((fretZoneFilter === z.id && z.id !== 'all' ? 'all' : z.id) as any)}
+                  title={z.tip}
+                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    fretZoneFilter === z.id ? 'bg-sky-600 text-white font-bold' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {z.label}
+                </button>
+              ))}
+            </div>
+
+            {/* 5. Bar Slants (Relocated from Stage 1) */}
+            {onToggleSlants && (
+              <div
+                className="inline-flex items-center p-1 rounded-lg bg-slate-950 border border-slate-800 shrink-0"
+                role="group"
+                aria-label="Bar Slants Filter"
+                data-testid="filter-group-bar-slants"
+              >
+                <span className="px-1.5 text-[10px] font-bold uppercase tracking-wider text-purple-400 select-none">
+                  ╱╲ Slants:
+                </span>
+                {[
+                  { id: 'off', label: 'Off', slant: false, span: maxSlantSpan },
+                  { id: '1', label: '±1f', slant: true, span: 1 },
+                  { id: '2', label: '±2f', slant: true, span: 2 }
+                ].map(sl => {
+                  const isAct =
+                    sl.id === 'off'
+                      ? !includeSlants
+                      : includeSlants && maxSlantSpan === sl.span;
+                  return (
+                    <button
+                      key={sl.id}
+                      type="button"
+                      data-testid={`slant-filter-pill-${sl.id}`}
+                      onClick={() => {
+                        onToggleSlants(sl.slant);
+                        if (sl.slant && onMaxSlantSpanChange) {
+                          onMaxSlantSpanChange(sl.span);
+                        }
+                      }}
+                      className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        isAct
+                          ? 'bg-purple-600 text-white font-bold'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {sl.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* 1-Line Voicing Spec Badge (When a specific 14-Type Voicing Architecture is active) */}
+          {activeVoicingSpec && (
+            <div
+              data-testid="voicing-spec-badge"
+              className="px-3 py-1.5 rounded-lg bg-emerald-950/35 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-emerald-200"
+            >
+              <div>
+                <span className="font-extrabold text-emerald-300">
+                  Voicing Spec: {activeVoicingSpec.label} ({activeVoicingSpec.shortBadge})
+                </span>
+                <span className="mx-1.5 text-slate-500">·</span>
+                <span className="text-amber-300 font-bold">Formula: {activeVoicingSpec.formula}</span>
+                <span className="mx-1.5 text-slate-500">·</span>
+                <span className="text-slate-300">{activeVoicingSpec.description}</span>
+              </div>
+              <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-slate-950 border border-emerald-500/30 text-emerald-300 font-bold">
+                {activeVoicingSpec.environment}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {positions.length === 0 ? (
+          <div className="p-6 text-center rounded-lg bg-slate-950/60 border border-slate-800 space-y-2">
+            <p className="text-xs text-slate-400">
+              No voicings match the current filter combination for {chord.name}.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                onGrabFilterChange('all');
+                setPedalFilter('all');
+                setFretZoneFilter('all');
+                onBassFilterChange?.('any');
+                onToggleSlants?.(false);
+              }}
+              title="Reset all voicing, inversion, pedal, and fret zone filters to show all available voicings"
+              className="px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white cursor-pointer"
+            >
+              Reset Voicing Filters
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5">
+            {positions.map((grip, gIdx) => (
+              <GripCard
+                key={`${grip.fret}-${grip.mechLabel}-${grip.strings.join('.')}-${gIdx}`}
+                grip={grip}
+                psg={psg}
+                chord={chord}
+                songKeyCenter={refKeyCenter}
+                markerStyle={markerStyle}
+                isSelected={
+                  activeGripOverride?.fret === grip.fret &&
+                  activeGripOverride?.mechLabel === grip.mechLabel &&
+                  activeGripOverride?.strings.join(',') === grip.strings.join(',')
+                }
+                onSelectGrip={onSelectGrip}
+                onStampGripToTab={onStampGripToTab}
+                onStampGripToChart={onStampGripToChart}
+                onSendGripToProgression={onSendGripToProgression}
+              />
+            ))}
+          </div>
+        )}
       </div>
     );
   }
 
+  // ===========================================================================
+  // 3. Scales View: (A) 4-Note Harmonized Barry Harris 6th-Dim, (B) Harmonized Pairs, (C) 5-Fret Pockets
+  // ===========================================================================
+  const effectiveBhScaleType =
+    scaleView === 'bh4note' && scaleType !== 'bhMajor6Dim' && scaleType !== 'bhMinor6Dim'
+      ? scaleType.toLowerCase().includes('minor')
+        ? 'bhMinor6Dim'
+        : 'bhMajor6Dim'
+      : scaleType;
+  const scale = new Scale(rootNote, effectiveBhScaleType);
 
-  // 3. Scales View (5-Fret Pockets vs Harmonized Pairs)
-  const scale = new Scale(rootNote, scaleType);
+  if (scaleView === 'bh4note') {
+    const bhData = buildBarryHarris4NotePathway(scale, psg, bhStringGroup);
+    const steps = bhData.steps || [];
+
+    return (
+      <div className="console-unit p-4 space-y-4" data-testid="bh-4note-harmonized-view">
+        {/* Top Header + 4-String Group Selector */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-mono text-[11px] font-extrabold">
+                8-Note Bebop / 6th-Diminished System
+              </span>
+              <h2 className="text-base font-console font-bold text-white">
+                {scale.rootName} {bhData.isMinor6Dim ? 'Minor 6th Diminished' : 'Major 6th Diminished'} — 4-Note Harmonized Pathway
+              </h2>
+            </div>
+            <p className="text-xs text-slate-400">
+              Alternates Tonic <strong className="text-emerald-300">{bhData.tonicChordSymbol}</strong> chord inversions on Degrees{' '}
+              <strong className="text-white">1, 3, 5, 6</strong> with{' '}
+              <strong className="text-amber-300">
+                {bhData.dimChordSymbol} (rootless {bhData.dom7b9Symbol})
+              </strong>{' '}
+              diminished passing voicings on Degrees <strong className="text-amber-300">2°, 4°, ♭6°, 7°</strong>.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap font-mono text-xs">
+            <label className="text-[11px] font-bold text-sky-400">4-String Group:</label>
+            <select
+              aria-label="Barry Harris 4-String Group"
+              data-testid="bh-string-group-select"
+              value={bhStringGroup}
+              onChange={e => setBhStringGroup(e.target.value)}
+              className="py-1 px-2.5 rounded-md bg-slate-950 border border-sky-500/50 text-xs font-bold text-white cursor-pointer"
+            >
+              {bhGroupOptions.map(opt => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Part 1 — Synchronized 8-Step Horizontal 10/12-String Tablature Pathway */}
+        <div
+          className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5"
+          data-testid="bh-4note-pathway-staff"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
+            <div>
+              <div className="text-xs font-bold text-sky-400">
+                8-Chord Alternating {bhData.tonicChordSymbol} / {bhData.dimChordSymbol} Tablature Pathway ({bhData.stringGroupLabel})
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Click any column or card below to latch its pedals/levers on the Fretboard and hear the 4-voice chord.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 font-mono">
+              <button
+                type="button"
+                data-testid="bh-play-pathway-btn"
+                onClick={() => {
+                  soundEngine.init();
+                  onPlayHarmonizedPathway(steps, scale);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white cursor-pointer shadow-xs"
+                title="Audition all 8 alternating 6th and diminished 7th chords ascending up the neck"
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>Play 8-Chord Pathway</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="bh-send-to-tab-btn"
+                onClick={() => {
+                  steps.forEach(st => {
+                    onStampGripToTab(st.gripCandidate, `${st.chordSymbol} (${st.scaleDegreeLabel})`);
+                  });
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-xs font-bold text-amber-300 cursor-pointer"
+                title="Stamp all 8 Barry Harris 4-note voicings into the Tab Writer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Send to Tab Writer</span>
+              </button>
+
+              {onSendGripToProgression && (
+                <button
+                  type="button"
+                  data-testid="bh-send-to-prog-btn"
+                  onClick={() => {
+                    steps.forEach(st => {
+                      onSendGripToProgression(st.gripCandidate, st.chordSymbol);
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 text-xs font-bold text-cyan-300 cursor-pointer"
+                  title="Append all 8 alternating 6th and diminished chords to Progression Lab"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Send to Progression Lab</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="studio-scroll overflow-x-auto rounded border border-slate-800 bg-slate-900/90 p-2 font-mono text-[11px] tabular-nums">
+            <div className="min-w-[660px]">
+              {/* Degree & Chord Symbol Header Row */}
+              <div className="flex items-center border-b border-slate-800 pb-1.5 mb-1 text-[10px] font-bold">
+                <div className="w-20 shrink-0 text-sky-400 sticky left-0 z-10 bg-slate-900 pr-1 border-r border-slate-800">
+                  Step / Deg
+                </div>
+                {steps.map((st, idx) => {
+                  const isDim = st.harmonyFamily === 'dim7';
+                  return (
+                    <div
+                      key={idx}
+                      onClick={() => onSelectGrip(st.gripCandidate)}
+                      className="flex-1 min-w-[74px] text-center cursor-pointer hover:bg-slate-800/70 rounded py-0.5 px-1"
+                      title={`Step ${st.stepNum}: ${st.chordSymbol} (${st.inversionLabel}) @ Fret ${st.fret} (${st.mechLabel})`}
+                    >
+                      <div className="flex items-center justify-center gap-1">
+                        <span
+                          className={`px-1.5 py-0.2 rounded text-[10px] font-extrabold ${
+                            isDim ? 'dim-passing' : 'bg-emerald-600 text-white'
+                          }`}
+                        >
+                          {st.scaleDegreeLabel}
+                        </span>
+                        <span className="text-white font-extrabold">{st.chordSymbol.split(' ')[0]}</span>
+                      </div>
+                      <div className="text-[9.5px] text-amber-300 mt-0.5">
+                        F{st.fret} · {st.mechLabel}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* 10/12-String Tablature Rows */}
+              {Array.from({ length: psg.notes.length }, (_, s) => (
+                <div key={s} className="flex items-center border-b border-slate-800/40 last:border-b-0">
+                  <div
+                    className="w-20 shrink-0 text-[10px] font-bold text-slate-400 sticky left-0 z-10 bg-slate-900 pr-1 border-r border-slate-800"
+                    title={`String ${s + 1} (Open: ${psg.notes[s]})`}
+                  >
+                    S{s + 1} <span className="text-slate-500">{psg.notes[s]}</span>
+                  </div>
+                  {steps.map((st, idx) => {
+                    const hitCell = st.cellNotes.find(c => c.sIdx === s);
+                    if (hitCell && hitCell.data?.note) {
+                      const pulling = (st.mechList || []).filter(m => psg.pedals[m]?.[s]);
+                      const pullSuffix = pulling.length
+                        ? `(${pulling.map(m => m.replace('_Half', '½').replace('_Full', '')).join('+')})`
+                        : '';
+                      const roleCss = `${hitCell.role} ${String(hitCell.role).includes('°') ? 'dim-passing' : ''}`;
+                      return (
+                        <div
+                          key={idx}
+                          onClick={() => onSelectGrip(st.gripCandidate)}
+                          className="flex-1 min-w-[74px] text-center cursor-pointer py-0.5"
+                          title={`String ${s + 1}, Fret ${st.fret}${pullSuffix}: ${hitCell.data.note.getNameWithOctave()} (${hitCell.role})`}
+                        >
+                          <span className={`px-1.5 py-0.5 rounded font-extrabold text-[10px] ${roleCss}`}>
+                            {st.fret}{pullSuffix}
+                          </span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div key={idx} className="flex-1 min-w-[74px] text-center text-slate-700 py-0.5">
+                        ────
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Part 2 — 8 Interactive Degree Voicing Cards (Full Vertical Slices) */}
+        <div className="space-y-2.5 pt-1" data-testid="bh-8-degree-cards-grid">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-sky-400 font-mono">
+            8-Degree Alternating Tonic 6th &amp; Diminished 7th Voicing Cards ({steps.length} Steps)
+          </h3>
+          <div className="flex flex-wrap gap-3 items-start">
+            {steps.map(st => {
+              const isDim = st.harmonyFamily === 'dim7';
+              return (
+                <div
+                  key={st.stepNum}
+                  data-testid={`bh-degree-card-${st.stepNum}`}
+                  className={`p-2.5 rounded-xl border space-y-1.5 flex flex-col w-full sm:w-[214px] ${
+                    isDim
+                      ? 'bg-indigo-950/25 border-amber-400/50'
+                      : 'bg-slate-950/95 border-emerald-500/40'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5 font-mono text-[11px] px-0.5">
+                    <span
+                      className={`px-1.5 py-0.5 rounded font-extrabold text-[10px] ${
+                        isDim ? 'dim-passing' : 'bg-emerald-600 text-white'
+                      }`}
+                    >
+                      #{st.stepNum} · Deg {st.scaleDegreeLabel}
+                    </span>
+                    <span className="text-[10px] font-bold text-slate-300 truncate">
+                      {st.inversionLabel}
+                    </span>
+                  </div>
+
+                  <GripCard
+                    grip={st.gripCandidate}
+                    psg={psg}
+                    markerStyle={markerStyle}
+                    customTitle={`${st.chordSymbol.split(' ')[0]} (${st.degreeNoteName})`}
+                    isSelected={
+                      activeGripOverride?.fret === st.gripCandidate.fret &&
+                      activeGripOverride?.mechLabel === st.gripCandidate.mechLabel &&
+                      activeGripOverride?.strings.join(',') === st.gripCandidate.strings.join(',')
+                    }
+                    onSelectGrip={onSelectGrip}
+                    onStampGripToTab={onStampGripToTab}
+                    onStampGripToChart={onStampGripToChart}
+                    onSendGripToProgression={onSendGripToProgression}
+                  />
+
+                  <div
+                    className="px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800 text-[10px] font-mono text-amber-200/90 leading-snug"
+                    title={st.borrowPivotHint}
+                  >
+                    💡 {st.borrowPivotHint}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (scaleView === 'harmonized') {
     const harmData = findHarmonizedScaleTracks(scale, psg, harmonizedStrings);
@@ -581,13 +913,14 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                   bassStringIdx: b.cellNotes[b.cellNotes.length - 1]?.sIdx ?? 0,
                   notesData: tempPsg.getNotesAt(b.fret)
                 };
+                const degRoleCss = `${tr.degreeRole} ${String(tr.degreeRole).includes('°') ? 'dim-passing' : ''}`;
                 return (
                   <div
                     key={tr.degreeIdx}
                     className="p-2 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1.5 flex flex-col"
                   >
                     <div className="flex items-center justify-between gap-2 font-mono text-[11px] px-1 tabular-nums">
-                      <span className={`px-1.5 py-0.5 rounded font-bold ${tr.degreeRole}`}>
+                      <span className={`px-1.5 py-0.5 rounded font-bold ${degRoleCss}`}>
                         {tr.degreeRoman} ({tr.degreeNoteName})
                       </span>
                       {b.altPivotText && (
@@ -686,13 +1019,12 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                       </span>
                       {pk.validFrets.map(f => {
                         const r = pk.matrix[f]?.[s];
+                        const rCss = r ? `${r} ${String(r).includes('°') ? 'dim-passing' : ''} rounded` : 'text-slate-700';
                         return (
                           <span
                             key={f}
                             title={r ? `String ${s + 1}, Fret ${f}: Interval Role ${FUNCTION_NAMES[String(r)] || r}` : `String ${s + 1}, Fret ${f}: Outside scale`}
-                            className={`text-center px-0.5 font-bold ${
-                              r ? `${r} rounded` : 'text-slate-700'
-                            }`}
+                            className={`text-center px-0.5 font-bold ${rCss}`}
                           >
                             {r || '·'}
                           </span>
@@ -722,7 +1054,19 @@ const GripCard: React.FC<{
   onStampGripToTab: (grip: GripCandidate, label?: string) => void;
   onStampGripToChart?: (grip: GripCandidate, label?: string) => void;
   onSendGripToProgression?: (grip: GripCandidate, label?: string) => void;
-}> = ({ grip, psg, chord, songKeyCenter = 'C', customTitle, markerStyle = 'suits', isSelected, onSelectGrip, onStampGripToTab, onStampGripToChart, onSendGripToProgression }) => {
+}> = ({
+  grip,
+  psg,
+  chord,
+  songKeyCenter = 'C',
+  customTitle,
+  markerStyle = 'suits',
+  isSelected,
+  onSelectGrip,
+  onStampGripToTab,
+  onStampGripToChart,
+  onSendGripToProgression
+}) => {
   const minFret = grip.fret;
   const maxFret = grip.isSlant && grip.maxFret !== undefined ? grip.maxFret : grip.fret;
   const fretCols: number[] = [];
@@ -739,6 +1083,7 @@ const GripCard: React.FC<{
       )
     : null;
   const cardDegMeta = cardNns ? getChromaticDegreeMeta(cardNns.degree, cardNns.quality) : null;
+  const voicingBadge = grip.voicingBadgeLabel || grip.polychordLabel;
 
   // Collect active voices from lowest string (highest index) to highest string (lowest index)
   const activeVoices: { sIdx: number; role: string | number; noteName: string; fret: number; isBass: boolean; pulled: string }[] = [];
@@ -765,16 +1110,15 @@ const GripCard: React.FC<{
     }
   }
 
-  const cardTooltip = `${chordTitle ? `${chordTitle} — ` : ''}${fretBadgeText}${suitInfo ? ` (${suitInfo.name} Inlay ${suitInfo.symbol})` : ''} · Pedals/Levers: ${grip.mechLabel} · Click to latch on fretboard and strum`;
+  const cardTooltip = `${chordTitle ? `${chordTitle} — ` : ''}${fretBadgeText}${suitInfo ? ` (${suitInfo.name} Inlay ${suitInfo.symbol})` : ''} · Pedals/Levers: ${grip.mechLabel}${voicingBadge ? ` · Voicing: ${voicingBadge}` : ''} · Click to latch on fretboard and strum`;
 
-  // Full Vertical Fretboard Slice Card View (Realistic Fret Width)
   return (
     <div
       onClick={() => onSelectGrip(grip)}
       title={cardTooltip}
       data-testid={`grip-card-f${grip.fret}`}
       className={`${
-        grip.isSlant ? 'w-full sm:w-[216px]' : 'w-full sm:w-[192px]'
+        grip.isSlant ? 'w-full sm:w-[222px]' : 'w-full sm:w-[198px]'
       } shrink-0 p-2 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-1.5 overflow-hidden ${
         isSelected
           ? 'bg-sky-950/35 border-sky-400 ring-1 ring-sky-400/50'
@@ -782,13 +1126,13 @@ const GripCard: React.FC<{
       }`}
     >
       <div className="space-y-1.5">
-        {/* Primary Card Header: Left = Chord Name & Quality + NNS Roman Pill, Right = Fret · Pedal/Lever */}
+        {/* Primary Card Header: Left = Chord Name & Quality + NNS Roman Pill, Right = Fret · Pedal/Lever + 1-tap [🔊] */}
         <div className="flex items-center justify-between gap-1 font-mono text-[10.5px] tabular-nums">
           <div className="flex items-center gap-1 min-w-0">
             {chordTitle && (
               <span
                 data-testid="grip-card-chord-name"
-                className="font-console font-extrabold text-[14px] leading-tight text-white truncate"
+                className="font-console font-extrabold text-[13.5px] leading-tight text-white truncate"
               >
                 {chordTitle}
               </span>
@@ -817,13 +1161,43 @@ const GripCard: React.FC<{
             )}
             <span className="text-slate-600">·</span>
             <span
-              className="text-[10px] font-bold text-amber-300 truncate max-w-[68px]"
+              className="text-[10px] font-bold text-amber-300 truncate max-w-[54px]"
               title={`Pedals / Knee Levers: ${grip.mechLabel}`}
             >
               {grip.mechLabel}
             </span>
+            <button
+              type="button"
+              data-testid="grip-card-audition-btn"
+              onClick={e => {
+                e.stopPropagation();
+                soundEngine.init();
+                onSelectGrip(grip);
+              }}
+              className="p-0.5 rounded bg-slate-900 hover:bg-sky-600 text-sky-300 hover:text-white border border-slate-700 transition-colors cursor-pointer"
+              title="Audition & latch this voicing on the neck"
+              aria-label="Audition grip"
+            >
+              <Volume2 className="w-3 h-3" />
+            </button>
           </div>
         </div>
+
+        {/* Classified Voicing Type Tag Pill */}
+        {voicingBadge && (
+          <div className="flex items-center justify-between gap-1">
+            <span
+              data-testid="grip-card-voicing-badge"
+              className="px-1.5 py-0.2 rounded bg-emerald-950/60 border border-emerald-500/40 text-[9.5px] font-mono font-extrabold text-emerald-300 truncate"
+              title={`Voicing Architecture: ${voicingBadge}`}
+            >
+              {voicingBadge}
+            </span>
+            <span className="text-[9px] font-mono text-slate-400 tabular-nums shrink-0">
+              S{activeVoices.map(v => v.sIdx + 1).reverse().join('·')}
+            </span>
+          </div>
+        )}
 
         {/* Narrow Fret-Proportional Matrix Table */}
         <div className="rounded border border-slate-800 bg-slate-950 overflow-hidden tabular-nums">
@@ -896,6 +1270,7 @@ const GripCard: React.FC<{
                         const nName = cellD?.note ? cellD.note.getName() : '';
                         const fullNote = cellD?.note ? cellD.note.getNameWithOctave() : '';
                         const isBass = grip.bassStringIdx === s;
+                        const roleCss = `${role} ${String(role).includes('°') ? 'dim-passing' : ''}`;
                         return (
                           <div
                             key={colFret}
@@ -904,7 +1279,7 @@ const GripCard: React.FC<{
                             style={{ '--wire-h': `${(1.1 + s * 0.12).toFixed(2)}px` } as any}
                           >
                             <span
-                              className={`note-pill px-1 py-0.2 rounded font-extrabold text-[8.5px] leading-tight whitespace-nowrap ${role} ${
+                              className={`note-pill px-1 py-0.2 rounded font-extrabold text-[8.5px] leading-tight whitespace-nowrap ${roleCss} ${
                                 isBass ? 'bass-anchor-ring' : ''
                               }`}
                             >
@@ -1042,7 +1417,7 @@ const HarmonizedPathwayStaff: React.FC<{
                     mechList: st.mechList,
                     mechLabel: st.mechLabel,
                     strings: stringsArr,
-                    stringFrets: stringsArr.map(r => r ? st.fret : null),
+                    stringFrets: stringsArr.map(r => (r ? st.fret : null)),
                     bassStringIdx: st.cellNotes[st.cellNotes.length - 1].sIdx,
                     notesData: psg.getNotesAt(st.fret)
                   },
@@ -1078,7 +1453,7 @@ const HarmonizedPathwayStaff: React.FC<{
                     mechList: st.mechList,
                     mechLabel: st.mechLabel,
                     strings: stringsArr,
-                    stringFrets: stringsArr.map(r => r ? st.fret : null),
+                    stringFrets: stringsArr.map(r => (r ? st.fret : null)),
                     bassStringIdx: st.cellNotes[st.cellNotes.length - 1].sIdx,
                     notesData: psg.getNotesAt(st.fret)
                   });
@@ -1106,6 +1481,7 @@ const HarmonizedPathwayStaff: React.FC<{
                   const pulling = (st.mechList || []).filter((m: string) => psg.pedals[m]?.[s]);
                   const pullSuffix = pulling.length ? `(${pulling.map((m: string) => m.replace('_Half', '½').replace('_Full', '')).join('+')})` : '';
                   const role = scaleObj.contains(hitCell.data) || 'R';
+                  const roleCss = `${role} ${String(role).includes('°') ? 'dim-passing' : ''}`;
                   return (
                     <div
                       key={idx}
@@ -1118,7 +1494,7 @@ const HarmonizedPathwayStaff: React.FC<{
                           mechList: st.mechList,
                           mechLabel: st.mechLabel,
                           strings: stringsArr,
-                          stringFrets: stringsArr.map(r => r ? st.fret : null),
+                          stringFrets: stringsArr.map(r => (r ? st.fret : null)),
                           bassStringIdx: st.cellNotes[st.cellNotes.length - 1].sIdx,
                           notesData: psg.getNotesAt(st.fret)
                         });
@@ -1126,7 +1502,7 @@ const HarmonizedPathwayStaff: React.FC<{
                       title={`String ${s + 1}, Fret ${st.fret}${pullSuffix}: ${hitCell.data.note.getNameWithOctave()} (${FUNCTION_NAMES[String(role)] || role})`}
                       className="flex-1 min-w-[68px] text-center cursor-pointer py-0.5 snap-center"
                     >
-                      <span className={`px-1.5 py-0.5 rounded font-extrabold text-[10px] ${role}`}>
+                      <span className={`px-1.5 py-0.5 rounded font-extrabold text-[10px] ${roleCss}`}>
                         {st.fret}{pullSuffix}
                       </span>
                     </div>
@@ -1158,7 +1534,7 @@ const HarmonizedPathwayStaff: React.FC<{
                       mechList: st.mechList,
                       mechLabel: st.mechLabel,
                       strings: stringsArr,
-                      stringFrets: stringsArr.map(r => r ? st.fret : null),
+                      stringFrets: stringsArr.map(r => (r ? st.fret : null)),
                       bassStringIdx: st.cellNotes[st.cellNotes.length - 1].sIdx,
                       notesData: psg.getNotesAt(st.fret)
                     });
