@@ -37,6 +37,7 @@ import { validateSameFretVoiceLeadingPivot } from '../../utils/ProceduralQuizEng
 import {
   TrainerGripDifficultyLevel,
   TrainerIntervalDifficultyLevel,
+  TrainerChordQualityId,
   computeCopedentFingerprint,
   generateGripChordIdCandidates,
   generateNameThatIntervalCandidates,
@@ -44,7 +45,16 @@ import {
   validateGripChordAnswer,
   validateTrainerIntervalAnswer,
   getQualitiesForDifficulty,
-  INTERVAL_TYPE_WHEEL_ITEMS
+  INTERVAL_TYPE_WHEEL_ITEMS,
+  resolveAcceptedIntervalIdentities,
+  resolveAcceptedIntervalIdentitiesForRoleCode,
+  resolveAcceptedGripIdentities,
+  formatTrainerChordSymbol,
+  cssRoleFromSemitones,
+  createIntervalRevealMusicalObject,
+  createChordRevealMusicalObject,
+  createPitchRevealMusicalObject,
+  createScaleRevealMusicalObject
 } from '../../utils/trainerGripEngine';
 import { TrainerChordWheelsDeck } from '../TrainerChordWheelsDeck';
 import { TrainerIntervalWheelsDeck } from '../TrainerIntervalWheelsDeck';
@@ -864,22 +874,31 @@ export function buildSessionQuestionQueue(
         });
 
         const tonicGrips = findChordPositions(new Chord(kName, 'M', 'any'), psg, false);
+        const roleCode = cssRoleFromSemitones(target.melodyOffsetSemitones);
+        const acceptedIntervals = resolveAcceptedIntervalIdentitiesForRoleCode(roleCode);
+        const primaryInterval = acceptedIntervals[0];
 
         allCandidates.push({
           module: '🎤 Ear: Simultaneous Melodic Tone Over Harmony',
           moduleId: 'ear-melody-over-chord',
           signatureKey: `ear-melody-over-chord:${target.id}:${kName}`,
-          boardType: 'melody-degree',
+          boardType: 'interval-wheels',
           category: 'ear',
           type: 'ear',
-          prompt: `Identify the Top Melody Scale Degree Over ${kName} (#${vIdx + 1})`,
-          answer: target.label,
+          prompt: `Identify the Upper Melody Interval Over [ ${kName} ] (#${vIdx + 1})`,
+          answer: primaryInterval?.displayName || target.label,
           options: MELODY_OVER_CHORD_VOICINGS.map(m => m.label),
-          explanation: `The prominent upper melody voice over the ${kName} chord was ${target.label}.`,
+          explanation: `The prominent upper melody voice over the ${kName} chord was ${primaryInterval?.displayName || target.label} (${target.label}).`,
           tonicMidi: tMidi,
           targetMidi: melodyMidi,
           grip: tonicGrips[0],
-          tonicLabel: `Tonic (${kName})`,
+          tonicLabel: `Root (${kName})`,
+          bandChordSymbol: kName,
+          bandChordRoot: kName,
+          bandChordQuality: 'M',
+          intervalSemitones: target.melodyOffsetSemitones % 12,
+          intervalDifficulty: 3,
+          acceptedIntervalIdentities: acceptedIntervals,
           earSequenceNotes
         });
       });
@@ -951,24 +970,41 @@ export function buildSessionQuestionQueue(
               }
             ];
 
+        const acceptedInt = resolveAcceptedIntervalIdentities(picked.semitones);
+        const primaryInt = acceptedInt[0];
+
         allCandidates.push({
           module: '👂 Ear: Melodic, Harmonic & Bend Intervals',
           moduleId: 'ear-interval',
           signatureKey: `ear-interval:${picked.semitones}:${styleLabel}`,
-          boardType: 'interval',
+          boardType: 'interval-wheels',
           category: 'ear',
           type: 'ear',
           prompt: `Identify the ${styleLabel} Interval (#${intIdx + 1})`,
-          answer: picked.name,
+          answer: primaryInt?.displayName || picked.name,
           options: INTERVAL_CATALOG.map(i => i.name),
-          explanation: `${baseNote.getNameWithOctave()} → ${secondNote.getNameWithOctave()} is a ${picked.name} (${picked.semitones} semitones).`,
+          explanation: `${baseNote.getNameWithOctave()} → ${secondNote.getNameWithOctave()} is a ${primaryInt?.displayName || picked.name} (${picked.semitones} semitones).`,
           tonicMidi: baseMidi,
           targetMidi: secondMidi,
           tonicLabel: 'Reference Tone',
+          intervalSemitones: picked.semitones,
+          intervalDifficulty: 2,
+          acceptedIntervalIdentities: acceptedInt,
           earSequenceNotes
         });
       });
     } else if (mod === 'ear-dictation') {
+      const qualKeyToWheelMap: Record<string, TrainerChordQualityId> = {
+        M: 'maj',
+        m: 'min',
+        dom7: '7',
+        M7: 'maj7',
+        m7: 'm7',
+        '6': '6',
+        m7b5: 'm7b5',
+        dim7: 'dim7',
+        aug: 'aug'
+      };
       CHORD_QUALITY_BOARD_OPTIONS.forEach((qSpec, qIdx) => {
         const root = CHROMATIC_SHARP[(qIdx * 5) % 12];
         const chord = new Chord(root, qSpec.key, 'any');
@@ -976,24 +1012,38 @@ export function buildSessionQuestionQueue(
         if (grips.length > 0) {
           const g = grips[0];
           const rootMidi = 60 + Note.pitchClassFromName(root);
+          const wheelQualId = qualKeyToWheelMap[qSpec.key] || 'maj';
+          const soundingPcs = (g.notesData || [])
+            .map((nd: NoteCellData | null) => (nd?.note ? nd.note.getPitchClass() : -1))
+            .filter((pc: number) => pc >= 0);
+          const acceptedIdentities = resolveAcceptedGripIdentities({
+            primaryRoot: root,
+            primaryQuality: wheelQualId,
+            soundingPitchClasses: soundingPcs.length > 0 ? soundingPcs : [Note.pitchClassFromName(root)],
+            bassRootNote: root
+          });
+          const primarySymbol = formatTrainerChordSymbol(root, wheelQualId);
           allCandidates.push({
             module: '🎧 Ear: Extended Chord Quality Recognition',
             moduleId: 'ear-dictation',
             signatureKey: `ear-dictation:${qSpec.key}:${root}`,
-            boardType: 'chord-quality',
+            boardType: 'grip-chord-wheels',
             category: 'ear',
             type: 'ear',
-            prompt: `Identify the ${currentNeck.toUpperCase()} Voicing Chord Quality (#${qIdx + 1})`,
-            answer: qSpec.label,
+            prompt: `Identify the ${currentNeck.toUpperCase()} Voicing Chord (${root} Root Reference • #${qIdx + 1})`,
+            answer: primarySymbol,
             options: CHORD_QUALITY_BOARD_OPTIONS.map(o => o.label),
-            explanation: `That voicing was ${chord.name} (${qSpec.label}) at Fret ${g.fret} (${g.mechLabel}).`,
+            explanation: `That voicing was ${primarySymbol} (${qSpec.label}) at Fret ${g.fret} (${g.mechLabel}).`,
             grip: g,
             targetFret: g.fret,
             requiredMechs: g.mechList || [],
             strumNotesData: g.notesData,
             strumMask: g.strings,
             tonicMidi: rootMidi,
-            tonicLabel: 'Root Reference'
+            tonicLabel: `Root (${root})`,
+            bassRootNote: root,
+            gripDifficulty: 4,
+            acceptedIdentities
           });
         }
       });
@@ -1258,23 +1308,51 @@ export function buildSessionQuestionQueue(
           activeStrings.slice(0, 3).forEach(targetS => {
             const roleCode = String(g.strings[targetS]);
             const ansName = FUNCTION_NAMES[roleCode] || 'Root';
+            const acceptedRoleIntervals = resolveAcceptedIntervalIdentitiesForRoleCode(roleCode);
+            const primaryRoleInterval = acceptedRoleIntervals[0];
+            const rootS = activeStrings.find(s => String(g.strings[s]) === 'R') ?? activeStrings[0];
+            const targetNoteObj = g.notesData?.[targetS]?.note;
+            const rootNoteObj = g.notesData?.[rootS]?.note;
             allCandidates.push({
               module: '🧩 Grip Voicing Anatomy',
               moduleId: 'grip-anatomy',
               signatureKey: `grip-anatomy:${copedentFp}:${chord.name}:F${g.fret}:S${targetS + 1}`,
-              boardType: 'harmony-role',
+              boardType: 'interval-wheels',
               category: 'harmony',
               type: 'grip-diagram',
-              prompt: `Identify the Chord Role of '?' (String ${targetS + 1} · Fret ${g.fret}) in ${chord.name}`,
+              prompt: `Identify the Chord Interval / Role of '?' (String ${targetS + 1} · Fret ${g.fret}) in ${chord.name}`,
               grip: g,
               targetStringIdx: targetS,
               targetFret: g.fret,
               requiredMechs: g.mechList || [],
-              answer: ansName,
+              answer: primaryRoleInterval?.displayName || ansName,
               options: HARMONY_ROLE_BOARD_OPTIONS,
               explanation: `On ${currentNeck.toUpperCase()} at Fret ${g.fret} (${g.mechLabel}), String ${targetS + 1} sounds ${
-                g.notesData?.[targetS]?.note?.getNameWithOctave() || ''
-              }, which is the ${ansName} (${roleCode}) of ${chord.name}.`,
+                targetNoteObj?.getNameWithOctave() || ''
+              }, which is the ${primaryRoleInterval?.displayName || ansName} (${roleCode}) of ${chord.name}.`,
+              bandChordSymbol: chord.name,
+              bandChordRoot: root,
+              bandChordQuality: qual,
+              intervalDifficulty: 3,
+              acceptedIntervalIdentities: acceptedRoleIntervals,
+              intervalNodeA: rootNoteObj
+                ? {
+                    stringIdx: rootS,
+                    fret: g.stringFrets?.[rootS] ?? g.fret,
+                    midi: rootNoteObj.midi,
+                    noteName: rootNoteObj.getName(),
+                    noteNameWithOctave: rootNoteObj.getNameWithOctave()
+                  }
+                : undefined,
+              intervalNodeB: targetNoteObj
+                ? {
+                    stringIdx: targetS,
+                    fret: g.stringFrets?.[targetS] ?? g.fret,
+                    midi: targetNoteObj.midi,
+                    noteName: targetNoteObj.getName(),
+                    noteNameWithOctave: targetNoteObj.getNameWithOctave()
+                  }
+                : undefined,
               strumNotesData: g.notesData,
               strumMask: g.strings
             });
@@ -2234,6 +2312,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         actMap[m] = true;
       });
 
+      const radarPc =
+        currentQ.previewNote?.getPitchClass() ?? Note.pitchClassFromName(currentQ.answer || 'C');
+
       onSyncQuizNeckState({
         actuated: actMap,
         highlightedFret: f,
@@ -2245,6 +2326,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           instructionBanner: answeredCurrent
             ? `✓ String ${sIdx + 1} · Fret ${f} = ${currentQ.answer}`
             : `📍 Note Radar: S${sIdx + 1} · F${f}`,
+          revealMusicalObject: answeredCurrent
+            ? createPitchRevealMusicalObject({
+                targetPitchClass: radarPc,
+                label: `${currentQ.answer} Unisons & Octaves`
+              })
+            : null,
+          revealContextLabel: answeredCurrent ? `${currentQ.answer} Locations` : undefined,
           cellBadges: [
             {
               stringIdx: sIdx,
@@ -2303,6 +2391,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         }
       }
 
+      const targetPc = Note.pitchClassFromName(currentQ.targetNoteName || 'C');
+
       onSyncQuizNeckState({
         actuated: actMap,
         highlightedFret: answeredCurrent ? targetFret : 0,
@@ -2314,6 +2404,15 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           instructionBanner: answeredCurrent
             ? `✓ ${currentQ.targetNoteName} on S${sIdx + 1} = Fret ${targetFret}`
             : `🎯 Click [ ${currentQ.targetNoteName} ] on String ${sIdx + 1}`,
+          revealMusicalObject: answeredCurrent
+            ? createPitchRevealMusicalObject({
+                targetPitchClass: targetPc,
+                label: `${currentQ.targetNoteName} Locations`
+              })
+            : null,
+          revealContextLabel: answeredCurrent
+            ? `${currentQ.targetNoteName} Locations`
+            : undefined,
           cellBadges: badges
         },
         quizInteractivePrompt: null
@@ -2333,6 +2432,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         .filter(k => activeActuated[k])
         .map(m => m.replace('_Half', ' ½').replace('_Full', ' Full'));
 
+      const pulledPc = currentQ.previewNote?.getPitchClass() ?? 0;
+      const openPc = currentQ.previewStartNote?.getPitchClass() ?? null;
+      const pullLabel = `${currentQ.previewStartNote?.getName() || ''} → ${currentQ.previewNote?.getName() || ''}`;
+
       onSyncQuizNeckState({
         actuated: activeActuated,
         highlightedFret: 0,
@@ -2344,6 +2447,16 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           instructionBanner: answeredCurrent
             ? `✓ ${currentQ.answer} pulls String ${sIdx + 1}`
             : `⚙️ Select Pedal/Lever for String ${sIdx + 1}`,
+          revealMusicalObject: answeredCurrent
+            ? createPitchRevealMusicalObject({
+                targetPitchClass: pulledPc,
+                secondaryPitchClass: openPc,
+                label: pullLabel
+              })
+            : null,
+          revealContextLabel: answeredCurrent
+            ? `${currentQ.answer} (${pullLabel})`
+            : undefined,
           cellBadges: [
             {
               stringIdx: sIdx,
@@ -2427,6 +2540,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           instructionBanner: answeredCurrent
             ? `✓ S${targetS + 1} in ${g.chord?.name || 'Grip'} = ${currentQ.answer}`
             : `🧩 Role of '?' on String ${targetS + 1} (${g.chord?.name || ''})`,
+          revealMusicalObject: answeredCurrent ? g.chord || null : null,
+          revealContextLabel: answeredCurrent
+            ? `${g.chord?.name || 'Chord'} Tones`
+            : undefined,
           cellBadges: badges
         },
         quizInteractivePrompt: null
@@ -2461,6 +2578,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         });
       });
 
+      const revealChordObj =
+        g.chord ||
+        createChordRevealMusicalObject({
+          rootName: currentQ.acceptedIdentities?.[0]?.root || currentQ.bassRootNote || 'C',
+          label: currentQ.answer
+        });
+
       onSyncQuizNeckState({
         actuated: actMap,
         highlightedFret: g.fret,
@@ -2473,6 +2597,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           instructionBanner: answeredCurrent
             ? `✓ Grip = ${currentQ.answer}`
             : `🏷 Name the ${activeGripIndices.length}-String Grip @ Fret ${g.fret}`,
+          revealMusicalObject: answeredCurrent ? revealChordObj : null,
+          revealContextLabel: answeredCurrent ? `${currentQ.answer} Chord Tones` : undefined,
           cellBadges: badges
         },
         quizInteractivePrompt: null
@@ -2524,6 +2650,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         }
       ];
 
+      const intervalContextLabel = isBandContext
+        ? `${currentQ.bandChordSymbol} (${nodeA.noteName} ↔ ${nodeB.noteName})`
+        : `${nodeA.noteName} ↔ ${nodeB.noteName} (${currentQ.answer})`;
+
       onSyncQuizNeckState({
         actuated: actMap,
         highlightedFret: centerFret,
@@ -2540,6 +2670,17 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
             : isBandContext
             ? `📐 Band Playing [ ${currentQ.bandChordSymbol} ] — ID Interval: S${nodeA.stringIdx + 1}@F${nodeA.fret} ↔ S${nodeB.stringIdx + 1}@F${nodeB.fret}`
             : `📐 Name That Interval: S${nodeA.stringIdx + 1}@F${nodeA.fret} ↔ S${nodeB.stringIdx + 1}@F${nodeB.fret}`,
+          revealMusicalObject: answeredCurrent
+            ? createIntervalRevealMusicalObject({
+                nodeAPitchClass: nodeA.midi % 12,
+                nodeBPitchClass: nodeB.midi % 12,
+                semitones: currentQ.intervalSemitones ?? Math.abs(nodeA.midi - nodeB.midi),
+                bandChordRoot: currentQ.bandChordRoot,
+                bandChordQuality: currentQ.bandChordQuality,
+                label: intervalContextLabel
+              })
+            : null,
+          revealContextLabel: answeredCurrent ? intervalContextLabel : undefined,
           cellBadges: badges
         },
         quizInteractivePrompt: null
@@ -2595,6 +2736,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           instructionBanner: answeredCurrent
             ? `✓ ${currentQ.answer} pivots into ${currentQ.grip?.chord?.name || ''}`
             : `🧭 Same-Fret Pivot @ Fret ${f}`,
+          revealMusicalObject: answeredCurrent ? currentQ.grip?.chord || null : null,
+          revealContextLabel: answeredCurrent
+            ? `${currentQ.grip?.chord?.name || 'Target'} Chord Tones`
+            : undefined,
           cellBadges: badges
         },
         quizInteractivePrompt: !answeredCurrent
@@ -2645,6 +2790,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         }
       }
 
+      const staffNoteName = currentQ.previewNote?.getName() || 'C';
+      const staffPc = currentQ.previewNote?.getPitchClass() ?? ((currentQ.targetMidi ?? 60) % 12);
+
       onSyncQuizNeckState({
         actuated: activeActuated,
         highlightedFret: answeredCurrent ? targetF : 0,
@@ -2656,6 +2804,15 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           instructionBanner: answeredCurrent
             ? `✓ Staff Note = ${currentQ.answer}`
             : '🎼 Sight-Read Staff Note on Neck',
+          revealMusicalObject: answeredCurrent
+            ? createPitchRevealMusicalObject({
+                targetPitchClass: staffPc,
+                label: `${staffNoteName} Locations`
+              })
+            : null,
+          revealContextLabel: answeredCurrent
+            ? `${currentQ.previewNote?.getNameWithOctave() || staffNoteName} Locations`
+            : undefined,
           cellBadges: badges
         },
         quizInteractivePrompt: !answeredCurrent
@@ -2736,6 +2893,56 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       }
     }
 
+    let earRevealObject: { contains: (cellData: NoteCellData) => string | number; name?: string } | null = null;
+    let earRevealLabel: string | undefined;
+
+    if (answeredCurrent) {
+      if (modId === 'ear-interval' && currentQ.tonicMidi && currentQ.targetMidi) {
+        const nA = new Note(currentQ.tonicMidi);
+        const nB = new Note(currentQ.targetMidi);
+        earRevealLabel = `${nA.getName()} ↔ ${nB.getName()} (${currentQ.answer})`;
+        earRevealObject = createIntervalRevealMusicalObject({
+          nodeAPitchClass: currentQ.tonicMidi % 12,
+          nodeBPitchClass: currentQ.targetMidi % 12,
+          semitones: currentQ.intervalSemitones ?? Math.abs(currentQ.targetMidi - currentQ.tonicMidi),
+          label: earRevealLabel
+        });
+      } else if (modId === 'ear-melody-over-chord' && currentQ.tonicMidi && currentQ.targetMidi) {
+        const nA = new Note(currentQ.tonicMidi);
+        const nB = new Note(currentQ.targetMidi);
+        earRevealLabel = `${currentQ.bandChordSymbol || nA.getName()} + ${nB.getName()} (${currentQ.answer})`;
+        earRevealObject = createIntervalRevealMusicalObject({
+          nodeAPitchClass: currentQ.tonicMidi % 12,
+          nodeBPitchClass: currentQ.targetMidi % 12,
+          semitones: currentQ.intervalSemitones ?? Math.abs(currentQ.targetMidi - currentQ.tonicMidi),
+          bandChordRoot: currentQ.bandChordRoot || nA.getName(),
+          bandChordQuality: currentQ.bandChordQuality || 'M',
+          label: earRevealLabel
+        });
+      } else if (currentQ.grip?.chord) {
+        earRevealObject = currentQ.grip.chord;
+        earRevealLabel = `${currentQ.grip.chord.name} Tones`;
+      } else if (currentQ.tonicMidi) {
+        const tonicNote = new Note(currentQ.tonicMidi);
+        const seqIntervals =
+          currentQ.earSequenceNotes && currentQ.earSequenceNotes.length > 0
+            ? Array.from(
+                new Set([
+                  0,
+                  ...currentQ.earSequenceNotes.map(n => ((n.midi - currentQ.tonicMidi!) % 12 + 12) % 12)
+                ])
+              )
+            : [0, 2, 4, 5, 7, 9, 11];
+        earRevealLabel = `${tonicNote.getName()} Key Context (${currentQ.answer})`;
+        earRevealObject = createScaleRevealMusicalObject({
+          rootPitchClass: currentQ.tonicMidi % 12,
+          intervals: seqIntervals,
+          targetPitchClass: currentQ.targetMidi !== undefined ? currentQ.targetMidi % 12 : null,
+          label: earRevealLabel
+        });
+      }
+    }
+
     onSyncQuizNeckState({
       actuated: earActuated,
       highlightedFret: earFret,
@@ -2746,6 +2953,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         instructionBanner: answeredCurrent
           ? `✓ ${currentQ.answer}`
           : '🎧 Ear Training Reference',
+        revealMusicalObject: earRevealObject,
+        revealContextLabel: earRevealLabel,
         cellBadges: badges
       },
       quizInteractivePrompt: null

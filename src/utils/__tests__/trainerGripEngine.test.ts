@@ -11,10 +11,15 @@ import {
   generateNameThatIntervalCandidates,
   parseTrainerIntervalSymbol,
   resolveAcceptedIntervalIdentities,
+  resolveAcceptedIntervalIdentitiesForRoleCode,
   validateTrainerIntervalAnswer,
-  computeCopedentFingerprint
+  computeCopedentFingerprint,
+  createIntervalRevealMusicalObject,
+  createChordRevealMusicalObject,
+  createPitchRevealMusicalObject,
+  createScaleRevealMusicalObject
 } from '../trainerGripEngine';
-import { PedalSteelGuitar } from '../musicTheory';
+import { Note, PedalSteelGuitar } from '../musicTheory';
 import {
   DEFAULT_C6_COPEDENT,
   DEFAULT_E9_COPEDENT,
@@ -366,3 +371,115 @@ test('validateSameFretVoiceLeadingPivot strictly rejects incorrect Pedal Bay inp
     );
   }
 });
+
+test('Universal 2-Wheel Selector adoption: interval and chord ID questions across modules use interval-wheels and grip-chord-wheels', async () => {
+  const { buildSessionQuestionQueue } = await import('../../components/views/TrainerQuizView');
+  const e9Psg = new PedalSteelGuitar(DEFAULT_E9_COPEDENT, E9_EXCLUSIVITY);
+
+  const queue = buildSessionQuestionQueue(40, {
+    allowedMods: ['grip-anatomy', 'ear-interval', 'ear-melody-over-chord', 'ear-dictation'],
+    psg: e9Psg,
+    currentNeck: 'e9',
+    earTonicKey: 'C',
+    maxFret: 12,
+    gripDifficulty: 3
+  });
+
+  for (const q of queue) {
+    if (
+      q.moduleId === 'grip-anatomy' ||
+      q.moduleId === 'ear-interval' ||
+      q.moduleId === 'ear-melody-over-chord'
+    ) {
+      assert.equal(
+        q.boardType,
+        'interval-wheels',
+        `${q.moduleId} must use 2-wheel interval selector ('interval-wheels')`
+      );
+      assert.ok(
+        Array.isArray(q.acceptedIntervalIdentities) && q.acceptedIntervalIdentities.length > 0,
+        `${q.moduleId} must populate acceptedIntervalIdentities`
+      );
+    } else if (q.moduleId === 'ear-dictation') {
+      assert.equal(
+        q.boardType,
+        'grip-chord-wheels',
+        `ear-dictation must use 2-wheel chord selector ('grip-chord-wheels')`
+      );
+      assert.ok(
+        Array.isArray(q.acceptedIdentities) && q.acceptedIdentities.length > 0,
+        `ear-dictation must populate acceptedIdentities`
+      );
+    }
+  }
+
+  // Verify Root role ('R') accepts both Perfect Unison (P1) and Perfect Octave (P8) on the 2-wheel selector
+  const rootIdentities = resolveAcceptedIntervalIdentitiesForRoleCode('R');
+  assert.equal(validateTrainerIntervalAnswer('Perfect Unison', rootIdentities).isCorrect, true);
+  assert.equal(validateTrainerIntervalAnswer('Perfect Octave', rootIdentities).isCorrect, true);
+});
+
+test('Contextual Fretboard Reveal Objects illuminate matching interval, chord (e.g. Abm7b5), pitch, and scale tones across the neck', () => {
+  const makeCell = (midi: number) => ({
+    note: new Note(midi),
+    isOpen: true,
+    activeMechs: []
+  });
+
+  // 1. Abm7b5 contextual chord reveal (Ab = pc 8, Cb/B = pc 11, Ebb/D = pc 2, Gb/F# = pc 6)
+  const abm7b5Reveal = createChordRevealMusicalObject({
+    rootName: 'Ab',
+    chordTypeKey: 'm7b5',
+    label: 'Abm7b5'
+  });
+  assert.equal(abm7b5Reveal.contains(makeCell(68)), 'R');   // Ab4 -> Root
+  assert.equal(abm7b5Reveal.contains(makeCell(71)), 'm3');  // B4/Cb5 -> Minor 3rd
+  assert.equal(abm7b5Reveal.contains(makeCell(62)), 'd5');  // D4/Ebb4 -> Diminished 5th
+  assert.equal(abm7b5Reveal.contains(makeCell(66)), 'm7');  // F#4/Gb4 -> Minor 7th
+  assert.equal(abm7b5Reveal.contains(makeCell(60)), 0);     // C4 -> Not in Abm7b5
+
+  // 2. Dyad Interval contextual reveal (C -> E = Major 3rd, 4 semitones)
+  const m3Reveal = createIntervalRevealMusicalObject({
+    nodeAPitchClass: 0, // C
+    nodeBPitchClass: 4, // E
+    semitones: 4,
+    label: 'C ↔ E (Major 3rd)'
+  });
+  assert.equal(m3Reveal.contains(makeCell(48)), 'R');   // C3
+  assert.equal(m3Reveal.contains(makeCell(72)), 'R');   // C5 (other octave)
+  assert.equal(m3Reveal.contains(makeCell(52)), 'M3');  // E3
+  assert.equal(m3Reveal.contains(makeCell(76)), 'M3');  // E5 (other octave)
+  assert.equal(m3Reveal.contains(makeCell(55)), 0);     // G3 -> unhighlighted in pure dyad reveal
+
+  // 3. Band Chord [X] + Interval contextual reveal (Band playing G Major, interval B + D)
+  const bandReveal = createIntervalRevealMusicalObject({
+    nodeAPitchClass: 7, // G
+    nodeBPitchClass: 11, // B
+    semitones: 4,
+    bandChordRoot: 'G',
+    bandChordQuality: 'M',
+    label: 'G (G ↔ B)'
+  });
+  assert.equal(bandReveal.contains(makeCell(55)), 'R');   // G
+  assert.equal(bandReveal.contains(makeCell(59)), 'M3');  // B
+  assert.equal(bandReveal.contains(makeCell(62)), 'P5');  // D (also illuminated from band chord G)
+
+  // 4. Pitch & Scale contextual reveals
+  const pitchReveal = createPitchRevealMusicalObject({
+    targetPitchClass: 9, // A
+    secondaryPitchClass: 7 // G
+  });
+  assert.equal(pitchReveal.contains(makeCell(57)), 'R');
+  assert.equal(pitchReveal.contains(makeCell(55)), 'M2');
+  assert.equal(pitchReveal.contains(makeCell(60)), 0);
+
+  const scaleReveal = createScaleRevealMusicalObject({
+    rootPitchClass: 0, // C
+    intervals: [0, 2, 4, 5, 7, 9, 11],
+    targetPitchClass: 9 // A (M6)
+  });
+  assert.equal(scaleReveal.contains(makeCell(60)), 'R');
+  assert.equal(scaleReveal.contains(makeCell(69)), 'M6');
+  assert.equal(scaleReveal.contains(makeCell(61)), 0);
+});
+

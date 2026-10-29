@@ -262,7 +262,7 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
             }`}
           >
             <Check className="w-3.5 h-3.5" />
-            <span>✓ Submit: {textValue.trim() || activeCombinedSymbol} (↵)</span>
+            <span>Submit: {textValue.trim() || activeCombinedSymbol} (↵)</span>
           </button>
         </div>
       </form>
