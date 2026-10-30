@@ -617,4 +617,154 @@ test('Chord Input (Construct Chord on Neck) generator & validator across Levels 
   }
 });
 
+test('Staff-to-Tab (staff-sightread) validates ANY fretboard position or option producing the engraved staff MIDI note (including C6 A3 on String 5 Fret 2 and String 4 Fret 0)', async () => {
+  const {
+    findAllFretboardPositionsForMidi,
+    validateStaffSightreadSubmission
+  } = await import('../trainerGripEngine');
+
+  const c6Psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT, C6_EXCLUSIVITY);
+  // Engraved staff note: A3 (top line of bass clef) = MIDI 57
+  const targetMidiA3 = 57;
+
+  // 1. Both String 4 Fret 0 (A3 open) and String 5 Fret 2 (G3 + 2 = A3) must appear in valid open positions
+  const openPositions = findAllFretboardPositionsForMidi(c6Psg, targetMidiA3, 15, false);
+  assert.ok(
+    openPositions.some(p => p.stringIdx === 3 && p.fret === 0),
+    'C6 String 4 (idx 3) Fret 0 should produce A3 (MIDI 57)'
+  );
+  assert.ok(
+    openPositions.some(p => p.stringIdx === 4 && p.fret === 2),
+    'C6 String 5 (idx 4) Fret 2 should produce A3 (MIDI 57)'
+  );
+
+  // 2. Clicking String 4 Fret 0 is marked correct
+  const s4f0 = validateStaffSightreadSubmission({
+    psg: c6Psg,
+    targetMidi: targetMidiA3,
+    clickedStringIdx: 3,
+    clickedFret: 0,
+    engagedMechs: []
+  });
+  assert.equal(s4f0.isCorrect, true, 'C6 String 4 Fret 0 must validate as correct for A3');
+
+  // 3. Clicking String 5 Fret 2 is marked correct
+  const s5f2 = validateStaffSightreadSubmission({
+    psg: c6Psg,
+    targetMidi: targetMidiA3,
+    clickedStringIdx: 4,
+    clickedFret: 2,
+    engagedMechs: []
+  });
+  assert.equal(s5f2.isCorrect, true, 'C6 String 5 Fret 2 must validate as correct for A3');
+
+  // 4. Even if P5 was left latched from a previous question (which lowers String 5 G3 -> F#3),
+  // clicking String 5 Fret 2 for an Open staff-sightread question still validates as correct!
+  c6Psg.actuated = new Set(['P5']);
+  const s5f2WithLatchedP5 = validateStaffSightreadSubmission({
+    psg: c6Psg,
+    targetMidi: targetMidiA3,
+    clickedStringIdx: 4,
+    clickedFret: 2,
+    engagedMechs: ['P5']
+  });
+  assert.equal(
+    s5f2WithLatchedP5.isCorrect,
+    true,
+    'C6 String 5 Fret 2 must still validate as correct for A3 even when P5 was left latched'
+  );
+  c6Psg.actuated = new Set();
+
+  // 5. Option label validation also accepts any label producing MIDI 57
+  const labelS5F2 = validateStaffSightreadSubmission({
+    psg: c6Psg,
+    targetMidi: targetMidiA3,
+    selectedOptionLabel: 'String 5 • Fret 2 (Open)'
+  });
+  assert.equal(labelS5F2.isCorrect, true, 'Option label String 5 • Fret 2 (Open) must validate as correct for A3');
+
+  // 6. Wrong fret (String 5 Fret 3 = Bb3, MIDI 58) must validate as false
+  const wrongPos = validateStaffSightreadSubmission({
+    psg: c6Psg,
+    targetMidi: targetMidiA3,
+    clickedStringIdx: 4,
+    clickedFret: 3,
+    engagedMechs: []
+  });
+  assert.equal(wrongPos.isCorrect, false, 'C6 String 5 Fret 3 (Bb3) must validate as false for A3');
+});
+
+test('Two-Wheel Single-Note Selector (7 Note Letters + 5 Accidentals) parses and validates all note names and accidentals', async () => {
+  const {
+    NOTE_LETTER_WHEEL_ITEMS,
+    NOTE_ACCIDENTAL_WHEEL_ITEMS,
+    formatTrainerNoteSymbol,
+    parseTrainerNoteSymbol,
+    validateTrainerSingleNoteAnswer
+  } = await import('../trainerGripEngine');
+
+  // 1. Verify wheel item counts and order
+  assert.deepEqual(
+    NOTE_LETTER_WHEEL_ITEMS.map(i => i.id),
+    ['C', 'D', 'E', 'F', 'G', 'A', 'B']
+  );
+  assert.deepEqual(
+    NOTE_ACCIDENTAL_WHEEL_ITEMS.map(i => i.id),
+    ['nat', '#', '##', 'bb', 'b']
+  );
+
+  // 2. Verify formatting and parsing across all 5 accidental types
+  assert.equal(formatTrainerNoteSymbol('E', 'nat'), 'E');
+  assert.equal(formatTrainerNoteSymbol('F', '#'), 'F#');
+  assert.equal(formatTrainerNoteSymbol('D', 'b'), 'Db');
+  assert.equal(formatTrainerNoteSymbol('C', '##'), 'C##');
+  assert.equal(formatTrainerNoteSymbol('B', 'bb'), 'Bbb');
+
+  assert.deepEqual(parseTrainerNoteSymbol('F♯'), {
+    letter: 'F',
+    accidental: '#',
+    pitchClass: 6,
+    canonicalSymbol: 'F#',
+    prettySymbol: 'F♯'
+  });
+  assert.deepEqual(parseTrainerNoteSymbol('D♭'), {
+    letter: 'D',
+    accidental: 'b',
+    pitchClass: 1,
+    canonicalSymbol: 'Db',
+    prettySymbol: 'D♭'
+  });
+  assert.deepEqual(parseTrainerNoteSymbol('C𝄪'), {
+    letter: 'C',
+    accidental: '##',
+    pitchClass: 2,
+    canonicalSymbol: 'C##',
+    prettySymbol: 'C♯♯'
+  });
+  assert.deepEqual(parseTrainerNoteSymbol('E𝄫'), {
+    letter: 'E',
+    accidental: 'bb',
+    pitchClass: 2,
+    canonicalSymbol: 'Ebb',
+    prettySymbol: 'E♭♭'
+  });
+
+  // 3. Enharmonic validation (default for sounding single-note identification)
+  assert.equal(validateTrainerSingleNoteAnswer('Gb', 'F#').isCorrect, true);
+  assert.equal(validateTrainerSingleNoteAnswer('C##', 'D').isCorrect, true);
+  assert.equal(validateTrainerSingleNoteAnswer('Ebb', 'D').isCorrect, true);
+  assert.equal(validateTrainerSingleNoteAnswer('G', 'F#').isCorrect, false);
+
+  // 4. Strict spelling validation when requireExactSpelling is true
+  assert.equal(
+    validateTrainerSingleNoteAnswer('F#', 'F#', { requireExactSpelling: true }).isCorrect,
+    true
+  );
+  assert.equal(
+    validateTrainerSingleNoteAnswer('Gb', 'F#', { requireExactSpelling: true }).isCorrect,
+    false
+  );
+});
+
+
 

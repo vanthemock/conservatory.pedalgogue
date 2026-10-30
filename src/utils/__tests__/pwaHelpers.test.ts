@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  OFFLINE_TOAST_DURATION_MS,
   PWA_CORE_ASSET_URLS,
   detectPlatformInstallGuide,
   getOfflineCacheSummary,
+  resolveOfflineIndicatorPhase,
 } from '../pwaHelpers';
 
 test('detectPlatformInstallGuide identifies Android Chrome accurately', () => {
@@ -54,3 +56,13 @@ test('PWA_CORE_ASSET_URLS contains manifest and required icon sizes', () => {
   assert.ok(PWA_CORE_ASSET_URLS.includes('/pwa-maskable-512x512.png'));
   assert.ok(PWA_CORE_ASSET_URLS.includes('/apple-touch-icon.png'));
 });
+
+test('resolveOfflineIndicatorPhase shows toast for 2.4s then collapses to compact badge', () => {
+  assert.equal(OFFLINE_TOAST_DURATION_MS, 2400);
+  assert.equal(resolveOfflineIndicatorPhase(true, 0), 'hidden');
+  assert.equal(resolveOfflineIndicatorPhase(false, 0), 'toast');
+  assert.equal(resolveOfflineIndicatorPhase(false, 2399), 'toast');
+  assert.equal(resolveOfflineIndicatorPhase(false, 2400), 'badge');
+  assert.equal(resolveOfflineIndicatorPhase(false, 500, true), 'badge');
+});
+

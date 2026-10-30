@@ -2528,4 +2528,430 @@ export function validateChordInputSubmission(params: {
   };
 }
 
+// ============================================================================
+// SINGLE-NOTE TWO-WHEEL SELECTOR ENGINE (NOTE NAME + ACCIDENTAL WHEELS)
+// ============================================================================
+
+export type TrainerNoteLetterId = 'C' | 'D' | 'E' | 'F' | 'G' | 'A' | 'B';
+export type TrainerAccidentalId = 'nat' | '#' | 'b' | '##' | 'bb';
+
+export interface TrainerNoteLetterWheelItem {
+  id: TrainerNoteLetterId;
+  wheelLabel: string;
+  baseSemitone: number;
+  angleDeg: number;
+}
+
+export interface TrainerAccidentalWheelItem {
+  id: TrainerAccidentalId;
+  wheelLabel: string;
+  shortLabel: string;
+  fullName: string;
+  asciiSuffix: string;
+  prettySuffix: string;
+  semitoneOffset: number;
+  angleDeg: number;
+}
+
+export const NOTE_LETTER_WHEEL_ITEMS: TrainerNoteLetterWheelItem[] = [
+  { id: 'C', wheelLabel: 'C', baseSemitone: 0, angleDeg: 0 },
+  { id: 'D', wheelLabel: 'D', baseSemitone: 2, angleDeg: 360 / 7 },
+  { id: 'E', wheelLabel: 'E', baseSemitone: 4, angleDeg: (360 / 7) * 2 },
+  { id: 'F', wheelLabel: 'F', baseSemitone: 5, angleDeg: (360 / 7) * 3 },
+  { id: 'G', wheelLabel: 'G', baseSemitone: 7, angleDeg: (360 / 7) * 4 },
+  { id: 'A', wheelLabel: 'A', baseSemitone: 9, angleDeg: (360 / 7) * 5 },
+  { id: 'B', wheelLabel: 'B', baseSemitone: 11, angleDeg: (360 / 7) * 6 }
+];
+
+export const NOTE_ACCIDENTAL_WHEEL_ITEMS: TrainerAccidentalWheelItem[] = [
+  {
+    id: 'nat',
+    wheelLabel: '♮',
+    shortLabel: '♮ Nat',
+    fullName: 'Natural',
+    asciiSuffix: '',
+    prettySuffix: '',
+    semitoneOffset: 0,
+    angleDeg: 0
+  },
+  {
+    id: '#',
+    wheelLabel: '♯',
+    shortLabel: '♯ Sharp',
+    fullName: 'Sharp',
+    asciiSuffix: '#',
+    prettySuffix: '♯',
+    semitoneOffset: 1,
+    angleDeg: 72
+  },
+  {
+    id: '##',
+    wheelLabel: '𝄪',
+    shortLabel: '𝄪 Dbl ♯',
+    fullName: 'Double Sharp',
+    asciiSuffix: '##',
+    prettySuffix: '♯♯',
+    semitoneOffset: 2,
+    angleDeg: 144
+  },
+  {
+    id: 'bb',
+    wheelLabel: '𝄫',
+    shortLabel: '𝄫 Dbl ♭',
+    fullName: 'Double Flat',
+    asciiSuffix: 'bb',
+    prettySuffix: '♭♭',
+    semitoneOffset: 216
+  },
+  {
+    id: 'b',
+    wheelLabel: '♭',
+    shortLabel: '♭ Flat',
+    fullName: 'Flat',
+    asciiSuffix: 'b',
+    prettySuffix: '♭',
+    semitoneOffset: -1,
+    angleDeg: 288
+  }
+].map(item => (item.id === 'bb' ? { ...item, semitoneOffset: -2 } : item));
+
+export function formatTrainerNoteSymbol(
+  letter: TrainerNoteLetterId,
+  accidental: TrainerAccidentalId,
+  pretty = false
+): string {
+  const accSpec =
+    NOTE_ACCIDENTAL_WHEEL_ITEMS.find(a => a.id === accidental) ||
+    NOTE_ACCIDENTAL_WHEEL_ITEMS[0];
+  return `${letter}${pretty ? accSpec.prettySuffix : accSpec.asciiSuffix}`;
+}
+
+export function parseTrainerNoteSymbol(rawInput: string): {
+  letter: TrainerNoteLetterId;
+  accidental: TrainerAccidentalId;
+  pitchClass: number;
+  canonicalSymbol: string;
+  prettySymbol: string;
+} | null {
+  const trimmed = (rawInput || '').trim().replace(/\d+$/, '').trim();
+  if (!trimmed) return null;
+
+  const match = trimmed.match(/^([A-Ga-g])\s*(.*)$/);
+  if (!match) return null;
+
+  const letter = match[1].toUpperCase() as TrainerNoteLetterId;
+  const letterSpec = NOTE_LETTER_WHEEL_ITEMS.find(l => l.id === letter);
+  if (!letterSpec) return null;
+
+  const rest = (match[2] || '').trim();
+  const restLower = rest.toLowerCase();
+
+  let accidental: TrainerAccidentalId = 'nat';
+  if (
+    rest === '' ||
+    rest === '♮' ||
+    restLower === 'nat' ||
+    restLower === 'natural'
+  ) {
+    accidental = 'nat';
+  } else if (
+    rest === '##' ||
+    rest === '♯♯' ||
+    rest === '𝄪' ||
+    restLower === 'x' ||
+    restLower === 'doublesharp' ||
+    restLower === 'dblsharp'
+  ) {
+    accidental = '##';
+  } else if (
+    rest === 'bb' ||
+    rest === '♭♭' ||
+    rest === '𝄫' ||
+    restLower === 'doubleflat' ||
+    restLower === 'dblflat'
+  ) {
+    accidental = 'bb';
+  } else if (rest === '#' || rest === '♯' || restLower === 'sharp' || restLower === 's') {
+    accidental = '#';
+  } else if (rest === 'b' || rest === '♭' || restLower === 'flat' || restLower === 'f') {
+    accidental = 'b';
+  } else {
+    return null;
+  }
+
+  const accSpec =
+    NOTE_ACCIDENTAL_WHEEL_ITEMS.find(a => a.id === accidental) ||
+    NOTE_ACCIDENTAL_WHEEL_ITEMS[0];
+  const pitchClass = (((letterSpec.baseSemitone + accSpec.semitoneOffset) % 12) + 12) % 12;
+
+  return {
+    letter,
+    accidental,
+    pitchClass,
+    canonicalSymbol: `${letter}${accSpec.asciiSuffix}`,
+    prettySymbol: `${letter}${accSpec.prettySuffix}`
+  };
+}
+
+export function validateTrainerSingleNoteAnswer(
+  userInput: string,
+  expectedAnswer: string,
+  options: { requireExactSpelling?: boolean } = {}
+): {
+  isCorrect: boolean;
+  parsed: ReturnType<typeof parseTrainerNoteSymbol>;
+  expectedParsed: ReturnType<typeof parseTrainerNoteSymbol>;
+} {
+  const { requireExactSpelling = false } = options;
+  const parsed = parseTrainerNoteSymbol(userInput);
+  const expectedParsed = parseTrainerNoteSymbol(expectedAnswer);
+
+  if (!parsed || !expectedParsed) {
+    return { isCorrect: false, parsed, expectedParsed };
+  }
+
+  if (requireExactSpelling) {
+    return {
+      isCorrect:
+        parsed.letter === expectedParsed.letter &&
+        parsed.accidental === expectedParsed.accidental,
+      parsed,
+      expectedParsed
+    };
+  }
+
+  return {
+    isCorrect: parsed.pitchClass === expectedParsed.pitchClass,
+    parsed,
+    expectedParsed
+  };
+}
+
+// ============================================================================
+// STAFF-TO-TAB SIGHT-READING MULTI-POSITION VALIDATION ENGINE
+// ============================================================================
+
+export interface StaffSightreadPositionMatch {
+  stringIdx: number;
+  fret: number;
+  mech: string | null;
+  label: string;
+  midi: number;
+}
+
+/**
+ * Finds all valid (stringIdx, fret, mech) positions on the active PedalSteelGuitar
+ * that produce the exact `targetMidi` pitch.
+ */
+export function findAllFretboardPositionsForMidi(
+  psg: PedalSteelGuitar,
+  targetMidi: number,
+  maxFret = 24,
+  includeSingleMechs = false
+): StaffSightreadPositionMatch[] {
+  const matches: StaffSightreadPositionMatch[] = [];
+  const numStrings = psg.notes.length;
+  const openPsg = psg.getCopy();
+  openPsg.applyActuatedState({});
+
+  for (let sIdx = 0; sIdx < numStrings; sIdx++) {
+    for (let f = 0; f <= maxFret; f++) {
+      const cell = openPsg.getNoteAt(sIdx, f);
+      if (cell.note && cell.note.num === targetMidi) {
+        matches.push({
+          stringIdx: sIdx,
+          fret: f,
+          mech: null,
+          label: `String ${sIdx + 1} • Fret ${f} (Open)`,
+          midi: targetMidi
+        });
+      }
+    }
+  }
+
+  if (includeSingleMechs) {
+    const activeMechs = psg.allMechanisms.filter(m => psg.pedals[m]?.some(v => v !== 0));
+    for (const mech of activeMechs) {
+      const mechPsg = psg.getCopy();
+      mechPsg.applyActuatedState({ [mech]: true });
+      const cleanMech = mech.replace('_Half', ' ½').replace('_Full', ' Full');
+      for (let sIdx = 0; sIdx < numStrings; sIdx++) {
+        if ((psg.pedals[mech]?.[sIdx] || 0) === 0) continue;
+        for (let f = 0; f <= maxFret; f++) {
+          const cell = mechPsg.getNoteAt(sIdx, f);
+          if (cell.note && cell.note.num === targetMidi) {
+            matches.push({
+              stringIdx: sIdx,
+              fret: f,
+              mech,
+              label: `String ${sIdx + 1} • Fret ${f} (+${cleanMech})`,
+              midi: targetMidi
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return matches;
+}
+
+/**
+ * Parses a Staff Sight-Read option label such as:
+ * - "String 4 • Fret 0 (Open)"
+ * - "String 5 • Fret 2 (Open)"
+ * - "String 4 • Fret 0 (+P7)"
+ * - "String 2 • Fret 0 (+RKR ½)"
+ */
+export function parseStaffSightreadPositionLabel(
+  label: string,
+  psg?: PedalSteelGuitar
+): { stringIdx: number; fret: number; mechs: string[] } | null {
+  const m = (label || '').trim().match(/^String\s+(\d+)\s*[•·-]\s*Fret\s+(\d+)\s*(?:\(([^)]+)\))?/i);
+  if (!m) return null;
+  const stringIdx = parseInt(m[1], 10) - 1;
+  const fret = parseInt(m[2], 10);
+  if (!Number.isFinite(stringIdx) || stringIdx < 0 || !Number.isFinite(fret) || fret < 0) {
+    return null;
+  }
+
+  const paren = (m[3] || '').trim();
+  if (!paren || /^open$/i.test(paren)) {
+    return { stringIdx, fret, mechs: [] };
+  }
+
+  const rawTokens = paren
+    .replace(/^\+/, '')
+    .split('+')
+    .map(t => t.trim())
+    .filter(Boolean);
+
+  const resolvedMechs = rawTokens.map(tok => {
+    const normalized = tok.replace(/\s+½$/, '_Half').replace(/\s+Full$/, '_Full');
+    if (psg && !psg.pedals[normalized]) {
+      if (psg.pedals[`${normalized}_Full`]) return `${normalized}_Full`;
+    }
+    return normalized;
+  });
+
+  return { stringIdx, fret, mechs: resolvedMechs };
+}
+
+/**
+ * Validates any user submission (either a Fretboard cell click `(clickedStringIdx, clickedFret)`
+ * or a multiple-choice option label `selectedOptionLabel`) for Staff-to-Tab Sight-Reading.
+ * Any fretboard position or option that produces the requested engraved staff note (`targetMidi`)
+ * is validated as CORRECT.
+ */
+export function validateStaffSightreadSubmission(params: {
+  psg: PedalSteelGuitar;
+  targetMidi: number;
+  clickedStringIdx?: number;
+  clickedFret?: number;
+  engagedMechs?: string[];
+  selectedOptionLabel?: string;
+  canonicalAnswerLabel?: string;
+}): {
+  isCorrect: boolean;
+  userChoiceLabel: string;
+  soundedMidi: number | null;
+  openSoundedMidi: number | null;
+} {
+  const {
+    psg,
+    targetMidi,
+    clickedStringIdx,
+    clickedFret,
+    engagedMechs = [],
+    selectedOptionLabel,
+    canonicalAnswerLabel
+  } = params;
+
+  // Case 1: Multiple-choice option button clicked
+  if (selectedOptionLabel !== undefined) {
+    if (canonicalAnswerLabel && selectedOptionLabel === canonicalAnswerLabel) {
+      return {
+        isCorrect: true,
+        userChoiceLabel: selectedOptionLabel,
+        soundedMidi: targetMidi,
+        openSoundedMidi: targetMidi
+      };
+    }
+    const parsedOpt = parseStaffSightreadPositionLabel(selectedOptionLabel, psg);
+    if (!parsedOpt) {
+      return {
+        isCorrect: false,
+        userChoiceLabel: selectedOptionLabel,
+        soundedMidi: null,
+        openSoundedMidi: null
+      };
+    }
+    const optPsg = psg.getCopy();
+    const actMap: Record<string, boolean> = {};
+    parsedOpt.mechs.forEach(m => {
+      actMap[m] = true;
+    });
+    optPsg.applyActuatedState(actMap);
+    const cell = optPsg.getNoteAt(parsedOpt.stringIdx, parsedOpt.fret);
+    const soundedMidi = cell.note?.num ?? null;
+    const isCorrect = soundedMidi === targetMidi;
+    return {
+      isCorrect,
+      userChoiceLabel: selectedOptionLabel,
+      soundedMidi,
+      openSoundedMidi: cell.openFretNote?.num ?? null
+    };
+  }
+
+  // Case 2: Direct Fretboard cell click (clickedStringIdx, clickedFret)
+  if (clickedStringIdx !== undefined && clickedFret !== undefined) {
+    const activePsg = psg.getCopy();
+    const actMap: Record<string, boolean> = {};
+    engagedMechs.forEach(m => {
+      actMap[m] = true;
+    });
+    activePsg.applyActuatedState(actMap);
+    const activeCell = activePsg.getNoteAt(clickedStringIdx, clickedFret);
+    const soundedMidi = activeCell.note?.num ?? null;
+
+    const openPsg = psg.getCopy();
+    openPsg.applyActuatedState({});
+    const openCell = openPsg.getNoteAt(clickedStringIdx, clickedFret);
+    const openSoundedMidi = openCell.note?.num ?? null;
+
+    const matchesWithEngaged = soundedMidi === targetMidi;
+    const matchesOpen = openSoundedMidi === targetMidi;
+    const isCorrect = matchesWithEngaged || matchesOpen;
+
+    // Build accurate user choice label reflecting how the note was achieved
+    const effectiveMechs =
+      matchesWithEngaged && engagedMechs.length > 0 && (!matchesOpen || engagedMechs.some(m => (psg.pedals[m]?.[clickedStringIdx] || 0) !== 0))
+        ? engagedMechs
+        : matchesOpen
+        ? []
+        : engagedMechs;
+
+    const mechSuffix =
+      effectiveMechs.length > 0
+        ? ` (+${effectiveMechs.map(m => m.replace('_Half', ' ½').replace('_Full', ' Full')).join('+')})`
+        : ' (Open)';
+    const userChoiceLabel = `String ${clickedStringIdx + 1} • Fret ${clickedFret}${mechSuffix}`;
+
+    return {
+      isCorrect,
+      userChoiceLabel,
+      soundedMidi: matchesWithEngaged ? soundedMidi : openSoundedMidi,
+      openSoundedMidi
+    };
+  }
+
+  return {
+    isCorrect: false,
+    userChoiceLabel: '',
+    soundedMidi: null,
+    openSoundedMidi: null
+  };
+}
+
+
 

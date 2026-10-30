@@ -8,12 +8,12 @@ import {
   formatPitchByNotationSystem
 } from '../utils/earTrainingCurriculumEngine';
 import {
-  CIRCLE_OF_FIFTHS_ROOTS,
   resolveAcceptedIntervalIdentities,
   validateTrainerIntervalAnswer
 } from '../utils/trainerGripEngine';
 import { TrainerIntervalWheelsDeck } from './TrainerIntervalWheelsDeck';
 import { TrainerChordWheelsDeck } from './TrainerChordWheelsDeck';
+import { TrainerNoteWheelsDeck } from './TrainerNoteWheelsDeck';
 import { Note } from '../utils/musicTheory';
 import { soundEngine } from '../services/soundEngine';
 
@@ -27,47 +27,6 @@ interface TrainerEarArenaDeckProps {
   useAltChordSymbols: boolean;
   onToggleAltChordSymbols: () => void;
   externalFretClickedNote?: string | null;
-}
-
-const ACCIDENTAL_RING: Array<{ id: string; label: string; suffix: string }> = [
-  { id: 'bb', label: '♭♭', suffix: 'bb' },
-  { id: 'b', label: '♭', suffix: 'b' },
-  { id: 'nat', label: '♮', suffix: '' },
-  { id: '#', label: '♯', suffix: '#' },
-  { id: '##', label: '♯♯', suffix: '##' }
-];
-
-const NATURAL_NOTE_WHEEL = ['C', 'G', 'D', 'A', 'E', 'B', 'F'];
-
-function polarToCartesian(cx: number, cy: number, r: number, angleDegFromTop: number) {
-  const rad = ((angleDegFromTop - 90) * Math.PI) / 180;
-  return {
-    x: cx + r * Math.cos(rad),
-    y: cy + r * Math.sin(rad)
-  };
-}
-
-function describeAnnularSector(
-  cx: number,
-  cy: number,
-  rInner: number,
-  rOuter: number,
-  startAngleDeg: number,
-  endAngleDeg: number
-): string {
-  const p1 = polarToCartesian(cx, cy, rOuter, endAngleDeg);
-  const p2 = polarToCartesian(cx, cy, rOuter, startAngleDeg);
-  const p3 = polarToCartesian(cx, cy, rInner, startAngleDeg);
-  const p4 = polarToCartesian(cx, cy, rInner, endAngleDeg);
-  const largeArc = endAngleDeg - startAngleDeg <= 180 ? '0' : '1';
-
-  return [
-    `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`,
-    `A ${rOuter} ${rOuter} 0 ${largeArc} 0 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`,
-    `L ${p3.x.toFixed(2)} ${p3.y.toFixed(2)}`,
-    `A ${rInner} ${rInner} 0 ${largeArc} 1 ${p4.x.toFixed(2)} ${p4.y.toFixed(2)}`,
-    'Z'
-  ].join(' ');
 }
 
 export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
@@ -91,10 +50,6 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
   const slotCount = question.expectedSlots?.length || 1;
   const [slotValues, setSlotValues] = useState<string[]>(Array(slotCount).fill(''));
   const [activeSlotIdx, setActiveSlotIdx] = useState<number>(0);
-  const [selectedLetter, setSelectedLetter] = useState<string>('C');
-  const [selectedAccidental, setSelectedAccidental] = useState<string>('');
-  const [textInput, setTextInput] = useState<string>('');
-  const [showChordWheel, setShowChordWheel] = useState<boolean>(false);
 
   useEffect(() => {
     const count = question.expectedSlots?.length || 1;
@@ -113,9 +68,6 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
         ? 1
         : 0
     );
-    setSelectedLetter('C');
-    setSelectedAccidental('');
-    setTextInput('');
   }, [question.id]);
 
   // Allow clicking frets directly on the Slim Neck to populate Melodic Dictation or Spelling slots
@@ -139,18 +91,11 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
     }
   };
 
-  const handleApplyWheelNote = (letter: string, accSuffix: string) => {
-    if (isAnswered) return;
-    setSelectedLetter(letter);
-    setSelectedAccidental(accSuffix);
-    const combined = formatPrettyNoteSpelling(`${letter}${accSuffix}`);
-    fillCurrentSlotAndAdvance(combined);
-  };
-
-  const handleSubmitSlots = () => {
+  const handleSubmitSlots = (overrideSlots?: string[]) => {
     if (isAnswered) return;
     const expected = question.expectedSlots || [];
-    const filled = slotValues.map(s => s.trim() || '?');
+    const sourceSlots = overrideSlots || slotValues;
+    const filled = sourceSlots.map(s => s.trim() || '?');
     const allMatch =
       expected.length > 0 &&
       expected.every(
@@ -292,7 +237,7 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={handleSubmitSlots}
+                  onClick={() => handleSubmitSlots()}
                   className="rounded-lg border border-emerald-500/60 bg-emerald-500/20 px-3.5 py-1.5 text-xs font-black uppercase tracking-wider text-emerald-200 hover:bg-emerald-500/30"
                 >
                   ✓ Submit Answer
@@ -330,151 +275,54 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
             ))}
           </div>
         ) : (
-          /* Circle-of-Fifths Note Wheel + Accidental Ring (♭♭, ♭, ♮, ♯, ♯♯) + Keyboard Input */
-          <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-12">
-            {/* SVG Circle of Fifths + Accidental Ring */}
-            <div className="flex flex-col items-center justify-center md:col-span-5">
-              <svg viewBox="0 0 220 220" className="h-44 w-44 select-none">
-                {CIRCLE_OF_FIFTHS_ROOTS.map((item, idx) => {
-                  const step = 30;
-                  const startDeg = idx * step - step / 2;
-                  const endDeg = idx * step + step / 2;
-                  const pathD = describeAnnularSector(110, 110, 42, 98, startDeg, endDeg);
-                  const labelPos = polarToCartesian(110, 110, 72, idx * step);
-                  const isSel =
-                    normalizeNoteSpellingToken(slotValues[activeSlotIdx] || '') ===
-                    normalizeNoteSpellingToken(item.root);
+          /* Two-Wheel Note Name (C..B) + Accidental (♮, ♯, ♭, 𝄪, ♭♭) Selector Deck */
+          <TrainerNoteWheelsDeck
+            isAnswered={isAnswered}
+            isCorrect={
+              isAnswered
+                ? expected.every(
+                    (exp, idx) =>
+                      normalizeNoteSpellingToken(slotValues[idx] || '') ===
+                      normalizeNoteSpellingToken(exp)
+                  )
+                : undefined
+            }
+            correctAnswerSymbol={expected.join(' ')}
+            notationSystem={notationSystem}
+            activeSlotLabel={
+              slotCount > 1
+                ? `Slot ${activeSlotIdx + 1}/${slotCount} (${labels[activeSlotIdx] || activeSlotIdx + 1})`
+                : labels[0] || 'Target Note'
+            }
+            submitButtonLabel={
+              slotCount === 1
+                ? undefined
+                : activeSlotIdx < slotCount - 1
+                ? `Set Slot ${activeSlotIdx + 1} & Next ➔`
+                : '✓ Submit All Slots (↵)'
+            }
+            onSelectChange={prettySymbol => {
+              if (isAnswered) return;
+              setSlotValues(prev => {
+                const next = [...prev];
+                next[activeSlotIdx] = formatPrettyNoteSpelling(prettySymbol);
+                return next;
+              });
+            }}
+            onSubmitNoteAnswer={submittedSymbol => {
+              if (isAnswered) return;
+              const pretty = formatPrettyNoteSpelling(submittedSymbol);
+              const nextSlots = [...slotValues];
+              nextSlots[activeSlotIdx] = pretty;
+              setSlotValues(nextSlots);
 
-                  return (
-                    <g
-                      key={item.root}
-                      onClick={() => {
-                        if (!isAnswered) fillCurrentSlotAndAdvance(item.root);
-                      }}
-                      className={isAnswered ? 'cursor-default' : 'cursor-pointer'}
-                    >
-                      <path
-                        d={pathD}
-                        fill={isSel ? '#f59e0b' : '#0f172a'}
-                        stroke="#334155"
-                        strokeWidth={1.2}
-                      />
-                      <text
-                        x={labelPos.x}
-                        y={labelPos.y}
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        fill={isSel ? '#020617' : '#e2e8f0'}
-                        className="font-mono text-[11px] font-black"
-                      >
-                        {formatPitchByNotationSystem(item.displayLabel, notationSystem)}
-                      </text>
-                    </g>
-                  );
-                })}
-                <circle cx={110} cy={110} r={38} fill="#020617" stroke="#334155" strokeWidth={1.2} />
-                <text
-                  x={110}
-                  y={110}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fill="#fbbf24"
-                  className="font-mono text-xs font-black"
-                >
-                  {slotValues[activeSlotIdx] || 'Note'}
-                </text>
-              </svg>
-            </div>
-
-            {/* Natural Letter + Accidental Ring (♭♭, ♭, ♮, ♯, ♯♯) + Direct Keyboard Box */}
-            <div className="flex flex-col gap-2.5 md:col-span-7">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  1. Letter:
-                </span>
-                {NATURAL_NOTE_WHEEL.map(letter => (
-                  <button
-                    key={letter}
-                    type="button"
-                    disabled={isAnswered}
-                    onClick={() => handleApplyWheelNote(letter, selectedAccidental)}
-                    className={`rounded-lg border px-2.5 py-1.5 font-mono text-xs font-black transition ${
-                      selectedLetter === letter
-                        ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                        : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500'
-                    }`}
-                  >
-                    {formatPitchByNotationSystem(letter, notationSystem)}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  2. Accidental Ring:
-                </span>
-                {ACCIDENTAL_RING.map(acc => (
-                  <button
-                    key={acc.id}
-                    type="button"
-                    disabled={isAnswered}
-                    onClick={() => handleApplyWheelNote(selectedLetter, acc.suffix)}
-                    className={`rounded-lg border px-2.5 py-1.5 font-mono text-xs font-black transition ${
-                      selectedAccidental === acc.suffix
-                        ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
-                        : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-500'
-                    }`}
-                  >
-                    {acc.label}
-                  </button>
-                ))}
-              </div>
-
-              <form
-                onSubmit={e => {
-                  e.preventDefault();
-                  if (!textInput.trim()) {
-                    handleSubmitSlots();
-                    return;
-                  }
-                  const tokens = textInput
-                    .trim()
-                    .split(/[\s,]+/)
-                    .filter(Boolean);
-                  if (tokens.length > 1) {
-                    const next = [...slotValues];
-                    tokens.forEach((tok, idx) => {
-                      if (idx < slotCount) {
-                        next[idx] = formatPrettyNoteSpelling(tok);
-                      }
-                    });
-                    setSlotValues(next);
-                    setTextInput('');
-                  } else {
-                    fillCurrentSlotAndAdvance(tokens[0]);
-                    setTextInput('');
-                  }
-                }}
-                className="flex flex-wrap items-center gap-2"
-              >
-                <input
-                  type="text"
-                  value={textInput}
-                  disabled={isAnswered}
-                  onChange={e => setTextInput(e.target.value)}
-                  placeholder="Type note(s) e.g. C, Eb, Ebb, F## & press Enter..."
-                  className="min-w-[210px] flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-amber-400 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={isAnswered}
-                  className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-200 hover:border-amber-400/50"
-                >
-                  Apply ↵
-                </button>
-              </form>
-            </div>
-          </div>
+              if (slotCount === 1 || activeSlotIdx >= slotCount - 1) {
+                handleSubmitSlots(nextSlots);
+              } else {
+                setActiveSlotIdx(activeSlotIdx + 1);
+              }
+            }}
+          />
         )}
       </div>
     );

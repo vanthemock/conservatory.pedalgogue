@@ -635,7 +635,8 @@ export const Header: React.FC<HeaderProps> = ({
               {hasMidiDevice && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 ml-0.5" />}
             </button>
 
-            {/* In-App PWA Install & Offline Ready Button */}
+            {/* Compact Offline Badge Slot + In-App PWA Install & Offline Ready Button */}
+            <div id="pg-header-offline-slot" className="inline-flex items-center shrink-0" />
             <PWAInstallButton variant="header" />
 
             {/* Studio Manual Quick Button (?) */}

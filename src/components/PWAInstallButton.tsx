@@ -27,8 +27,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const isOnline = useOnlineStatus();
   const [showModal, setShowModal] = useState(false);
 
-  // If already running as an installed standalone PWA on header, hide the header install button
-  if (isInstalled && variant === 'header') {
+  // If already running as an installed standalone PWA on header, or when offline (where the compact Offline badge is shown in header), hide the header install button
+  if ((isInstalled || !isOnline) && variant === 'header') {
     return null;
   }
 

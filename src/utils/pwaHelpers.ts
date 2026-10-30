@@ -92,6 +92,24 @@ export interface OfflineReadinessSummary {
   detailText: string;
 }
 
+export const OFFLINE_TOAST_DURATION_MS = 2400;
+
+export type OfflineIndicatorPhase = 'hidden' | 'toast' | 'badge';
+
+export function resolveOfflineIndicatorPhase(
+  isOnline: boolean,
+  elapsedOfflineMs: number,
+  manuallyDismissedToast = false
+): OfflineIndicatorPhase {
+  if (isOnline) {
+    return 'hidden';
+  }
+  if (manuallyDismissedToast || elapsedOfflineMs >= OFFLINE_TOAST_DURATION_MS) {
+    return 'badge';
+  }
+  return 'toast';
+}
+
 export function getOfflineCacheSummary(
   cachedResourceCount: number,
   isServiceWorkerReady: boolean,
@@ -119,3 +137,4 @@ export function getOfflineCacheSummary(
     detailText: 'Click "Store / Refresh Offline Cache Now" to snapshot all current studio scripts, styles, and icons for offline use.',
   };
 }
+

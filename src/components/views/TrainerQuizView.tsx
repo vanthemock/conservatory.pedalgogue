@@ -57,10 +57,14 @@ import {
   createPitchRevealMusicalObject,
   createScaleRevealMusicalObject,
   generateChordInputCandidates,
-  validateChordInputSubmission
+  validateChordInputSubmission,
+  validateTrainerSingleNoteAnswer,
+  validateStaffSightreadSubmission,
+  findAllFretboardPositionsForMidi
 } from '../../utils/trainerGripEngine';
 import { TrainerChordWheelsDeck } from '../TrainerChordWheelsDeck';
 import { TrainerIntervalWheelsDeck } from '../TrainerIntervalWheelsDeck';
+import { TrainerNoteWheelsDeck } from '../TrainerNoteWheelsDeck';
 import { NotationSystemId } from '../../utils/earTrainingCurriculumEngine';
 import { TrainerEarModeWorkspace } from '../TrainerEarModeWorkspace';
 
@@ -1352,7 +1356,7 @@ export function buildSessionQuestionQueue(
                 ? {
                     stringIdx: rootS,
                     fret: g.stringFrets?.[rootS] ?? g.fret,
-                    midi: rootNoteObj.midi,
+                    midi: rootNoteObj.num,
                     noteName: rootNoteObj.getName(),
                     noteNameWithOctave: rootNoteObj.getNameWithOctave()
                   }
@@ -1361,7 +1365,7 @@ export function buildSessionQuestionQueue(
                 ? {
                     stringIdx: targetS,
                     fret: g.stringFrets?.[targetS] ?? g.fret,
-                    midi: targetNoteObj.midi,
+                    midi: targetNoteObj.num,
                     noteName: targetNoteObj.getName(),
                     noteNameWithOctave: targetNoteObj.getNameWithOctave()
                   }
@@ -1520,6 +1524,20 @@ export function buildSessionQuestionQueue(
           }
         ];
 
+        const allMatchingOpenPositions = findAllFretboardPositionsForMidi(
+          psg,
+          targetNote.num,
+          maxFret,
+          false
+        );
+        const equivLabels = allMatchingOpenPositions
+          .map(p => p.label)
+          .filter(lbl => lbl !== pos.label);
+        const equivSummary =
+          equivLabels.length > 0
+            ? ` (Also valid at ${equivLabels.slice(0, 4).join(', ')})`
+            : '';
+
         allCandidates.push({
           module: '🎼 Standard Staff to Pedal Steel Tab',
           moduleId: 'staff-sightread',
@@ -1535,7 +1553,7 @@ export function buildSessionQuestionQueue(
           prompt: `Sight-Read the Engraved Staff Note on ${currentNeck.toUpperCase()} (#${idx + 1})`,
           answer: pos.label,
           options: allPosOptions,
-          explanation: `On ${currentNeck.toUpperCase()}, the engraved note is ${targetNote.getNameWithOctave()} (MIDI ${targetNote.num}), played at ${pos.label}.`,
+          explanation: `On ${currentNeck.toUpperCase()}, the engraved note is ${targetNote.getNameWithOctave()} (MIDI ${targetNote.num}), playable at ${pos.label}${equivSummary}.`,
           previewNote: targetNote,
           staffSteps,
           staffClef: 'grand'
@@ -2404,20 +2422,34 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         }
 
         if (currentQ.moduleId === 'staff-sightread') {
-          const engagedRaw = Object.keys(psg.actuated).filter(k => psg.actuated[k]);
-          const mechSuffix =
-            engagedRaw.length > 0
-              ? ` (+${engagedRaw.map(m => m.replace('_Half', ' ½').replace('_Full', ' Full')).join('+')})`
-              : ' (Open)';
-          const choiceLabel = `String ${s + 1} • Fret ${f}${mechSuffix}`;
-          const soundedMidi = cellD.note?.num;
+          const engagedUserList = Object.keys(userEngagedMechs).filter(k => userEngagedMechs[k]);
+          const engagedActuatedList = Object.keys(psg.actuated).filter(k => psg.actuated[k]);
+          const effectiveEngaged =
+            engagedUserList.length > 0 ? engagedUserList : engagedActuatedList;
+          const expectedMidi =
+            currentQ.targetMidi ?? currentQ.previewNote?.num ?? 60;
+
+          const validation = validateStaffSightreadSubmission({
+            psg,
+            targetMidi: expectedMidi,
+            clickedStringIdx: s,
+            clickedFret: f,
+            engagedMechs: effectiveEngaged,
+            canonicalAnswerLabel: currentQ.answer
+          });
+
           const isCorrect =
-            (currentQ.targetMidi !== undefined && soundedMidi === currentQ.targetMidi) ||
+            validation.isCorrect ||
             (s === currentQ.targetStringIdx &&
               f === currentQ.targetFret &&
-              engagedRaw.length === (currentQ.requiredMechs?.length || 0));
+              effectiveEngaged.length === (currentQ.requiredMechs?.length || 0));
+
           setUserClickedCell({ stringIdx: s, fret: f });
-          handleAnswer(isCorrect, isCorrect ? currentQ.answer : choiceLabel, currentQ);
+          handleAnswer(
+            isCorrect,
+            validation.userChoiceLabel || currentQ.answer,
+            currentQ
+          );
           return;
         }
 
@@ -3054,25 +3086,61 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       (currentQ.requiredMechs || []).forEach(m => {
         targetMechs[m] = true;
       });
-      const activeActuated = answeredCurrent ? targetMechs : userEngagedMechs;
+      const activeActuated = answeredCurrent
+        ? isCorrect && userClickedCell && (userClickedCell.stringIdx !== targetS || userClickedCell.fret !== targetF)
+          ? userEngagedMechs
+          : targetMechs
+        : userEngagedMechs;
       const engagedLabels = Object.keys(activeActuated)
         .filter(k => activeActuated[k])
         .map(m => m.replace('_Half', ' ½').replace('_Full', ' Full'));
 
       const badges: QuizFretboardCellBadge[] = [];
+      const seenBadgeCoords = new Set<string>();
+      const pushBadge = (b: QuizFretboardCellBadge) => {
+        const key = `${b.stringIdx}:${b.fret}`;
+        if (seenBadgeCoords.has(key)) return;
+        seenBadgeCoords.add(key);
+        badges.push(b);
+      };
+
       if (answeredCurrent) {
-        badges.push({
+        if (isCorrect && userClickedCell) {
+          pushBadge({
+            stringIdx: userClickedCell.stringIdx,
+            fret: userClickedCell.fret,
+            label: `✓ S${userClickedCell.stringIdx + 1}·F${userClickedCell.fret}`,
+            variant: 'quiz-correct'
+          });
+        }
+        pushBadge({
           stringIdx: targetS,
           fret: targetF,
           label: `✓ S${targetS + 1}·F${targetF}`,
           variant: 'quiz-correct'
         });
+        if (currentQ.targetMidi !== undefined) {
+          const equivOpen = findAllFretboardPositionsForMidi(
+            psg,
+            currentQ.targetMidi,
+            fretRange,
+            false
+          );
+          equivOpen.forEach(pos => {
+            pushBadge({
+              stringIdx: pos.stringIdx,
+              fret: pos.fret,
+              label: `✓ S${pos.stringIdx + 1}·F${pos.fret}`,
+              variant: 'quiz-correct'
+            });
+          });
+        }
         if (
           !isCorrect &&
           userClickedCell &&
           (userClickedCell.stringIdx !== targetS || userClickedCell.fret !== targetF)
         ) {
-          badges.push({
+          pushBadge({
             stringIdx: userClickedCell.stringIdx,
             fret: userClickedCell.fret,
             label: `✗ S${userClickedCell.stringIdx + 1}·F${userClickedCell.fret}`,
@@ -3083,17 +3151,29 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
       const staffNoteName = currentQ.previewNote?.getName() || 'C';
       const staffPc = currentQ.previewNote?.getPitchClass() ?? ((currentQ.targetMidi ?? 60) % 12);
+      const revealPrimaryPos =
+        answeredCurrent && isCorrect && lastFeedback?.userChoice
+          ? lastFeedback.userChoice
+          : currentQ.answer;
 
       onSyncQuizNeckState({
         actuated: activeActuated,
-        highlightedFret: answeredCurrent ? targetF : 0,
+        highlightedFret: answeredCurrent
+          ? isCorrect && userClickedCell
+            ? userClickedCell.fret
+            : targetF
+          : 0,
         activeGripOverride: null,
         quizFretboardConfig: {
           blindMode: true,
           isAnswered: answeredCurrent,
-          highlightedStringIdx: answeredCurrent ? targetS : undefined,
+          highlightedStringIdx: answeredCurrent
+            ? isCorrect && userClickedCell
+              ? userClickedCell.stringIdx
+              : targetS
+            : undefined,
           instructionBanner: answeredCurrent
-            ? `✓ Staff Note = ${currentQ.answer}`
+            ? `✓ Staff Note = ${revealPrimaryPos}`
             : '🎼 Sight-Read Staff Note on Neck',
           revealMusicalObject: answeredCurrent
             ? createPitchRevealMusicalObject({
@@ -3109,7 +3189,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         quizInteractivePrompt: !answeredCurrent
           ? {
               active: true,
-              promptLabel: 'Toggle any needed Pedal/Lever, then click the matching (String, Fret) cell above',
+              promptLabel: 'Toggle any needed Pedal/Lever, then click any matching (String, Fret) cell above',
               engagedMechs: engagedLabels,
               canSubmit: false
             }
@@ -3419,7 +3499,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       );
     }
 
-    // 1. Complete 12-Pitch Chromatic Answer Board
+    // 1. Two-Wheel Single-Note Answer Deck (Left Wheel: Note Names C..B, Right Wheel: Accidentals ♮, ♯, ♭, 𝄪, ♭♭)
     if (q.type === 'chromatic-pad' || boardType === 'chromatic') {
       return (
         <div
@@ -3427,45 +3507,23 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           data-board-type="chromatic-12"
           className="space-y-1.5"
         >
-          <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-1.5">
-            {(Note.globalPreferFlats ? CHROMATIC_FLAT : CHROMATIC_SMART).map((sName, cIdx) => {
-              const altName = Note.globalPreferFlats ? CHROMATIC_SHARP[cIdx] : CHROMATIC_FLAT[cIdx];
-              const isSelected = answeredCurrent && lastFeedback?.userChoice === sName;
-              const isCorrectAns =
-                answeredCurrent &&
-                (q.answer === sName ||
-                  Note.pitchClassFromName(q.answer) === Note.pitchClassFromName(sName));
-              return (
-                <button
-                  key={sName}
-                  type="button"
-                  data-testid={`quiz-option-${cIdx}`}
-                  onClick={() =>
-                    handleAnswer(
-                      sName === q.answer ||
-                        Note.pitchClassFromName(sName) === Note.pitchClassFromName(q.answer),
-                      sName,
-                      q
-                    )
-                  }
-                  className={`h-12 px-2 rounded-xl border font-mono text-xs font-extrabold transition-colors flex flex-col items-center justify-center cursor-pointer ${
-                    isCorrectAns
-                      ? 'bg-emerald-600 border-emerald-300 text-white shadow'
-                      : isSelected
-                      ? 'bg-rose-700 border-rose-400 text-white'
-                      : 'bg-slate-900 hover:bg-sky-600 border-slate-700 text-white'
-                  }`}
-                >
-                  <span>{sName}</span>
-                  {altName !== sName && (
-                    <span className="text-[10px] text-slate-300 font-normal">
-                      {altName}
-                    </span>
-                  )}
-                </button>
+          <TrainerNoteWheelsDeck
+            isAnswered={answeredCurrent}
+            isCorrect={lastFeedback?.isCorrect}
+            correctAnswerSymbol={q.answer}
+            notationSystem={notationSystem}
+            onAuditionNote={q.previewNote ? () => playQuestionAudio(q) : undefined}
+            onSubmitNoteAnswer={rawSubmission => {
+              const validation = validateTrainerSingleNoteAnswer(rawSubmission, q.answer, {
+                requireExactSpelling: false
+              });
+              handleAnswer(
+                validation.isCorrect,
+                validation.parsed?.prettySymbol || rawSubmission,
+                q
               );
-            })}
-          </div>
+            }}
+          />
         </div>
       );
     }
@@ -3623,13 +3681,34 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         <div className={`grid ${gridColsClass} gap-2`}>
           {boardOptions.map((opt, optIdx) => {
             const isSelected = answeredCurrent && lastFeedback?.userChoice === opt;
-            const isCorrectAns = answeredCurrent && q.answer === opt;
+            const isOptionValidForStaff =
+              q.moduleId === 'staff-sightread' && q.targetMidi !== undefined
+                ? validateStaffSightreadSubmission({
+                    psg,
+                    targetMidi: q.targetMidi,
+                    selectedOptionLabel: opt,
+                    canonicalAnswerLabel: q.answer
+                  }).isCorrect
+                : opt === q.answer;
+            const isCorrectAns = answeredCurrent && isOptionValidForStaff;
             return (
               <button
                 key={opt}
                 type="button"
                 data-testid={`quiz-option-${optIdx}`}
-                onClick={() => handleAnswer(opt === q.answer, opt, q)}
+                onClick={() => {
+                  if (q.moduleId === 'staff-sightread' && q.targetMidi !== undefined) {
+                    const check = validateStaffSightreadSubmission({
+                      psg,
+                      targetMidi: q.targetMidi,
+                      selectedOptionLabel: opt,
+                      canonicalAnswerLabel: q.answer
+                    });
+                    handleAnswer(check.isCorrect, opt, q);
+                  } else {
+                    handleAnswer(opt === q.answer, opt, q);
+                  }
+                }}
                 className={`min-h-[48px] p-2.5 rounded-xl border text-xs font-bold text-left font-mono transition-colors flex items-center cursor-pointer ${
                   isCorrectAns
                     ? 'bg-emerald-600 border-emerald-300 text-white shadow'

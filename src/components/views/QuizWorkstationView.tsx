@@ -38,6 +38,8 @@ import {
 } from '../../utils/StaffAndMidiBridge';
 import { convertTabStepsToEngravedBeats } from '../../utils/notationEngravingEngine';
 import { StandardStaffEngraver } from '../StandardStaffEngraver';
+import { TrainerNoteWheelsDeck } from '../TrainerNoteWheelsDeck';
+import { validateTrainerSingleNoteAnswer } from '../../utils/trainerGripEngine';
 import { soundEngine } from '../../services/soundEngine';
 import {
   Volume2,
@@ -1280,48 +1282,37 @@ export const QuizWorkstationView: React.FC<QuizWorkstationViewProps> = ({
             </div>
           )}
 
-          {/* Answer Input Area: 12-Note Chromatic Pad OR Multiple Choice Cards */}
+          {/* Answer Input Area: Two-Wheel Single-Note Selector (Note Name + Accidental) OR Multiple Choice Cards */}
           {currentQuestion.inputType === 'chromatic_12' && (
             <div
               id="quiz-chromatic-container"
               data-testid="quiz-v2-chromatic-board"
-              className="grid grid-cols-4 sm:grid-cols-6 gap-2 pt-1 font-mono text-xs sm:text-sm"
+              className="pt-1"
             >
-              {CHROMATIC_BUTTONS_V2.map(btn => {
-                const expected =
+              <TrainerNoteWheelsDeck
+                isAnswered={Boolean(answeredState?.answered)}
+                isCorrect={answeredState?.isCorrect}
+                correctAnswerSymbol={
                   typeof currentQuestion.expectedAnswer === 'string'
                     ? currentQuestion.expectedAnswer
-                    : '';
-                const isCorrectBtn =
-                  btn.answer === expected ||
-                  SHARP_TO_FLAT_MAP[btn.answer] === expected;
-                const isSelectedBtn = answeredState?.selectedAnswer === btn.answer;
-
-                let btnStyle =
-                  'bg-slate-800 hover:bg-slate-700 border-slate-700 text-white';
-                if (answeredState?.answered) {
-                  if (isCorrectBtn) {
-                    btnStyle = 'bg-emerald-600 border-emerald-300 text-white';
-                  } else if (isSelectedBtn && !answeredState.isCorrect) {
-                    btnStyle = 'bg-rose-600 border-rose-400 text-white';
-                  } else {
-                    btnStyle = 'bg-slate-900 border-slate-800 text-slate-500 opacity-60';
-                  }
+                    : ''
                 }
-
-                return (
-                  <button
-                    key={btn.answer}
-                    type="button"
-                    disabled={Boolean(answeredState?.answered)}
-                    data-testid={`quiz-v2-chromatic-btn-${btn.answer}`}
-                    onClick={() => handleEvaluateSubmission(btn.answer, false)}
-                    className={`p-2.5 sm:p-3 rounded-lg border font-extrabold transition-colors cursor-pointer ${btnStyle}`}
-                  >
-                    {btn.label}
-                  </button>
-                );
-              })}
+                onSubmitNoteAnswer={rawSubmission => {
+                  const expected =
+                    typeof currentQuestion.expectedAnswer === 'string'
+                      ? currentQuestion.expectedAnswer
+                      : '';
+                  const validation = validateTrainerSingleNoteAnswer(rawSubmission, expected, {
+                    requireExactSpelling: false
+                  });
+                  handleEvaluateSubmission(
+                    validation.parsed?.prettySymbol || rawSubmission,
+                    false,
+                    undefined,
+                    validation.isCorrect
+                  );
+                }}
+              />
             </div>
           )}
 
