@@ -3369,40 +3369,33 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           className="p-3 rounded-xl bg-slate-950 border border-indigo-500/50 space-y-2.5 font-mono text-xs"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="space-y-0.5">
-              <div className="text-indigo-200 font-bold">
-                🎹 Click cells on the <strong>Slim Neck Fretboard</strong> (or click a{' '}
-                <strong className="text-amber-300">Fret Header #</strong> for 1-click bar placement) &amp; toggle{' '}
-                <strong>Pedals/Levers</strong> above.
-                <span className="text-slate-400 ml-1">
-                  (Click an active cell again to silently deselect it.)
-                </span>
-              </div>
-              <div className="text-[11px] text-slate-300 flex flex-wrap items-center gap-2">
-                <span>
-                  Selected Strings ({placedEntries.length}/{reqCount}):{' '}
-                  <strong className="text-amber-300">
-                    {placedEntries.length > 0
-                      ? placedEntries.map(it => `S${it.stringIdx + 1}@F${it.fret}`).join(', ')
-                      : 'None yet'}
-                  </strong>
-                </span>
-                <span>·</span>
-                <span>
-                  Pedals/Levers:{' '}
-                  <strong className="text-emerald-300">
-                    {activeMechsList.length > 0 ? activeMechsList.join(' + ') : 'Open'}
-                  </strong>
-                </span>
-                {q.targetStringGroupLabel && (
-                  <>
-                    <span>·</span>
-                    <span className="px-1.5 py-0.5 rounded bg-indigo-950 border border-indigo-500/40 text-indigo-200 font-bold">
-                      Target: {q.targetStringGroupLabel}
-                    </span>
-                  </>
-                )}
-              </div>
+            <div
+              className="text-[11px] text-slate-300 flex flex-wrap items-center gap-2"
+              data-tooltip="Click Fretboard cells (or Fret Header #) & toggle Pedals/Levers above. Click an active cell again to silently deselect."
+            >
+              <span>
+                Strings ({placedEntries.length}/{reqCount}):{' '}
+                <strong className="text-amber-300">
+                  {placedEntries.length > 0
+                    ? placedEntries.map(it => `S${it.stringIdx + 1}@F${it.fret}`).join(', ')
+                    : 'None'}
+                </strong>
+              </span>
+              <span>·</span>
+              <span>
+                Pedals:{' '}
+                <strong className="text-emerald-300">
+                  {activeMechsList.length > 0 ? activeMechsList.join(' + ') : 'Open'}
+                </strong>
+              </span>
+              {q.targetStringGroupLabel && (
+                <>
+                  <span>·</span>
+                  <span className="px-1.5 py-0.5 rounded bg-indigo-950 border border-indigo-500/40 text-indigo-200 font-bold">
+                    Target: {q.targetStringGroupLabel}
+                  </span>
+                </>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -3411,9 +3404,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                 data-testid="chord-input-strum-btn"
                 disabled={placedEntries.length === 0}
                 onClick={() => strumUserConstructedGrip(userConstructedStrings, userEngagedMechs)}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-600 text-amber-300 font-extrabold text-xs cursor-pointer"
+                data-tooltip="Audition constructed grip"
+                className="min-h-[42px] touch-manipulation px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-600 text-amber-300 font-extrabold text-xs cursor-pointer"
               >
-                🔊 Strum My Grip
+                🔊 Strum Grip
               </button>
               {!answeredCurrent && (
                 <>
@@ -3424,7 +3418,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       setUserConstructedStrings({});
                       setUserEngagedMechs({});
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/50 text-slate-300 hover:text-rose-200 font-bold text-xs cursor-pointer"
+                    data-tooltip="Clear selected strings and pedals"
+                    className="min-h-[42px] touch-manipulation px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/50 text-slate-300 hover:text-rose-200 font-bold text-xs cursor-pointer"
                   >
                     ✕ Clear Grip
                   </button>
@@ -3433,9 +3428,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     data-testid="chord-input-submit-btn"
                     disabled={placedEntries.length < 3}
                     onClick={() => evaluateChordInputSelection(q)}
-                    className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-extrabold text-xs shadow cursor-pointer"
+                    data-tooltip="Submit constructed chord grip (Shortcut: Enter)"
+                    className="min-h-[42px] touch-manipulation px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-extrabold text-xs shadow cursor-pointer"
                   >
-                    ✓ Submit Chord Grip (Enter)
+                    ✓ Submit Grip
                   </button>
                 </>
               )}
@@ -3535,11 +3531,11 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         <div
           data-testid="full-palette-answer-board"
           data-board-type="fretboard-direct"
-          className="p-3 rounded-xl bg-sky-950/35 border border-sky-500/40 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-sky-200"
+          data-tooltip="Click any fret cell F0–F12 directly along the highlighted string on the Fretboard Cabinet above"
+          className="p-2.5 rounded-xl bg-sky-950/35 border border-sky-500/40 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-sky-200"
         >
           <span>
-            🎯 Click any fret cell <strong className="text-amber-300">F0 – F12</strong> directly along highlighted{' '}
-            <strong className="text-white">String {targetS}</strong> on the Slim Neck Fretboard Cabinet above.
+            🎯 Click target fret on <strong className="text-white">String {targetS}</strong> above
           </span>
           <span className="px-2 py-0.5 rounded bg-slate-900 border border-sky-500/40 text-[10px] font-extrabold text-sky-300 uppercase">
             Direct Neck Input
@@ -3656,21 +3652,21 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         {(boardType === 'copedent-mech' || boardType === 'pedal-pivot') && (
           <div
             data-testid="quiz-card-pedal-bay-control"
+            data-tooltip="Toggle pedals/levers in the Pedal Bay above and click Confirm, or choose an option card below"
             className="p-2.5 rounded-xl bg-amber-950/35 border border-amber-500/50 flex flex-wrap items-center justify-between gap-2 text-xs font-mono"
           >
             <span className="text-slate-200">
-              🦿 Toggle Pedals/Levers in the <strong>Pedal Bay</strong> above (engaged:{' '}
+              🦿 Engaged:{' '}
               <strong className="text-amber-300">
                 {activeUserMechsList.length > 0 ? activeUserMechsList.join(' + ') : 'Open'}
               </strong>
-              ) or select below:
             </span>
             {!answeredCurrent && (
               <button
                 type="button"
                 data-testid="quiz-card-confirm-pedals-btn"
                 onClick={() => evaluatePedalBaySelection(userEngagedMechs, q)}
-                className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shadow cursor-pointer shrink-0"
+                className="min-h-[42px] touch-manipulation px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shadow cursor-pointer shrink-0"
               >
                 ✓ Confirm ({activeUserMechsList.length > 0 ? activeUserMechsList.join('+') : 'Open'})
               </button>
@@ -4446,13 +4442,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-sky-400 font-mono">
-                    🎸 Applied Steel Curriculum — Select a Tier or Click Any Individual Drill Pill:
+                    🎸 Applied Steel Curriculum
                   </span>
                   <button
                     type="button"
                     data-testid="applied-category-all_applied"
                     onClick={() => setAppliedCategoryFilter('all_applied')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-extrabold cursor-pointer transition-colors ${
+                    className={`min-h-[42px] touch-manipulation px-2.5 py-1 rounded-lg text-[11px] font-mono font-extrabold cursor-pointer transition-colors ${
                       appliedCategoryFilter === 'all_applied'
                         ? 'bg-amber-500 text-slate-950 shadow'
                         : 'bg-slate-950 text-amber-300 border border-slate-700 hover:border-amber-500/50'
@@ -4475,6 +4471,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       <div
                         key={tier.lvl}
                         data-testid={`applied-tier-btn-${tier.lvl}`}
+                        data-tooltip={tier.desc}
+                        title={tier.desc}
                         onClick={() => {
                           setAppliedCategoryFilter('tier');
                           setLevel(tier.lvl);
@@ -4497,7 +4495,6 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                             )}
                           </div>
                           <div className="text-sm font-bold text-white mt-0.5">{tier.title}</div>
-                          <p className="text-[11px] text-slate-400 mt-0.5">{tier.desc}</p>
                         </div>
 
                         {/* Embedded Individual Drill Pills */}
@@ -4853,56 +4850,76 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     </div>
                   )}
 
-                {/* Non-Shifting Top Feedback & Next Question Slot (Above Answer Board) */}
-                {answeredCurrent && lastFeedback && (
-                  <div
-                    data-testid="quiz-feedback-banner"
-                    className={`w-full p-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2.5 ${
-                      lastFeedback.isCorrect
-                        ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
-                        : 'bg-red-950/60 border-red-500 text-red-200'
-                    }`}
-                  >
-                    <div className="text-xs flex-1 min-w-[200px]">
-                      <div className="font-extrabold text-sm inline-flex items-center gap-1.5">
-                        {lastFeedback.isCorrect ? (
-                          <>
-                            <Check className="w-4 h-4 text-emerald-400" />
-                            <span>Correct!</span>
-                          </>
-                        ) : (
-                          <>
-                            <X className="w-4 h-4 text-rose-400" />
-                            <span>Incorrect ({lastFeedback.userChoice})</span>
-                          </>
+                {/* Fixed-Height Answer Evaluation Bar (Zero Vertical Layout Shift Between Prompts) */}
+                <div
+                  data-testid={answeredCurrent && lastFeedback ? 'quiz-feedback-banner' : 'quiz-feedback-slot'}
+                  className={`w-full min-h-[46px] px-3 py-1.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 font-mono text-xs transition-colors ${
+                    !answeredCurrent || !lastFeedback
+                      ? 'bg-slate-900/60 border-slate-800/90 text-slate-400'
+                      : lastFeedback.isCorrect
+                      ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
+                      : 'bg-red-950/60 border-red-500 text-red-200'
+                  }`}
+                >
+                  {answeredCurrent && lastFeedback ? (
+                    <>
+                      <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
+                        <div className="font-extrabold text-sm inline-flex items-center gap-1.5">
+                          {lastFeedback.isCorrect ? (
+                            <>
+                              <Check className="w-4 h-4 text-emerald-400" />
+                              <span>Correct!</span>
+                            </>
+                          ) : (
+                            <>
+                              <X className="w-4 h-4 text-rose-400" />
+                              <span>
+                                Missed ({lastFeedback.userChoice}) · Target: {currentQ.answer}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        {lastFeedback.explanation && (
+                          <span
+                            data-tooltip={lastFeedback.explanation}
+                            title={lastFeedback.explanation}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900/90 border border-slate-700 text-[11px] font-bold text-sky-300 cursor-help"
+                          >
+                            Why? ⓘ
+                            <span className="sr-only">{lastFeedback.explanation}</span>
+                          </span>
                         )}
                       </div>
-                      <div className="mt-0.5 text-slate-200 text-[11px] leading-snug">{lastFeedback.explanation}</div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          data-testid="next-question-btn"
+                          onClick={() => {
+                            soundEngine.init();
+                            soundEngine.stopAllVoices();
+                            setAnsweredCurrent(false);
+                            setLastFeedback(null);
+                            if (currentIdx + 1 >= questions.length) {
+                              handleFinishSession();
+                            } else {
+                              setCurrentIdx(ci => ci + 1);
+                            }
+                          }}
+                          className="min-h-[34px] touch-manipulation px-3.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-extrabold text-white shadow cursor-pointer"
+                        >
+                          {currentIdx + 1 >= questions.length ? 'Summary ➔' : 'Next ➔'}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex items-center justify-between w-full text-[11px] text-slate-400">
+                      <span>🎯 Submit your answer below or on the Fretboard Cabinet</span>
+                      <span className="text-slate-500">
+                        {currentNeck.toUpperCase()} · Q {currentIdx + 1}/{questions.length || questionCount}
+                      </span>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        data-testid="next-question-btn"
-                        onClick={() => {
-                          soundEngine.init();
-                          soundEngine.stopAllVoices();
-                          setAnsweredCurrent(false);
-                          setLastFeedback(null);
-                          if (currentIdx + 1 >= questions.length) {
-                            handleFinishSession();
-                          } else {
-                            setCurrentIdx(ci => ci + 1);
-                          }
-                        }}
-                        className="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-extrabold text-white shadow cursor-pointer"
-                      >
-                        {currentIdx + 1 >= questions.length
-                          ? 'View Summary ➔'
-                          : 'Next Question ➔'}
-                      </button>
-                    </div>
-                  </div>
-                )}
+                  )}
+                </div>
 
                 {/* Answer Board */}
                 {renderFullPaletteAnswerBoard(currentQ)}

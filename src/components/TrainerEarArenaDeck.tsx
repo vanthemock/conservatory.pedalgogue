@@ -299,7 +299,7 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
                 ? undefined
                 : activeSlotIdx < slotCount - 1
                 ? `Set Slot ${activeSlotIdx + 1} & Next ➔`
-                : '✓ Submit All Slots (↵)'
+                : '✓ Submit All Slots'
             }
             onSelectChange={prettySymbol => {
               if (isAnswered) return;

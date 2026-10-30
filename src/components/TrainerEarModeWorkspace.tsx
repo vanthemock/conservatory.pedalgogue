@@ -704,21 +704,69 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
               type="button"
               data-testid="ear-replay-audio-btn"
               onClick={() => playQuestionEvents(currentQ, false)}
-              className="rounded-xl border border-emerald-400/60 bg-emerald-600 px-4 py-2 font-mono text-xs font-black text-white shadow-md hover:bg-emerald-500"
+              data-tooltip="Replay prompt audio (Shortcut: R)"
+              className="min-h-[42px] touch-manipulation rounded-xl border border-emerald-400/60 bg-emerald-600 px-4 py-2 font-mono text-xs font-black text-white shadow-md hover:bg-emerald-500"
             >
-              ((( 🔊 Replay Audio (R) )))
+              🔊 Replay Audio
             </button>
             {currentQ.brokenEvents && (
               <button
                 type="button"
                 data-testid="ear-break-interval-btn"
                 onClick={() => playQuestionEvents(currentQ, true)}
-                className="rounded-xl border border-sky-400/50 bg-sky-950/80 px-3.5 py-2 font-mono text-xs font-bold text-sky-200 hover:bg-sky-900"
+                data-tooltip="Play notes broken/arpeggiated (Shortcut: B)"
+                className="min-h-[42px] touch-manipulation rounded-xl border border-sky-400/50 bg-sky-950/80 px-3.5 py-2 font-mono text-xs font-bold text-sky-200 hover:bg-sky-900"
               >
-                🎶 {currentQ.engine === 'chord_id' || currentQ.engine === 'chord_inversion' ? 'Arpeggiate (B)' : 'Break Interval (B)'}
+                🎶 {currentQ.engine === 'chord_id' || currentQ.engine === 'chord_inversion' ? 'Arpeggiate' : 'Break Interval'}
               </button>
             )}
           </div>
+        </div>
+
+        {/* Fixed-Height Answer Evaluation Bar (Zero Layout Shift Between Prompts) */}
+        <div
+          data-testid={isAnswered ? 'ear-answer-feedback-banner' : 'ear-answer-feedback-slot'}
+          className={`min-h-[46px] flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-1.5 font-mono text-xs transition-colors ${
+            !isAnswered
+              ? 'border-slate-800/80 bg-slate-900/50 text-slate-400'
+              : isCurrentCorrect
+              ? 'border-emerald-500/70 bg-emerald-950/50 text-emerald-200'
+              : 'border-rose-500/70 bg-rose-950/50 text-rose-200'
+          }`}
+        >
+          {isAnswered ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <strong className="text-sm">
+                  {isCurrentCorrect ? '✓ Correct!' : `✕ Missed · Target: ${currentQ.correctAnswer}`}
+                </strong>
+                {currentQ.explanationShort && (
+                  <span
+                    data-tooltip={currentQ.explanationShort}
+                    title={currentQ.explanationShort}
+                    className="inline-flex items-center gap-1 rounded bg-slate-900/80 border border-slate-700 px-2 py-0.5 text-[11px] font-bold text-sky-300 cursor-help"
+                  >
+                    Why? ⓘ
+                    <span className="sr-only">{currentQ.explanationShort}</span>
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                data-testid="ear-next-question-btn"
+                onClick={() => handleAdvanceQuestion()}
+                data-tooltip="Advance to next prompt (Shortcut: Space)"
+                className="min-h-[34px] touch-manipulation rounded-lg bg-sky-600 px-3.5 py-1 font-mono text-xs font-black text-white shadow hover:bg-sky-500"
+              >
+                {currentQIdx + 1 >= totalQs && !isArcadeSession ? 'Finish & View Stars ➔' : 'Next ➔'}
+              </button>
+            </>
+          ) : (
+            <div className="flex items-center justify-between w-full text-[11px] text-slate-400">
+              <span>🎧 Listen &amp; select your answer below</span>
+              <span className="text-slate-500">Fixed-Height Evaluation Bar</span>
+            </div>
+          )}
         </div>
 
         {/* Unified Answer Deck */}
@@ -744,33 +792,6 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
           onToggleAltChordSymbols={() => setUseAltChordSymbols(v => !v)}
           externalFretClickedNote={externalFretClickedNote}
         />
-
-        {/* Answer Reveal Banner */}
-        {isAnswered && (
-          <div
-            data-testid="ear-answer-feedback-banner"
-            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 font-mono text-xs ${
-              isCurrentCorrect
-                ? 'border-emerald-500/70 bg-emerald-950/50 text-emerald-200'
-                : 'border-rose-500/70 bg-rose-950/50 text-rose-200'
-            }`}
-          >
-            <div>
-              <strong className="mr-2 text-sm">
-                {isCurrentCorrect ? '✓ Correct!' : `✗ Answered: ${selectedAnswer}`}
-              </strong>
-              <span className="text-slate-200">{currentQ.explanationShort}</span>
-            </div>
-            <button
-              type="button"
-              data-testid="ear-next-question-btn"
-              onClick={() => handleAdvanceQuestion()}
-              className="rounded-lg bg-sky-600 px-3.5 py-1.5 font-mono text-xs font-black text-white shadow hover:bg-sky-500"
-            >
-              {currentQIdx + 1 >= totalQs && !isArcadeSession ? 'Finish & View Stars ➔' : 'Next (Space) ➔'}
-            </button>
-          </div>
-        )}
 
         {/* Footer: Theory Hint & Auto-Advance Switch */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2 font-mono text-xs">

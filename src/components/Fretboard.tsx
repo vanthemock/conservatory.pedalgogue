@@ -507,13 +507,13 @@ export const Fretboard: React.FC<FretboardProps> = ({
             </>
           )}
 
-          {/* Active Grip Spotlight Pill in Chord Explorer */}
-          {activeMode === 'chord' && effectiveGripOverride && onClearGrip && (
+          {/* Active Grip Spotlight Pill Across Chords, Scales & Progression Lab */}
+          {!isQuizMode && effectiveGripOverride && onClearGrip && (
             <button
               type="button"
               onClick={onClearGrip}
               data-testid="fretboard-active-grip-spotlight-pill"
-              title="Click to clear active grip spotlight and show all chord tones across the full neck"
+              title="Click to clear active grip spotlight and show all tones across the full neck"
               className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/70 text-sky-200 font-mono text-[11px] font-extrabold transition-colors cursor-pointer"
             >
               <span>
@@ -740,7 +740,6 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   )}
                   <button
                     type="button"
-                    data-testid="pipeline-to-tab-btn"
                     onClick={() => {
                       onStampToTab();
                       setIsSendMenuOpen(false);
@@ -843,7 +842,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
             onClick={handleToggleSlimNeck}
             data-testid="fretboard-slim-neck-btn"
             aria-pressed={effectiveSlimNeck}
-            className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               effectiveSlimNeck
                 ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
                 : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'

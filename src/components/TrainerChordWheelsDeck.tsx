@@ -242,7 +242,8 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
               type="button"
               data-testid="trainer-strum-grip-btn"
               onClick={onStrumGrip}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-200 font-bold cursor-pointer"
+              data-tooltip="Audition chord voicing"
+              className="min-h-[42px] min-w-[42px] touch-manipulation inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-200 font-bold cursor-pointer"
             >
               <Volume2 className="w-3.5 h-3.5" />
               <span>🔊 Strum Grip</span>
@@ -253,7 +254,8 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
             type="submit"
             disabled={isAnswered}
             data-testid="trainer-submit-chord-btn"
-            className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg font-extrabold text-xs shadow transition-colors ${
+            data-tooltip="Submit chord answer (Shortcut: Enter)"
+            className={`min-h-[42px] min-w-[42px] touch-manipulation inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg font-extrabold text-xs shadow transition-colors ${
               isAnswered
                 ? isCorrect
                   ? 'bg-emerald-600 text-white cursor-default'
@@ -262,7 +264,7 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
             }`}
           >
             <Check className="w-3.5 h-3.5" />
-            <span>Submit: {textValue.trim() || activeCombinedSymbol} (↵)</span>
+            <span>Submit: {textValue.trim() || activeCombinedSymbol}</span>
           </button>
         </div>
       </form>

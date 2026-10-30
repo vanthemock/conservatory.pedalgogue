@@ -223,7 +223,7 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
               type="button"
               data-testid="trainer-wheels-audition-note-btn"
               onClick={onAuditionNote}
-              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-sky-300 cursor-pointer"
+              className="min-h-[42px] min-w-[42px] touch-manipulation px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-sky-300 cursor-pointer"
               data-tooltip="Replay prompt audio"
             >
               🔊 Hear Note
@@ -234,7 +234,8 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
             id="trainerNoteSubmitBtn"
             data-testid="trainer-note-submit-btn"
             disabled={isAnswered}
-            className={`min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer shadow ${
+            data-tooltip="Submit selected note (Shortcut: Enter)"
+            className={`min-h-[42px] min-w-[42px] touch-manipulation px-4 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer shadow ${
               isAnswered
                 ? isCorrect
                   ? 'bg-emerald-600 text-white border border-emerald-300'
@@ -246,7 +247,7 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
               ? isCorrect
                 ? `✓ Correct (${correctAnswerSymbol || currentPretty})`
                 : `✗ Answer: ${correctAnswerSymbol || ''}`
-              : submitButtonLabel || `Submit: ${formattedDisplay} (↵)`}
+              : submitButtonLabel || `Submit: ${formattedDisplay}`}
           </button>
         </div>
       </form>
