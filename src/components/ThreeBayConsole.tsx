@@ -377,25 +377,32 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 }`}
               >
                 <select
-                  value={chordType}
-                  onChange={e => onChordTypeChange(e.target.value)}
-                  aria-label="All 30 Chord Types"
+                  value={isExtendedQualityActive ? chordType : ''}
+                  onChange={e => {
+                    if (e.target.value) onChordTypeChange(e.target.value);
+                  }}
+                  aria-label="All 31 Chord Types"
                   data-testid="all-chord-types-select"
-                  title={`Browse all 31 supported extended, suspended & altered chord qualities (${activeQualityFormula})`}
+                  title={`Browse all ${Object.keys(CHORD_TYPES).length} supported extended, suspended & altered chord qualities (${activeQualityFormula})`}
                   className={`min-h-[38px] sm:min-h-0 w-full sm:w-auto py-1 px-2.5 rounded-lg border text-xs font-mono font-bold cursor-pointer transition-colors ${
                     isExtendedQualityActive
                       ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-xs'
                       : 'bg-slate-950 border-slate-700 text-slate-200 hover:border-slate-500'
                   }`}
                 >
+                  <option value="" disabled hidden>
+                    + More ({Object.keys(CHORD_TYPES).length}) ▾
+                  </option>
                   <optgroup label="Primary Qualities (8)">
-                    {QUICK_CHORD_PILLS.map(q => (
-                      <option key={q.id} value={q.id} className="bg-slate-950 text-slate-100">
-                        {isExtendedQualityActive
-                          ? `${rootNote}${CHORD_TYPES[q.id]?.symbol || ''} (${CHORD_TYPES[q.id]?.name})`
-                          : `+ More (${Object.keys(CHORD_TYPES).length}) ▾`}
-                      </option>
-                    ))}
+                    {QUICK_CHORD_PILLS.map(q => {
+                      const v = CHORD_TYPES[q.id];
+                      const formulaStr = CHORD_FORMULAS[q.id]?.formula || q.formula || '';
+                      return (
+                        <option key={q.id} value={q.id} className="bg-slate-950 text-slate-100">
+                          {rootNote}{v?.symbol || ''} — {v?.name || q.label}{formulaStr ? ` (${formulaStr})` : ''}
+                        </option>
+                      );
+                    })}
                   </optgroup>
                   <optgroup label="Extended, 6/9, Suspended &amp; Altered (23)">
                     {Object.entries(CHORD_TYPES)
