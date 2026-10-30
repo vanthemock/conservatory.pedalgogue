@@ -23,14 +23,15 @@ import {
   Note,
   VOICING_TYPE_CATALOG,
   VOICING_CATEGORY_GROUPS,
-  QUICK_VOICING_PILLS,
   BARRY_HARRIS_STRING_GROUPS,
   buildBarryHarris4NotePathway,
   classifyVoicingTypes,
-  resolveVoicingBadgeLabel
+  resolveVoicingBadgeLabel,
+  getScaleDisplayName
 } from '../../utils/musicTheory';
 import { getChromaticDegreeMeta } from '../../utils/chartStudioEngine';
 import { soundEngine } from '../../services/soundEngine';
+import { showStudioToast } from '../../utils/studioToast';
 
 interface ChordsAndScalesViewProps {
   currentNeck: NeckType;
@@ -101,6 +102,8 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
 }) => {
   const [pedalFilter, setPedalFilter] = React.useState<'all' | 'open' | 'pedals' | 'latched'>('all');
   const [fretZoneFilter, setFretZoneFilter] = React.useState<'all' | 'low' | 'mid' | 'high'>('all');
+  const [showFiltersDrawer, setShowFiltersDrawer] = React.useState<boolean>(false);
+  const [showSisterGuide, setShowSisterGuide] = React.useState<boolean>(false);
 
   const bhGroupOptions = BARRY_HARRIS_STRING_GROUPS;
   const [bhStringGroup, setBhStringGroup] = React.useState<string>(bhGroupOptions[0]?.value || 'auto');
@@ -157,14 +160,9 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
     return (
       <div className="console-unit p-4 space-y-3" data-testid="reverse-fret-lookup-workbench">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
-          <div>
-            <h2 className="text-base font-console font-bold text-white">
-              🔍 Fret {targetFret} Reverse Chord Lookup ({found.length})
-            </h2>
-            <p className="text-xs text-slate-400">
-              Showing chords playable at Fret {targetFret} with your currently engaged pedals and levers as vertical fretboard slices.
-            </p>
-          </div>
+          <h2 className="text-base font-console font-bold text-white">
+            🔍 Fret {targetFret} Reverse Chord Lookup · {found.length} Chords
+          </h2>
         </div>
 
         {found.length === 0 ? (
@@ -250,12 +248,11 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                 data-testid="available-grips-header-title"
                 title={`All playable fretboard positions and pedal/lever combinations for ${chord.name}`}
               >
-                {chord.name}{' '}
-                <span className="text-xs font-mono text-amber-300 font-semibold">
-                  ({(CHORD_FORMULAS[chordType]?.intervals || ['1', '3', '5']).join('–')})
-                </span>{' '}
-                — {positions.length} Grips
+                {chord.name} · {positions.length} Grips
               </h2>
+              <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-[11px] font-mono text-amber-300 font-semibold">
+                {(CHORD_FORMULAS[chordType]?.intervals || ['1', '3', '5']).join('–')}
+              </span>
               {positions.length !== allPositions.length && (
                 <span
                   className="text-xs font-mono text-slate-400 tabular-nums"
@@ -266,32 +263,85 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
               )}
             </div>
 
-            {hasActiveFilterOrGrip && (
+            <div className="flex items-center gap-1.5 flex-wrap font-mono text-xs">
               <button
                 type="button"
-                data-testid="clear-active-grip-filter-btn"
-                onClick={() => {
-                  onGrabFilterChange('all');
-                  setPedalFilter('all');
-                  setFretZoneFilter('all');
-                  onBassFilterChange?.('any');
-                  onToggleSlants?.(false);
-                  onClearActiveGrip?.();
-                }}
-                className="px-2.5 py-1 rounded-md bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/60 text-[11px] font-mono font-extrabold text-rose-200 cursor-pointer transition-colors"
-                title="Clear active grip spotlight and reset all voicing, inversion, pull, zone, and slant filters"
+                data-testid="toggle-grip-filters-drawer-btn"
+                onClick={() => setShowFiltersDrawer(prev => !prev)}
+                className={`px-2.5 py-1 rounded-md border text-[11px] font-bold cursor-pointer transition-colors ${
+                  showFiltersDrawer || hasActiveFilterOrGrip
+                    ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
+                    : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
+                }`}
               >
-                ✕ Clear Active Grip Filter
+                🎛 Filters{hasActiveFilterOrGrip ? ' (Active)' : ''} {showFiltersDrawer ? '▴' : '▾'}
               </button>
-            )}
+
+              {/* Inline Active Filter Chips when collapsed */}
+              {!showFiltersDrawer && grabFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => onGrabFilterChange('all')}
+                  className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10.5px] font-bold cursor-pointer"
+                >
+                  {activeVoicingSpec?.shortBadge || grabFilter} ×
+                </button>
+              )}
+              {!showFiltersDrawer && bassFilter !== 'any' && (
+                <button
+                  type="button"
+                  onClick={() => onBassFilterChange?.('any')}
+                  className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10.5px] font-bold cursor-pointer"
+                >
+                  Bass: {bassFilter} ×
+                </button>
+              )}
+              {!showFiltersDrawer && pedalFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setPedalFilter('all')}
+                  className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10.5px] font-bold cursor-pointer"
+                >
+                  Pulls: {pedalFilter} ×
+                </button>
+              )}
+              {!showFiltersDrawer && fretZoneFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setFretZoneFilter('all')}
+                  className="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-200 text-[10.5px] font-bold cursor-pointer"
+                >
+                  Zone: {fretZoneFilter} ×
+                </button>
+              )}
+
+              {hasActiveFilterOrGrip && (
+                <button
+                  type="button"
+                  data-testid="clear-active-grip-filter-btn"
+                  onClick={() => {
+                    onGrabFilterChange('all');
+                    setPedalFilter('all');
+                    setFretZoneFilter('all');
+                    onBassFilterChange?.('any');
+                    onToggleSlants?.(false);
+                    onClearActiveGrip?.();
+                  }}
+                  className="px-2.5 py-1 rounded-md bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/60 text-[11px] font-mono font-extrabold text-rose-200 cursor-pointer transition-colors"
+                  title="Clear active grip spotlight and reset all voicing, inversion, pull, zone, and slant filters"
+                >
+                  ✕ Clear Filters
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Unified Grip Filter Bar: Voicing Type | Inversion | Pulls | Zone | Bar Slants */}
+          {/* Unified Grip Filter Bar: Voicing Type | Inversion | Pulls | Zone | Bar Slants (Collapsible on mobile, visible on desktop or when expanded) */}
           <div
-            className="flex flex-wrap items-center gap-2 font-mono text-xs"
+            className={`${showFiltersDrawer ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-2 font-mono text-xs`}
             data-testid="stage3-unified-grip-filter-bar"
           >
-            {/* 1. Voicing Type Dropdown (#selectVoicingType) + Quick Pills */}
+            {/* 1. Voicing Type Dropdown (#selectVoicingType) + Compact [ⓘ] Spec Pill */}
             <div
               className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800"
               role="group"
@@ -309,7 +359,17 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                 aria-label="Voicing Type"
                 data-testid="select-voicing-type"
                 value={grabFilter}
-                onChange={e => onGrabFilterChange(e.target.value as GrabFilter)}
+                onChange={e => {
+                  const nextVal = e.target.value as GrabFilter;
+                  onGrabFilterChange(nextVal);
+                  const spec = VOICING_TYPE_CATALOG[nextVal];
+                  if (spec) {
+                    showStudioToast(
+                      `Voicing: ${spec.label} (${spec.shortBadge}) — Formula: ${spec.formula}`,
+                      { icon: '🎛', duration: 2400 }
+                    );
+                  }
+                }}
                 className="py-1 px-2 rounded bg-slate-900 border border-emerald-500/40 text-xs font-bold text-emerald-300 cursor-pointer"
                 title="Filter grips by 14 jazz, country, shell, rootless, quartal, cluster, or spread voicing architectures"
               >
@@ -328,29 +388,22 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                   <option value="3">3-Note Grips (Any 3 Voices)</option>
                 </optgroup>
               </select>
-
-              <div className="hidden xl:inline-flex items-center gap-0.5 pl-1 border-l border-slate-800">
-                {QUICK_VOICING_PILLS.map(pill => {
-                  const isAct = grabFilter === pill.id;
-                  return (
-                    <button
-                      key={pill.id}
-                      type="button"
-                      data-testid={`quick-voicing-pill-${pill.id}`}
-                      onClick={() =>
-                        onGrabFilterChange((isAct && pill.id !== 'all' ? 'all' : pill.id) as GrabFilter)
-                      }
-                      className={`px-2 py-0.5 rounded text-[11px] font-bold transition-colors cursor-pointer ${
-                        isAct
-                          ? 'bg-emerald-600 text-white'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {pill.label}
-                    </button>
-                  );
-                })}
-              </div>
+              {activeVoicingSpec && (
+                <button
+                  type="button"
+                  data-testid="voicing-spec-info-pill"
+                  onClick={() =>
+                    showStudioToast(
+                      `${activeVoicingSpec.label}: ${activeVoicingSpec.description} (${activeVoicingSpec.formula})`,
+                      { icon: 'ⓘ', duration: 3000 }
+                    )
+                  }
+                  title={`${activeVoicingSpec.label} (${activeVoicingSpec.shortBadge}) · Formula: ${activeVoicingSpec.formula} · ${activeVoicingSpec.description}`}
+                  className="px-1.5 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/40 text-[10px] font-bold text-emerald-300 cursor-pointer"
+                >
+                  ⓘ {activeVoicingSpec.shortBadge}
+                </button>
+              )}
             </div>
 
             {/* 2. Inversion / Bass Filter (Relocated from Stage 1) */}
@@ -510,27 +563,6 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
               </div>
             )}
           </div>
-
-          {/* 1-Line Voicing Spec Badge (When a specific 14-Type Voicing Architecture is active) */}
-          {activeVoicingSpec && (
-            <div
-              data-testid="voicing-spec-badge"
-              className="px-3 py-1.5 rounded-lg bg-emerald-950/35 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-emerald-200"
-            >
-              <div>
-                <span className="font-extrabold text-emerald-300">
-                  Voicing Spec: {activeVoicingSpec.label} ({activeVoicingSpec.shortBadge})
-                </span>
-                <span className="mx-1.5 text-slate-500">·</span>
-                <span className="text-amber-300 font-bold">Formula: {activeVoicingSpec.formula}</span>
-                <span className="mx-1.5 text-slate-500">·</span>
-                <span className="text-slate-300">{activeVoicingSpec.description}</span>
-              </div>
-              <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-slate-950 border border-emerald-500/30 text-emerald-300 font-bold">
-                {activeVoicingSpec.environment}
-              </span>
-            </div>
-          )}
         </div>
 
         {positions.length === 0 ? (
@@ -847,20 +879,25 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
     return (
       <div className="console-unit p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
-          <div>
-            <h2
-              className="text-base font-console font-bold text-white"
-              title={`Harmonized dyad and triad scale pathways for ${scale.rootName} ${scale.type}`}
+          <h2
+            className="text-base font-console font-bold text-white"
+            title={`Harmonized dyad and triad scale pathways for ${scale.rootName} ${getScaleDisplayName(scale.type)}`}
+          >
+            {scale.rootName} {getScaleDisplayName(scale.type)} · Harmonized Scale Pathways
+          </h2>
+          {sisterInfo && (
+            <button
+              type="button"
+              data-testid="toggle-sister-pairs-guide-btn"
+              onClick={() => setShowSisterGuide(prev => !prev)}
+              className="px-2.5 py-1 rounded-md bg-slate-950 hover:bg-slate-900 border border-amber-500/40 text-xs font-mono font-bold text-amber-300 cursor-pointer"
             >
-              {scale.rootName} {scale.type} — Harmonized Scale Pathways
-            </h2>
-            <p className="text-xs text-slate-400">
-              Explore authentic pedal steel linear dyad and triad runs with sister-pair roadmap comparisons.
-            </p>
-          </div>
+              📘 Sister Pairs &amp; Pivot Guide {showSisterGuide ? '▴' : '▾'}
+            </button>
+          )}
         </div>
 
-        {sisterInfo && (
+        {sisterInfo && showSisterGuide && (
           <div
             className="p-3.5 rounded-lg bg-slate-950 border border-amber-500/30 space-y-1.5 text-xs"
             title="Pedal steel sister-pair relationship: shows how this string pair connects to inverted or octave-doubled string pairs"
@@ -962,17 +999,13 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   return (
     <div className="console-unit p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
-        <div>
-          <h2
-            className="text-base font-console font-bold text-white"
-            title={`5-Fret stationary scale pockets for ${scale.rootName} ${scale.type}`}
-          >
-            {scale.rootName} {scale.type} — 5-Fret Scale Pockets ({pockets.length})
-          </h2>
-          <p className="text-xs text-slate-400">
-            Click any 5-fret scale pocket card to engage its pedals, highlight the 5-fret box on the neck, and audition the scale.
-          </p>
-        </div>
+        <h2
+          className="text-base font-console font-bold text-white"
+          data-testid="scale-pockets-header-title"
+          title={`5-Fret stationary scale pockets for ${scale.rootName} ${getScaleDisplayName(scale.type)}`}
+        >
+          {scale.rootName} {getScaleDisplayName(scale.type)} · {pockets.length} Pockets
+        </h2>
       </div>
 
       {pockets.length === 0 ? (
@@ -988,7 +1021,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
               <div
                 key={`${pk.centerFret}-${pk.mechLabel}-${idx}`}
                 onClick={() => onSelectScalePocket(pk.centerFret, pk.validFrets, pk.mechList, scale)}
-                title={`Click to highlight Frets ${pk.validFrets[0]}–${pk.validFrets[pk.validFrets.length - 1]} (${pk.mechLabel}) on the neck and play the ascending ${scale.rootName} ${scale.type} scale`}
+                title={`Click to highlight Frets ${pk.validFrets[0]}–${pk.validFrets[pk.validFrets.length - 1]} (${pk.mechLabel}) on the neck and play the ascending ${scale.rootName} ${getScaleDisplayName(scale.type)} scale`}
                 className="p-3.5 rounded-lg bg-slate-950 border border-slate-800 hover:border-sky-500 cursor-pointer space-y-2.5 transition-colors"
               >
                 <div className="flex items-center justify-between font-mono text-xs tabular-nums">
@@ -1199,8 +1232,26 @@ const GripCard: React.FC<{
           </div>
         )}
 
-        {/* Narrow Fret-Proportional Matrix Table */}
-        <div className="rounded border border-slate-800 bg-slate-950 overflow-hidden tabular-nums">
+        {/* Mobile Compact Active-Strings-Only Strip (< 640px) */}
+        <div className="sm:hidden rounded border border-slate-800 bg-slate-900/90 p-1.5 flex flex-wrap gap-1 font-mono text-[9.5px] tabular-nums">
+          {activeVoices
+            .slice()
+            .reverse()
+            .map(v => {
+              const roleCss = `${v.role} ${String(v.role).includes('°') ? 'dim-passing' : ''}`;
+              return (
+                <span
+                  key={v.sIdx}
+                  className={`px-1.5 py-0.5 rounded font-bold ${roleCss} ${v.isBass ? 'bass-anchor-ring' : ''}`}
+                >
+                  S{v.sIdx + 1}:{v.noteName.replace(/\d+$/, '')}·{v.role}
+                </span>
+              );
+            })}
+        </div>
+
+        {/* Narrow Fret-Proportional Matrix Table (Desktop & Tablet >= 640px) */}
+        <div className="hidden sm:block rounded border border-slate-800 bg-slate-950 overflow-hidden tabular-nums">
           <div className="flex items-center bg-slate-900 border-b border-slate-800 text-[9px] font-mono uppercase text-slate-400">
             <div
               className="w-7 shrink-0 px-0.5 py-0.5 font-bold text-sky-400 text-center border-r border-slate-800"

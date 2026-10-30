@@ -9,7 +9,6 @@ import {
 } from '../../utils/musicTheory';
 import {
   ModularSection,
-  ModuleLayoutToolbar,
   useModuleLayout,
   ModuleLayoutConfig
 } from '../ModularSection';
@@ -58,7 +57,9 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
   const [remainingSec, setRemainingSec] = React.useState<number>(30);
   const [isRunning, setIsRunning] = React.useState<boolean>(false);
   const [isPaused, setIsPaused] = React.useState<boolean>(false);
-  const [isMobileSetupOpen, setIsMobileSetupOpen] = React.useState<boolean>(false);
+  const [isMobileSetupOpen, setIsMobileSetupOpen] = React.useState<boolean>(
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
   const [isMaximizedSheet, setIsMaximizedSheet] = React.useState<boolean>(false);
   const layout = useModuleLayout('pedalgogue_layout_picking_v1', DEFAULT_PICKING_LAYOUT);
 
@@ -289,13 +290,6 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-end">
-        <ModuleLayoutToolbar
-          onExpandAll={layout.expandAll}
-          onCollapseAll={layout.collapseAll}
-          onResetLayout={layout.resetLayout}
-        />
-      </div>
       <ModularSection
         id="workout_config"
         title="Picking Drills"
@@ -328,9 +322,13 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
               type="button"
               data-testid="picking-drill-setup-toggle-btn"
               onClick={() => setIsMobileSetupOpen(prev => !prev)}
-              className="md:hidden px-2.5 py-1 rounded-md bg-slate-900 border border-slate-700 text-xs font-mono font-bold text-sky-300 cursor-pointer"
+              className={`px-2.5 py-1 rounded-md border text-xs font-mono font-bold cursor-pointer transition-colors ${
+                isMobileSetupOpen
+                  ? 'bg-sky-600/25 border-sky-400 text-sky-200'
+                  : 'bg-slate-900 border-slate-700 text-sky-300 hover:text-white'
+              }`}
             >
-              ⚙️ Drill Setup {isMobileSetupOpen ? '▴' : '▾'}
+              ⚙ Drill Setup ({mode.includes('5') ? '5-Str' : '4-Str'} · S{(queuedStringGroup || stringGroup).replace(/,/g, '·')} · {bpm} BPM) {isMobileSetupOpen ? '▴' : '▾'}
             </button>
           )}
         </div>
@@ -391,9 +389,6 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                 <option value="5str4f">5-String 4-Finger (1–120)</option>
                 <option value="5str3f">5-String 3-Finger (1–120)</option>
               </select>
-              <span className="text-slate-400">
-                Click any card to add/remove from Custom Playlist, or click HEAR to audition.
-              </span>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -487,12 +482,10 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
       ) : (
         /* Workout & Drills View */
         <div className="space-y-4">
-          {!isMaximizedSheet && (
+          {!isMaximizedSheet && isMobileSetupOpen && (
           <div
             data-testid="picking-drill-setup-drawer"
-            className={`${
-              isMobileSetupOpen ? 'grid' : 'hidden md:grid'
-            } grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs`}
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs"
           >
             <div>
               <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Pattern Set:</label>

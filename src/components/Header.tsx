@@ -23,7 +23,8 @@ import {
 } from 'lucide-react';
 import { MarkerStyle, NeckType, ThemePalette, WorkstationMode } from '../types/pedalSteel';
 import { WorkspaceDensityMode } from '../utils/workspaceUxEngine';
-import { CHROMATIC_SMART, SCALE_TYPES, CHORD_TYPES } from '../utils/musicTheory';
+import { CHROMATIC_SMART, SCALE_TYPES, CHORD_TYPES, getScaleDisplayName } from '../utils/musicTheory';
+import { PWAInstallButton } from './PWAInstallButton';
 
 const QUICK_CHORD_PILLS: { id: string; label: string }[] = [
   { id: 'M', label: 'Maj' },
@@ -451,7 +452,7 @@ export const Header: React.FC<HeaderProps> = ({
                   >
                     {Object.keys(SCALE_TYPES).map(s => (
                       <option key={s} value={s}>
-                        {s}
+                        {getScaleDisplayName(s)}
                       </option>
                     ))}
                   </select>
@@ -617,14 +618,14 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </button>
 
-            {/* Mobile MIDI Status / Quick Trigger Icon (<768px) */}
+            {/* Mobile MIDI Status / Quick Trigger Icon (420px-767px) */}
             <button
               type="button"
               onClick={onToggleMidi}
               data-testid="header-mobile-midi-btn"
               aria-label="MIDI Converter"
               title="Open MIDI & Piano-to-Steel Converter"
-              className={`md:hidden inline-flex items-center justify-center px-1.5 py-1 min-h-[36px] rounded-md border text-xs font-mono font-bold cursor-pointer ${
+              className={`hidden min-[420px]:inline-flex md:hidden items-center justify-center px-1.5 py-1 min-h-[36px] rounded-md border text-xs font-mono font-bold cursor-pointer ${
                 isMidiOpen
                   ? 'bg-purple-600 text-white border-purple-400'
                   : 'bg-slate-900 text-slate-300 border-slate-700'
@@ -633,6 +634,9 @@ export const Header: React.FC<HeaderProps> = ({
               <Piano className="w-3.5 h-3.5" />
               {hasMidiDevice && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 ml-0.5" />}
             </button>
+
+            {/* In-App PWA Install & Offline Ready Button */}
+            <PWAInstallButton variant="header" />
 
             {/* Studio Manual Quick Button (?) */}
             <button
@@ -913,6 +917,12 @@ export const Header: React.FC<HeaderProps> = ({
                         <span>Clear Tab Writer Scratchpad ({tabCount} steps)</span>
                       </button>
                     )}
+
+                    {/* Section 4: Install App & Offline Storage */}
+                    <PWAInstallButton
+                      variant="settings"
+                      onActionComplete={() => setIsSettingsOpen(false)}
+                    />
                   </div>
                 </div>
               )}

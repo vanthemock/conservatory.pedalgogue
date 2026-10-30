@@ -1265,6 +1265,7 @@ html.theme-light .engraved-rhythm-svg {
   --pg-header-h: 52px;
   --pg-dock-height: 88px;
   --pg-dock-offset: 88px;
+  --pg-bottom-shell-h: 88px;
   --pg-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -1272,12 +1273,12 @@ html.theme-light .engraved-rhythm-svg {
   html,
   body,
   #top {
-    max-width: 100%;
+    max-width: 100vw;
     overflow-x: hidden;
   }
 
   body.mobile-mode-active {
-    padding-bottom: calc(var(--pg-dock-offset, var(--pg-dock-height, 88px)) + var(--pg-safe-bottom, 0px) + 16px) !important;
+    padding-bottom: calc(var(--pg-bottom-shell-h, var(--pg-dock-offset, var(--pg-dock-height, 88px))) + var(--pg-safe-bottom, 0px) + 16px) !important;
     overflow-x: hidden;
   }
 }
@@ -1325,9 +1326,18 @@ html.theme-light .engraved-rhythm-svg {
   transform: translateX(-50%) translateY(0);
 }
 
+@media screen and (max-width: 639px) {
+  .scale-topology-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 4px !important;
+    width: 100%;
+  }
+}
+
 @media screen and (max-width: 767px) {
   body {
-    padding-bottom: calc(var(--pg-dock-offset, var(--pg-dock-height, 88px)) + var(--pg-safe-bottom, 0px) + 16px) !important;
+    padding-bottom: calc(var(--pg-bottom-shell-h, var(--pg-dock-offset, var(--pg-dock-height, 88px))) + var(--pg-safe-bottom, 0px) + 16px) !important;
     overflow-x: hidden;
   }
 
@@ -1350,7 +1360,7 @@ html.theme-light .engraved-rhythm-svg {
     gap: 6px !important;
   }
   #rootNoteGrid > button {
-    min-height: 42px;
+    min-height: 38px;
   }
 
   /* 4x2 Quick Chord Quality Grid */
@@ -1360,7 +1370,7 @@ html.theme-light .engraved-rhythm-svg {
     gap: 6px !important;
   }
   #quickChordPills > button {
-    min-height: 42px;
+    min-height: 38px;
   }
 
   /* Stacked Note + Role Pill in 6F Pocket */
@@ -1382,6 +1392,7 @@ html.theme-light .engraved-rhythm-svg {
     background: #0f172a;
   }
 }
+
 
 
 

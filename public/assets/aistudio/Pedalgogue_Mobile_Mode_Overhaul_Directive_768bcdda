@@ -1,0 +1,241 @@
+﻿Pedalgogue — Suite-Wide Master Audit: Progressive Disclosure, Toast System, Copy Cleanup & Commercial Mobile Modalities (All 8 Modes)
+Target Application: Pedalgogue Live Suite Reference Artifacts: Pedalgogue UI & Copy Audit · Pedalgogue Trainer Mode System Architecture & Spec · Pedalgogue Core Source Objective: Aggressive, exhaustive, suite-wide engineering and UX directive across all 8 modes (Chords, Scales, Grip Lab, Progression Lab, Picking Drills, Trainer, Chart Writer, Tab Writer) and global components of the newly deployed Pedalgogue build—eliminating cross-mode state leaks, raw variable exposures, and redundant copy; replacing static banners with an actionable Studio Toast System; enforcing consistent 3-Level Progressive Disclosure; and delivering Commercial-Grade Mobile Modalities (375px–767px) with zero horizontal header scrollbars.
+1. Suite-Wide Critical Bugs, Raw Variable Leaks & Cross-Mode State Leaks
+Our live inspection of the newly deployed build at Pedalgogue across Desktop (1440px) and Mobile (375×812px) uncovered 6 immediate cross-mode regressions and raw code leaks that must be fixed first:
+Defect / Leak on Live Site
+	Exact Verbatim Evidence on pedalgogue.mickholdsworth.com
+	Root Cause & Required Fix
+	Priority
+	1. Missing Db/C# Root & Slash-Label Clutter in Root Strip
+	The Root Note strip renders: C, 0#/b, D, D#/Eb, E, F, F#/Gb, G, G#/Ab, A, Bb, B, plus # / b.
+	Slot #2 (Db/C#) was replaced or overwritten by the 0#/b key-signature badge, and D#/Eb, F#/Gb, G#/Ab print dual slash labels while Bb prints a single label. Fix: Restore all 12 chromatic root buttons (C, Db, D, Eb, E, F, F#, G, Ab, A, Bb, B in ♭ mode; C, C#, D, D#, E, F, F#, G, G#, A, A#, B in ♯ mode), remove 0#/b from the root grid, and show only 1 clean note name per pill.
+	CRITICAL
+	2. Raw JS Variable Keys Leaking Into Scales UI
+	Renders C bhMajor6Dim — 5-Fret Scale Pockets (24) in the Scales section header and raw keys (bhMajor6Dim, bhMinor6Dim, bebopDominant, countryBlues, halfWholeDim) in badges.
+	Header interpolation outputs appState.scaleType / musicalObject.type instead of mapping through the human-readable scale dictionary. Fix: Map every scale header and badge through SCALE_DISPLAY_NAMES[scaleType] (e.g., "C Barry Harris Major 6th Diminished · 24 Pockets").
+	CRITICAL
+	3. [Clear Grip (10)] Leaking Into Chords Mode
+	Fretboard Cabinet toolbar shows [Clear Grip (10)] on initial load in Chords mode and when all 10 strings are in their default un-filtered state.
+	Hardcodes Clear Grip visibility based on all 10 strings being active. Fix: Hide [ ✕ Clear Grip ] unless appState.mode === 'gripanalyzer' with custom-clicked strings, OR when a specific Grip Card is spotlighted on the neck (where it should read [ ✕ Show Full Neck ]).
+	HIGH
+	4. [⚡ Play Beat] & BEAT #1/1 Leaking Into Pedal Bay Across All Modes
+	The Pedal & Lever Bay displays [⚡ Play Beat] and BEAT #1/1 · F0 · Open even when the user is in Chords, Scales, or Grip Lab.
+	Shares Tab Writer's beat-status bar globally inside the Pedal Bay header. Fix: Strictly scope [⚡ Play Beat] and BEAT #X/Y to appState.mode === 'tabwriter'.
+	HIGH
+	5. Duplicate Fret Jump Bars Inside Fretboard Cabinet
+	Simultaneously renders < Bar @ Fret 0 > + 0 3♦ 5♠ 7♣ 9♥ 12♠♠ 15♦ at the top of the Fretboard Cabinet AND Nut (0-5) Low (2-7) Mid (4-9) Upper (7-12) Octave (10-15) High (14-19) at the bottom.
+	Both bars perform fret jumping inside the same cabinet. Fix: Delete the bottom Nut (0-5)..High (14-19) row completely; the top suit-marker jump pills (0..15♦) + < F0 > stepper handle all fret navigation in one row.
+	HIGH
+	6. 375px Mobile Overflow & #mobilePedalDock Collision
+	In Scales, 4-Note Harmonized (6th-Dim) clips off the right edge of a 375px screen (ed (6th-Dim)); bay tabs truncate (1. Harmony & ...); and #mobilePedalDock (126px tall) collides with Chart Writer's bottom keypad and Trainer's answer buttons.
+	Long button labels lack compact mobile text, and secondary bottom sheets stack on top of #mobilePedalDock. Fix: Implement the Single-Bottom-Surface Mobile Architecture and compact mobile labels detailed in Section 4.
+	CRITICAL
+	2. Suite-Wide Toast Notification System (showStudioToast) — Replacing Permanent Banners
+Eliminate permanent instructional banners, mode-orientation plaques, and multi-line status explanations across all 8 modes by replacing them with a unified, non-blocking Studio Toast System (bottom-right on desktop; anchored 12px above #mobileBottomShell on mobile; 2.4s auto-dismiss with optional action pill):
+Trigger Event Across the Suite
+	Permanent Static Text to DELETE from the DOM
+	Replacement Ephemeral Toast (showStudioToast)
+	1. Toggling 🔍 Fret Lookup (Chord Explorer)
+	Delete the permanent inline banner: "Showing chords playable at this fret with your currently engaged pedals/levers."
+	Toast on Activation: 🔍 Reverse Fret Lookup — Tap any fret header (0–24) or pedal to scan chords
+	2. Entering Grip Lab Mode
+	Delete the permanent green banner: "GRIP LAB ACTIVE: Click notes on neck to toggle voices • Click Fret # to slide grip"
+	Toast on First Entry (Once per Session): 🧪 Grip Lab — Tap notes on neck to build a grip, or Fret # to slide
+	3. Entering Trainer (Blind Quiz Mode)
+	Delete the permanent orange banner: "BLIND QUIZ MODE 🎯 TRAINER & APPLIED STUDIES NECK READY: Launch any session below..."
+	Compact Header Badge Only (🎯 Blind Neck) + Toast on Drill Start: 🎯 Blind Quiz Active — Note names & pull functions masked
+	4. Stamping / Exporting (+ Prog, + Tab, + Chart, + Queue)
+	Delete static helper instructions about how exporting works across Chords, Grip Lab, Progression Lab, Picking Drills, and Tab Writer.
+	Actionable Toast with Jump Link: • ✓ Added C Maj7 (F7 · P6) to Progression [ Open Prog Lab ➔ ] • ✓ Stamped Grip to Tab Beat 4 [ Open Tab Writer ➔ ] • ✓ Queued Dm11 (3 in Queue) [ View Queue ▾ ]
+	5. Selecting a Specialized Voicing Type or Harmonized Scale
+	Delete permanent multi-line description boxes above the grip/scale cards.
+	Toast on Selection: Voicing: Drop 2 — Voice 2 dropped 1 octave (Balanced 4-horn/guitar spacing) + compact [ ⓘ ] tooltip icon in the filter bar.
+	6. Trainer Answer Evaluation (Arcade Blitz & Mobile)
+	On mobile and in Arcade Blitz, delete the tall layout-shifting feedback box below the answer grid.
+	Fixed Overlay Toast Banner Inside Arena Header: ✓ Correct! +150 pts · F0 Open = A3 (or ✕ Missed (Target: Dm9) [ Why? ⓘ ]), keeping the Next ➔ / answer matrix in a fixed position with zero scroll shift!
+	3. Consistent 3-Level "Progressive Disclosure" Across All 8 Modes
+Every mode in Pedalgogue must follow a uniform 3-Level Progressive Disclosure Hierarchy:
+* Level 1 (Primary Bar — Always Visible, 1 Line): Only the core harmonic/mode selector and primary transport.
+* Level 2 (Collapsible Filter / Setup Drawer — Closed by Default or Auto-Closing): Secondary filters, setup inputs, and advanced parameters tucked behind a single [ 🎛 Filters ▾ ] or [ ⚙ Setup ▾ ] pill that displays active filter summary chips inline when closed.
+* Level 3 (Contextual Popover / Bottom Sheet — On-Demand Only): Per-item editors, theory primers, and stamp routers that mount only when a target item is clicked.
+3.1 Mode-by-Mode Progressive Disclosure & Copy Par-Down Plan
+Mode 1: Chords (Chord Explorer — Primary Landing Mode)
+1. Copy to Cut:
+   * Remove - C Maj and - 1 - 3 - 5 from the + Extended / Altered (31) dropdown label (display simply + More (31) ▾, or the active extended quality name Maj9 ▾ when one is chosen).
+   * Remove the double summary header (1(I) C (1-3-5) — 23 Grips repeated above the filter bar); display a single clean title: C Major · 23 Grips (with formula 1–3–5 in a muted pill).
+   * Remove the Voicing Preset Quick Pills row (ALL | Drop 2 | 3-Note Shell | Rootless A/B | 4-Way Close | Quartal | Triads (3v)) that duplicates the All Voicings (14) dropdown right next to it!
+2. Progressive Disclosure Implementation:
+   * Diatonic Key Ribbon (1 C .. 7° Bm7b5): Keep collapsed behind a compact [ 🎼 Key of C Diatonic (1–7) ▾ ] pill in the Harmony Bar; when expanded, render as a single clean row without the redundant Song Key: C dropdown (since Sync Key already binds it to the active Root!).
+   * Grip Filter Drawer ([ 🎛 Filters: All Voicings · Any Bass · All Pulls · All Zones ▾ ]):
+      * On mobile (and optionally collapsible on desktop), tuck the 5 filter rows (Voicing Type, Inversion / Slash Bass, Pulls, Zone, Bar Slants) into a clean collapsible filter bar displaying active filter chips ([ Drop 2 × ] [ Open × ]) inline when collapsed.
+Mode 2: Scales (Scale Explorer)
+1. Copy to Cut:
+   * Fix the raw variable leak (C bhMajor6Dim — 5-Fret Scale Pockets (24) \rightarrow C Barry Harris Major 6th Diminished · 24 Pockets).
+   * Delete the permanent subtitle instruction: "Click any 5-fret scale pocket card to engage its pedals, highlight the 5-fret box on the neck, and audition the scale."
+   * Shorten the 4 topology tab labels from 5-Fret Pockets | Harmonized Pairs (2-Str) | 4-Note Harmonized (6th-Dim) | Full Neck to [ 5F Pockets | 2-Str Pairs | 4-Str 6th-Dim | Full Neck ] so they never overflow or clip on 375px screens.
+2. Progressive Disclosure Implementation:
+   * Tuck the multi-line "Pedagogical Sister-Pairs & Pivot Callout Banner" inside a [ 📘 Sister Pairs & Pivot Guide ▾ ] popover pill in the header.
+   * Only display the String Group selector dropdown when 2-Str Pairs or 4-Str 6th-Dim is active (hide it in 5F Pockets and Full Neck).
+Mode 3: Grip Lab
+1. Copy to Cut:
+   * Delete the permanent subtitle paragraph: "Latch pedals/levers in Bay 2, then click individual notes on the fretboard to identify your grip..."
+   * Hide the Selected String Readout (S10(C2) · S9(F2)... -> Dm11) when the user has not yet clicked any custom strings (do not pre-select all 10 open strings as a giant Dm11 chord on entry—start Grip Lab with a clean 0-string selected canvas or a 3-string triad grab so the user immediately understands clicking notes on the neck!).
+2. Progressive Disclosure Implementation:
+   * Move the 14-button Bass Root Filter (None, C..B, ?) into a compact [ 🎸 Implied Bass: None ▾ ] dropdown/popover pill in the Grip Lab toolbar.
+   * Move + Queue Grip (0) into a [ 📋 Grip Queue (0) ▾ ] drawer pill that expands only when grips are queued.
+   * On Harmonic Match Cards (Dm11, FMaj13, G13sus4), display the Compact Summary Card by default (Chord Name, Inversion, Fret & Pedals, Active Strings S3·4·5·6, [ 🔊 ], [ +Prog ], [ +Tab ], [ +Chart ], and a [ ▼ String Roles ] disclosure toggle to expand the full 10-string table on demand).
+Mode 4: Progression Lab
+1. Copy to Cut:
+   * Delete the subtitle paragraph under Progression Lab and the long instructional header Optimal Voice-Leading Path (Click any card to audition • Use dropdown on card to swap alternative grips).
+   * Remove the global [Expand ALL] [Collapse All] [Reset] buttons from the Progression Lab transport header.
+2. Progressive Disclosure Implementation:
+   * Collapsible [ ⚙ Setup & Quick Chart Parser ▾ ] Drawer: Tuck the Preset Selector, Fret Zone, Voicing Type, Auto-Tie, and Chart Parser Input (e.g. 1 6m 2m7 57) into a clean setup drawer that automatically collapses once a preset is chosen or Parse Chart is clicked—leaving only active summary badges (Zone: Entire Neck · Voicing: Drop 2 · [ ⚙ Edit Setup ▾ ]) visible above the progression!
+   * Unified Chord Slot + Voice-Leading Card Strip: Instead of rendering two separate 7-card grids on the page (7 Editable Chord Slots at the top AND 7 Voice-Leading Path Cards below them—14 cards total for a 7-chord progression!), merge them into a single 7-Card Interactive Progression Strip:
+      * Each card displays its Step & Chord Header (1. CMaj7), its Optimal Voice-Leading Grip (F7 · Open · 0f travel), its 10-string mini-slice, and [ 🔊 ] / [ ⇄ Alt Grip ▾ ] buttons.
+      * Clicking the Chord Symbol (1. CMaj7) on the card opens a lightweight Popover Chord Editor (Root | Quality | Slash Bass | Mute | Delete) right on that card—cutting the vertical height of Progression Lab in half!
+Mode 5: Picking Drills
+1. Copy to Cut:
+   * Delete the subtitle "Build right-hand picking accuracy (T · I · M · R) synced to your active neck..." and the gallery instruction "Click any card to toggle it in your Custom Playlist...".
+2. Progressive Disclosure Implementation:
+   * Auto-Collapsing [ ⚙ Drill Setup (4-Str · S8·7·6·5 · 6m · 100 BPM) ▾ ] Drawer: Keep the 8 setup controls (Pattern Set, Strings, Total Mins, # Drills, Dual Card, Auto-Hear, Metronome BPM, Subdivision) in a collapsible setup bar that automatically collapses the moment [ ▶ Start ] is clicked, locking the Fretboard + Timer Bar (00:30) + SVG Picking Staff into a single non-scrolling screen!
+   * Auto-collapse the Pedals & Levers Bay when entering Picking Drills.
+Mode 6: Trainer
+1. Copy to Cut:
+   * Remove all multi-line curriculum descriptions and verbose question prompts (keep prompts strictly <= 8 words, e.g., Build: F Maj7 on Strings 4 · 5 · 6 · 8 or Name the 4-String Grip at Fret 3 (A+B)).
+2. Progressive Disclosure Implementation:
+   * Session Config Bar: Only reveal Node Focus (Both | 2-Node | Band) when Name That Interval is selected; only reveal Difficulty (Lv 1–3) when Grip Chord ID or Chord Input is selected; and tuck Timbre, Auto-Rotate, Sustain, and Notation inside [ ⚙ Audio & Options ▾ ].
+   * Strict Arena Isolation: Launching any drill hides the Track Tabs, Session Config Bar, Curriculum Grid, and Scoreboard Drawer until the round finishes or [ ← Back ] is clicked.
+Mode 7: Chart Writer
+1. Copy to Cut:
+   * Remove all permanent instructional text blocks explaining rhythm syntax, chord symbols, and keyboard shortcuts (KEY ENTRY: ON (1-7, D, P, R, S, F1-F6)) from above the measure canvas; place keyboard shortcuts inside a [ ⌨ Shortcuts ▾ ] tooltip popover.
+2. Progressive Disclosure Implementation:
+   * Consolidate the 24 Controls Across Toolbar 1 & Sub-Bar Into 1 Clean Bar + 2 Popovers:
+      * Primary Bar: [ 🎵 Title ] · [ Key: G ▾ ] · [ 4/4 ▾ ] · [ ♩= 76 ] · [ ▶ Play ] · [ + Bar ] · [ ↶ | ↷ ] · [ ✨ Harmony ▾ ] · [ 📂 Library & Templates ▾ ] · [ ⚙ View & Export ▾ ] · [ ⤢ Maximize ].
+      * Move Song Setup & Feel, Quick Text Entry, Voice-Leading Ruler, Paper View, Auto-Grip, Print, Send to Prog Lab, and Send to Tab into [ ⚙ View & Export ▾ ] and [ 📂 Library & Templates ▾ ].
+   * Contextual Studio Keypad Popover / Bottom Sheet: Keep the Studio Keypad & Notation Engraver completely hidden until a measure cell is clicked; close it automatically when clicking outside the sheet or pressing Esc.
+Mode 8: Tab Writer
+1. Copy to Cut:
+   * Remove the permanent keyboard shortcut reference guide block at the bottom of the Tablature canvas (move it into a [ ⌨ Keys ▾ ] popover in the bottom Voice Inspector bar).
+2. Progressive Disclosure Implementation:
+   * Keep 🎹 Samples & Timing ▾, 𝅘𝅥𝅮 Patterns (16) ▾, ✂ Stamp to Chart ▾, and 🖨 Print / Export ▾ strictly as mutually exclusive floating popovers (position: absolute; z-index: 40) so opening any tool never shifts the Grand Staff or Tablature Matrix vertically.
+4. Commercial-Grade Mobile Modalities (375px–767px)
+To achieve a commercial-grade mobile app feel across iOS and Android portrait viewports (375×812px) without horizontal overflow, truncated tabs, or overlapping bottom docks, implement the Unified Mobile App Shell Architecture:
++-----------------------------------------------------------------------+
+| 1. STICKY MOBILE TOP BAR (48px): [PEDALGOGUE] [C6|E9|U12] [🔍][🔊][⚙] |
++-----------------------------------------------------------------------+
+| 2. SUB-MODE SWITCHER & CONTEXT PILL (40px):                           |
+|    • In Explore: [Chords | Scales] + [Key: C Maj ▾] [🎛 Filters (1) ▾] |
+|    • In Labs:    [Grip Lab | Progression] + [Quick Actions ▾]         |
+|    • In Practice:[Picking | Trainer] + [Session / Timer Status]       |
+|    • In Write:   [Chart | Tab] + [▶ Play] [♩=100] [⚙ Tools ▾]         |
++-----------------------------------------------------------------------+
+| 3. PINNABLE COMPACT FRETBOARD CABINET (Slim Neck / 6F Pocket / Vert)  |
+|    • Collapses to a 36px status bar [▼ Show Neck (F0 Open)] on scroll |
++-----------------------------------------------------------------------+
+| 4. PRIMARY SCROLLABLE WORKBENCH (100% Unoccluded Viewport Area)       |
+|    • Uses --pg-bottom-shell-h dynamic padding so 0px is ever covered  |
++-----------------------------------------------------------------------+
+| 5. SINGLE FIXED BOTTOM SHELL (#mobileBottomShell — Never Overlapped): |
+|    • Context Drawer (Pedal Strip OR Chart Keypad — Mutually Exclusive)|
+|    • 4-Tab Primary App Bar (52px): [🔍 Explore] [🧪 Labs] [🎯 Practice] [✍️ Write] |
++-----------------------------------------------------------------------+
+
+4.1 Five Golden Rules for Pedalgogue's Commercial Mobile Shell
+1. 4 Clean Bottom App Tabs (Explore, Labs, Practice, Write) + Top Sub-Mode Pill:
+   * Currently on 375px, #mobilePedalDock crams compound names (Chords / Scales, Grip / Progre.., Picking / Tra.., Chart / Tab) into the bottom bar, causing ugly text truncation (Grip / Progre..).
+   * Fix: Label the 4 bottom tabs with crisp 1-word category names (🔍 Explore, 🧪 Labs, 🎯 Practice, ✍️ Write) and render a clean 2-segment sub-mode pill ([ Chords | Scales ], [ Grip Lab | Progression ], [ Picking | Trainer ], [ Chart Writer | Tab Writer ]) at the top of the workspace!
+2. Mutually Exclusive Bottom Sheet Stacking (Zero Collision with #mobilePedalDock):
+   * Never display #mobilePedalDock and a secondary bottom overlay (such as the Chart Writer Studio Keypad, Tab Writer Cell Micro-Pad, or Trainer Answer Matrix) at the same time:
+      * When a measure is tapped in Chart Writer on mobile, slide the Pedal Strip down and mount the 38dvh NNS & Engraver Bottom Sheet cleanly in its place while keeping the clicked measure visible in the top 50dvh of the screen!
+      * When an active drill is running in Trainer (Grip Chord ID, Chord Input, Scale Degree ID), collapse the bottom Pedal Strip (except when Copedent Pulls, Same-Fret Pivots, or Chord Input needs the inline Blind Pedal Strip directly beneath the neck) so the Fretboard + Answer Wheels/Buttons fit together in 100dvh with zero vertical scrolling!
+3. Eliminate the Truncated 1. Harmony & ... | 2. Copedent (... | 3. Tuning & R... Bay Bar:
+   * Replace those 3 truncated mobile bay tabs with a single compact [ 🎛 Pedals & Copedent (Open) ▾ ] drawer pill below the Fretboard (since Harmony is already in the top bar and Tuning/Gliss is in ⚙ Options).
+4. Compact Card Density on < 640px Screens (No Multi-Column Table Stacking):
+   * In Chords, Grip Lab, and Progression Lab, render grip cards in a 2-column compact card grid on portrait phones (375px), showing only the active strings (e.g., S3: E·M3, S4: C·R, S5: G·P5, S6: E·M3) rather than a 10-row table with 6 empty muted rows—reducing card height by 55% and fitting 4 cards on screen at once!
+5. Wrap-Safe Grids Everywhere (0px Horizontal Overflow Outside Score/Fretboard Canvases):
+   * Enforce max-width: 100vw; overflow-x: hidden; on the page shell and use CSS Grid (grid-cols-2, grid-cols-4, grid-cols-6) on all pill groups so no button (like 4-Note Harmonized (6th-Dim)) ever clips past the 375px viewport edge.
+5. Reference Implementation Code (Toast Engine, Scale Label Map & Mobile Shell CSS)
+// 1. CANONICAL SCALE DISPLAY NAME MAP (Fixes raw 'bhMajor6Dim' / key leaks in Scales headers)
+export const SCALE_DISPLAY_NAMES = {
+ bhMajor6Dim: 'Barry Harris Major 6th Diminished (I6 + vii°7)',
+ bhMinor6Dim: 'Barry Harris Minor 6th Diminished (Im6 + vii°7)',
+ bebopDominant: 'Bebop Dominant',
+ bebopMajor: 'Bebop Major',
+ ionian: 'Major (Ionian)',
+ mixolydian: 'Mixolydian (Dominant 7)',
+ dorian: 'Dorian Minor',
+ aeolian: 'Natural Minor (Aeolian)',
+ lydian: 'Lydian (♯4)',
+ lydianDominant: 'Lydian Dominant (♯4, ♭7)',
+ phrygian: 'Phrygian',
+ phrygianDominant: 'Phrygian Dominant',
+ locrian: 'Locrian (m7♭5)',
+ melodicMinor: 'Jazz Melodic Minor',
+ harmonicMinor: 'Harmonic Minor',
+ majorPentatonic: 'Major Pentatonic',
+ minorPentatonic: 'Minor Pentatonic',
+ countryBlues: 'Country / Hybrid Blues',
+ blues: 'Blues Scale (Hexatonic)',
+ altered: 'Altered Dominant (Super Locrian)',
+ halfWholeDim: 'Half-Whole Diminished (Dom7♭9)',
+ wholeHalfDim: 'Whole-Half Diminished (°7)',
+ wholeTone: 'Whole Tone (Augmented)'
+};
+
+export function getScaleDisplayName(scaleKey) {
+ return SCALE_DISPLAY_NAMES[scaleKey] || scaleKey;
+}
+
+// 2. ACTIONABLE STUDIO TOAST ENGINE (Replaces permanent static banners across all 8 modes)
+export function showStudioToast(message, { actionLabel = null, onAction = null, durationMs = 2400 } = {}) {
+ let container = document.getElementById('pgStudioToastContainer');
+ if (!container) {
+   container = document.createElement('div');
+   container.id = 'pgStudioToastContainer';
+   container.className = 'fixed z-50 right-3 pointer-events-none flex flex-col gap-1.5 items-end transition-all';
+   container.style.bottom = 'calc(var(--pg-bottom-shell-h, 16px) + env(safe-area-inset-bottom, 0px) + 12px)';
+   document.body.appendChild(container);
+ }
+ const toast = document.createElement('div');
+ toast.className = 'pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-lg bg-slate-900/95 border border-amber-500/50 text-xs font-mono text-slate-100 shadow-2xl backdrop-blur-md';
+ const span = document.createElement('span');
+ span.textContent = message;
+ toast.appendChild(span);
+
+ if (actionLabel && typeof onAction === 'function') {
+   const btn = document.createElement('button');
+   btn.type = 'button';
+   btn.className = 'px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-extrabold hover:bg-amber-400 transition-colors';
+   btn.textContent = actionLabel;
+   btn.onclick = () => {
+     onAction();
+     toast.remove();
+   };
+   toast.appendChild(btn);
+ }
+ container.appendChild(toast);
+ setTimeout(() => toast.remove(), durationMs);
+}
+
+/* 3. COMMERCIAL MOBILE SHELL & ZERO-OVERFLOW FOUNDATION (< 768px) */
+:root {
+ --pg-bottom-shell-h: 92px;
+}
+
+@media (max-width: 767px) {
+ body, main {
+   max-width: 100vw;
+   overflow-x: hidden;
+ }
+
+ main {
+   padding-bottom: calc(var(--pg-bottom-shell-h) + env(safe-area-inset-bottom, 0px) + 20px) !important;
+ }
+
+ /* Prevent topology pills & bay tabs from clipping past 375px */
+ .scale-topology-grid {
+   display: grid;
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+   gap: 0.375rem;
+ }
+}

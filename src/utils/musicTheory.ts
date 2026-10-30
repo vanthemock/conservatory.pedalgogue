@@ -259,6 +259,42 @@ export const SCALE_TYPES: Record<string, { name: string; group?: string }> = {
   harmonicMajor: { name: 'Harmonic Major', group: 'Melodic & Harmonic Minor' }
 };
 
+export const SCALE_DISPLAY_NAMES: Record<string, string> = {
+  bhMajor6Dim: 'Barry Harris Major 6th Diminished',
+  bhMinor6Dim: 'Barry Harris Minor 6th Diminished',
+  bebopDominant: 'Bebop Dominant',
+  bebopMajor: 'Bebop Major',
+  ionian: 'Major (Ionian)',
+  mixolydian: 'Mixolydian (Dominant 7)',
+  dorian: 'Dorian Minor',
+  aeolian: 'Natural Minor (Aeolian)',
+  lydian: 'Lydian (♯4)',
+  phrygian: 'Phrygian',
+  locrian: 'Locrian (m7♭5)',
+  majorPentatonic: 'Major Pentatonic',
+  minorPentatonic: 'Minor Pentatonic',
+  countryBlues: 'Country / Hybrid Blues',
+  blues: 'Blues Scale (Hexatonic)',
+  melodicMinor: 'Jazz Melodic Minor',
+  harmonicMinor: 'Harmonic Minor',
+  harmonicMajor: 'Harmonic Major',
+  lydianDominant: 'Lydian Dominant (♯4, ♭7)',
+  lydianAugmented: 'Lydian Augmented',
+  phrygianDominant: 'Phrygian Dominant',
+  dorianB2: 'Dorian ♭2',
+  mixolydianB6: 'Mixolydian ♭6 (Hindu)',
+  locrianS2: 'Locrian ♮2 (Half-Dim)',
+  altered: 'Altered Dominant (Super Locrian)',
+  halfWholeDim: 'Half-Whole Diminished (Dom7♭9)',
+  wholeHalfDim: 'Whole-Half Diminished (°7)',
+  wholeTone: 'Whole Tone (Augmented)'
+};
+
+export function getScaleDisplayName(scaleKey: string): string {
+  return SCALE_DISPLAY_NAMES[scaleKey] || SCALE_TYPES[scaleKey]?.name || scaleKey;
+}
+
+
 export const SCALE_GROUPS: { group: string; items: { id: string; name: string }[] }[] = [
   {
     group: 'Bebop & Barry Harris 6th-Dim',
@@ -990,6 +1026,7 @@ export class Chord {
 export class Scale {
   rootName: string;
   type: string;
+  typeName: string;
   rootNote: Note;
   tones: { note: Note; type: string }[] = [];
 
@@ -1001,6 +1038,7 @@ export class Scale {
         ? CHROMATIC_FLAT[pc]
         : normalizeSmartKeyRoot(root);
     this.type = scaleType;
+    this.typeName = getScaleDisplayName(scaleType);
     const R = this.rootNote;
     const b2 = R.addHalfSteps(1);
     const M2 = R.addHalfSteps(2);

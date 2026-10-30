@@ -3108,16 +3108,18 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             ))}
           </div>
         )}
-      </div>
 
-      {/* ON-DEMAND CONTEXT DRAWER: 2-Column MIDI Samples & Downbeat Alignment Strip */}
-      {showMidiSamplesDrawer && (
-        <div className="p-2.5 rounded-xl bg-slate-950 border border-emerald-500/40 grid grid-cols-1 xl:grid-cols-2 gap-2.5 items-center font-mono text-[11px]">
-          {/* Left Column: Load & Audition Samples */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-emerald-400 mr-1">
-              Load &amp; Audition:
-            </span>
+        {/* FLOATING POPOVER: 2-Column MIDI Samples & Downbeat Alignment Strip (Never shifts Grand Staff vertically) */}
+        {showMidiSamplesDrawer && (
+          <div
+            data-testid="midi-samples-floating-popover"
+            className="absolute left-2 right-2 top-full mt-1.5 z-40 p-3 rounded-xl bg-slate-950/98 backdrop-blur-md border border-emerald-500/50 shadow-2xl grid grid-cols-1 xl:grid-cols-2 gap-2.5 items-center font-mono text-[11px]"
+          >
+            {/* Left Column: Load & Audition Samples */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-emerald-400 mr-1">
+                Load &amp; Audition:
+              </span>
             <button
               type="button"
               onClick={() => midiFileInputRef.current?.click()}
@@ -3272,10 +3274,18 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               >
                 🎯 Set Beat as Bar 1
               </button>
+              <button
+                type="button"
+                onClick={() => setShowMidiSamplesDrawer(false)}
+                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-300 font-bold text-[10px] cursor-pointer ml-auto"
+              >
+                ✕ Close
+              </button>
             </div>
           )}
         </div>
       )}
+      </div>
 
       {/* TIER 3 — UNIFIED SYNCHRONIZED SCORE CANVAS (Single 40px Header + Grand Staff + Tablature Matrix + Docked Voice Inspector) */}
       <div className="rounded-xl border border-slate-800 bg-slate-950 overflow-hidden shadow-lg">
@@ -3629,12 +3639,18 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             )}
           </div>
 
-          <span className="text-[10px] text-slate-400 hidden xl:inline shrink-0">
-            Keys: <strong className="text-slate-300">0–24</strong> Fret ·{' '}
-            <strong className="text-slate-300">P/A/B</strong> Pull ·{' '}
-            <strong className="text-slate-300">/ ^ T</strong> Artic ·{' '}
-            <strong className="text-slate-300">⌫</strong> Clear
-          </span>
+          <details className="relative shrink-0 hidden sm:block">
+            <summary className="list-none px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-mono font-bold text-slate-300 cursor-pointer select-none">
+              ⌨ Keys ▾
+            </summary>
+            <div className="absolute right-0 bottom-full mb-1.5 w-64 p-2.5 rounded-lg bg-slate-950 border border-slate-700 shadow-2xl text-[10.5px] font-mono text-slate-300 z-40 space-y-1">
+              <div className="font-bold text-amber-300 uppercase text-[10px]">Tab Matrix Shortcuts</div>
+              <div><strong className="text-white">0–24</strong> Type Fret Number</div>
+              <div><strong className="text-white">P / A / B / C</strong> Toggle Pedal/Lever Pull</div>
+              <div><strong className="text-white">/ ^ T</strong> Cycle Slide, Bend, Tie</div>
+              <div><strong className="text-white">⌫ / Del</strong> Clear Selected Cell</div>
+            </div>
+          </details>
         </div>
       </div>
     </div>

@@ -19,11 +19,12 @@ import {
 } from '../../utils/chartStudioEngine';
 import { soundEngine } from '../../services/soundEngine';
 import { VerticalGripSlice } from '../VerticalGripSlice';
-import { ModularSection, ModuleLayoutToolbar, useModuleLayout } from '../ModularSection';
+import { ModularSection, useModuleLayout } from '../ModularSection';
 import {
   analyzeGripChordCandidates,
   applyGripChordOptionToSlotAndGrip
 } from '../../utils/workspaceUxEngine';
+import { showStudioToast } from '../../utils/studioToast';
 
 const DEFAULT_SEQ_MODULES = [
   {
@@ -31,7 +32,6 @@ const DEFAULT_SEQ_MODULES = [
     defaultCollapsed: typeof window !== 'undefined' && window.innerWidth < 768
   },
   { id: 'chord_slots', defaultCollapsed: false },
-  { id: 'voice_leading_path', defaultCollapsed: false },
   { id: 'cadence_assistant', defaultCollapsed: true }
 ];
 
@@ -105,6 +105,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
   const [internalFocusedSlotIdx, setInternalFocusedSlotIdx] = React.useState<number | null>(0);
   const [mutedSlotSet, setMutedSlotSet] = React.useState<Set<number>>(new Set());
   const [soloSlotSet, setSoloSlotSet] = React.useState<Set<number>>(new Set());
+  const [editingSlotPopoverIdx, setEditingSlotPopoverIdx] = React.useState<number | null>(null);
 
   const toggleSlotMute = (idx: number) => {
     setMutedSlotSet(prev => {
@@ -288,8 +289,22 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
     onSlotsChange(nextSlots);
   };
 
-  const layout = useModuleLayout('progression_lab_v2', DEFAULT_SEQ_MODULES);
+  const layout = useModuleLayout('progression_lab_v3', DEFAULT_SEQ_MODULES);
   const safeFocusIdx = focusedSlotIdx !== null && focusedSlotIdx < slots.length ? focusedSlotIdx : Math.max(0, slots.length - 1);
+
+  const handlePresetSelectWithCollapse = (presetKey: string) => {
+    handlePresetSelect(presetKey);
+    if (presetKey) {
+      layout.setModuleCollapsed('presets_and_parser', true);
+    }
+  };
+
+  const handleParseChartWithCollapse = () => {
+    handleParseChart();
+    if (chartInput.trim().length > 0) {
+      layout.setModuleCollapsed('presets_and_parser', true);
+    }
+  };
 
   const renderModule = (modId: string, modIdx: number) => {
     const commonProps = {
@@ -316,11 +331,22 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
     };
 
     if (modId === 'presets_and_parser') {
+      const zoneLabel =
+        anchorZone === 'any'
+          ? 'Entire Neck'
+          : anchorZone === 'locked'
+          ? `Fret ${highlightedFret} (±2f)`
+          : `Frets ${anchorZone}`;
+      const voicingLabel =
+        VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId]?.shortBadge ||
+        (grabFilter === '4' ? '4-Note' : grabFilter === '3' ? '3-Note' : 'All Grips');
+
       return (
         <ModularSection
           key={modId}
           {...commonProps}
-          title="Preset, Fret Zone & Quick Chart"
+          title="⚙ Setup & Quick Chart Parser"
+          badge={`Zone: ${zoneLabel} · Voicing: ${voicingLabel}`}
           accentColor="sky"
         >
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 p-3 console-well text-xs">
@@ -330,7 +356,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               </label>
               <select
                 defaultValue=""
-                onChange={e => handlePresetSelect(e.target.value)}
+                onChange={e => handlePresetSelectWithCollapse(e.target.value)}
                 title="Load a classic country, Western swing, jazz, or pedal-pivot progression in your active key"
                 className="w-full p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono"
               >
@@ -373,9 +399,19 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                   id="selectVoicingType"
                   data-testid="progression-select-voicing-type"
                   value={grabFilter}
-                  onChange={e => onGrabFilterChange(e.target.value)}
-                  title="Filter each progression step across all 14 pedal steel voicing architectures (Full Grips, Triad Pockets, Drop-2/Drop-3, Shells, Fourths/Clusters, or Upper-Structure Triads)"
-                  className="flex-1 min-w-[180px] p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono text-xs"
+                  onChange={e => {
+                    const nextV = e.target.value;
+                    onGrabFilterChange(nextV);
+                    const spec = VOICING_TYPE_CATALOG[nextV as VoicingTypeId];
+                    if (spec && nextV !== 'all') {
+                      showStudioToast(
+                        `Voicing: ${spec.shortBadge} — Formula: ${spec.formula} (${spec.description})`,
+                        { icon: '🎛', durationMs: 3800 }
+                      );
+                    }
+                  }}
+                  title="Filter each progression step across all 14 pedal steel voicing architectures"
+                  className="flex-1 min-w-[160px] p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono text-xs"
                 >
                   {VOICING_CATEGORY_GROUPS.map(group => (
                     <optgroup key={group.category} label={group.category}>
@@ -391,6 +427,16 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                     <option value="3">3-Note Triads/Shells (Any)</option>
                   </optgroup>
                 </select>
+                {VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId] && grabFilter !== 'all' && (
+                  <span
+                    data-testid="progression-voicing-spec-badge"
+                    title={`${VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].shortBadge} [${VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].formula}]: ${VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].description}`}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-950/70 border border-indigo-500/40 text-[10px] font-mono font-bold text-amber-300 cursor-help"
+                  >
+                    <span>{VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].shortBadge}</span>
+                    <span className="text-indigo-300">ⓘ</span>
+                  </span>
+                )}
                 <label
                   className="flex items-center gap-1.5 cursor-pointer select-none text-xs text-slate-300"
                   title="Automatically mark common-tone strings as tied or pedal-bent when exporting to the Tab Writer"
@@ -404,22 +450,6 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                   <span className="font-semibold text-amber-300">Auto-Tie in Tab</span>
                 </label>
               </div>
-              {VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId] && grabFilter !== 'all' && (
-                <div
-                  data-testid="progression-voicing-spec-badge"
-                  className="px-2 py-1 rounded bg-indigo-950/60 border border-indigo-500/40 text-[10.5px] font-mono text-indigo-200 flex flex-wrap items-center gap-1.5"
-                >
-                  <span className="font-extrabold text-amber-300">
-                    {VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].shortBadge}
-                  </span>
-                  <span className="text-indigo-300 font-bold">
-                    [{VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].formula}]
-                  </span>
-                  <span className="text-slate-300">
-                    {VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].description}
-                  </span>
-                </div>
-              )}
             </div>
           </div>
 
@@ -435,14 +465,14 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               value={chartInput}
               onChange={e => setChartInput(e.target.value)}
               onKeyDown={e => {
-                if (e.key === 'Enter') handleParseChart();
+                if (e.key === 'Enter') handleParseChartWithCollapse();
               }}
               placeholder="e.g. 1 6m 2m7 57 or Gmaj7"
-              className="flex-1 min-w-[240px] p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono"
+              className="flex-1 min-w-[200px] p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono"
             />
             <button
               type="button"
-              onClick={handleParseChart}
+              onClick={handleParseChartWithCollapse}
               title="Parse the entered chord or Nashville Number sequence into progression slots"
               className="px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 font-bold text-white cursor-pointer"
             >
@@ -477,8 +507,16 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
         <ModularSection
           key={modId}
           {...commonProps}
-          title={`Chord Progression Slots (${slots.length})`}
-          accentColor="amber"
+          title={`Unified Progression & Voice-Leading Strip (${slots.length})`}
+          accentColor="emerald"
+          badge={
+            <span
+              className="text-[11px] font-mono text-emerald-400 tabular-nums px-2 py-0.5 rounded bg-emerald-950/30 border border-emerald-500/30"
+              title="Voice-leading efficiency summary: average tone-bar movement per chord change and total common tones retained"
+            >
+              Avg Travel: {(totalFretMovement / Math.max(1, computedPath.length - 1)).toFixed(1)}f/change · {totalCommonTones} Common
+            </span>
+          }
           rightControls={
             <button
               type="button"
@@ -492,11 +530,11 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-mono font-bold text-sky-300 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Add Chord Slot</span>
+              <span>Add Step</span>
             </button>
           }
         >
-          {/* Mobile Horizontal Scrollable Chord Timeline + Shared Active Step Editor (< 768px) */}
+          {/* Mobile Horizontal Scrollable Chord Timeline + On-Demand Active Step Editor (< 768px) */}
           <div className="md:hidden space-y-2.5 mb-2" data-testid="mobile-progression-timeline-section">
             <div
               data-testid="mobile-progression-timeline"
@@ -556,7 +594,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-extrabold text-amber-300">
-                    Editing Step #{safeFocusIdx + 1} of {slots.length}
+                    Step #{safeFocusIdx + 1} of {slots.length}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
@@ -674,15 +712,25 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
             )}
           </div>
 
-          <div className="hidden md:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2">
+          {/* Unified Interactive Progression Strip (Combines Step Chord Header + Voice-Leading Grip Slice + On-Demand Popover Chord Editor) */}
+          <div className="flex overflow-x-auto md:flex-wrap gap-3 items-start snap-x snap-mandatory studio-scroll pb-1">
             {slots.map((slot, idx) => {
               const c = new Chord(slot.root, slot.type, slot.bass);
               const displayChordName = slot.customChordLabel || c.name;
               const isPlayingSlot = activeStepIdx === idx;
               const isFocusedSlot = safeFocusIdx === idx;
+              const isEditingThisSlot = editingSlotPopoverIdx === idx;
               const nns = chordSlotToNnsItem(slot, rootKey || 'C');
               const degMeta = getChromaticDegreeMeta(nns.degree, nns.quality);
-              const activeStepGrip = slot.lockedGrip || computedPath[idx];
+              const stepGrip = computedPath[idx];
+              const activeStepGrip = slot.lockedGrip || stepGrip;
+              const tr = stepGrip?.transition;
+              let transColor = 'text-sky-400';
+              if (tr) {
+                if (tr.absFretDelta === 0) transColor = 'text-emerald-400';
+                else if (tr.absFretDelta > 2) transColor = 'text-amber-400';
+              }
+
               const gripCandidates = activeStepGrip
                 ? analyzeGripChordCandidates({
                     grip: activeStepGrip,
@@ -716,23 +764,21 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                   data-slot-card={idx}
                   onClick={() => {
                     setFocusedSlotIdx(idx);
-                    const st = computedPath[idx];
-                    if (st && !isMutedSlot) {
+                    if (stepGrip && !isMutedSlot) {
                       soundEngine.init();
-                      onSelectGrip(st);
+                      onSelectGrip(stepGrip);
                     }
                   }}
-                  title={`Click card to focus Step #${idx + 1} (${displayChordName}) in Cadence Assistant & audition grip`}
-                  className={`p-2.5 rounded-lg border transition-all space-y-1.5 cursor-pointer relative ${
+                  className={`flex flex-col gap-1.5 p-2 rounded-xl border transition-all cursor-pointer relative min-w-[164px] ${
                     isMutedSlot ? 'opacity-45' : ''
                   } ${
                     isPlaying && isPlayingSlot
-                      ? 'bg-emerald-950/60 border-emerald-300 ring-2 ring-emerald-300 shadow-[0_0_18px_rgba(16,185,129,0.45)] scale-[1.02]'
+                      ? 'bg-emerald-950/60 border-emerald-300 ring-2 ring-emerald-300 shadow-[0_0_18px_rgba(16,185,129,0.45)]'
                       : isPlayingSlot
-                      ? 'bg-emerald-950/40 border-emerald-400 ring-1 ring-emerald-400'
+                      ? 'bg-emerald-950/35 border-emerald-400'
                       : isFocusedSlot
-                      ? 'bg-amber-950/25 border-amber-400 ring-1 ring-amber-400/70'
-                      : 'bg-slate-950 border-slate-800 hover:border-sky-500/60'
+                      ? 'bg-amber-950/20 border-amber-400/80'
+                      : 'bg-slate-950/95 border-slate-800 hover:border-sky-500/60'
                   }`}
                 >
                   {isPlaying && isPlayingSlot && (
@@ -740,11 +786,13 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                       data-testid={`slot-now-playing-badge-${idx}`}
                       className="px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-mono font-extrabold text-[9.5px] uppercase tracking-wider flex items-center justify-between"
                     >
-                      <span>● NOW PLAYING ON NECK</span>
+                      <span>● NOW PLAYING</span>
                       <span>F{activeStepGrip?.fret ?? 0}</span>
                     </div>
                   )}
-                  <div className="flex items-center justify-between gap-1">
+
+                  {/* Row 1: Step & Chord Header + Quick Actions */}
+                  <div className="flex items-center justify-between gap-1.5">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
                         style={{ backgroundColor: degMeta.colorHex }}
@@ -753,14 +801,38 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                       >
                         {nns.degree}{nns.quality}
                       </span>
-                      <span
+                      <button
+                        type="button"
                         data-testid={`slot-chord-title-${idx}`}
-                        className="text-xs font-bold font-mono text-amber-400 hover:underline truncate"
+                        onClick={e => {
+                          e.stopPropagation();
+                          setFocusedSlotIdx(idx);
+                          setEditingSlotPopoverIdx(prev => (prev === idx ? null : idx));
+                        }}
+                        title="Click to edit chord Root, Quality, Slash Bass, or Harmonic Function"
+                        className="text-xs font-bold font-mono text-amber-300 hover:text-amber-200 hover:underline truncate cursor-pointer text-left"
                       >
                         {idx + 1}. {displayChordName}
-                      </span>
+                      </button>
                     </div>
+
                     <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        data-testid={`slot-edit-btn-${idx}`}
+                        onClick={() => {
+                          setFocusedSlotIdx(idx);
+                          setEditingSlotPopoverIdx(prev => (prev === idx ? null : idx));
+                        }}
+                        title="Edit Step Chord (Root, Quality, Slash Bass, Mute/Solo)"
+                        className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold border cursor-pointer ${
+                          isEditingThisSlot
+                            ? 'bg-sky-600 border-sky-300 text-white'
+                            : 'bg-slate-900 border-slate-700 text-sky-300 hover:text-white'
+                        }`}
+                      >
+                        ✎ Edit
+                      </button>
                       <button
                         type="button"
                         data-testid={`slot-mute-btn-${idx}`}
@@ -778,7 +850,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                         type="button"
                         data-testid={`slot-solo-btn-${idx}`}
                         onClick={() => toggleSlotSolo(idx)}
-                        title={isSoloSlot ? 'Unsolo this chord slot' : 'Solo this chord slot (isolate transition)'}
+                        title={isSoloSlot ? 'Unsolo this chord slot' : 'Solo this chord slot'}
                         className={`px-1 py-0.2 rounded text-[9.5px] font-mono font-extrabold border cursor-pointer ${
                           isSoloSlot
                             ? 'bg-amber-400 border-amber-200 text-slate-950'
@@ -787,307 +859,38 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                       >
                         S
                       </button>
-                      {idx > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = [...slots];
-                            const tmp = next[idx - 1];
-                            next[idx - 1] = next[idx];
-                            next[idx] = tmp;
-                            onSlotsChange(next);
-                            setFocusedSlotIdx(idx - 1);
-                          }}
-                          title="Move chord slot left"
-                          className="text-[10px] text-slate-500 hover:text-white px-0.5 cursor-pointer"
-                        >
-                          ◀
-                        </button>
-                      )}
-                      {idx < slots.length - 1 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = [...slots];
-                            const tmp = next[idx + 1];
-                            next[idx + 1] = next[idx];
-                            next[idx] = tmp;
-                            onSlotsChange(next);
-                            setFocusedSlotIdx(idx + 1);
-                          }}
-                          title="Move chord slot right"
-                          className="text-[10px] text-slate-500 hover:text-white px-0.5 cursor-pointer"
-                        >
-                          ▶
-                        </button>
-                      )}
-                      {slots.length > 2 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = [...slots];
-                            next.splice(idx, 1);
-                            onSlotsChange(next);
-                          }}
-                          title="Remove this chord slot"
-                          aria-label="Remove chord slot"
-                          className="p-0.5 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      )}
                     </div>
                   </div>
 
-                  {/* Grip Lab Chord & Implied Function Selector */}
-                  {gripCandidates.length > 0 && activeStepGrip && (
-                    <div onClick={e => e.stopPropagation()}>
-                      <label className="block text-[9.5px] font-mono uppercase tracking-wider text-cyan-400/90 mb-0.5">
-                        Voicing Chord / Implied Function
-                      </label>
-                      <select
-                        data-testid={`slot-chord-function-select-${idx}`}
-                        value={selectedCandId}
-                        onChange={e => {
-                          const chosen = gripCandidates.find(opt => opt.id === e.target.value);
-                          if (!chosen) return;
-                          const { nextSlot, nextGrip } = applyGripChordOptionToSlotAndGrip({
-                            slot,
-                            grip: activeStepGrip,
-                            option: chosen,
-                            psg
-                          });
-                          const next = [...slots];
-                          next[idx] = nextSlot;
-                          onSlotsChange(next);
-                          setFocusedSlotIdx(idx);
-                          onSelectGrip(nextGrip);
-                        }}
-                        title="Select the direct chord or implied rootless harmonic function for this slot's voicing (powered by the Grip Lab harmonic analyzer)"
-                        className="w-full p-1 rounded bg-slate-900/95 border border-cyan-500/40 text-[10.5px] text-cyan-200 font-mono"
-                      >
-                        <optgroup label="Direct Chord & Inversion Matches">
-                          {gripCandidates
-                            .filter(opt => opt.kind === 'direct')
-                            .map(opt => (
-                              <option key={opt.id} value={opt.id}>
-                                {opt.dropdownLabel}
-                              </option>
-                            ))}
-                        </optgroup>
-                        {gripCandidates.some(opt => opt.kind === 'implied') && (
-                          <optgroup label="Implied / Rootless Matches (Grip Lab)">
-                            {gripCandidates
-                              .filter(opt => opt.kind === 'implied')
-                              .map(opt => (
-                                <option key={opt.id} value={opt.id}>
-                                  {opt.dropdownLabel}
-                                </option>
-                              ))}
-                          </optgroup>
-                        )}
-                      </select>
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-2 gap-1" onClick={e => e.stopPropagation()}>
-                    <select
-                      value={slot.root}
-                      onChange={e => {
-                        const next = [...slots];
-                        next[idx] = {
-                          ...next[idx],
-                          root: e.target.value,
-                          customChordLabel: undefined,
-                          lockedGrip: undefined
-                        };
-                        onSlotsChange(next);
-                        setFocusedSlotIdx(idx);
-                      }}
-                      title={`Change Root Note for Step ${idx + 1}`}
-                      className="p-1 rounded bg-slate-900 border border-slate-700 text-xs text-white font-mono"
-                    >
-                      {getChromaticScaleForKey(rootKey).map(r => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={slot.type}
-                      onChange={e => {
-                        const next = [...slots];
-                        next[idx] = {
-                          ...next[idx],
-                          type: e.target.value,
-                          customChordLabel: undefined,
-                          lockedGrip: undefined
-                        };
-                        onSlotsChange(next);
-                        setFocusedSlotIdx(idx);
-                      }}
-                      title={`Change Chord Quality for Step ${idx + 1}`}
-                      className="p-1 rounded bg-slate-900 border border-slate-700 text-xs text-white font-mono"
-                    >
-                      {[
-                        'M', 'm', '6', 'm6', '6/9', 'm6/9', 'aug', 'dim', 'dom7', 'M7', 'm7',
-                        'm7b5', 'dim7', 'm(maj7)', '7sus4', 'dom9', 'maj9', 'm9', 'm11', 'dom13',
-                        'maj13', 'm13', '13sus4', 'maj7s11', 'maj7s5', '7b5', '7s5', '7b9', '7s9', '7s11', '7alt'
-                      ].map(q => (
-                        <option key={q} value={q}>
-                          {q}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div onClick={e => e.stopPropagation()}>
-                    <select
-                      value={slot.bass}
-                      onChange={e => {
-                        const next = [...slots];
-                        next[idx] = {
-                          ...next[idx],
-                          bass: e.target.value,
-                          customChordLabel: undefined,
-                          lockedGrip: undefined
-                        };
-                        onSlotsChange(next);
-                        setFocusedSlotIdx(idx);
-                      }}
-                      title={`Change Bass Inversion or Slash Bass Note for Step ${idx + 1}`}
-                      className="w-full p-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-amber-300 font-mono"
-                    >
-                      <option value="any">Any Bass</option>
-                      <option value="R">Root Pos</option>
-                      <option value="3">1st Inv (3rd)</option>
-                      <option value="5">2nd Inv (5th)</option>
-                      <option value="7">3rd Inv (7th)</option>
-                      {getChromaticScaleForKey(rootKey).map(n => (
-                        <option key={n} value={`note:${n}`}>
-                          /{n} Bass
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  {slot.lockedGrip && (
-                    <div
-                      onClick={e => e.stopPropagation()}
-                      className="flex items-center justify-between gap-1 px-1.5 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/40 text-[10px] font-mono text-cyan-300"
-                      title="This slot is pinned to the exact voicing transported or edited on the Fretboard"
-                    >
-                      <span className="truncate font-semibold">
-                        Pinned F{slot.lockedGrip.fret} · {slot.lockedGrip.mechLabel}
+                  {/* Row 2: Voice-Leading Travel & Candidate Override */}
+                  {stepGrip && (
+                    <div className="flex items-center justify-between gap-1 text-[10.5px] font-mono tabular-nums px-0.5">
+                      <span className={`font-bold ${transColor}`}>
+                        F{stepGrip.fret} · {stepGrip.mechLabel || 'Open'} ·{' '}
+                        {idx === 0
+                          ? 'Anchor'
+                          : tr?.absFretDelta === 0
+                          ? 'Pivot (0f)'
+                          : `${tr && tr.fretDelta > 0 ? `+${tr.fretDelta}` : tr?.fretDelta}f`}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = [...slots];
-                          next[idx] = { ...next[idx], lockedGrip: undefined, customChordLabel: undefined };
-                          onSlotsChange(next);
-                        }}
-                        title="Unpin voicing so solver can explore other frets"
-                        className="text-slate-400 hover:text-white px-1 cursor-pointer"
-                      >
-                        ×
-                      </button>
+                      <span className="text-slate-400 text-[9.5px]">
+                        {idx === 0
+                          ? degMeta.romanLabel
+                          : tr?.sameStringTones
+                          ? `${tr.sameStringTones} Tied`
+                          : `${tr?.commonTones || 0} Com`}
+                      </span>
                     </div>
                   )}
-                  <div className="flex items-center justify-between text-[9.5px] font-mono text-slate-400 pt-0.5 border-t border-slate-900">
-                    <span className="text-sky-300 font-bold">{degMeta.romanLabel}</span>
-                    <span
-                      className={`px-1 rounded transition-colors ${
-                        isFocusedSlot
-                          ? 'bg-amber-500/20 text-amber-300 font-bold'
-                          : 'text-slate-400'
-                      }`}
-                    >
-                      {isFocusedSlot ? `Focused · ${degMeta.functionalRole}` : degMeta.functionalRole}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </ModularSection>
-      );
-    }
 
-    if (modId === 'voice_leading_path') {
-      return (
-        <ModularSection
-          key={modId}
-          {...commonProps}
-          title="Voice-Leading Path"
-          accentColor="emerald"
-          badge={
-            <span
-              className="text-[11px] font-mono text-emerald-400 tabular-nums px-2 py-0.5 rounded bg-emerald-950/30 border border-emerald-500/30"
-              title="Voice-leading efficiency summary: average tone-bar movement per chord change and total common tones retained"
-            >
-              Avg Travel: {(totalFretMovement / Math.max(1, computedPath.length - 1)).toFixed(1)}f/change · {totalCommonTones} Common Tones
-            </span>
-          }
-        >
-          <div className="flex overflow-x-auto md:flex-wrap gap-3 items-start snap-x snap-mandatory studio-scroll pb-1">
-            {computedPath.map((stepGrip, stepIdx) => {
-              const isPlayingCard = activeStepIdx === stepIdx;
-              const isFocusedCard = safeFocusIdx === stepIdx;
-              const tr = stepGrip.transition;
-              let transColor = 'text-sky-400';
-              if (tr) {
-                if (tr.absFretDelta === 0) transColor = 'text-emerald-400';
-                else if (tr.absFretDelta > 2) transColor = 'text-amber-400';
-              }
-
-              return (
-                <div
-                  key={stepIdx}
-                  onClick={() => {
-                    setFocusedSlotIdx(stepIdx);
-                    soundEngine.init();
-                    onSelectGrip(stepGrip);
-                  }}
-                  className={`flex flex-col gap-1.5 p-2 rounded-xl border transition-colors cursor-pointer ${
-                    isPlayingCard
-                      ? 'bg-emerald-950/35 border-emerald-400 shadow-md shadow-emerald-950/50'
-                      : isFocusedCard
-                      ? 'bg-amber-950/20 border-amber-400/70'
-                      : 'bg-slate-950/90 border-slate-800 hover:border-slate-700'
-                  }`}
-                >
-                  <div
-                    className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums px-1"
-                    title={
-                      stepIdx === 0
-                        ? `Step 1 Starting Anchor Position at Fret ${stepGrip.fret}`
-                        : `Bar moves ${tr?.fretDelta || 0} frets with ${tr?.commonTones || 0} common tones (${tr?.sameStringTones || 0} on same string)`
-                    }
-                  >
-                    <span className={`font-bold ${transColor}`}>
-                      #{stepIdx + 1} ·{' '}
-                      {stepIdx === 0
-                        ? 'Anchor'
-                        : tr?.absFretDelta === 0
-                        ? 'Pivot (0f)'
-                        : `Slide ${tr && tr.fretDelta > 0 ? `+${tr.fretDelta}` : tr?.fretDelta}f`}
-                    </span>
-                    <span className="text-slate-400">
-                      {stepIdx === 0
-                        ? `F${stepGrip.fret}`
-                        : tr?.sameStringTones
-                        ? `${tr.sameStringTones} Tied`
-                        : `${tr?.commonTones || 0} Common`}
-                    </span>
-                  </div>
-
-                  {stepGrip.allCandidates && stepGrip.allCandidates.length > 1 && (
+                  {stepGrip?.allCandidates && stepGrip.allCandidates.length > 1 && (
                     <select
+                      aria-label={`Alt Grip Step ${idx + 1}`}
                       value={stepGrip.candidateIdx}
                       onClick={e => e.stopPropagation()}
                       onChange={e => {
                         const cIdx = parseInt(e.target.value, 10);
-                        setStepOverrides({ ...stepOverrides, [stepIdx]: cIdx });
+                        setStepOverrides({ ...stepOverrides, [idx]: cIdx });
                         const chosenCand = stepGrip.allCandidates?.[cIdx];
                         if (chosenCand) {
                           soundEngine.init();
@@ -1099,62 +902,279 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                     >
                       {stepGrip.allCandidates.map((cand, cIdx) => (
                         <option key={cIdx} value={cIdx}>
-                          Fret {cand.fret} · {cand.mechLabel}
+                          ⇄ F{cand.fret} · {cand.mechLabel}
                         </option>
                       ))}
                     </select>
                   )}
 
-                  {(() => {
-                    const stepSlot = slots[stepIdx] || {
-                      root: stepGrip.chord.rootName,
-                      type: stepGrip.chord.type,
-                      bass: stepGrip.chord.bassFilter || 'any'
-                    };
-                    const stepNns = chordSlotToNnsItem(stepSlot, rootKey || 'C');
-                    const stepDegMeta = getChromaticDegreeMeta(stepNns.degree, stepNns.quality);
-                    return (
-                      <VerticalGripSlice
-                        fret={stepGrip.fret}
-                        isSlant={stepGrip.isSlant}
-                        maxFret={stepGrip.maxFret}
-                        mechs={stepGrip.mechList || []}
-                        strings={stepGrip.strings || []}
-                        stringFrets={stepGrip.stringFrets}
-                        totalStrings={psg.notes.length}
-                        psg={psg}
-                        notesData={stepGrip.notesData}
-                        bassStringIdx={stepGrip.bassStringIdx}
-                        markerStyle={markerStyle}
-                        compact={false}
-                        isSelected={isPlayingCard || isFocusedCard}
-                        label={stepGrip.chord.name}
-                        badgeTitle={stepGrip.voicingBadgeLabel || stepGrip.polychordLabel}
-                        nnsBadge={stepDegMeta.romanLabel}
-                        nnsColorHex={stepDegMeta.colorHex}
-                        onSelect={() => {
-                          setFocusedSlotIdx(stepIdx);
-                          soundEngine.init();
-                          onSelectGrip(stepGrip);
+                  {/* On-Demand Popover / Inline Chord Editor (Opens when clicking [✎ Edit] or Chord Symbol) */}
+                  {isEditingThisSlot && (
+                    <div
+                      data-testid={`slot-chord-editor-popover-${idx}`}
+                      onClick={e => e.stopPropagation()}
+                      className="p-2 rounded-lg bg-slate-900/98 border border-sky-500/50 space-y-1.5 font-mono text-xs shadow-xl"
+                    >
+                      <div className="flex items-center justify-between text-[10px] text-sky-300 font-bold pb-1 border-b border-slate-800">
+                        <span>Edit Step #{idx + 1}</span>
+                        <div className="flex items-center gap-1">
+                          {idx > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = [...slots];
+                                const tmp = next[idx - 1];
+                                next[idx - 1] = next[idx];
+                                next[idx] = tmp;
+                                onSlotsChange(next);
+                                setFocusedSlotIdx(idx - 1);
+                                setEditingSlotPopoverIdx(idx - 1);
+                              }}
+                              title="Move step left"
+                              className="px-1 rounded bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+                            >
+                              ◀
+                            </button>
+                          )}
+                          {idx < slots.length - 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = [...slots];
+                                const tmp = next[idx + 1];
+                                next[idx + 1] = next[idx];
+                                next[idx] = tmp;
+                                onSlotsChange(next);
+                                setFocusedSlotIdx(idx + 1);
+                                setEditingSlotPopoverIdx(idx + 1);
+                              }}
+                              title="Move step right"
+                              className="px-1 rounded bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
+                            >
+                              ▶
+                            </button>
+                          )}
+                          {slots.length > 2 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = [...slots];
+                                next.splice(idx, 1);
+                                onSlotsChange(next);
+                                setEditingSlotPopoverIdx(null);
+                              }}
+                              title="Remove this chord slot"
+                              aria-label="Remove chord slot"
+                              className="p-0.5 rounded text-rose-400 hover:bg-rose-950/50 cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setEditingSlotPopoverIdx(null)}
+                            className="px-1 text-slate-400 hover:text-white cursor-pointer"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+
+                      {gripCandidates.length > 0 && activeStepGrip && (
+                        <div>
+                          <label className="block text-[9px] uppercase tracking-wider text-cyan-400 mb-0.5">
+                            Voicing Function
+                          </label>
+                          <select
+                            data-testid={`slot-chord-function-select-${idx}`}
+                            value={selectedCandId}
+                            onChange={e => {
+                              const chosen = gripCandidates.find(opt => opt.id === e.target.value);
+                              if (!chosen) return;
+                              const { nextSlot, nextGrip } = applyGripChordOptionToSlotAndGrip({
+                                slot,
+                                grip: activeStepGrip,
+                                option: chosen,
+                                psg
+                              });
+                              const next = [...slots];
+                              next[idx] = nextSlot;
+                              onSlotsChange(next);
+                              setFocusedSlotIdx(idx);
+                              onSelectGrip(nextGrip);
+                            }}
+                            className="w-full p-1 rounded bg-slate-950 border border-cyan-500/40 text-[10px] text-cyan-200 font-mono"
+                          >
+                            <optgroup label="Direct Matches">
+                              {gripCandidates
+                                .filter(opt => opt.kind === 'direct')
+                                .map(opt => (
+                                  <option key={opt.id} value={opt.id}>
+                                    {opt.dropdownLabel}
+                                  </option>
+                                ))}
+                            </optgroup>
+                            {gripCandidates.some(opt => opt.kind === 'implied') && (
+                              <optgroup label="Implied / Rootless Matches">
+                                {gripCandidates
+                                  .filter(opt => opt.kind === 'implied')
+                                  .map(opt => (
+                                    <option key={opt.id} value={opt.id}>
+                                      {opt.dropdownLabel}
+                                    </option>
+                                  ))}
+                              </optgroup>
+                            )}
+                          </select>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-1">
+                        <select
+                          value={slot.root}
+                          onChange={e => {
+                            const next = [...slots];
+                            next[idx] = {
+                              ...next[idx],
+                              root: e.target.value,
+                              customChordLabel: undefined,
+                              lockedGrip: undefined
+                            };
+                            onSlotsChange(next);
+                            setFocusedSlotIdx(idx);
+                          }}
+                          title={`Change Root Note for Step ${idx + 1}`}
+                          className="p-1 rounded bg-slate-950 border border-slate-700 text-xs text-white font-mono"
+                        >
+                          {getChromaticScaleForKey(rootKey).map(r => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={slot.type}
+                          onChange={e => {
+                            const next = [...slots];
+                            next[idx] = {
+                              ...next[idx],
+                              type: e.target.value,
+                              customChordLabel: undefined,
+                              lockedGrip: undefined
+                            };
+                            onSlotsChange(next);
+                            setFocusedSlotIdx(idx);
+                          }}
+                          title={`Change Chord Quality for Step ${idx + 1}`}
+                          className="p-1 rounded bg-slate-950 border border-slate-700 text-xs text-white font-mono"
+                        >
+                          {[
+                            'M', 'm', '6', 'm6', '6/9', 'm6/9', 'aug', 'dim', 'dom7', 'M7', 'm7',
+                            'm7b5', 'dim7', 'm(maj7)', '7sus4', 'dom9', 'maj9', 'm9', 'm11', 'dom13',
+                            'maj13', 'm13', '13sus4', 'maj7s11', 'maj7s5', '7b5', '7s5', '7b9', '7s9', '7s11', '7alt'
+                          ].map(q => (
+                            <option key={q} value={q}>
+                              {q}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <select
+                        value={slot.bass}
+                        onChange={e => {
+                          const next = [...slots];
+                          next[idx] = {
+                            ...next[idx],
+                            bass: e.target.value,
+                            customChordLabel: undefined,
+                            lockedGrip: undefined
+                          };
+                          onSlotsChange(next);
+                          setFocusedSlotIdx(idx);
                         }}
-                        onStrum={() => {
-                          setFocusedSlotIdx(stepIdx);
-                          soundEngine.init();
-                          onSelectGrip(stepGrip);
+                        title={`Change Bass Inversion or Slash Bass Note for Step ${idx + 1}`}
+                        className="w-full p-1 rounded bg-slate-950 border border-slate-700 text-[11px] text-amber-300 font-mono"
+                      >
+                        <option value="any">Any Bass</option>
+                        <option value="R">Root Pos</option>
+                        <option value="3">1st Inv (3rd)</option>
+                        <option value="5">2nd Inv (5th)</option>
+                        <option value="7">3rd Inv (7th)</option>
+                        {getChromaticScaleForKey(rootKey).map(n => (
+                          <option key={n} value={`note:${n}`}>
+                            /{n} Bass
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {slot.lockedGrip && (
+                    <div
+                      onClick={e => e.stopPropagation()}
+                      className="flex items-center justify-between gap-1 px-1.5 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/40 text-[10px] font-mono text-cyan-300"
+                    >
+                      <span className="truncate font-semibold">
+                        📌 Pinned F{slot.lockedGrip.fret} · {slot.lockedGrip.mechLabel}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = [...slots];
+                          next[idx] = { ...next[idx], lockedGrip: undefined, customChordLabel: undefined };
+                          onSlotsChange(next);
                         }}
-                        onStampToTab={
-                          onStampGripToTab
-                            ? () => onStampGripToTab(stepGrip, stepGrip.chord.name)
-                            : undefined
-                        }
-                        onStampToChart={
-                          onStampGripToChart
-                            ? () => onStampGripToChart(stepGrip, stepGrip.chord.name)
-                            : undefined
-                        }
-                      />
-                    );
-                  })()}
+                        title="Unpin voicing"
+                        className="text-slate-400 hover:text-white px-1 cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Row 3: VerticalGripSlice */}
+                  {stepGrip && (
+                    <VerticalGripSlice
+                      fret={stepGrip.fret}
+                      isSlant={stepGrip.isSlant}
+                      maxFret={stepGrip.maxFret}
+                      mechs={stepGrip.mechList || []}
+                      strings={stepGrip.strings || []}
+                      stringFrets={stepGrip.stringFrets}
+                      totalStrings={psg.notes.length}
+                      psg={psg}
+                      notesData={stepGrip.notesData}
+                      bassStringIdx={stepGrip.bassStringIdx}
+                      markerStyle={markerStyle}
+                      compact={false}
+                      isSelected={isPlayingSlot || isFocusedSlot}
+                      label={displayChordName}
+                      badgeTitle={stepGrip.voicingBadgeLabel || stepGrip.polychordLabel}
+                      nnsBadge={degMeta.romanLabel}
+                      nnsColorHex={degMeta.colorHex}
+                      onSelect={() => {
+                        setFocusedSlotIdx(idx);
+                        soundEngine.init();
+                        onSelectGrip(stepGrip);
+                      }}
+                      onStrum={() => {
+                        setFocusedSlotIdx(idx);
+                        soundEngine.init();
+                        onSelectGrip(stepGrip);
+                      }}
+                      onStampToTab={
+                        onStampGripToTab
+                          ? () => onStampGripToTab(stepGrip, displayChordName)
+                          : undefined
+                      }
+                      onStampToChart={
+                        onStampGripToChart
+                          ? () => onStampGripToChart(stepGrip, displayChordName)
+                          : undefined
+                      }
+                    />
+                  )}
                 </div>
               );
             })}
@@ -1362,12 +1382,6 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
             )}
           </div>
         </div>
-
-        <ModuleLayoutToolbar
-          onExpandAll={layout.expandAll}
-          onCollapseAll={layout.collapseAll}
-          onResetLayout={layout.resetLayout}
-        />
       </div>
 
       {/* Reorderable & Collapsible Progression Lab Modules */}

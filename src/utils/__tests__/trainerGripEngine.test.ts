@@ -281,7 +281,7 @@ test('generateNameThatIntervalCandidates enforces Difficulty 1, 2, 3, 4 rules an
   for (const cand of bandContext) {
     assert.equal(cand.variant, 'band_chord');
     assert.ok(cand.bandChordSymbol && cand.bandChordRoot);
-    assert.match(cand.prompt, /If the band is playing \[/i);
+    assert.match(cand.prompt, /(?:If the band is playing|Band) \[/i);
     assert.equal(
       validateTrainerIntervalAnswer(cand.targetDisplaySymbol, cand.acceptedIdentities).isCorrect,
       true

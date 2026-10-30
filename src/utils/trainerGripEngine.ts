@@ -843,7 +843,7 @@ export function generateGripChordIdCandidates(params: {
               upperStructureName: null,
               acceptedIdentities: accepted,
               grip,
-              prompt: `Name the ${strSet.length}-String Grip at Fret ${fret} (${mechLabel} · S${strLabel})`,
+              prompt: `Name Grip: F${fret} (${mechLabel}) · S${strLabel}`,
               explanation: `Strings ${strLabel} at Fret ${fret} (${mechLabel}) on ${currentNeck.toUpperCase()} voice ${noteNamesSummary} → ${formatTrainerChordSymbol(
                 rootEntry.root,
                 qualSpec.id
@@ -975,7 +975,7 @@ export function generateGripChordIdCandidates(params: {
                   }
                 ],
                 grip,
-                prompt: `Name the Implied Chord at Fret ${fret} (${mechLabel} · S${strLabel}) over 🎸 Bass: ${bassRootNote}`,
+                prompt: `Implied Chord: F${fret} (${mechLabel}) · S${strLabel} / ${bassRootNote}`,
                 explanation: `Playing a rootless ${upperName} grip on Strings ${strLabel} (${noteNamesSummary}) over a ${bassRootNote} Bass Player Root creates ${targetSymbol}.`
               });
             }
@@ -1188,7 +1188,7 @@ export function generateViableSameFretPivotCandidates(params: {
           targetChordName: targetMatch.displayName,
           startingGrip,
           targetGrip,
-          prompt: `Pivot ${strSet.length}-Note Grip ${startMatch.displayName} → ${targetMatch.displayName} at Fret ${fret} (S${strLabel}): Select Pedals`,
+          prompt: `Pivot ${startMatch.displayName} → ${targetMatch.displayName} · F${fret} (S${strLabel})`,
           explanation: `At Fret ${fret} on Strings ${strLabel}, engaging ${cleanMech} pivots the ${strSet.length}-string ${startMatch.displayName} grip into ${targetMatch.displayName}.`,
           options: pivotOptionPool
         });
@@ -2099,7 +2099,11 @@ export function generateNameThatIntervalCandidates(params: {
                 bandChordSymbol: null,
                 bandChordRoot: null,
                 bandChordQuality: null,
-                prompt: `Name the Interval on ${currentNeck.toUpperCase()}: ${posSummary}`,
+                prompt: `Name Interval: ${
+                  fretA === fretB
+                    ? `S${sA + 1}·${sB + 1}@F${fretA}`
+                    : `S${sA + 1}@F${fretA}·S${sB + 1}@F${fretB}`
+                } (${mechLabel})`,
                 explanation: `On ${currentNeck.toUpperCase()} (${mechLabel}), String ${lowerNode.stringIdx + 1}@Fret ${lowerNode.fret} (${lowerNode.noteNameWithOctave}) to String ${upperNode.stringIdx + 1}@Fret ${upperNode.fret} (${upperNode.noteNameWithOctave}) spans ${semitones} semitone${semitones === 1 ? '' : 's'} → ${primaryIdentity.displayName}${altText}.`
               });
             }
@@ -2146,7 +2150,11 @@ export function generateNameThatIntervalCandidates(params: {
                 bandChordQuality: matchedBandQual.chordTypeKey,
                 bandChordNotesData: notesAtCenter,
                 bandChordMask: mask,
-                prompt: `If the band is playing [ ${bandChordSymbol} ], what interval is this (${posSummary})?`,
+                prompt: `Band [${bandChordSymbol}]: Interval ${
+                  fretA === fretB
+                    ? `S${sA + 1}·${sB + 1}@F${fretA}`
+                    : `S${sA + 1}@F${fretA}·S${sB + 1}@F${fretB}`
+                }?`,
                 explanation: `Over the band's [ ${bandChordSymbol} ] chord, String ${lowerNode.stringIdx + 1}@Fret ${lowerNode.fret} anchors the Root (${lowerNode.noteNameWithOctave}) and String ${upperNode.stringIdx + 1}@Fret ${upperNode.fret} voices ${upperNode.noteNameWithOctave} (${semitones} semitones above) → ${primaryIdentity.displayName}.`
               });
             }
@@ -2358,8 +2366,8 @@ export function generateChordInputCandidates(params: {
       seenSignatures.add(sigKey);
 
       const prompt = targetStringIndices
-        ? `Build: ${displaySymbol} on Strings ${strGroupLabel}`
-        : `Build: ${displaySymbol} (Any Valid Grip on ${currentNeck.toUpperCase()})`;
+        ? `Build ${displaySymbol} on S${strGroupLabel.replace(/\s*·\s*/g, '·')}`
+        : `Build ${displaySymbol} (${currentNeck.toUpperCase()} Grip)`;
 
       const subPrompt = targetStringIndices
         ? `Click cells on Strings ${strGroupLabel} (or click a Fret Header) and engage any needed Pedals/Levers to voice ${displaySymbol}.`

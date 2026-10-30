@@ -86,7 +86,7 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
     onCollapsedChange?.(next);
   };
 
-  // Synchronize --pg-dock-height and --pg-dock-offset dynamically with actual rendered dock height
+  // Synchronize --pg-dock-height, --pg-dock-offset, and --pg-bottom-shell-h dynamically with actual rendered dock height
   React.useEffect(() => {
     const el = dockRef.current;
     if (!el || typeof document === 'undefined') return;
@@ -94,6 +94,7 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
       const h = Math.max(40, Math.round(el.getBoundingClientRect().height));
       document.documentElement.style.setProperty('--pg-dock-height', `${h}px`);
       document.documentElement.style.setProperty('--pg-dock-offset', `${h}px`);
+      document.documentElement.style.setProperty('--pg-bottom-shell-h', `${h}px`);
       document.body.style.setProperty('--pg-dock-offset', `${h}px`);
     };
     updateVar();
@@ -103,11 +104,13 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
       return () => {
         ro.disconnect();
         document.documentElement.style.setProperty('--pg-dock-offset', '0px');
+        document.documentElement.style.setProperty('--pg-bottom-shell-h', '0px');
         document.body.style.setProperty('--pg-dock-offset', '0px');
       };
     }
     return () => {
       document.documentElement.style.setProperty('--pg-dock-offset', '0px');
+      document.documentElement.style.setProperty('--pg-bottom-shell-h', '0px');
       document.body.style.setProperty('--pg-dock-offset', '0px');
     };
   }, [isCollapsed, minimizedToPill, activeMode, currentNeck]);
@@ -448,13 +451,12 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
               >
                 <div className="flex items-center gap-1">
                   <IconComp
-                    className={`w-3 h-3 ${isGroupActive ? 'text-amber-300' : 'text-slate-400'}`}
+                    className={`w-3.5 h-3.5 shrink-0 ${isGroupActive ? 'text-amber-300' : 'text-slate-400'}`}
                   />
-                  <span className="text-[11px] font-extrabold tracking-tight leading-tight">{grp.label}</span>
+                  <span className="text-[11px] font-extrabold tracking-tight leading-none whitespace-nowrap">
+                    {grp.label}
+                  </span>
                 </div>
-                <span className="text-[9px] font-mono text-slate-400 truncate max-w-full px-1 leading-tight">
-                  {grp.modes.map(m => (m.id === activeMode ? `•${m.label.split(' ')[0]}` : m.label.split(' ')[0])).join(' / ')}
-                </span>
               </button>
             );
           })}

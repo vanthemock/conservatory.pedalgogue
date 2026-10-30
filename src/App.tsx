@@ -28,8 +28,10 @@ import {
   applyAutoBarlines,
   computeProgressionVoiceLeading,
   isSmartFlatKey,
-  normalizeSmartKeyRoot
+  normalizeSmartKeyRoot,
+  getScaleDisplayName
 } from './utils/musicTheory';
+import { STUDIO_TOAST_EVENT, StudioToastEventDetail, showStudioToast } from './utils/studioToast';
 import { getTabNoteSoundingMidi } from './utils/notationEngravingEngine';
 import {
   DEFAULT_C6_COPEDENT,
@@ -68,6 +70,7 @@ import { StudioCommandModal } from './components/StudioCommandModal';
 import { InteractiveStudioTourModal, TourLiveDemoPayload } from './components/modals/InteractiveStudioTourModal';
 import { ChartStampTargetModal, UniversalChartStampPayload } from './components/modals/ChartStampTargetModal';
 import { WorkflowPipelineBar } from './components/WorkflowPipelineBar';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   ConsoleLayoutMode,
   QUICK_START_GOALS,
@@ -527,17 +530,22 @@ export default function App() {
     };
   }, [audioEnabled, bendGlissando, useJustIntonation, activeMode, triggerAudioVisualPulse]);
 
+  const [toastCustomCallback, setToastCustomCallback] = React.useState<{ label: string; onAction: () => void } | null>(null);
+  const gripLabToastShownRef = React.useRef(false);
+
   const showToast = (
     msg: string,
     action?: { label: string; targetMode: WorkstationMode }
   ) => {
     setToastMessage(msg);
     setToastAction(action || null);
+    setToastCustomCallback(null);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => {
       setToastMessage(null);
       setToastAction(null);
-    }, action ? 4200 : 2500);
+      setToastCustomCallback(null);
+    }, action ? 4200 : 2400);
 
     if (action?.targetMode) {
       setPulsingModeBadge(action.targetMode);
@@ -547,6 +555,28 @@ export default function App() {
       }, 2400);
     }
   };
+
+  React.useEffect(() => {
+    const handleStudioToast = (ev: Event) => {
+      const detail = (ev as CustomEvent<StudioToastEventDetail>).detail;
+      if (!detail?.message) return;
+      setToastMessage(detail.message);
+      setToastAction(null);
+      setToastCustomCallback(
+        detail.actionLabel && detail.onAction
+          ? { label: detail.actionLabel, onAction: detail.onAction }
+          : null
+      );
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => {
+        setToastMessage(null);
+        setToastAction(null);
+        setToastCustomCallback(null);
+      }, detail.duration || 2400);
+    };
+    window.addEventListener(STUDIO_TOAST_EVENT, handleStudioToast);
+    return () => window.removeEventListener(STUDIO_TOAST_EVENT, handleStudioToast);
+  }, []);
 
   const handleClearTabScratchpad = () => {
     const freshTab: TabWriterState = {
@@ -668,7 +698,7 @@ export default function App() {
     const resolvedLabel =
       label ||
       entry.chord?.name ||
-      (activeMode === 'scale' ? `${activeScale.rootName} ${activeScale.type}` : activeChord.name);
+      (activeMode === 'scale' ? `${activeScale.rootName} ${getScaleDisplayName(activeScale.type)}` : activeChord.name);
 
     const curr = nextSteps[tabWriterState.cursorIdx];
     if (curr && curr.type === 'note' && Object.keys(curr.notes || {}).length === 0 && !curr.chordLabel) {
@@ -1134,20 +1164,13 @@ export default function App() {
       setLiveAudioText('');
     }
     if (mode !== 'scale') setHighlightedPocketFrets([]);
-    // When switching to Grip Lab, carry over the highlighted notes on the selected fret if Grip Lab has no custom selection yet
-    if (mode === 'gripanalyzer' && Object.keys(selectedGripStrings).length === 0) {
-      const currentCand = getActiveContextualSelectionCandidate();
-      const gripMap = extractGripStringsMapFromCandidate(currentCand);
-      if (Object.keys(gripMap).length > 0) {
-        setSelectedGripStrings(gripMap);
-      } else {
-        setSelectedGripStrings({
-          2: highlightedFret,
-          3: highlightedFret,
-          4: highlightedFret,
-          5: highlightedFret
-        });
-      }
+    // When switching to Grip Lab via mode tabs, keep selection clean unless explicitly sent via pipeline, and show once-per-session toast
+    if (mode === 'gripanalyzer' && !gripLabToastShownRef.current) {
+      gripLabToastShownRef.current = true;
+      showStudioToast('🧪 Grip Lab — Tap notes on neck to build a grip, or Fret # to slide', {
+        icon: '🧪',
+        duration: 2400
+      });
     }
     setActiveMode(mode);
     const rec = getRecommendedLayoutForMode(mode, densityMode);
@@ -1488,13 +1511,17 @@ export default function App() {
 
   return (
     <div id="top" className="min-h-screen text-slate-100 font-sans antialiased pb-28 lg:pb-12">
+      {/* Offline Connectivity Banner */}
+      <OfflineIndicator />
+
       {/* Actionable Toast Notification with Direct Destination Jump Link */}
       {toastMessage && (
         <div
+          id="pgStudioToastRoot"
           role="status"
           aria-live="polite"
           data-testid="actionable-toast"
-          className="no-print fixed bottom-[calc(var(--pg-dock-height,110px)+12px)] md:bottom-5 right-3 md:right-5 left-3 md:left-auto z-50 flex items-center justify-between md:justify-start gap-3 px-4 py-2.5 rounded-xl bg-slate-900/95 border border-sky-400/60 text-white text-xs font-bold shadow-2xl backdrop-blur-md"
+          className="no-print fixed bottom-[calc(var(--pg-bottom-shell-h,var(--pg-dock-height,88px))+env(safe-area-inset-bottom,0px)+12px)] md:bottom-5 right-3 md:right-5 left-3 md:left-auto z-50 flex items-center justify-between md:justify-start gap-3 px-4 py-2.5 rounded-xl bg-slate-900/95 border border-sky-400/60 text-white text-xs font-bold shadow-2xl backdrop-blur-md"
         >
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
           <span className="text-slate-100">{toastMessage}</span>
@@ -1506,10 +1533,26 @@ export default function App() {
                 handleWorkstationModeChange(toastAction.targetMode);
                 setToastMessage(null);
                 setToastAction(null);
+                setToastCustomCallback(null);
               }}
               className="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-[11px] uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow"
             >
               {toastAction.label}
+            </button>
+          )}
+          {toastCustomCallback && (
+            <button
+              type="button"
+              data-testid="toast-custom-action-btn"
+              onClick={() => {
+                toastCustomCallback.onAction();
+                setToastMessage(null);
+                setToastAction(null);
+                setToastCustomCallback(null);
+              }}
+              className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow"
+            >
+              {toastCustomCallback.label}
             </button>
           )}
           <button
@@ -1517,6 +1560,7 @@ export default function App() {
             onClick={() => {
               setToastMessage(null);
               setToastAction(null);
+              setToastCustomCallback(null);
             }}
             aria-label="Dismiss notification"
             className="text-slate-400 hover:text-white text-sm font-black px-1 cursor-pointer leading-none"
@@ -1569,7 +1613,7 @@ export default function App() {
         onShareLink={handleShareLink}
         onOpenCopedentStudio={() => setIsCopedentStudioOpen(true)}
         onOpenManual={() => setIsHandbookOpen(true)}
-        activeContextLabel={activeMode === 'scale' ? `${activeScale.rootName} ${activeScale.type}` : activeChord.name}
+        activeContextLabel={activeMode === 'scale' ? `${activeScale.rootName} ${getScaleDisplayName(activeScale.type)}` : activeChord.name}
         highlightedFret={highlightedFret}
         engagedMechsLabel={engagedMechsLabel}
         liveAudioText={liveAudioText}

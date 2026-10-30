@@ -15,11 +15,13 @@ import {
   Note,
   PedalSteelGuitar,
   getSmartKeySignatureMeta,
-  normalizeSmartKeyRoot
+  normalizeSmartKeyRoot,
+  getScaleDisplayName
 } from '../utils/musicTheory';
 import { COPEDENT_PRESETS } from '../constants/copedents';
 import { ConsoleLayoutMode } from '../utils/workspaceUxEngine';
 import { soundEngine } from '../services/soundEngine';
+import { showStudioToast } from '../utils/studioToast';
 
 interface ThreeBayConsoleProps {
   currentNeck: NeckType;
@@ -165,7 +167,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
           <span className="font-console font-bold text-amber-400">Console Minimized</span>
           <span className="text-slate-400">·</span>
           <span className="font-bold text-white">
-            {isScaleMode ? `${rootNote} ${scaleType}` : activeChordSymbol || `${rootNote} ${chordType}`}
+            {isScaleMode ? `${rootNote} ${getScaleDisplayName(scaleType)}` : activeChordSymbol || `${rootNote} ${chordType}`}
           </span>
           <span className="text-slate-400">·</span>
           <span className="text-sky-300 font-bold">{engagedLabel}</span>
@@ -249,7 +251,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               <div className="inline-flex items-center gap-1.5">
                 <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 font-console font-extrabold text-xs text-amber-300">
                   {isScaleMode
-                    ? `${displayRoot} ${SCALE_TYPES[scaleType]?.name || scaleType}`
+                    ? `${displayRoot} ${getScaleDisplayName(scaleType)}`
                     : activeChordSymbol || `${displayRoot} ${chordType}`}
                 </span>
                 <span
@@ -391,7 +393,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                       <option key={q.id} value={q.id} className="bg-slate-950 text-slate-100">
                         {isExtendedQualityActive
                           ? `${rootNote}${CHORD_TYPES[q.id]?.symbol || ''} (${CHORD_TYPES[q.id]?.name})`
-                          : `+ Extended / Altered (${Object.keys(CHORD_TYPES).length}) — ${rootNote}${CHORD_TYPES[q.id]?.symbol || ' Maj'}`}
+                          : `+ More (${Object.keys(CHORD_TYPES).length}) ▾`}
                       </option>
                     ))}
                   </optgroup>
@@ -437,8 +439,13 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                     aria-checked={isReverseLookup}
                     data-testid="toggle-reverse-fret-scan-switch"
                     onClick={() => {
-                      if (!isReverseLookup) onToggleReverseLookup();
-                      else onToggleReverseLookup();
+                      if (!isReverseLookup) {
+                        showStudioToast(
+                          '🔍 Reverse Fret Lookup — Tap any fret header (0–24) or pedal to scan chords',
+                          { icon: '🔍', duration: 2400 }
+                        );
+                      }
+                      onToggleReverseLookup();
                     }}
                     title="Scans the currently highlighted fret and lists all playable chords matching your engaged pedals/levers."
                     className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
@@ -476,9 +483,9 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 </select>
               </div>
 
-              {/* Scale View Selector with 4 Topology Modes including 4-Note Harmonized (6th-Dim) */}
+              {/* Scale View Selector with 4 Compact Topology Modes */}
               <div
-                className="inline-flex flex-wrap rounded-lg bg-slate-950 p-0.5 border border-slate-800 text-xs font-mono max-w-full"
+                className="scale-topology-grid inline-flex flex-wrap rounded-lg bg-slate-950 p-0.5 border border-slate-800 text-xs font-mono max-w-full"
                 role="group"
                 aria-label="Scale Mapping Mode"
               >
@@ -491,7 +498,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                     scaleView === 'pockets' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  5-Fret Pockets
+                  5F Pockets
                 </button>
                 <button
                   type="button"
@@ -502,7 +509,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                     scaleView === 'harmonized' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Harmonized Pairs (2-Str)
+                  2-Str Pairs
                 </button>
                 <button
                   type="button"
@@ -515,7 +522,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                       : 'text-amber-300/90 hover:text-amber-200'
                   }`}
                 >
-                  4-Note Harmonized (6th-Dim)
+                  4-Str 6th-Dim
                 </button>
                 <button
                   type="button"
@@ -607,26 +614,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
         </div>
       </div>
 
-      {/* Inline Fret Lookup Status Banner when 🔍 Fret Lookup is active */}
-      {!isScaleMode && isReverseLookup && (
-        <div
-          data-testid="fret-lookup-inline-prompt"
-          className="px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-amber-200"
-        >
-          <span>
-            🔍 <strong className="text-amber-300">Scanning Fret {highlightedFret}</strong> — Click any fret header (0–24) on the neck or latch pedals below to identify all playable chords.
-          </span>
-          <button
-            type="button"
-            onClick={onToggleReverseLookup}
-            className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-amber-400/50 text-amber-300 text-[11px] font-bold cursor-pointer"
-          >
-            ✕ Exit Fret Lookup
-          </button>
-        </div>
-      )}
-
-      {/* Docked 1-Line Collapsible Nashville (1–7) Diatonic Key Ribbon inside Stage 1 */}
+      {/* Docked 1-Line Collapsible Nashville (1–7) Diatonic Key Ribbon inside Stage 1 (Strictly collapsed behind toggle pill) */}
       {!isScaleMode && !isGripMode && (
         <div className="pt-1.5 border-t border-slate-800/70 flex flex-col gap-1.5 font-mono text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -641,71 +629,33 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 <span>{showDiatonicRibbon ? '▴' : '▾'}</span>
               </button>
 
-              <button
-                type="button"
-                data-testid="stage1-song-key-lock-btn"
-                onClick={() => {
-                  setIsSongKeyLocked(prev => {
-                    const next = !prev;
-                    if (next) setLockedSongKeyRoot(rootNote);
-                    return next;
-                  });
-                }}
-                title={
-                  isSongKeyLocked
-                    ? `Song Key Locked to ${normalizeSmartKeyRoot(lockedSongKeyRoot)}: Clicking degrees 1–7 changes the active chord without shifting the song key`
-                    : 'Lock the current root as the Song Key so clicking degrees 1–7 keeps this key center'
-                }
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-bold cursor-pointer ${
-                  isSongKeyLocked
-                    ? 'bg-amber-500/20 border-amber-400 text-amber-300'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {isSongKeyLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-                <span>{isSongKeyLocked ? `Key Locked (${normalizeSmartKeyRoot(lockedSongKeyRoot)})` : 'Sync Key'}</span>
-              </button>
+              {showDiatonicRibbon && (
+                <button
+                  type="button"
+                  data-testid="stage1-song-key-lock-btn"
+                  onClick={() => {
+                    setIsSongKeyLocked(prev => {
+                      const next = !prev;
+                      if (next) setLockedSongKeyRoot(rootNote);
+                      return next;
+                    });
+                  }}
+                  title={
+                    isSongKeyLocked
+                      ? `Song Key Locked to ${normalizeSmartKeyRoot(lockedSongKeyRoot)}: Clicking degrees 1–7 changes the active chord without shifting the song key`
+                      : 'Lock the current root as the Song Key so clicking degrees 1–7 keeps this key center'
+                  }
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-bold cursor-pointer ${
+                    isSongKeyLocked
+                      ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {isSongKeyLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                  <span>{isSongKeyLocked ? `Key Locked (${normalizeSmartKeyRoot(lockedSongKeyRoot)})` : 'Sync Key'}</span>
+                </button>
+              )}
             </div>
-
-            {!showDiatonicRibbon && (
-              <div className="hidden md:flex items-center gap-1 flex-wrap">
-                {DIATONIC_KEY_STEPS.map(step => {
-                  const degPc = (songKeyPc + step.semitones) % 12;
-                  const degRoot =
-                    enharmonicMode === 'sharp'
-                      ? CHROMATIC_SHARP[degPc]
-                      : enharmonicMode === 'flat'
-                      ? CHROMATIC_FLAT[degPc]
-                      : CHROMATIC_SMART[degPc];
-                  const isActiveDeg =
-                    Note.pitchClassFromName(rootNote) === degPc && chordType === step.chordType;
-                  return (
-                    <button
-                      key={step.nns}
-                      type="button"
-                      data-testid={`stage1-nns-pill-${step.nns}`}
-                      onClick={() => {
-                        if (!isSongKeyLocked) {
-                          setIsSongKeyLocked(true);
-                          setLockedSongKeyRoot(effectiveSongKey);
-                        }
-                        onRootNoteChange(degRoot);
-                        onChordTypeChange(step.chordType);
-                      }}
-                      title={`Nashville Degree ${step.nns} (${step.roman} · ${step.roleLabel}): ${degRoot} ${step.shortQuality}`}
-                      className={`px-2 py-0.5 rounded border text-[11px] font-bold cursor-pointer transition-colors ${
-                        isActiveDeg
-                          ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-xs'
-                          : 'bg-slate-950/90 hover:bg-slate-900 text-slate-300 border-slate-800'
-                      }`}
-                    >
-                      <span className="text-amber-400 mr-1">{step.nns}</span>
-                      <span>{degRoot}{step.shortQuality === 'Maj' ? '' : step.shortQuality}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
           </div>
 
           {showDiatonicRibbon && (
@@ -851,7 +801,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
             {/* Left Column: Harmonic Interval Roles Color Legend */}
             <div className="p-2.5 rounded-lg bg-slate-950/90 border border-slate-800/80 space-y-1.5">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Harmonic Interval Roles on Fretboard ({activeChordSymbol || `${rootNote} ${isScaleMode ? scaleType : chordType}`}):
+                Harmonic Interval Roles on Fretboard ({activeChordSymbol || `${rootNote} ${isScaleMode ? getScaleDisplayName(scaleType) : chordType}`}):
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {activeToneTypes.map(role => (
@@ -1029,7 +979,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
     };
     return (
       <div className="space-y-1.5" data-testid="mobile-three-bay-drawer-bar">
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950/95 border border-slate-800 font-mono text-[10.5px]">
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950/95 border border-slate-800 font-mono text-[11px]">
           <button
             type="button"
             data-testid="mobile-bay-tab-1"
@@ -1040,7 +990,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 : 'bg-slate-900/70 text-slate-300 hover:text-white'
             }`}
           >
-            1. Harmony &amp; Root {effectiveBay === '1' ? '▴' : '▾'}
+            🎼 Root &amp; Harmony {effectiveBay === '1' ? '▴' : '▾'}
           </button>
           <button
             type="button"
@@ -1052,24 +1002,17 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 : 'bg-slate-900/70 text-slate-300 hover:text-white'
             }`}
           >
-            2. Copedent ({activeMechs.length}) {effectiveBay === '2' ? '▴' : '▾'}
-          </button>
-          <button
-            type="button"
-            data-testid="mobile-bay-tab-3"
-            onClick={() => toggleBay('3')}
-            className={`min-h-[34px] px-2 py-1 rounded-lg font-bold transition-colors cursor-pointer truncate ${
-              effectiveBay === '3'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'bg-slate-900/70 text-slate-300 hover:text-white'
-            }`}
-          >
-            3. Tuning &amp; Roles {effectiveBay === '3' ? '▴' : '▾'}
+            🎛 Pedals ({activeMechs.length > 0 ? activeMechs.join('+') : 'Open'}) {effectiveBay === '2' ? '▴' : '▾'}
           </button>
         </div>
 
         {effectiveBay === '1' && renderTargetHarmonyBar()}
-        {effectiveBay === '2' && renderMobileCopedentAndPullsBay()}
+        {effectiveBay === '2' && (
+          <div className="space-y-1.5">
+            {renderMobileCopedentAndPullsBay()}
+            {renderRolesAndTuningDrawer()}
+          </div>
+        )}
         {effectiveBay === '3' && renderRolesAndTuningDrawer()}
       </div>
     );

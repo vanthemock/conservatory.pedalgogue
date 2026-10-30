@@ -84,7 +84,10 @@ import { ModularSection, ModuleLayoutToolbar, useModuleLayout } from '../Modular
 import { ChartStudioInspector, StudioKeypadTab } from './ChartStudioInspector';
 
 const STORAGE_KEY_NNS_LIBRARY = 'pedalgogue_nns_chart_library_v2';
-const DEFAULT_CHART_WRITER_MODULES = ['chart_canvas', 'studio_inspector'];
+const DEFAULT_CHART_WRITER_MODULES = [
+  { id: 'chart_canvas', defaultCollapsed: false },
+  { id: 'studio_inspector', defaultCollapsed: true }
+];
 
 export interface ChartFretboardExternalCommands {
   selectMeasureIdx: (idx: number) => void;
@@ -391,7 +394,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
   const importChartInputRef = React.useRef<HTMLInputElement | null>(null);
   const importLibraryInputRef = React.useRef<HTMLInputElement | null>(null);
 
-  const layout = useModuleLayout('chart_writer', DEFAULT_CHART_WRITER_MODULES);
+  const layout = useModuleLayout('chart_writer_v2', DEFAULT_CHART_WRITER_MODULES);
 
   // Listen for external Universal Stamp Target Picker updates
   React.useEffect(() => {
@@ -2681,12 +2684,6 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             >
               {showTravelRulerDrawer ? 'v' : '>'} Voice-Leading Ruler
             </button>
-
-            <ModuleLayoutToolbar
-              onExpandAll={layout.expandAll}
-              onCollapseAll={layout.collapseAll}
-              onResetLayout={layout.resetLayout}
-            />
           </div>
 
           {/* Right: Consolidated View Popover Menu, Auto-Grip & Cross-Mode Export */}
@@ -3219,6 +3216,18 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                 className="no-print"
                 title="3-Deck Studio Console — Chords, Notation Engraver & Harmony Assistant"
                 subtitle="Deck 1: Chord, Rhythm & Form · Deck 2: Free-Input Notation, Tab & Dynamics Engraver · Deck 3: Harmony & Pivot Assistant"
+                rightControls={
+                  !layout.collapsed[modId] ? (
+                    <button
+                      type="button"
+                      data-testid="close-studio-keypad-btn"
+                      onClick={() => layout.setModuleCollapsed('studio_inspector', true)}
+                      className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-mono font-bold text-slate-200 cursor-pointer"
+                    >
+                      ✕ Close Keypad
+                    </button>
+                  ) : null
+                }
               >
                 {isInspectorModalOpen ? (
                   <div
@@ -3684,6 +3693,9 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                             onClick={() => {
                               setSelectedMeasureId(meas.id);
                               setSelectedChordId(meas.chords[0]?.id || null);
+                              if (layout.collapsed['studio_inspector']) {
+                                layout.setModuleCollapsed('studio_inspector', false);
+                              }
                             }}
                             onDragOver={e => {
                               e.preventDefault();

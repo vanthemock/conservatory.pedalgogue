@@ -490,7 +490,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     : 'Note names, interval roles, and pedal pull functions are masked until answered'
                 }
               >
-                <span>{quizConfig?.isAnswered ? '✓ Revealed' : '🎯 Blind Quiz Mode'}</span>
+                <span>{quizConfig?.isAnswered ? '✓ Answer Revealed' : '🎯 Blind Neck'}</span>
               </span>
               {quizConfig?.isAnswered &&
                 (quizConfig.revealContextLabel || quizConfig.revealMusicalObject?.name) && (
@@ -556,8 +556,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
             </button>
           </div>
 
-          {/* Quick Inlay Fret Jumpers (Desktop) */}
-          <div className="hidden xl:inline-flex items-center gap-1 font-mono text-[11px] tabular-nums">
+          {/* Quick Inlay Fret Jumpers (Single Suit-Marker Fret Jump Bar across all viewports) */}
+          <div className="inline-flex flex-wrap items-center gap-1 font-mono text-[11px] tabular-nums">
             {[
               { f: 0, label: '0', tip: 'Jump bar to Open Nut (Fret 0)' },
               { f: 3, label: markerStyle === 'dots' ? '3●' : '3♦', tip: 'Jump bar to Fret 3 (Diamond Inlay ♦ — Minor 3rd landmark)' },
@@ -645,20 +645,16 @@ export const Fretboard: React.FC<FretboardProps> = ({
             </span>
           </button>
 
-          {/* Prominent Clear Grip Button in Fretboard Cabinet Toolbar */}
-          {onClearGrip && (isGripAnalyzer || selectedNoteCount > 0) && (
+          {/* Prominent Clear Grip Button in Fretboard Cabinet Toolbar (Strictly Scoped to Grip Lab when strings are selected) */}
+          {onClearGrip && isGripAnalyzer && selectedNoteCount > 0 && (
             <button
               type="button"
               onClick={onClearGrip}
               data-testid="fretboard-clear-grip-btn"
               title="Clear all selected strings on the fretboard and reset harmonic lens (Esc / Backspace)"
-              className={`${isCollapsed ? 'hidden sm:inline-flex' : 'inline-flex'} items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md border text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                selectedNoteCount > 0
-                  ? 'bg-rose-500/20 hover:bg-rose-500/30 border-rose-400 text-rose-200 shadow-xs'
-                  : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-300'
-              }`}
+              className={`${isCollapsed ? 'hidden sm:inline-flex' : 'inline-flex'} items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md border text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer bg-rose-500/20 hover:bg-rose-500/30 border-rose-400 text-rose-200 shadow-xs`}
             >
-              <span>✕ Clear Grip{selectedNoteCount > 0 ? ` (${selectedNoteCount})` : ''}</span>
+              <span>✕ Clear Grip ({selectedNoteCount})</span>
             </button>
           )}
 
@@ -1585,39 +1581,6 @@ export const Fretboard: React.FC<FretboardProps> = ({
           </table>
         )}
       </div>
-
-      {/* Mobile Quick Fret Zone Jump Strip (Below Fretboard Grid so Strings 1–10 sit at top of neck) */}
-      {isMobileMode && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1 px-1.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800/80 font-mono text-[10px]">
-          <span className="uppercase text-slate-400 font-bold shrink-0 mr-0.5">
-            {isPocketWindow ? `F${startFret}–F${endFret}:` : 'Jump:'}
-          </span>
-          {[
-            { fret: 0, label: 'Nut (0–5)' },
-            { fret: 3, label: 'Low (2–7)' },
-            { fret: 5, label: 'Mid (4–9)' },
-            { fret: 8, label: 'Upper (7–12)' },
-            { fret: 12, label: 'Octave (10–15)' },
-            { fret: 15, label: 'High (14–19)' }
-          ].map(z => (
-            <button
-              key={z.fret}
-              type="button"
-              onClick={() => {
-                setPocketStartFret(Math.max(0, Math.min(19, z.fret)));
-                onFretClick(z.fret);
-              }}
-              className={`px-1.5 py-0.5 rounded border font-bold shrink-0 cursor-pointer transition-colors ${
-                highlightedFret === z.fret
-                  ? 'bg-sky-600 border-sky-400 text-white'
-                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
-              }`}
-            >
-              {z.label}
-            </button>
-          ))}
-        </div>
-      )}
 
       {/* Tab Writer Mode: 1-Line Inline Pedal & Knee Lever Changer Strip in Fretboard Bottom Bezel */}
       {isTabMode && (

@@ -34,6 +34,7 @@ import { StandardStaffEngraver } from '../StandardStaffEngraver';
 import { convertTabStepsToEngravedBeats } from '../../utils/notationEngravingEngine';
 import { Star, Check, X, RotateCcw } from 'lucide-react';
 import { validateSameFretVoiceLeadingPivot } from '../../utils/ProceduralQuizEngine';
+import { showStudioToast } from '../../utils/studioToast';
 import {
   TrainerGripDifficultyLevel,
   TrainerIntervalDifficultyLevel,
@@ -1180,7 +1181,7 @@ export function buildSessionQuestionQueue(
             boardType: 'chromatic',
             category: 'fretboard',
             type: 'chromatic-pad',
-            prompt: `Identify the '?' Note on String ${sIdx + 1} · Fret ${f} (${mechShort})`,
+            prompt: `Note on S${sIdx + 1} · Fret ${f} (${mechShort})?`,
             targetStringIdx: sIdx,
             targetFret: f,
             mechKey: chosenMech,
@@ -1216,7 +1217,7 @@ export function buildSessionQuestionQueue(
             boardType: 'fretboard-click',
             category: 'fretboard',
             type: 'fretboard-click',
-            prompt: `Find Pitch [ ${targetName} ] on String ${sIdx + 1} (${mechShort})`,
+            prompt: `Find [ ${targetName} ] on S${sIdx + 1} (${mechShort})`,
             targetStringIdx: sIdx,
             targetFret,
             targetNoteName: targetName,
@@ -1251,7 +1252,7 @@ export function buildSessionQuestionQueue(
             targetFret: 0,
             mechKey: targetMech,
             requiredMechs: [targetMech],
-            prompt: `Which ${currentNeck.toUpperCase()} Pedal or Lever ${dirWord} String ${targetStrIdx + 1} (${openNote.getName()} → ${bentNote.getName()})?`,
+            prompt: `${currentNeck.toUpperCase()} Pull: S${targetStrIdx + 1} (${openNote.getName()} → ${bentNote.getName()})?`,
             answer: cleanMech,
             options: activeMechsPool,
             explanation: `On ${currentNeck.toUpperCase()}, ${cleanMech} ${dirWord} String ${targetStrIdx + 1} (${openNote.getNameWithOctave()} → ${bentNote.getNameWithOctave()}).`,
@@ -1332,7 +1333,7 @@ export function buildSessionQuestionQueue(
               boardType: 'interval-wheels',
               category: 'harmony',
               type: 'grip-diagram',
-              prompt: `Identify the Chord Interval / Role of '?' (String ${targetS + 1} · Fret ${g.fret}) in ${chord.name}`,
+              prompt: `Role of '?' (S${targetS + 1} · F${g.fret}) in ${chord.name}?`,
               grip: g,
               targetStringIdx: targetS,
               targetFret: g.fret,
@@ -1983,6 +1984,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
     setQuestions(queue);
     setSessionActive(true);
+    showStudioToast('🎯 Blind Quiz Active — Note names & pull functions masked', {
+      icon: '🎯',
+      durationMs: 2800
+    });
   };
 
   // Rebuild active Applied Steel question queue automatically if user changes Neck (C6/E9/U12) or Copedent mid-session
@@ -3739,185 +3744,198 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           data-testid="trainer-session-control-bar"
           className="relative flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-800"
         >
-          {/* Left: 5-Tab Operating Mode Selector + Continue Pill */}
+          {/* Left: 5-Tab Operating Mode Selector (Hidden during Active Question Arena for Strict Arena Isolation) */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex flex-wrap rounded-lg bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
+            {sessionActive ? (
               <button
                 type="button"
-                data-testid="trainer-mode-levels"
-                onClick={() => {
-                  soundEngine.stopAllVoices();
-                  setMode('levels');
-                  setSessionActive(false);
-                  setSessionSummaryOpen(false);
-                }}
-                className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
-                  mode === 'levels'
-                    ? 'bg-sky-600 text-white shadow'
-                    : 'text-sky-300 hover:text-white'
-                }`}
+                data-testid="trainer-arena-back-btn"
+                onClick={() => handleFinishSession()}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-mono font-extrabold cursor-pointer"
               >
-                🎸 Applied Steel
+                ← Back to Curriculum
               </button>
-              <button
-                type="button"
-                data-testid="trainer-mode-ear-academy"
-                onClick={() => {
-                  soundEngine.stopAllVoices();
-                  setMode('ear_classic');
-                  setSessionActive(false);
-                  setSessionSummaryOpen(false);
-                }}
-                className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
-                  mode === 'ear_classic'
-                    ? 'bg-emerald-600 text-white shadow'
-                    : 'text-emerald-300 hover:text-white'
-                }`}
-              >
-                🎧 Ear: Classic
-              </button>
-              <button
-                type="button"
-                data-testid="trainer-mode-ear-easy"
-                onClick={() => {
-                  soundEngine.stopAllVoices();
-                  setMode('ear_easy');
-                  setSessionActive(false);
-                  setSessionSummaryOpen(false);
-                }}
-                className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
-                  mode === 'ear_easy'
-                    ? 'bg-teal-600 text-white shadow'
-                    : 'text-teal-300 hover:text-white'
-                }`}
-              >
-                🌱 Ear: Easy
-              </button>
-              <button
-                type="button"
-                data-testid="trainer-mode-arcade-blitz"
-                onClick={() => {
-                  soundEngine.stopAllVoices();
-                  setMode('arcade_blitz');
-                  setSessionActive(false);
-                  setSessionSummaryOpen(false);
-                }}
-                className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
-                  mode === 'arcade_blitz'
-                    ? 'bg-amber-500 text-slate-950 shadow'
-                    : 'text-amber-300 hover:text-white'
-                }`}
-              >
-                ⚡ Arcade Blitz
-              </button>
-              <button
-                type="button"
-                data-testid="trainer-mode-custom"
-                onClick={() => {
-                  soundEngine.stopAllVoices();
-                  setMode('custom');
-                  setSessionActive(false);
-                  setSessionSummaryOpen(false);
-                }}
-                className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
-                  mode === 'custom'
-                    ? 'bg-indigo-600 text-white shadow'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                🎛 Custom &amp; Programs
-              </button>
-            </div>
-
-            {/* Persistent Quick-Resume Continue Pill */}
-            {!sessionActive && !earDrillActive && continueBannerLabel && (
-              <button
-                type="button"
-                data-testid="trainer-continue-pill"
-                onClick={() => {
-                  if (mode === 'levels') {
-                    handleStartSession();
-                  } else if (externalResumeTriggerRef.current) {
-                    externalResumeTriggerRef.current();
-                  } else {
-                    setMode('ear_classic');
-                    setTimeout(() => externalResumeTriggerRef.current?.(), 40);
-                  }
-                }}
-                className="px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-500/40 text-emerald-300 text-[11px] font-mono font-extrabold cursor-pointer truncate max-w-[230px]"
-                title={`Resume ${continueBannerLabel}`}
-              >
-                ▶ Continue: {continueBannerLabel}
-              </button>
-            )}
-
-            {/* Applied Steel Format Switch: Standard vs Blitz */}
-            {mode === 'levels' && (
-              <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
-                <button
-                  type="button"
-                  data-testid="trainer-format-standard"
-                  onClick={() => {
-                    setSessionFormat('standard');
-                    setSessionActive(false);
-                  }}
-                  className={`px-2.5 py-1.5 rounded-md font-bold transition-colors cursor-pointer ${
-                    sessionFormat === 'standard'
-                      ? 'bg-slate-800 text-white border border-slate-600'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  🎯 Standard
-                </button>
-                {sessionFormat === 'standard' && !sessionActive && (
-                  <select
-                    aria-label="Question Count"
-                    value={questionCount}
-                    onChange={e => setQuestionCount(parseInt(e.target.value, 10) || 10)}
-                    className="px-1.5 py-1 rounded bg-slate-900 border border-slate-700 text-amber-300 font-bold text-[11px]"
+            ) : !earDrillActive ? (
+              <>
+                <div className="inline-flex flex-wrap rounded-lg bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
+                  <button
+                    type="button"
+                    data-testid="trainer-mode-levels"
+                    onClick={() => {
+                      soundEngine.stopAllVoices();
+                      setMode('levels');
+                      setSessionActive(false);
+                      setSessionSummaryOpen(false);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                      mode === 'levels'
+                        ? 'bg-sky-600 text-white shadow'
+                        : 'text-sky-300 hover:text-white'
+                    }`}
                   >
-                    <option value={5}>5 Qs</option>
-                    <option value={10}>10 Qs</option>
-                    <option value={15}>15 Qs</option>
-                    <option value={20}>20 Qs</option>
-                    <option value={30}>30 Qs</option>
-                  </select>
+                    🎸 Applied Steel
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="trainer-mode-ear-academy"
+                    onClick={() => {
+                      soundEngine.stopAllVoices();
+                      setMode('ear_classic');
+                      setSessionActive(false);
+                      setSessionSummaryOpen(false);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                      mode === 'ear_classic'
+                        ? 'bg-emerald-600 text-white shadow'
+                        : 'text-emerald-300 hover:text-white'
+                    }`}
+                  >
+                    🎧 Ear: Classic
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="trainer-mode-ear-easy"
+                    onClick={() => {
+                      soundEngine.stopAllVoices();
+                      setMode('ear_easy');
+                      setSessionActive(false);
+                      setSessionSummaryOpen(false);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                      mode === 'ear_easy'
+                        ? 'bg-teal-600 text-white shadow'
+                        : 'text-teal-300 hover:text-white'
+                    }`}
+                  >
+                    🌱 Ear: Easy
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="trainer-mode-arcade-blitz"
+                    onClick={() => {
+                      soundEngine.stopAllVoices();
+                      setMode('arcade_blitz');
+                      setSessionActive(false);
+                      setSessionSummaryOpen(false);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                      mode === 'arcade_blitz'
+                        ? 'bg-amber-500 text-slate-950 shadow'
+                        : 'text-amber-300 hover:text-white'
+                    }`}
+                  >
+                    ⚡ Arcade Blitz
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="trainer-mode-custom"
+                    onClick={() => {
+                      soundEngine.stopAllVoices();
+                      setMode('custom');
+                      setSessionActive(false);
+                      setSessionSummaryOpen(false);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                      mode === 'custom'
+                        ? 'bg-indigo-600 text-white shadow'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    🎛 Custom &amp; Programs
+                  </button>
+                </div>
+
+                {/* Persistent Quick-Resume Continue Pill */}
+                {continueBannerLabel && (
+                  <button
+                    type="button"
+                    data-testid="trainer-continue-pill"
+                    onClick={() => {
+                      if (mode === 'levels') {
+                        handleStartSession();
+                      } else if (externalResumeTriggerRef.current) {
+                        externalResumeTriggerRef.current();
+                      } else {
+                        setMode('ear_classic');
+                        setTimeout(() => externalResumeTriggerRef.current?.(), 40);
+                      }
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-500/40 text-emerald-300 text-[11px] font-mono font-extrabold cursor-pointer truncate max-w-[230px]"
+                    title={`Resume ${continueBannerLabel}`}
+                  >
+                    ▶ Continue: {continueBannerLabel}
+                  </button>
                 )}
-                <button
-                  type="button"
-                  data-testid="trainer-mode-timetrial"
-                  onClick={() => {
-                    setSessionFormat('blitz');
-                    setSessionActive(false);
-                  }}
-                  className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
-                    sessionFormat === 'blitz'
-                      ? 'bg-amber-500 text-slate-950 shadow'
-                      : 'text-amber-300 hover:text-white'
-                  }`}
-                >
-                  ⏱ Blitz
-                </button>
-                {sessionFormat === 'blitz' && !sessionActive && (
-                  <div className="inline-flex items-center gap-0.5 pr-1">
-                    {[60, 120, 180, 300].map(s => (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => setBlitzSec(s)}
-                        className={`px-1.5 py-0.5 rounded text-[11px] font-extrabold cursor-pointer ${
-                          blitzSec === s
-                            ? 'bg-amber-400 text-slate-950'
-                            : 'bg-slate-900 text-slate-300 hover:text-white'
-                        }`}
+
+                {/* Applied Steel Format Switch: Standard vs Blitz */}
+                {mode === 'levels' && (
+                  <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
+                    <button
+                      type="button"
+                      data-testid="trainer-format-standard"
+                      onClick={() => {
+                        setSessionFormat('standard');
+                        setSessionActive(false);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-md font-bold transition-colors cursor-pointer ${
+                        sessionFormat === 'standard'
+                          ? 'bg-slate-800 text-white border border-slate-600'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      🎯 Standard
+                    </button>
+                    {sessionFormat === 'standard' && (
+                      <select
+                        aria-label="Question Count"
+                        value={questionCount}
+                        onChange={e => setQuestionCount(parseInt(e.target.value, 10) || 10)}
+                        className="px-1.5 py-1 rounded bg-slate-900 border border-slate-700 text-amber-300 font-bold text-[11px]"
                       >
-                        {s / 60}m
-                      </button>
-                    ))}
+                        <option value={5}>5 Qs</option>
+                        <option value={10}>10 Qs</option>
+                        <option value={15}>15 Qs</option>
+                        <option value={20}>20 Qs</option>
+                        <option value={30}>30 Qs</option>
+                      </select>
+                    )}
+                    <button
+                      type="button"
+                      data-testid="trainer-mode-timetrial"
+                      onClick={() => {
+                        setSessionFormat('blitz');
+                        setSessionActive(false);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                        sessionFormat === 'blitz'
+                          ? 'bg-amber-500 text-slate-950 shadow'
+                          : 'text-amber-300 hover:text-white'
+                      }`}
+                    >
+                      ⏱ Blitz
+                    </button>
+                    {sessionFormat === 'blitz' && (
+                      <div className="inline-flex items-center gap-0.5 pr-1">
+                        {[60, 120, 180, 300].map(s => (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => setBlitzSec(s)}
+                            className={`px-1.5 py-0.5 rounded text-[11px] font-extrabold cursor-pointer ${
+                              blitzSec === s
+                                ? 'bg-amber-400 text-slate-950'
+                                : 'bg-slate-900 text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {s / 60}m
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
-              </div>
-            )}
+              </>
+            ) : null}
           </div>
 
           {/* Center/Right Context Controls: Multi-Timbre Selector + Audio Options + Primary Action */}
@@ -4084,7 +4102,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               )}
             </div>
 
-            {!sessionActive && (mode === 'levels' || mode === 'custom') && (
+            {!sessionActive && !earDrillActive && (mode === 'levels' || mode === 'custom') && (
               <>
                 <select
                   aria-label="Fret Range"
@@ -4096,55 +4114,68 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   <option value={24}>Frets 0–24</option>
                 </select>
 
-                <div
-                  data-testid="trainer-grip-difficulty-selector"
-                  className="inline-flex items-center rounded-lg bg-slate-950 p-0.5 border border-slate-700 text-[11px]"
-                  title="Applied Steel Difficulty Level (Lv 1: Adjacent/Single Fret • Lv 2: ≤3 Frets & ≤1 Oct • Lv 3: All Strings & ≤3 Frets • Lv 4: All Strings & ±12 Frets)"
-                >
-                  {([1, 2, 3, 4] as TrainerGripDifficultyLevel[]).map(dLvl => (
-                    <button
-                      key={dLvl}
-                      type="button"
-                      data-testid={`trainer-difficulty-lv-${dLvl}`}
-                      onClick={() => setGripDifficulty(dLvl)}
-                      className={`px-2 py-1 rounded font-extrabold cursor-pointer transition-colors ${
-                        gripDifficulty === dLvl
-                          ? 'bg-amber-500 text-slate-950'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      Lv {dLvl}
-                    </button>
-                  ))}
-                </div>
+                {(appliedCategoryFilter === 'grip-chord-id' ||
+                  appliedCategoryFilter === 'chord-input' ||
+                  appliedCategoryFilter === 'name-that-interval' ||
+                  appliedCategoryFilter === 'all_applied' ||
+                  (appliedCategoryFilter === 'tier' && level >= 2) ||
+                  (mode === 'custom' &&
+                    selectedMods.some(m =>
+                      ['grip-chord-id', 'chord-input', 'name-that-interval'].includes(m)
+                    ))) && (
+                  <div
+                    data-testid="trainer-grip-difficulty-selector"
+                    className="inline-flex items-center rounded-lg bg-slate-950 p-0.5 border border-slate-700 text-[11px]"
+                    title="Applied Steel Difficulty Level (Lv 1: Adjacent/Single Fret • Lv 2: ≤3 Frets & ≤1 Oct • Lv 3: All Strings & ≤3 Frets • Lv 4: All Strings & ±12 Frets)"
+                  >
+                    {([1, 2, 3, 4] as TrainerGripDifficultyLevel[]).map(dLvl => (
+                      <button
+                        key={dLvl}
+                        type="button"
+                        data-testid={`trainer-difficulty-lv-${dLvl}`}
+                        onClick={() => setGripDifficulty(dLvl)}
+                        className={`px-2 py-1 rounded font-extrabold cursor-pointer transition-colors ${
+                          gripDifficulty === dLvl
+                            ? 'bg-amber-500 text-slate-950'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        Lv {dLvl}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
-                <div
-                  data-testid="trainer-interval-variant-selector"
-                  className="inline-flex items-center rounded-lg bg-slate-950 p-0.5 border border-slate-700 text-[11px]"
-                  title="Name That Interval Variant Mode: Both, 2-Node Dyad Only, or Band Chord [X] Context"
-                >
-                  {(
-                    [
-                      { id: 'both', label: '📐 Both' },
-                      { id: 'dyad', label: '2-Node' },
-                      { id: 'band_chord', label: '🎸 Band [X]' }
-                    ] as const
-                  ).map(vOpt => (
-                    <button
-                      key={vOpt.id}
-                      type="button"
-                      data-testid={`trainer-interval-variant-${vOpt.id}`}
-                      onClick={() => setIntervalVariantMode(vOpt.id)}
-                      className={`px-2 py-1 rounded font-extrabold cursor-pointer transition-colors ${
-                        intervalVariantMode === vOpt.id
-                          ? 'bg-emerald-500 text-slate-950'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      {vOpt.label}
-                    </button>
-                  ))}
-                </div>
+                {(appliedCategoryFilter === 'name-that-interval' ||
+                  (mode === 'custom' && selectedMods.includes('name-that-interval'))) && (
+                  <div
+                    data-testid="trainer-interval-variant-selector"
+                    className="inline-flex items-center rounded-lg bg-slate-950 p-0.5 border border-slate-700 text-[11px]"
+                    title="Name That Interval Variant Mode: Both, 2-Node Dyad Only, or Band Chord [X] Context"
+                  >
+                    {(
+                      [
+                        { id: 'both', label: '📐 Both' },
+                        { id: 'dyad', label: '2-Node' },
+                        { id: 'band_chord', label: '🎸 Band [X]' }
+                      ] as const
+                    ).map(vOpt => (
+                      <button
+                        key={vOpt.id}
+                        type="button"
+                        data-testid={`trainer-interval-variant-${vOpt.id}`}
+                        onClick={() => setIntervalVariantMode(vOpt.id)}
+                        className={`px-2 py-1 rounded font-extrabold cursor-pointer transition-colors ${
+                          intervalVariantMode === vOpt.id
+                            ? 'bg-emerald-500 text-slate-950'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {vOpt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </>
             )}
 
@@ -4743,17 +4774,14 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     </div>
                   )}
 
-                {/* Answer Board */}
-                {renderFullPaletteAnswerBoard(currentQ)}
-
-                {/* Compact Feedback & Next Question Slot */}
+                {/* Non-Shifting Top Feedback & Next Question Slot (Above Answer Board) */}
                 {answeredCurrent && lastFeedback && (
                   <div
                     data-testid="quiz-feedback-banner"
-                    className={`w-full p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
+                    className={`w-full p-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2.5 ${
                       lastFeedback.isCorrect
-                        ? 'bg-emerald-950/40 border-emerald-500 text-emerald-200'
-                        : 'bg-red-950/40 border-red-500 text-red-200'
+                        ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
+                        : 'bg-red-950/60 border-red-500 text-red-200'
                     }`}
                   >
                     <div className="text-xs flex-1 min-w-[200px]">
@@ -4770,7 +4798,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                           </>
                         )}
                       </div>
-                      <div className="mt-0.5 text-slate-200">{lastFeedback.explanation}</div>
+                      <div className="mt-0.5 text-slate-200 text-[11px] leading-snug">{lastFeedback.explanation}</div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <button
@@ -4787,7 +4815,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                             setCurrentIdx(ci => ci + 1);
                           }
                         }}
-                        className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-extrabold text-white shadow cursor-pointer"
+                        className="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-extrabold text-white shadow cursor-pointer"
                       >
                         {currentIdx + 1 >= questions.length
                           ? 'View Summary ➔'
@@ -4796,6 +4824,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     </div>
                   </div>
                 )}
+
+                {/* Answer Board */}
+                {renderFullPaletteAnswerBoard(currentQ)}
               </div>
             ) : null}
           </div>
