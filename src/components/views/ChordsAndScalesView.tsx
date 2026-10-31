@@ -29,6 +29,8 @@ import {
   buildDiatonic7th4NotePathway,
   buildScaleDiatonicChordFamily,
   buildFullNeckDiagonalPathways,
+  getScaleDiagonalOctaveOptions,
+  DiagonalOctaveId,
   resolveBarryHarrisScaleVariant,
   FULL_NECK_SKELETON_PRESETS,
   classifyVoicingTypes,
@@ -855,6 +857,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                         grip={st.gripCandidate}
                         psg={psg}
                         markerStyle={markerStyle}
+                        isSlimNeck={true}
                         customTitle={`${st.chordSymbol.split(' ')[0]} (${st.degreeNoteName})`}
                         isSelected={
                           activeGripOverride?.fret === st.gripCandidate.fret &&
@@ -963,7 +966,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
             {tracks.length > 0 && (
               <div className="space-y-2.5 pt-2 border-t border-slate-800">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-sky-400">
-                  Scale Degree Breakdown &amp; Same-Pitch Pivots — Full Vertical Slices ({tracks.length} Degrees)
+                  Scale Degree Breakdown &amp; Same-Pitch Pivots — Slim-Neck Vertical Slices ({tracks.length} Degrees)
                 </h3>
                 <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-3 items-start">
                   {tracks.map(tr => {
@@ -1009,6 +1012,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                           grip={degreeGrip}
                           psg={psg}
                           markerStyle={markerStyle}
+                          isSlimNeck={true}
                           customTitle={`${tr.degreeRoman} (${tr.degreeNoteName})`}
                           isSelected={
                             activeGripOverride?.fret === degreeGrip.fret &&
@@ -1036,7 +1040,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   //   (Skeleton & Degree Filters + Diagonal Express Run Overlays are docked directly inside the Main Fretboard Cabinet)
   // ===========================================================================
   if (scaleView === 'single') {
-    const diagonalPathways = buildFullNeckDiagonalPathways(scale, psg);
+    const diagonalPathways = buildFullNeckDiagonalPathways(scale, psg, 'two_octave');
     const diatonicFamily = buildScaleDiatonicChordFamily(scale);
 
     return (
@@ -1199,7 +1203,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   }
 
   // ===========================================================================
-  // SUB-VIEW 1: 📦 5F Pockets ('pockets') — Filtered, FBView-Synced & Actionable
+  // SUB-VIEW 1: 📦 5F Pockets ('pockets') — Slim-Neck Fingerboard Chunk Cards
   // ===========================================================================
   const allPockets = findScalePockets(scale, psg, mutedStrings, false);
   const engagedMechKeys = Object.keys(psg.actuated).filter(k => psg.actuated[k]);
@@ -1458,7 +1462,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
           {filteredPockets.map((pk, idx) => {
             const suitInfo = SUIT_INLAY_MAP[pk.centerFret];
             const minF = pk.validFrets[0];
@@ -1479,16 +1483,17 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
               <div
                 key={`${pk.centerFret}-${pk.mechLabel}-${idx}`}
                 data-testid={`scale-pocket-card-f${pk.centerFret}`}
+                data-slim-neck="true"
                 onClick={() => onSelectScalePocket(pk.centerFret, pk.validFrets, pk.mechList, scale)}
                 title={`Click to spotlight Frets ${minF}–${maxF} (${pk.mechLabel}) on the neck and play the ascending ${scale.rootName} ${getScaleDisplayName(scale.type)} scale`}
-                className={`p-3 rounded-lg border cursor-pointer space-y-2 transition-colors ${
+                className={`p-2 rounded-lg border cursor-pointer space-y-1.5 transition-colors ${
                   isPocketSpotlighted
                     ? 'bg-sky-950/35 border-sky-400 ring-1 ring-sky-400/50'
                     : 'bg-slate-950 border-slate-800 hover:border-sky-500'
                 }`}
               >
                 {/* Top Card Header with Direct [ 🔊 ] and [ + Tab ] Actions */}
-                <div className="flex items-center justify-between gap-1.5 font-mono text-xs tabular-nums">
+                <div className="flex items-center justify-between gap-1.5 font-mono text-[11px] tabular-nums">
                   <span className="font-bold text-sky-400 truncate">
                     {fretRangeText}{' '}
                     {suitInfo ? (
@@ -1500,7 +1505,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
 
                   <div className="flex items-center gap-1 shrink-0">
                     <span
-                      className="font-bold text-amber-300 text-[11px] mr-0.5"
+                      className="font-bold text-amber-300 text-[10.5px] mr-0.5"
                       title={`Engaged pedals/levers for this pocket: ${pk.mechLabel}`}
                     >
                       {pk.mechLabel}
@@ -1535,7 +1540,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                         }
                       }}
                       title={`Stamp ascending Frets ${minF}–${maxF} (${pk.mechLabel}) scale run to Tab Writer`}
-                      className="min-h-[42px] sm:min-h-0 px-2 py-1 rounded bg-slate-900 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 text-[10.5px] font-bold transition-colors cursor-pointer inline-flex items-center gap-0.5 touch-manipulation"
+                      className="min-h-[42px] sm:min-h-0 px-2 py-0.5 rounded bg-slate-900 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 text-[10px] font-bold transition-colors cursor-pointer inline-flex items-center gap-0.5 touch-manipulation"
                     >
                       <Plus className="w-3 h-3" />
                       <span>Tab</span>
@@ -1543,22 +1548,22 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                   </div>
                 </div>
 
-                {/* Authentic 5-Fret Fingerboard Chunk Table (Uniform 22px Strings, Woodgrain, Fret Wires & Suit Inlays) */}
+                {/* Authentic 5-Fret Slim-Neck Fingerboard Chunk Table (Uniform 17px Slim-Neck Strings, Woodgrain, Fret Wires & Suit Inlays) */}
                 <table
-                  className="pocket-fretboard-chunk w-full border-collapse select-none font-mono text-[10px] tabular-nums"
+                  className="pocket-fretboard-chunk is-slim-neck w-full border-collapse select-none font-mono text-[9.5px] tabular-nums"
                   style={{ tableLayout: 'fixed', width: '100%' }}
                   data-testid={`pocket-fretboard-chunk-f${pk.centerFret}`}
                 >
                   <colgroup>
-                    <col style={{ width: '40px' }} />
+                    <col style={{ width: '34px' }} />
                     {pk.validFrets.map((f: number) => (
-                      <col key={f} style={{ width: 'calc((100% - 40px) / 5)' }} />
+                      <col key={f} style={{ width: 'calc((100% - 34px) / 5)' }} />
                     ))}
                   </colgroup>
                   <thead>
-                    <tr className="bg-slate-950/95 border-b border-slate-700/80 text-[9.5px] font-mono">
+                    <tr className="bg-slate-950/95 border-b border-slate-700/80 text-[9px] font-mono">
                       <th
-                        className="py-1 px-1 text-left text-sky-400 font-bold border-r border-slate-700/80"
+                        className="py-0.5 px-1 text-left text-sky-400 font-bold border-r border-slate-700/80"
                         title="String Number"
                       >
                         Str
@@ -1570,7 +1575,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                           <th
                             key={f}
                             title={`Fret ${f}${isRootFret ? ' (Pocket Center Root Fret)' : ''}${suit ? ` · ${suit.name} Inlay` : ''}`}
-                            className={`py-1 px-0.5 text-center font-bold border-r border-slate-800 last:border-r-0 ${
+                            className={`py-0.5 px-0.5 text-center font-bold border-r border-slate-800 last:border-r-0 ${
                               isRootFret
                                 ? 'bg-amber-500/20 text-amber-300 border-t-2 border-t-amber-400 font-extrabold'
                                 : 'text-slate-300'
@@ -1595,12 +1600,12 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                         <tr
                           key={s}
                           data-testid={`pocket-chunk-row-s${s + 1}`}
-                          className={`h-[22px] border-b border-slate-800/35 last:border-b-0 ${
-                            isMuted ? 'opacity-25' : !hasToneOnString ? 'opacity-50' : ''
+                          className={`h-[17px] border-b border-slate-800/35 last:border-b-0 ${
+                            isMuted ? 'opacity-25' : !hasToneOnString ? 'opacity-45' : ''
                           }`}
                         >
                           <th
-                            className="px-1 py-0 text-left font-mono text-[9.5px] font-bold text-slate-300 bg-slate-950/90 border-r border-slate-700/80"
+                            className="px-1 py-0 text-left font-mono text-[8.5px] font-bold text-slate-300 bg-slate-950/90 border-r border-slate-700/80 leading-none"
                             title={`String ${s + 1} (${Note.formatNoteString(psg.notes[s])})`}
                           >
                             S{s + 1}
@@ -1631,19 +1636,19 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                                     ? `String ${s + 1}, Fret ${f}: ${cellD?.note?.getNameWithOctave() || nName} (${FUNCTION_NAMES[String(role)] || role})`
                                     : `String ${s + 1}, Fret ${f}: Outside scale`
                                 }
-                                className={`pocket-fret-cell relative h-[22px] p-0 text-center align-middle ${fretBorder} ${
+                                className={`pocket-fret-cell relative h-[17px] p-0 text-center align-middle ${fretBorder} ${
                                   s >= 5 ? 'wound-string' : ''
                                 } ${f === pk.centerFret ? 'bg-amber-500/[0.06]' : ''}`}
-                                style={{ '--wire-w': `${(1.1 + s * 0.12).toFixed(2)}px` } as React.CSSProperties}
+                                style={{ '--wire-w': `${(1.0 + s * 0.1).toFixed(2)}px` } as React.CSSProperties}
                               >
                                 {role ? (
                                   <span
-                                    className={`note-pill relative z-10 inline-flex items-center justify-center px-1 py-0.2 rounded text-[8.5px] font-mono font-extrabold leading-none shadow-xs ${rCss}`}
+                                    className={`note-pill relative z-10 inline-flex items-center justify-center px-1 py-0 rounded-[3px] text-[8px] font-mono font-extrabold leading-[13px] shadow-xs ${rCss}`}
                                   >
                                     {cellLabel}
                                   </span>
                                 ) : (
-                                  <span className="relative z-10 text-slate-600/60 text-[9px]">·</span>
+                                  <span className="relative z-10 text-slate-600/55 text-[8px] leading-none">·</span>
                                 )}
                               </td>
                             );
@@ -1665,7 +1670,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
 // ===========================================================================
 // GripCard — Unbroken Single-Column Fingerboard Slice Across All Viewports
 //   - Renders all 10 (or 12) strings (S1 at top through S10/S12 at bottom)
-//   - Every string row (played AND unplayed) shares a uniform 22px height with continuous string wire
+//   - Supports Slim-Neck style (`isSlimNeck`) with uniform 17px string rows
 // ===========================================================================
 const GripCard: React.FC<{
   grip: GripCandidate;
@@ -1674,6 +1679,7 @@ const GripCard: React.FC<{
   songKeyCenter?: string;
   customTitle?: string;
   markerStyle?: MarkerStyle;
+  isSlimNeck?: boolean;
   isSelected: boolean;
   onSelectGrip: (grip: GripCandidate) => void;
   onStampGripToTab: (grip: GripCandidate, label?: string) => void;
@@ -1686,6 +1692,7 @@ const GripCard: React.FC<{
   songKeyCenter = 'C',
   customTitle,
   markerStyle = 'suits',
+  isSlimNeck = false,
   isSelected,
   onSelectGrip,
   onStampGripToTab,
@@ -1824,9 +1831,9 @@ const GripCard: React.FC<{
           </div>
         )}
 
-        {/* Unbroken Single-Column Fingerboard Slice (All Viewports: S1..S10/12 with Uniform 22px String Geometry) */}
+        {/* Unbroken Single-Column Fingerboard Slice (All Viewports: S1..S10/12 with Uniform String Geometry) */}
         <div
-          className="grip-card-slice-column rounded border border-slate-800 bg-slate-950 overflow-hidden tabular-nums"
+          className={`grip-card-slice-column ${isSlimNeck ? 'is-slim-neck' : ''} rounded border border-slate-800 bg-slate-950 overflow-hidden tabular-nums`}
           data-testid="grip-card-fingerboard-slice"
         >
           <div className="flex items-center bg-slate-900 border-b border-slate-800 text-[9px] font-mono uppercase text-slate-400">
@@ -1921,11 +1928,11 @@ const GripCard: React.FC<{
                           <div
                             key={colFret}
                             title={`String ${s + 1}, Fret ${colFret}: ${fullNote} — ${FUNCTION_NAMES[String(role)] || role}${isBass ? ' (Lowest Bass Note)' : ''}`}
-                            className={`fret-cell ${s >= 5 ? 'wound-string' : ''} flex-1 flex items-center justify-center py-0.5 px-0.5`}
+                            className={`fret-cell ${s >= 5 ? 'wound-string' : ''} flex-1 flex items-center justify-center py-0 px-0.5`}
                             style={{ '--wire-h': `${(1.1 + s * 0.12).toFixed(2)}px` } as any}
                           >
                             <span
-                              className={`note-pill px-1.5 py-0.2 rounded font-extrabold text-[9px] leading-tight whitespace-nowrap ${roleCss} ${
+                              className={`note-pill px-1 py-0 rounded-[3px] font-extrabold text-[8.5px] leading-[13px] whitespace-nowrap ${roleCss} ${
                                 isBass ? 'bass-anchor-ring' : ''
                               }`}
                             >
@@ -1938,7 +1945,7 @@ const GripCard: React.FC<{
                         <div
                           key={colFret}
                           title={`String ${s + 1}, Fret ${colFret}: Slant offset`}
-                          className={`fret-cell ${s >= 5 ? 'wound-string' : ''} flex-1 flex items-center justify-center py-0.5 px-0.5`}
+                          className={`fret-cell ${s >= 5 ? 'wound-string' : ''} flex-1 flex items-center justify-center py-0 px-0.5`}
                           style={{ '--wire-h': `${(1.1 + s * 0.12).toFixed(2)}px` } as any}
                         >
                           <span className="note-pill text-[8px] text-slate-600/60">─</span>

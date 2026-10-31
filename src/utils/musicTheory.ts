@@ -3751,11 +3751,24 @@ export function buildScaleDiatonicChordFamily(scale: Scale): DiatonicScaleChordC
   });
 }
 
+export type DiagonalOctaveId = 'low' | 'mid' | 'high' | 'two_octave';
+
+export interface DiagonalOctaveOption {
+  id: DiagonalOctaveId;
+  label: string;
+  shortLabel: string;
+  rootPitch: string;
+  startMidi: number;
+  octaveCount: 1 | 2;
+}
+
 export interface FullNeckDiagonalPathway {
   id: string;
   name: string;
   title: string;
   subtitle: string;
+  startOctave: DiagonalOctaveId;
+  startPitchLabel: string;
   steps: {
     stepIdx: number;
     sIdx: number;
@@ -3764,18 +3777,94 @@ export interface FullNeckDiagonalPathway {
     mechList: string[];
     mechLabel: string;
     noteName: string;
+    pitchWithOctave: string;
     role: string;
     midi: number;
   }[];
 }
 
 /**
- * Generates 3 playable 2-Octave Nut-to-Octave Diagonal Scale Pathways (Fret 0 -> Fret 15)
- * for Module B of the Full-Neck Map Workbench.
+ * Discovers the available starting root octaves across the active copedent neck (Fret 0..22)
+ * so the player can launch Diagonal Runs from Low, Mid, High, or Full 2-Octave registers.
+ */
+export function getScaleDiagonalOctaveOptions(
+  scale: Scale,
+  psg: PedalSteelGuitar
+): DiagonalOctaveOption[] {
+  const numStrings = psg.notes.length;
+  const preferFlats = isSmartFlatKey(scale.rootName, scale.type);
+  const rootPc = scale.rootNote.getPitchClass();
+  const scalePcs = new Set(scale.tones.map(t => t.note.getPitchClass()));
+  const tempPsg = psg.getCopy();
+  tempPsg.applyActuatedState({});
+
+  const foundMidis = new Set<number>();
+  for (let fret = 0; fret <= 22; fret++) {
+    for (let sIdx = 0; sIdx < numStrings; sIdx++) {
+      const cellD = tempPsg.getNoteAt(sIdx, fret);
+      if (!cellD?.note) continue;
+      if (scalePcs.has(cellD.note.getPitchClass())) {
+        foundMidis.add(cellD.note.num);
+      }
+    }
+  }
+
+  const uniqueMidis = Array.from(foundMidis).sort((a, b) => a - b);
+  const rootMidis = uniqueMidis.filter(m => ((m % 12) + 12) % 12 === rootPc);
+
+  const lowMidi = rootMidis[0] ?? uniqueMidis[0] ?? 48;
+  const midMidi = rootMidis[1] ?? lowMidi + 12;
+  const highMidi = rootMidis[2] ?? rootMidis[rootMidis.length - 1] ?? midMidi + 12;
+
+  const fmt = (m: number) => new Note(m).getNameWithOctave(preferFlats);
+  const lowPitch = fmt(lowMidi);
+  const midPitch = fmt(midMidi);
+  const highPitch = fmt(highMidi);
+
+  return [
+    {
+      id: 'low',
+      label: `Low Oct (${lowPitch})`,
+      shortLabel: `Low (${lowPitch})`,
+      rootPitch: lowPitch,
+      startMidi: lowMidi,
+      octaveCount: 1
+    },
+    {
+      id: 'mid',
+      label: `Mid Oct (${midPitch})`,
+      shortLabel: `Mid (${midPitch})`,
+      rootPitch: midPitch,
+      startMidi: midMidi,
+      octaveCount: 1
+    },
+    {
+      id: 'high',
+      label: `High Oct (${highPitch})`,
+      shortLabel: `High (${highPitch})`,
+      rootPitch: highPitch,
+      startMidi: highMidi,
+      octaveCount: 1
+    },
+    {
+      id: 'two_octave',
+      label: `2-Octave (${lowPitch}→)`,
+      shortLabel: `2-Oct (${lowPitch}→)`,
+      rootPitch: lowPitch,
+      startMidi: lowMidi,
+      octaveCount: 2
+    }
+  ];
+}
+
+/**
+ * Generates 3 playable Diagonal Scale Pathways across the neck for the selected starting octave
+ * ('low' | 'mid' | 'high' | 'two_octave').
  */
 export function buildFullNeckDiagonalPathways(
   scale: Scale,
-  psg: PedalSteelGuitar
+  psg: PedalSteelGuitar,
+  startOctave: DiagonalOctaveId = 'two_octave'
 ): FullNeckDiagonalPathway[] {
   const numStrings = psg.notes.length;
   const preferFlats = isSmartFlatKey(scale.rootName, scale.type);
@@ -3783,6 +3872,10 @@ export function buildFullNeckDiagonalPathways(
   scale.tones.forEach(t => {
     scaleRoleByPc.set(t.note.getPitchClass(), t.type);
   });
+
+  const octaveOptions = getScaleDiagonalOctaveOptions(scale, psg);
+  const activeOctaveSpec =
+    octaveOptions.find(o => o.id === startOctave) || octaveOptions[octaveOptions.length - 1];
 
   const combos = getMechanismCombinations(psg, false);
   const tempPsg = psg.getCopy();
@@ -3807,14 +3900,27 @@ export function buildFullNeckDiagonalPathways(
       mechList: string[];
       mechLabel: string;
       noteName: string;
+      pitchWithOctave: string;
       role: string;
       midi: number;
     }[] = [];
 
     const validStrings =
       mode === 'linear'
-        ? [Math.min(numStrings - 1, 5), Math.min(numStrings - 1, 4), Math.min(numStrings - 1, 3), 2]
+        ? startOctave === 'low'
+          ? [
+              Math.min(numStrings - 1, 8),
+              Math.min(numStrings - 1, 7),
+              Math.min(numStrings - 1, 6),
+              Math.min(numStrings - 1, 5),
+              Math.min(numStrings - 1, 4)
+            ]
+          : startOctave === 'high'
+          ? [0, 1, 2, 3, Math.min(numStrings - 1, 4)]
+          : [Math.min(numStrings - 1, 5), Math.min(numStrings - 1, 4), Math.min(numStrings - 1, 3), 2, 1]
         : Array.from({ length: numStrings }, (_, s) => s);
+
+    const maxFretScan = startOctave === 'high' ? 22 : 18;
 
     for (const mechList of allowedCombos) {
       const act: Record<string, boolean> = {};
@@ -3824,7 +3930,7 @@ export function buildFullNeckDiagonalPathways(
       tempPsg.applyActuatedState(act);
       const mechLabel = mechList.length ? mechList.join('+') : 'Open';
 
-      for (let fret = 0; fret <= 15; fret++) {
+      for (let fret = 0; fret <= maxFretScan; fret++) {
         for (const sIdx of validStrings) {
           if (
             mechList.length > 0 &&
@@ -3844,6 +3950,7 @@ export function buildFullNeckDiagonalPathways(
             mechList,
             mechLabel,
             noteName: cellD.note.getName(preferFlats),
+            pitchWithOctave: cellD.note.getNameWithOctave(preferFlats),
             role,
             midi: cellD.note.num
           });
@@ -3851,23 +3958,53 @@ export function buildFullNeckDiagonalPathways(
       }
     }
 
-    // Collect distinct ascending MIDI scale pitches from low register to upper octave (up to 15 notes)
     const uniqueMidis = Array.from(new Set(candidates.map(c => c.midi))).sort((a, b) => a - b);
-    // Start near the lowest root or lowest scale tone around Fret 0-3
     const rootPc = scale.rootNote.getPitchClass();
-    let startIdx = uniqueMidis.findIndex(m => ((m % 12) + 12) % 12 === rootPc);
-    if (startIdx < 0) startIdx = 0;
-    const targetMidis = uniqueMidis.slice(startIdx, startIdx + Math.min(15, scale.tones.length * 2 + 1));
+
+    // Find the starting index closest to activeOctaveSpec.startMidi (matching rootPc when possible)
+    let startIdx = uniqueMidis.findIndex(m => m >= activeOctaveSpec.startMidi && ((m % 12) + 12) % 12 === rootPc);
+    if (startIdx < 0) {
+      // Fallback to highest available root if 'high' exceeded linear string range
+      const allRootIndices = uniqueMidis
+        .map((m, idx) => (((m % 12) + 12) % 12 === rootPc ? idx : -1))
+        .filter(idx => idx >= 0);
+      if (allRootIndices.length > 0) {
+        startIdx =
+          startOctave === 'high'
+            ? allRootIndices[Math.max(0, allRootIndices.length - 1)]
+            : startOctave === 'mid'
+            ? allRootIndices[Math.min(1, allRootIndices.length - 1)]
+            : allRootIndices[0];
+      } else {
+        startIdx = 0;
+      }
+    }
+
+    const noteCount =
+      activeOctaveSpec.octaveCount === 2
+        ? Math.min(15, scale.tones.length * 2 + 1)
+        : Math.min(9, scale.tones.length + 1);
+    const targetMidis = uniqueMidis.slice(startIdx, startIdx + noteCount);
+
+    const minIdealFret = startOctave === 'high' ? 6 : startOctave === 'mid' ? 2 : 0;
+    const maxIdealFret = startOctave === 'high' ? 17 : startOctave === 'mid' ? 12 : activeOctaveSpec.octaveCount === 2 ? 15 : 8;
 
     const steps: FullNeckDiagonalPathway['steps'] = [];
-    let prevFret = 1;
-    let prevString = Math.min(numStrings - 1, 8);
+    let prevFret = minIdealFret;
+    let prevString =
+      startOctave === 'high'
+        ? Math.min(numStrings - 1, 4)
+        : startOctave === 'mid'
+        ? Math.min(numStrings - 1, 6)
+        : Math.min(numStrings - 1, 8);
 
     targetMidis.forEach((targetMidi, idx) => {
       const matches = candidates.filter(c => c.midi === targetMidi);
       if (matches.length === 0) return;
 
-      const idealFret = Math.min(15, Math.round((idx / Math.max(1, targetMidis.length - 1)) * 12));
+      const progress = idx / Math.max(1, targetMidis.length - 1);
+      const idealFret = Math.round(minIdealFret + progress * (maxIdealFret - minIdealFret));
+
       matches.sort((a, b) => {
         const scoreA =
           -Math.abs(a.fret - idealFret) * 2.5 -
@@ -3893,11 +4030,17 @@ export function buildFullNeckDiagonalPathways(
       });
     });
 
+    const minStepFret = steps.length > 0 ? Math.min(...steps.map(s => s.fret)) : 0;
+    const maxStepFret = steps.length > 0 ? Math.max(...steps.map(s => s.fret)) : 12;
+    const startPitchLabel = steps[0]?.pitchWithOctave || activeOctaveSpec.rootPitch;
+
     return {
       id,
-      name: title,
+      name: `${title} [${startPitchLabel} · F${minStepFret}→F${maxStepFret}]`,
       title,
       subtitle,
+      startOctave,
+      startPitchLabel,
       steps
     };
   };
@@ -3905,20 +4048,20 @@ export function buildFullNeckDiagonalPathways(
   return [
     buildRun(
       'diag_open',
-      '1. Open Diagonal Express Run (Fret 0 → Fret 12+)',
-      'Climbs 2 octaves from low bass strings to upper register with zero pedal pulls',
+      '1. Open Diagonal Express Run',
+      'Climbs across strings from the selected starting octave with zero pedal pulls',
       'open'
     ),
     buildRun(
       'diag_pedal',
-      '2. Pedal-Assisted Express Pathway (Fret 0 → Fret 15)',
-      'Connects position pockets up the neck using active pedal & knee lever bends',
+      '2. Pedal-Assisted Express Pathway',
+      'Connects position pockets from the selected starting octave using active pedal & knee lever bends',
       'pedal'
     ),
     buildRun(
       'diag_linear',
-      '3. Sister-String Linear Slide Run (Middle Strings S3–S6)',
-      'Horizontal melodic phrasing along core melody strings with expressive slides & pulls',
+      '3. Sister-String Linear Slide Run',
+      'Horizontal melodic phrasing along adjacent melody strings with expressive slides & pulls',
       'linear'
     )
   ];

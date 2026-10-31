@@ -780,6 +780,7 @@ test('Scale Explorer Overhaul (Pass 1 & Pass 2): Canonical Quick Scale Pills, SC
     buildDiatonic7th4NotePathway,
     buildScaleDiatonicChordFamily,
     buildFullNeckDiagonalPathways,
+    getScaleDiagonalOctaveOptions,
     findHarmonizedScaleTracks
   } = await import('../musicTheory');
 
@@ -862,12 +863,36 @@ test('Scale Explorer Overhaul (Pass 1 & Pass 2): Canonical Quick Scale Pills, SC
     ['CMaj7', 'Dm7', 'Em7', 'FMaj7', 'G7', 'Am7', 'Bm7♭5']
   );
 
-  // 7. Verify 3 Nut-to-Octave Diagonal Express Pathways
-  const diag = buildFullNeckDiagonalPathways(cMajor, c6Psg);
-  assert.equal(diag.length, 3, 'Should build 3 Nut-to-Octave Diagonal Express Pathways');
-  diag.forEach(p => {
-    assert.ok(p.steps.length >= 6, `Diagonal pathway ${p.id} should contain ascending steps`);
-  });
+  // 7. Verify Diagonal Run Starting Octave Options & Low/Mid/High/2-Octave Pathways
+  const octOpts = getScaleDiagonalOctaveOptions(cMajor, c6Psg);
+  assert.equal(octOpts.length, 4, 'Should expose 4 starting octave options (low, mid, high, two_octave)');
+  assert.deepEqual(
+    octOpts.map(o => o.id),
+    ['low', 'mid', 'high', 'two_octave']
+  );
+
+  const diagLow = buildFullNeckDiagonalPathways(cMajor, c6Psg, 'low');
+  const diagMid = buildFullNeckDiagonalPathways(cMajor, c6Psg, 'mid');
+  const diagHigh = buildFullNeckDiagonalPathways(cMajor, c6Psg, 'high');
+  const diagTwoOct = buildFullNeckDiagonalPathways(cMajor, c6Psg, 'two_octave');
+
+  assert.equal(diagLow.length, 3);
+  assert.equal(diagMid.length, 3);
+  assert.equal(diagHigh.length, 3);
+  assert.equal(diagTwoOct.length, 3);
+
+  assert.ok(
+    diagMid[0].steps[0].midi > diagLow[0].steps[0].midi,
+    'Mid Octave starting pitch should be higher than Low Octave starting pitch'
+  );
+  assert.ok(
+    diagHigh[0].steps[0].midi > diagMid[0].steps[0].midi,
+    'High Octave starting pitch should be higher than Mid Octave starting pitch'
+  );
+  assert.ok(
+    diagTwoOct[0].steps.length > diagLow[0].steps.length,
+    '2-Octave Full diagonal run should contain more steps than a 1-octave run'
+  );
 
   // 8. Verify 2 & 3-Str Tracks attach stationary pivot alternatives
   const harm = findHarmonizedScaleTracks(cMajor, c6Psg, '3,4');

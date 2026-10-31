@@ -1335,7 +1335,7 @@ html.theme-light .engraved-rhythm-svg {
   }
 }
 
-/* Single-Column Grip Card Fingerboard Slice with Uniform 22px String Geometry */
+/* Single-Column Grip Card Fingerboard Slice with Uniform String Geometry */
 .grip-card-slice-column {
   display: flex;
   flex-direction: column;
@@ -1347,7 +1347,7 @@ html.theme-light .engraved-rhythm-svg {
   overflow: hidden;
 }
 
-/* UNIFORM STRING ROW HEIGHT: Every string row (played or unplayed) is strictly 22px */
+/* UNIFORM STRING ROW HEIGHT: Every string row (played or unplayed) is strictly uniform */
 .grip-slice-string-row,
 .grip-slice-string-row.is-played,
 .grip-slice-string-row.is-unplayed {
@@ -1361,6 +1361,16 @@ html.theme-light .engraved-rhythm-svg {
   position: relative;
   border-bottom: 1px solid rgba(148, 163, 184, 0.14);
   box-sizing: border-box;
+}
+
+/* Slim-Neck Style for Scale Cards & Slim-Neck Grip Slices (Uniform 17px string rows) */
+.grip-card-slice-column.is-slim-neck .grip-slice-string-row,
+.grip-card-slice-column.is-slim-neck .grip-slice-string-row.is-played,
+.grip-card-slice-column.is-slim-neck .grip-slice-string-row.is-unplayed {
+  height: 17px !important;
+  min-height: 17px !important;
+  max-height: 17px !important;
+  padding: 0 4px;
 }
 
 .grip-slice-string-row:last-child {
@@ -1386,17 +1396,17 @@ html.theme-light .engraved-rhythm-svg {
   opacity: 1;
 }
 
-/* Unplayed string: identical 22px row height, dimmed opacity so active notes pop */
+/* Unplayed string: identical row height, dimmed opacity so active notes pop */
 .grip-slice-string-row.is-unplayed {
   opacity: 0.42;
-  font-size: 9.5px;
+  font-size: 9px;
 }
 
-/* 5-Fret Pocket True Fingerboard Chunk Table */
+/* 5-Fret Pocket Scale Cards — Slim-Neck Fingerboard Chunk Table (Uniform 17px Slim-Neck String Rows) */
 .pocket-fretboard-chunk {
   background-color: var(--pg-fretboard-bg, #071912);
   background-image: var(--pg-fretboard-grad);
-  border: 2px solid var(--pg-border-bright, #2d6e53);
+  border: 1.5px solid var(--pg-border-bright, #2d6e53);
   border-radius: 6px;
   overflow: hidden;
   table-layout: fixed;
@@ -1404,14 +1414,21 @@ html.theme-light .engraved-rhythm-svg {
   border-collapse: collapse;
 }
 
+.pocket-fretboard-chunk tbody tr {
+  height: 17px !important;
+  min-height: 17px !important;
+  max-height: 17px !important;
+}
+
 .pocket-fret-cell {
   position: relative;
-  height: 22px;
-  min-height: 22px;
-  max-height: 22px;
-  padding: 0;
+  height: 17px !important;
+  min-height: 17px !important;
+  max-height: 17px !important;
+  padding: 0 !important;
   vertical-align: middle;
   text-align: center;
+  overflow: hidden;
 }
 
 .pocket-fret-cell::before {
@@ -1421,7 +1438,7 @@ html.theme-light .engraved-rhythm-svg {
   right: 0;
   top: 50%;
   transform: translateY(-50%);
-  height: var(--wire-w, 1.2px);
+  height: var(--wire-w, 1.1px);
   background: rgba(148, 163, 184, 0.34);
   pointer-events: none;
   z-index: 0;
@@ -1435,6 +1452,17 @@ html.theme-light .engraved-rhythm-svg {
     rgba(120, 53, 15, 0.65) 2px,
     rgba(120, 53, 15, 0.65) 4px
   );
+}
+
+/* Strict Fret Cell Pill Containment (Zero Horizontal or Vertical Pill Overlap) */
+.fret-cell {
+  overflow: hidden;
+}
+
+.fret-cell .note-pill {
+  max-width: calc(100% - 2px);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Sticky Left String Column on Horizontal Pathway Tables */

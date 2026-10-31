@@ -26,6 +26,8 @@ import {
   buildBarryHarris4NotePathway,
   buildDiatonic7th4NotePathway,
   buildFullNeckDiagonalPathways,
+  getScaleDiagonalOctaveOptions,
+  DiagonalOctaveId,
   resolveBarryHarrisScaleVariant,
   getScaleDisplayName
 } from '../utils/musicTheory';
@@ -367,13 +369,15 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
   const [activeSkeletonPresetId, setActiveSkeletonPresetId] = React.useState<string>('all');
   const [activeDiagonalRunId, setActiveDiagonalRunId] = React.useState<string>('off');
+  const [diagonalStartOctave, setDiagonalStartOctave] = React.useState<DiagonalOctaveId>('low');
+  const [harmPathwayVariantIdx, setHarmPathwayVariantIdx] = React.useState<number>(0);
   const [swappedTrackSteps, setSwappedTrackSteps] = React.useState<Record<number, boolean>>({});
   const [selectedScalePathStepIdx, setSelectedScalePathStepIdx] = React.useState<number | null>(null);
 
   React.useEffect(() => {
     setSelectedScalePathStepIdx(null);
     setSwappedTrackSteps({});
-  }, [scaleView, harmonizedStrings, fourStrEngine, musicalObject?.name, currentNeck]);
+  }, [scaleView, harmonizedStrings, fourStrEngine, musicalObject?.name, currentNeck, diagonalStartOctave, harmPathwayVariantIdx]);
 
   React.useEffect(() => {
     if (!scaleSpotlightRoles || scaleSpotlightRoles.size === 0) {
@@ -381,14 +385,19 @@ export const Fretboard: React.FC<FretboardProps> = ({
     }
   }, [scaleSpotlightRoles]);
 
+  const diagonalOctaveOptions = React.useMemo(() => {
+    if (!isScaleMode || scaleView !== 'single' || !musicalObject) return [];
+    return getScaleDiagonalOctaveOptions(musicalObject, psg);
+  }, [isScaleMode, scaleView, musicalObject, psg]);
+
   const diagonalPathways = React.useMemo(() => {
     if (!isScaleMode || scaleView !== 'single' || !musicalObject) return [];
-    return buildFullNeckDiagonalPathways(musicalObject, psg);
-  }, [isScaleMode, scaleView, musicalObject, psg]);
+    return buildFullNeckDiagonalPathways(musicalObject, psg, diagonalStartOctave);
+  }, [isScaleMode, scaleView, musicalObject, psg, diagonalStartOctave]);
 
   const activeDiagonalRun = React.useMemo(() => {
     if (activeDiagonalRunId === 'off') return null;
-    return diagonalPathways.find(dp => dp.id === activeDiagonalRunId) || null;
+    return diagonalPathways.find(dp => dp.id === activeDiagonalRunId) || diagonalPathways[0] || null;
   }, [diagonalPathways, activeDiagonalRunId]);
 
   const harmonizedTrackData = React.useMemo(() => {
@@ -400,7 +409,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
     return findHarmonizedScaleTracks(musicalObject, psg, validHarmStr);
   }, [isScaleMode, scaleView, musicalObject, psg, harmonizedStrings]);
 
-  const activeHarmPathway = harmonizedTrackData?.pathways?.[0] || null;
+  const activeHarmPathway =
+    harmonizedTrackData?.pathways?.[harmPathwayVariantIdx] ||
+    harmonizedTrackData?.pathways?.[0] ||
+    null;
 
   const effectiveHarmSteps = React.useMemo(() => {
     if (!activeHarmPathway?.steps) return [];
@@ -469,9 +481,31 @@ export const Fretboard: React.FC<FretboardProps> = ({
     [psg, musicalObject]
   );
 
-  // Participating strings & direct cell pathway overlay map for Scales mode
-  const { participatingScaleStrings, directPathwayCellMap } = React.useMemo(() => {
+  // Participating strings, multi-step cell overlap map & fret header step badges for Scales mode
+  const { participatingScaleStrings, directPathwayCellMap, fretStepsMap } = React.useMemo(() => {
     const strSet = new Set<number>();
+    type PathwayHitItem = {
+      stepIdx: number;
+      stepNumBadge: string;
+      noteName: string;
+      role: string;
+      subLabel: string;
+      mechLabel: string;
+      isPulledInStep: boolean;
+      stepGrip: GripCandidate;
+      isDim?: boolean;
+    };
+    const hitsByCell = new Map<string, PathwayHitItem[]>();
+    const fretMap = new Map<
+      number,
+      {
+        stepIdx: number;
+        stepNumBadge: string;
+        label: string;
+        mechLabel: string;
+        stepGrip: GripCandidate;
+      }[]
+    >();
     const cellMap = new Map<
       string,
       {
@@ -482,77 +516,103 @@ export const Fretboard: React.FC<FretboardProps> = ({
         mechLabel: string;
         stepGrip: GripCandidate;
         isDim?: boolean;
+        isMultiStepOverlap: boolean;
+        isSelectedStepHit: boolean;
+        hits: PathwayHitItem[];
+        overlapTooltip?: string;
       }
     >();
 
     if (!isScaleMode) {
-      return { participatingScaleStrings: null, directPathwayCellMap: cellMap };
+      return {
+        participatingScaleStrings: null,
+        directPathwayCellMap: cellMap,
+        fretStepsMap: fretMap
+      };
     }
 
-    const CIRCLED_NUMS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫', '⑬', '⑭', '⑮'];
+    const CIRCLED_NUMS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫', '⑬', '⑭', '⑮', '⑯'];
+
+    const pushCellHit = (key: string, hit: PathwayHitItem) => {
+      const arr = hitsByCell.get(key) || [];
+      arr.push(hit);
+      hitsByCell.set(key, arr);
+    };
+
+    const pushFretStep = (
+      fret: number,
+      item: { stepIdx: number; stepNumBadge: string; label: string; mechLabel: string; stepGrip: GripCandidate }
+    ) => {
+      const arr = fretMap.get(fret) || [];
+      if (!arr.some(existing => existing.stepIdx === item.stepIdx)) {
+        arr.push(item);
+        fretMap.set(fret, arr);
+      }
+    };
 
     if (scaleView === 'harmonized' && effectiveHarmSteps.length > 0) {
       effectiveHarmSteps.forEach((st: any, idx: number) => {
         const g = buildGripFromHarmStep(st);
-        const pullSuffix =
-          st.mechList && st.mechList.length > 0 ? ` (${st.mechLabel})` : '';
+        const stepNumBadge = CIRCLED_NUMS[idx] || `${idx + 1}.`;
+        pushFretStep(st.fret, {
+          stepIdx: idx,
+          stepNumBadge,
+          label: `${stepNumBadge} ${st.degreeRoman}`,
+          mechLabel: st.mechLabel || 'Open',
+          stepGrip: g
+        });
         (st.cellNotes || []).forEach((c: any) => {
           strSet.add(c.sIdx);
           const key = `${c.sIdx}:${st.fret}`;
           const role = String((musicalObject && musicalObject.contains(c.data)) || 'R');
           const nName = c.data?.note ? c.data.note.getName() : '';
-          if (!cellMap.has(key) || selectedScalePathStepIdx === idx) {
-            cellMap.set(key, {
-              badgeText: `${nName}·${st.degreeRoman}${pullSuffix}`,
-              subLabel: st.degreeRoman,
-              role,
-              stepIdx: idx,
-              mechLabel: st.mechLabel || 'Open',
-              stepGrip: g
-            });
-          }
+          const isPulledInStep = Boolean(c.data?.delta && c.data.delta !== 0);
+          pushCellHit(key, {
+            stepIdx: idx,
+            stepNumBadge,
+            noteName: nName,
+            role,
+            subLabel: st.degreeRoman,
+            mechLabel: st.mechLabel || 'Open',
+            isPulledInStep,
+            stepGrip: g
+          });
         });
       });
-      return {
-        participatingScaleStrings: strSet.size > 0 ? strSet : null,
-        directPathwayCellMap: cellMap
-      };
-    }
-
-    if (scaleView === 'bh4note' && bhPathwayData?.steps?.length) {
+    } else if (scaleView === 'bh4note' && bhPathwayData?.steps?.length) {
       bhPathwayData.steps.forEach((st: any, idx: number) => {
-        const pullSuffix =
-          st.mechList && st.mechList.length > 0 ? ` (${st.mechLabel})` : '';
+        const stepNumBadge = CIRCLED_NUMS[idx] || `${idx + 1}.`;
+        const shortChord = (st.chordSymbol || '').split(' ')[0];
+        pushFretStep(st.fret, {
+          stepIdx: idx,
+          stepNumBadge,
+          label: `${stepNumBadge} ${shortChord}`,
+          mechLabel: st.mechLabel || 'Open',
+          stepGrip: st.gripCandidate
+        });
         (st.cellNotes || []).forEach((c: any) => {
           strSet.add(c.sIdx);
           const key = `${c.sIdx}:${st.fret}`;
           const nName = c.data?.note ? c.data.note.getName() : '';
-          if (!cellMap.has(key) || selectedScalePathStepIdx === idx) {
-            cellMap.set(key, {
-              badgeText: `${nName}·${st.scaleDegreeLabel}${pullSuffix}`,
-              subLabel: st.scaleDegreeLabel,
-              role: String(c.role || 'R'),
-              stepIdx: idx,
-              mechLabel: st.mechLabel || 'Open',
-              stepGrip: st.gripCandidate,
-              isDim: st.harmonyFamily === 'dim7'
-            });
-          }
+          const isPulledInStep = Boolean(c.data?.delta && c.data.delta !== 0);
+          pushCellHit(key, {
+            stepIdx: idx,
+            stepNumBadge,
+            noteName: nName,
+            role: String(c.role || 'R'),
+            subLabel: st.scaleDegreeLabel,
+            mechLabel: st.mechLabel || 'Open',
+            isPulledInStep,
+            stepGrip: st.gripCandidate,
+            isDim: st.harmonyFamily === 'dim7'
+          });
         });
       });
-      return {
-        participatingScaleStrings: strSet.size > 0 ? strSet : null,
-        directPathwayCellMap: cellMap
-      };
-    }
-
-    if (scaleView === 'single' && activeDiagonalRun?.steps?.length) {
+    } else if (scaleView === 'single' && activeDiagonalRun?.steps?.length) {
       activeDiagonalRun.steps.forEach((st: any, idx: number) => {
         strSet.add(st.sIdx);
         const key = `${st.sIdx}:${st.fret}`;
-        const stepBadge = CIRCLED_NUMS[idx] || `${idx + 1}.`;
-        const pullSuffix =
-          st.mechList && st.mechList.length > 0 ? ` (${st.mechLabel})` : '';
+        const stepNumBadge = CIRCLED_NUMS[idx] || `${idx + 1}.`;
         const stringsArr = Array(psg.notes.length).fill(0);
         stringsArr[st.sIdx] = st.role || 'R';
         const tempPsg = psg.getCopy();
@@ -561,6 +621,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
           act[m] = true;
         });
         tempPsg.applyActuatedState(act);
+        const stepCellD = tempPsg.getNoteAt(st.sIdx, st.fret);
+        const isPulledInStep = Boolean(stepCellD?.delta && stepCellD.delta !== 0);
         const g: GripCandidate = {
           fret: st.fret,
           isSlant: false,
@@ -571,22 +633,87 @@ export const Fretboard: React.FC<FretboardProps> = ({
           bassStringIdx: st.sIdx,
           notesData: tempPsg.getNotesAt(st.fret)
         };
-        cellMap.set(key, {
-          badgeText: `${stepBadge} ${st.noteName}${pullSuffix}`,
-          subLabel: stepBadge,
-          role: String(st.role || 'R'),
+        pushFretStep(st.fret, {
           stepIdx: idx,
+          stepNumBadge,
+          label: `${stepNumBadge} ${st.noteName}`,
           mechLabel: st.mechLabel || 'Open',
           stepGrip: g
         });
+        pushCellHit(key, {
+          stepIdx: idx,
+          stepNumBadge,
+          noteName: st.noteName,
+          role: String(st.role || 'R'),
+          subLabel: stepNumBadge,
+          mechLabel: st.mechLabel || 'Open',
+          isPulledInStep,
+          stepGrip: g
+        });
       });
-      return {
-        participatingScaleStrings: null,
-        directPathwayCellMap: cellMap
-      };
     }
 
-    return { participatingScaleStrings: null, directPathwayCellMap: cellMap };
+    hitsByCell.forEach((hits, key) => {
+      const selectedHit =
+        selectedScalePathStepIdx !== null
+          ? hits.find(h => h.stepIdx === selectedScalePathStepIdx)
+          : undefined;
+      const primaryHit = selectedHit || hits[0];
+      const isSelectedStepHit =
+        selectedScalePathStepIdx === null || Boolean(selectedHit);
+      const isMultiStepOverlap = hits.length > 1;
+
+      let badgeText = '';
+      if (selectedHit) {
+        const pullMark = selectedHit.isPulledInStep ? '↑' : '';
+        badgeText = `${selectedHit.stepNumBadge}${selectedHit.noteName}${pullMark}`;
+      } else if (selectedScalePathStepIdx !== null) {
+        const pullMark = primaryHit.isPulledInStep ? '↑' : '';
+        badgeText = `${primaryHit.stepNumBadge}${primaryHit.noteName}${pullMark}`;
+      } else if (isMultiStepOverlap) {
+        badgeText = hits
+          .slice(0, 2)
+          .map(h => `${h.stepNumBadge}${h.noteName}${h.isPulledInStep ? '↑' : ''}`)
+          .join('⇄');
+        if (hits.length > 2) badgeText += `+`;
+      } else {
+        const pullMark = primaryHit.isPulledInStep ? '↑' : '';
+        badgeText = `${primaryHit.stepNumBadge}${primaryHit.noteName}${pullMark}`;
+      }
+
+      const overlapTooltip = isMultiStepOverlap
+        ? `Same-Cell Multi-Step Pivot (${hits.length} steps share this string & fret): ` +
+          hits
+            .map(h => `Step ${h.stepNumBadge} ${h.subLabel}: ${h.noteName} (${h.mechLabel})`)
+            .join('  ⇄  ') +
+          ' — Click cell to cycle steps!'
+        : `Step ${primaryHit.stepNumBadge} (${primaryHit.subLabel}): ${primaryHit.noteName} @ ${primaryHit.mechLabel}`;
+
+      cellMap.set(key, {
+        badgeText,
+        subLabel: primaryHit.subLabel,
+        role: primaryHit.role,
+        stepIdx: primaryHit.stepIdx,
+        mechLabel: primaryHit.mechLabel,
+        stepGrip: primaryHit.stepGrip,
+        isDim: primaryHit.isDim,
+        isMultiStepOverlap,
+        isSelectedStepHit,
+        hits,
+        overlapTooltip
+      });
+    });
+
+    return {
+      participatingScaleStrings:
+        scaleView === 'harmonized' || scaleView === 'bh4note'
+          ? strSet.size > 0
+            ? strSet
+            : null
+          : null,
+      directPathwayCellMap: cellMap,
+      fretStepsMap: fretMap
+    };
   }, [
     isScaleMode,
     scaleView,
@@ -644,6 +771,26 @@ export const Fretboard: React.FC<FretboardProps> = ({
           isBassAnchor = effectiveGripOverride.bassStringIdx === s;
         }
       }
+    } else if (
+      isScaleMode &&
+      (scaleView === 'harmonized' || scaleView === 'bh4note' || (scaleView === 'single' && activeDiagonalRun)) &&
+      directPathwayCellMap.size > 0
+    ) {
+      if (directHit) {
+        role = directHit.role;
+        if (directHit.isSelectedStepHit) {
+          isActiveGripSpotlight = true;
+          if (effectiveGripOverride) {
+            isBassAnchor = effectiveGripOverride.bassStringIdx === s;
+          }
+        } else {
+          // Keep other steps in the pathway visible as dimmed breadcrumbs instead of hiding them
+          isDimmedByGripSpotlight = true;
+        }
+      } else if (scaleView === 'single' && selectedScalePathStepIdx === null && musicalObject) {
+        role = musicalObject.contains(cellD) || 0;
+        isDimmedByGripSpotlight = true;
+      }
     } else if (effectiveGripOverride) {
       const targetFretForStr = effectiveGripOverride.stringFrets
         ? effectiveGripOverride.stringFrets[s]
@@ -653,18 +800,6 @@ export const Fretboard: React.FC<FretboardProps> = ({
         isBassAnchor = effectiveGripOverride.bassStringIdx === s;
         isActiveGripSpotlight = true;
       } else if ((activeMode === 'chord' || activeMode === 'scale') && musicalObject) {
-        role = musicalObject.contains(cellD) || 0;
-        isDimmedByGripSpotlight = true;
-      }
-    } else if (
-      isScaleMode &&
-      (scaleView === 'harmonized' || scaleView === 'bh4note' || (scaleView === 'single' && activeDiagonalRun)) &&
-      directPathwayCellMap.size > 0
-    ) {
-      if (directHit) {
-        role = directHit.role;
-        isActiveGripSpotlight = true;
-      } else if (musicalObject) {
         role = musicalObject.contains(cellD) || 0;
         isDimmedByGripSpotlight = true;
       }
@@ -1312,7 +1447,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
               data-testid="fretboard-scale-topology-bar"
               className="mb-1.5 sm:mb-2 p-2 rounded-lg bg-slate-950/95 border border-slate-800 space-y-1.5 font-mono text-xs"
             >
-              {/* TOPOLOGY A: 🗺 Full-Neck Map ('single') — Skeleton Presets, Degree Toggles & Diagonal Run Overlay */}
+              {/* TOPOLOGY A: 🗺 Full-Neck Map ('single') — Skeleton Presets, Degree Toggles, Diagonal Run & Start Octave Selector */}
               {scaleView === 'single' && (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -1407,54 +1542,101 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     </div>
                   </div>
 
-                  {/* Diagonal Run Overlay Selector */}
+                  {/* Diagonal Run Overlay Selector + Starting Octave Register Selector */}
                   <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-800/80">
-                    <div className="flex flex-wrap items-center gap-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mr-0.5">
-                        Diagonal Run:
-                      </span>
-                      <button
-                        type="button"
-                        data-testid="fb-diagonal-run-off"
-                        onClick={() => {
-                          setActiveDiagonalRunId('off');
-                          if (activeGripOverride) onClearGrip?.();
-                        }}
-                        className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer ${
-                          activeDiagonalRunId === 'off'
-                            ? 'bg-sky-600 border-sky-300 text-white'
-                            : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
-                        }`}
-                      >
-                        Off
-                      </button>
-                      {diagonalPathways.map((dp, dpIdx) => {
-                        const shortTitle =
-                          dpIdx === 0
-                            ? 'Open Nut→12F'
-                            : dpIdx === 1
-                            ? 'Pedal Express Nut→15F'
-                            : 'Linear S3–S6';
-                        const isAct = activeDiagonalRunId === dp.id;
-                        return (
-                          <button
-                            key={dp.id}
-                            type="button"
-                            data-testid={`fb-diagonal-run-${dp.id}`}
-                            onClick={() => {
-                              setActiveDiagonalRunId(dp.id);
-                              if (activeGripOverride) onClearGrip?.();
-                            }}
-                            className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer ${
-                              isAct
-                                ? 'bg-amber-500 border-amber-300 text-slate-950 font-extrabold'
-                                : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
-                            }`}
-                          >
-                            {shortTitle}
-                          </button>
-                        );
-                      })}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mr-0.5">
+                          Diagonal Run:
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="fb-diagonal-run-off"
+                          onClick={() => {
+                            setActiveDiagonalRunId('off');
+                            setSelectedScalePathStepIdx(null);
+                            if (activeGripOverride) onClearGrip?.();
+                          }}
+                          className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer ${
+                            activeDiagonalRunId === 'off'
+                              ? 'bg-sky-600 border-sky-300 text-white'
+                              : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          Off
+                        </button>
+                        {diagonalPathways.map((dp, dpIdx) => {
+                          const shortTitle =
+                            dpIdx === 0
+                              ? 'Open Climb'
+                              : dpIdx === 1
+                              ? 'Pedal Express'
+                              : 'Linear S3–S6';
+                          const isAct = activeDiagonalRunId === dp.id;
+                          return (
+                            <button
+                              key={dp.id}
+                              type="button"
+                              data-testid={`fb-diagonal-run-${dp.id}`}
+                              onClick={() => {
+                                setActiveDiagonalRunId(dp.id);
+                                setSelectedScalePathStepIdx(null);
+                                if (activeGripOverride) onClearGrip?.();
+                              }}
+                              title={dp.subtitle}
+                              className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer ${
+                                isAct
+                                  ? 'bg-amber-500 border-amber-300 text-slate-950 font-extrabold'
+                                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+                              }`}
+                            >
+                              {shortTitle}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Starting Octave Selector (Low / Mid / High / 2-Octave Full) */}
+                      {diagonalOctaveOptions.length > 0 && (
+                        <div
+                          data-testid="fb-diagonal-octave-group"
+                          className="inline-flex flex-wrap items-center gap-1 pl-1.5 border-l border-slate-800"
+                        >
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 mr-0.5">
+                            Start Octave:
+                          </span>
+                          {diagonalOctaveOptions.map(opt => {
+                            const isOctAct = diagonalStartOctave === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                data-testid={`fb-diagonal-octave-${opt.id}`}
+                                onClick={() => {
+                                  setDiagonalStartOctave(opt.id);
+                                  if (activeDiagonalRunId === 'off' && diagonalPathways[0]) {
+                                    setActiveDiagonalRunId(diagonalPathways[0].id);
+                                  }
+                                  setSelectedScalePathStepIdx(null);
+                                  if (activeGripOverride) onClearGrip?.();
+                                  // Auto-expand to 24F if High or 2-Octave selected
+                                  if ((opt.id === 'high' || opt.id === 'two_octave') && fbMaxFret < 24) {
+                                    onFbMaxFretChange(24);
+                                  }
+                                }}
+                                title={`${opt.label} (${opt.shortBadge} · ${opt.rangeHint})`}
+                                className={`px-2 py-0.5 rounded border text-[10px] font-bold cursor-pointer transition-colors ${
+                                  isOctAct
+                                    ? 'bg-cyan-600 border-cyan-300 text-white font-extrabold'
+                                    : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     {activeDiagonalRun && (
@@ -1486,7 +1668,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10.5px] font-bold cursor-pointer"
                         >
                           <Volume2 className="w-3 h-3" />
-                          <span>Play</span>
+                          <span>Play Run</span>
                         </button>
                         {onStampScaleRunToTab && (
                           <button
@@ -1527,70 +1709,206 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       </div>
                     )}
                   </div>
-                </>
-              )}
 
-              {/* TOPOLOGY B: 🎶 2 & 3-Str Tracks ('harmonized') — Clean String-Set Pills + Interactive Degree Scrubber */}
-              {scaleView === 'harmonized' && (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <div className="flex flex-wrap items-center gap-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mr-0.5">
-                        Strings:
-                      </span>
-                      {[
-                        { value: '2,4', label: 'S3 & S5' },
-                        { value: '3,4', label: 'S4 & S5' },
-                        { value: '4,5', label: 'S5 & S6' },
-                        { value: '4,7', label: 'S5 & S8' },
-                        { value: '2,3,4', label: 'S3·4·5' },
-                        { value: '3,4,5', label: 'S4·5·6' }
-                      ].map(q => {
-                        const isAct = (harmonizedStrings || '2,4') === q.value;
+                  {/* Interactive Diagonal Run Step Scrubber (when a Diagonal Run is active) */}
+                  {activeDiagonalRun && activeDiagonalRun.steps?.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-800/80">
+                      <button
+                        type="button"
+                        data-testid="fb-diag-all-steps-btn"
+                        onClick={() => {
+                          setSelectedScalePathStepIdx(null);
+                          if (activeGripOverride) onClearGrip?.();
+                        }}
+                        className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer ${
+                          selectedScalePathStepIdx === null
+                            ? 'bg-emerald-600 border-emerald-300 text-white'
+                            : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        👁 All {activeDiagonalRun.steps.length} Notes
+                      </button>
+
+                      <div className="inline-flex items-center rounded border border-slate-700 bg-slate-900 overflow-hidden">
+                        <button
+                          type="button"
+                          data-testid="fb-diag-prev-step-btn"
+                          onClick={() => {
+                            const total = activeDiagonalRun.steps.length;
+                            const nextIdx =
+                              selectedScalePathStepIdx === null
+                                ? total - 1
+                                : (selectedScalePathStepIdx - 1 + total) % total;
+                            setSelectedScalePathStepIdx(nextIdx);
+                            const st = activeDiagonalRun.steps[nextIdx];
+                            const hit = directPathwayCellMap.get(`${st.sIdx}:${st.fret}`);
+                            if (hit?.stepGrip) onSelectGrip?.(hit.stepGrip);
+                          }}
+                          className="px-1.5 py-0.5 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+                          title="Previous note in diagonal run"
+                        >
+                          ◀
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="fb-diag-next-step-btn"
+                          onClick={() => {
+                            const total = activeDiagonalRun.steps.length;
+                            const nextIdx =
+                              selectedScalePathStepIdx === null
+                                ? 0
+                                : (selectedScalePathStepIdx + 1) % total;
+                            setSelectedScalePathStepIdx(nextIdx);
+                            const st = activeDiagonalRun.steps[nextIdx];
+                            const hit = directPathwayCellMap.get(`${st.sIdx}:${st.fret}`);
+                            if (hit?.stepGrip) onSelectGrip?.(hit.stepGrip);
+                          }}
+                          className="px-1.5 py-0.5 border-l border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+                          title="Next note in diagonal run"
+                        >
+                          ▶
+                        </button>
+                      </div>
+
+                      {activeDiagonalRun.steps.map((st: any, idx: number) => {
+                        const isSel = selectedScalePathStepIdx === idx;
+                        const sharedFretCount = (fretStepsMap.get(st.fret) || []).length;
                         return (
                           <button
-                            key={q.value}
+                            key={idx}
                             type="button"
-                            data-testid={`fb-harm-quick-pill-${q.value}`}
+                            data-testid={`fb-diag-step-pill-${idx}`}
                             onClick={() => {
-                              onHarmonizedStringsChange?.(q.value);
-                              if (activeGripOverride) onClearGrip?.();
+                              setSelectedScalePathStepIdx(idx);
+                              const hit = directPathwayCellMap.get(`${st.sIdx}:${st.fret}`);
+                              if (hit?.stepGrip) onSelectGrip?.(hit.stepGrip);
                             }}
-                            className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer transition-colors ${
-                              isAct
-                                ? 'bg-sky-600 border-sky-300 text-white'
-                                : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+                            title={`Step ${idx + 1}: ${st.noteName} (${st.pitchWithOctave || ''}) on S${st.sIdx + 1} @ Fret ${st.fret} (${st.mechLabel || 'Open'})`}
+                            className={`px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer transition-colors ${
+                              isSel
+                                ? 'bg-amber-500 border-amber-300 text-slate-950 font-extrabold'
+                                : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200'
                             }`}
                           >
-                            {q.label}
+                            <span>
+                              {idx + 1}.{st.noteName}
+                            </span>
+                            <span className={`ml-1 ${isSel ? 'text-slate-900' : 'text-sky-300'}`}>
+                              S{st.sIdx + 1}·F{st.fret}
+                              {st.mechLabel && st.mechLabel !== 'Open' ? `(${st.mechLabel})` : ''}
+                              {sharedFretCount > 1 ? '⚓' : ''}
+                            </span>
                           </button>
                         );
                       })}
+                    </div>
+                  )}
+                </>
+              )}
 
-                      <select
-                        aria-label="Track Voicing String Pair or Triad"
-                        data-testid="track-voicing-select"
-                        value={
-                          HARMONIZED_TRACK_STRING_SETS.some(g => g.items.some(i => i.value === harmonizedStrings))
-                            ? harmonizedStrings
-                            : '2,4'
-                        }
-                        onChange={e => {
-                          onHarmonizedStringsChange?.(e.target.value);
-                          if (activeGripOverride) onClearGrip?.();
-                        }}
-                        className="py-0.5 px-2 rounded bg-slate-900 border border-amber-500/50 text-[11px] font-bold text-amber-300 cursor-pointer"
-                      >
-                        {HARMONIZED_TRACK_STRING_SETS.map(grp => (
-                          <optgroup key={grp.group} label={grp.group}>
-                            {grp.items.map(it => (
-                              <option key={it.value} value={it.value}>
-                                {it.label}
-                              </option>
-                            ))}
-                          </optgroup>
-                        ))}
-                      </select>
+              {/* TOPOLOGY B: 🎶 2 & 3-Str Tracks ('harmonized') — String-Set Pills + Smooth Slides vs Pedal Pivots + Organized Step Cards */}
+              {scaleView === 'harmonized' && (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mr-0.5">
+                          Strings:
+                        </span>
+                        {[
+                          { value: '2,4', label: 'S3 & S5' },
+                          { value: '3,4', label: 'S4 & S5' },
+                          { value: '4,5', label: 'S5 & S6' },
+                          { value: '4,7', label: 'S5 & S8' },
+                          { value: '2,3,4', label: 'S3·4·5' },
+                          { value: '3,4,5', label: 'S4·5·6' }
+                        ].map(q => {
+                          const isAct = (harmonizedStrings || '2,4') === q.value;
+                          return (
+                            <button
+                              key={q.value}
+                              type="button"
+                              data-testid={`fb-harm-quick-pill-${q.value}`}
+                              onClick={() => {
+                                onHarmonizedStringsChange?.(q.value);
+                                if (activeGripOverride) onClearGrip?.();
+                              }}
+                              className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer transition-colors ${
+                                isAct
+                                  ? 'bg-sky-600 border-sky-300 text-white'
+                                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+                              }`}
+                            >
+                              {q.label}
+                            </button>
+                          );
+                        })}
+
+                        <select
+                          aria-label="Track Voicing String Pair or Triad"
+                          data-testid="track-voicing-select"
+                          value={
+                            HARMONIZED_TRACK_STRING_SETS.some(g => g.items.some(i => i.value === harmonizedStrings))
+                              ? harmonizedStrings
+                              : '2,4'
+                          }
+                          onChange={e => {
+                            onHarmonizedStringsChange?.(e.target.value);
+                            if (activeGripOverride) onClearGrip?.();
+                          }}
+                          className="py-0.5 px-2 rounded bg-slate-900 border border-amber-500/50 text-[11px] font-bold text-amber-300 cursor-pointer"
+                        >
+                          {HARMONIZED_TRACK_STRING_SETS.map(grp => (
+                            <optgroup key={grp.group} label={grp.group}>
+                              {grp.items.map(it => (
+                                <option key={it.value} value={it.value}>
+                                  {it.label}
+                                </option>
+                              ))}
+                            </optgroup>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Pathway Style Toggle: Smooth Slides vs Stationary Pedal Pivots */}
+                      {(harmonizedTrackData?.pathways?.length || 0) > 1 && (
+                        <div className="inline-flex items-center gap-0.5 p-0.5 rounded bg-slate-900 border border-slate-800">
+                          <button
+                            type="button"
+                            data-testid="fb-harm-variant-0"
+                            onClick={() => {
+                              setHarmPathwayVariantIdx(0);
+                              setSelectedScalePathStepIdx(null);
+                              if (activeGripOverride) onClearGrip?.();
+                            }}
+                            title="Pathway A: Smooth Bar Slides (prioritizes open-bar slides with minimal pedal changes)"
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                              harmPathwayVariantIdx === 0
+                                ? 'bg-emerald-600 text-white font-extrabold'
+                                : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            🎸 Smooth Slides
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="fb-harm-variant-1"
+                            onClick={() => {
+                              setHarmPathwayVariantIdx(1);
+                              setSelectedScalePathStepIdx(null);
+                              if (activeGripOverride) onClearGrip?.();
+                            }}
+                            title="Pathway B: Stationary Pedal Pivots (minimizes bar movement by pivoting with pedals on the same fret)"
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                              harmPathwayVariantIdx === 1
+                                ? 'bg-amber-500 text-slate-950 font-extrabold'
+                                : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            ⚓ Pedal Pivots
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1">
@@ -1647,7 +1965,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     </div>
                   </div>
 
-                  {/* Interactive Degree Scrubber Strip */}
+                  {/* Interactive Degree Scrubber Strip with Prev/Next & Same-Fret Pivot Badges */}
                   {effectiveHarmSteps.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-800/80">
                       <button
@@ -1658,22 +1976,67 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           if (activeGripOverride) onClearGrip?.();
                         }}
                         className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer ${
-                          selectedScalePathStepIdx === null && !effectiveGripOverride
+                          selectedScalePathStepIdx === null
                             ? 'bg-emerald-600 border-emerald-300 text-white'
                             : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
                         }`}
                       >
-                        👁 All Steps on Neck
+                        👁 All Steps
                       </button>
+
+                      <div className="inline-flex items-center rounded border border-slate-700 bg-slate-900 overflow-hidden">
+                        <button
+                          type="button"
+                          data-testid="fb-harm-prev-step-btn"
+                          onClick={() => {
+                            const total = effectiveHarmSteps.length;
+                            const nextIdx =
+                              selectedScalePathStepIdx === null
+                                ? total - 1
+                                : (selectedScalePathStepIdx - 1 + total) % total;
+                            setSelectedScalePathStepIdx(nextIdx);
+                            onSelectGrip?.(buildGripFromHarmStep(effectiveHarmSteps[nextIdx]));
+                          }}
+                          className="px-1.5 py-0.5 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+                          title="Step backward to previous harmonized degree"
+                        >
+                          ◀
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="fb-harm-next-step-btn"
+                          onClick={() => {
+                            const total = effectiveHarmSteps.length;
+                            const nextIdx =
+                              selectedScalePathStepIdx === null
+                                ? 0
+                                : (selectedScalePathStepIdx + 1) % total;
+                            setSelectedScalePathStepIdx(nextIdx);
+                            onSelectGrip?.(buildGripFromHarmStep(effectiveHarmSteps[nextIdx]));
+                          }}
+                          className="px-1.5 py-0.5 border-l border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+                          title="Step forward to next harmonized degree"
+                        >
+                          ▶
+                        </button>
+                      </div>
 
                       {effectiveHarmSteps.map((st: any, idx: number) => {
                         const isSel = selectedScalePathStepIdx === idx;
+                        const sharedFretSteps = fretStepsMap.get(st.fret) || [];
+                        const isSameFretPivot = sharedFretSteps.length > 1;
+                        const noteNames = (st.cellNotes || [])
+                          .map((c: any) => c.data?.note?.getName() || '')
+                          .filter(Boolean)
+                          .join('+');
                         return (
                           <div
                             key={idx}
-                            className={`inline-flex items-center rounded border text-[10.5px] overflow-hidden ${
+                            className={`inline-flex items-center rounded border text-[10px] overflow-hidden transition-colors ${
                               isSel
-                                ? 'bg-amber-500 border-amber-300 text-slate-950 font-extrabold'
+                                ? 'bg-amber-500 border-amber-300 text-slate-950 font-extrabold shadow-xs'
+                                : isSameFretPivot
+                                ? 'bg-slate-900 border-amber-400/60 text-slate-100'
                                 : 'bg-slate-900 border-slate-700 text-slate-200'
                             }`}
                           >
@@ -1684,10 +2047,30 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                 setSelectedScalePathStepIdx(idx);
                                 onSelectGrip?.(buildGripFromHarmStep(st));
                               }}
-                              className="px-2 py-0.5 cursor-pointer hover:opacity-90"
-                              title={`Degree ${st.degreeRoman} (${st.degreeNoteName || ''}) @ Fret ${st.fret} (${st.mechLabel || 'Open'})`}
+                              className="px-2 py-0.5 cursor-pointer hover:opacity-90 flex items-center gap-1"
+                              title={`Step ${idx + 1} (${st.degreeRoman}): ${noteNames} @ Fret ${st.fret} (${st.mechLabel || 'Open'})${
+                                isSameFretPivot ? ' · Stationary Same-Fret Pivot (⚓)' : ''
+                              }`}
                             >
-                              {idx + 1} ({st.degreeRoman}) · F{st.fret} {st.mechLabel || 'Open'}
+                              <span className="font-extrabold">
+                                {idx + 1}.{st.degreeRoman}
+                              </span>
+                              <span className={isSel ? 'text-slate-900' : 'text-sky-300'}>
+                                F{st.fret} {st.mechLabel || 'Open'}
+                              </span>
+                              {noteNames && (
+                                <span className={`hidden sm:inline ${isSel ? 'text-slate-950/80' : 'text-emerald-300'}`}>
+                                  ({noteNames})
+                                </span>
+                              )}
+                              {isSameFretPivot && (
+                                <span
+                                  className={`text-[9px] ${isSel ? 'text-slate-950' : 'text-amber-300'}`}
+                                  title="Multiple steps share this fret via pedal pivot"
+                                >
+                                  ⚓
+                                </span>
+                              )}
                             </button>
                             {st.altPivotStep && (
                               <button
@@ -1854,7 +2237,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     </div>
                   </div>
 
-                  {/* Interactive Chord-Step Scrubber Strip */}
+                  {/* Interactive Chord-Step Scrubber Strip with Prev/Next & Same-Fret Pivot Badges */}
                   {bhPathwayData.steps?.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-800/80">
                       <button
@@ -1865,18 +2248,57 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           onClearGrip?.();
                         }}
                         className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer ${
-                          selectedScalePathStepIdx === null && !effectiveGripOverride
+                          selectedScalePathStepIdx === null
                             ? 'bg-emerald-600 border-emerald-300 text-white'
                             : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
                         }`}
                       >
-                        👁 Full Path
+                        👁 All Chords
                       </button>
+
+                      <div className="inline-flex items-center rounded border border-slate-700 bg-slate-900 overflow-hidden">
+                        <button
+                          type="button"
+                          data-testid="fb-bh-prev-step-btn"
+                          onClick={() => {
+                            const total = bhPathwayData.steps.length;
+                            const nextIdx =
+                              selectedScalePathStepIdx === null
+                                ? total - 1
+                                : (selectedScalePathStepIdx - 1 + total) % total;
+                            setSelectedScalePathStepIdx(nextIdx);
+                            onSelectGrip?.(bhPathwayData.steps[nextIdx].gripCandidate);
+                          }}
+                          className="px-1.5 py-0.5 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+                          title="Previous chord step"
+                        >
+                          ◀
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="fb-bh-next-step-btn"
+                          onClick={() => {
+                            const total = bhPathwayData.steps.length;
+                            const nextIdx =
+                              selectedScalePathStepIdx === null
+                                ? 0
+                                : (selectedScalePathStepIdx + 1) % total;
+                            setSelectedScalePathStepIdx(nextIdx);
+                            onSelectGrip?.(bhPathwayData.steps[nextIdx].gripCandidate);
+                          }}
+                          className="px-1.5 py-0.5 border-l border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+                          title="Next chord step"
+                        >
+                          ▶
+                        </button>
+                      </div>
 
                       {bhPathwayData.steps.map((st: any, idx: number) => {
                         const isSel = selectedScalePathStepIdx === idx;
                         const isDim = st.harmonyFamily === 'dim7';
                         const shortChord = st.chordSymbol.split(' ')[0];
+                        const sharedFretSteps = fretStepsMap.get(st.fret) || [];
+                        const isSameFretPivot = sharedFretSteps.length > 1;
                         return (
                           <button
                             key={st.stepNum || idx}
@@ -1886,16 +2308,25 @@ export const Fretboard: React.FC<FretboardProps> = ({
                               setSelectedScalePathStepIdx(idx);
                               onSelectGrip?.(st.gripCandidate);
                             }}
-                            title={`Step ${st.stepNum}: ${st.chordSymbol} (${st.inversionLabel}) @ Fret ${st.fret} (${st.mechLabel})`}
-                            className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer transition-colors ${
+                            title={`Step ${st.stepNum}: ${st.chordSymbol} (${st.inversionLabel}) @ Fret ${st.fret} (${st.mechLabel})${
+                              isSameFretPivot ? ' · Stationary Same-Fret Pivot (⚓)' : ''
+                            }`}
+                            className={`px-2 py-0.5 rounded border text-[10px] font-bold cursor-pointer transition-colors ${
                               isSel
-                                ? 'bg-amber-500 border-amber-300 text-slate-950 font-extrabold'
+                                ? 'bg-amber-500 border-amber-300 text-slate-950 font-extrabold shadow-xs'
                                 : isDim
                                 ? 'bg-indigo-950/60 hover:bg-indigo-900/70 border-amber-400/50 text-amber-200'
                                 : 'bg-slate-900 hover:bg-slate-800 border-emerald-500/40 text-emerald-200'
                             }`}
                           >
-                            {st.scaleDegreeLabel} {shortChord} · F{st.fret}{st.mechLabel && st.mechLabel !== 'Open' ? ` ${st.mechLabel}` : ''}
+                            <span>
+                              {idx + 1}.{st.scaleDegreeLabel} {shortChord}
+                            </span>
+                            <span className={`ml-1 ${isSel ? 'text-slate-900' : 'text-sky-300'}`}>
+                              F{st.fret}
+                              {st.mechLabel && st.mechLabel !== 'Open' ? ` ${st.mechLabel}` : ''}
+                              {isSameFretPivot ? ' ⚓' : ''}
+                            </span>
                           </button>
                         );
                       })}
@@ -2218,23 +2649,65 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       : 'fret-wire';
                   const isPocketHi = activeMode === 'scale' && highlightedPocketFrets.includes(f);
                   const isHi = f === highlightedFret;
+                  const fretSteps = fretStepsMap.get(f) || [];
+                  const hasFretSteps = fretSteps.length > 0;
+                  const isMultiFretPivot = fretSteps.length > 1;
+                  const fretStepBadgeText = hasFretSteps
+                    ? `${fretSteps
+                        .slice(0, 2)
+                        .map(fs => fs.stepNumBadge)
+                        .join('·')}${isMultiFretPivot ? '⚓' : ''}`
+                    : '';
 
                   return (
                     <th
                       key={f}
-                      onClick={() => handleSafeFretClick(f)}
+                      onClick={() => {
+                        if (hasFretSteps && onSelectGrip) {
+                          const currIdxInFret = fretSteps.findIndex(
+                            fs => fs.stepIdx === selectedScalePathStepIdx
+                          );
+                          const nextItem =
+                            fretSteps[(currIdxInFret + 1) % fretSteps.length];
+                          setSelectedScalePathStepIdx(nextItem.stepIdx);
+                          onSelectGrip(nextItem.stepGrip);
+                          return;
+                        }
+                        handleSafeFretClick(f);
+                      }}
                       data-testid={`fret-header-f${f}`}
-                      className={`py-1.5 px-0.5 text-center font-mono font-bold cursor-pointer transition-colors tabular-nums snap-center ${wireClass} ${
+                      className={`py-1 px-0.5 text-center font-mono font-bold cursor-pointer transition-colors tabular-nums snap-center ${wireClass} ${
                         isHi
                           ? 'fret-header-highlight'
                           : isPocketHi
                           ? 'bg-sky-900/50 text-sky-200'
+                          : hasFretSteps
+                          ? 'bg-slate-900 text-amber-200 hover:text-white'
                           : 'text-slate-400 hover:text-white'
                       }`}
-                      title={`Click to highlight Fret ${f}`}
+                      title={
+                        hasFretSteps
+                          ? `Fret ${f} Pathway Steps: ${fretSteps
+                              .map(fs => `${fs.label} (${fs.mechLabel})`)
+                              .join(' ⇄ ')} — Click to cycle steps at Fret ${f}`
+                          : `Click to highlight Fret ${f}`
+                      }
                     >
                       <div>{f}</div>
-                      {suitInfo ? (
+                      {hasFretSteps ? (
+                        <div
+                          data-testid={`fret-header-step-badge-f${f}`}
+                          className={`text-[9px] leading-none mt-0.5 font-extrabold ${
+                            isHi
+                              ? 'text-white'
+                              : isMultiFretPivot
+                              ? 'text-amber-300'
+                              : 'text-emerald-300'
+                          }`}
+                        >
+                          {fretStepBadgeText}
+                        </div>
+                      ) : suitInfo ? (
                         <div className={`text-[9px] leading-none mt-0.5 ${isHi ? 'text-white' : suitInfo.color}`}>
                           {markerStyle === 'dots' ? suitInfo.dotSymbol : suitInfo.symbol}
                         </div>
@@ -2405,18 +2878,21 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           ? scaleDegreeNumberMap[String(role)] || String(role)
                           : role;
                       const isRootRole = role === 'R';
-                      const isStackedMobilePill = Boolean(isMobileMode && fbView === 'both' && role);
+                      const isStackedMobilePill = Boolean(
+                        isPocketWindow && !effectiveSlimNeck && fbView === 'both' && role && !directHit
+                      );
 
-                      const labelText =
-                        directHit && !effectiveGripOverride
-                          ? directHit.badgeText
-                          : fbView === 'note'
-                          ? `${nName}${pullArrow}`
-                          : fbView === 'interval'
-                          ? `${displayRole || nName}${pullArrow}`
-                          : `${nName}·${displayRole || ''}${pullArrow}`;
+                      const labelText = directHit
+                        ? directHit.badgeText
+                        : fbView === 'note'
+                        ? `${nName}${pullArrow}`
+                        : fbView === 'interval'
+                        ? `${displayRole || nName}${pullArrow}`
+                        : `${nName}·${displayRole || ''}${pullArrow}`;
                       const cellTooltip = isBlindQuiz
                         ? `String ${s + 1}, Fret ${f}${quizBadge ? ` (${quizBadge.label})` : ''} — Click to select on fretboard`
+                        : directHit?.overlapTooltip
+                        ? `String ${s + 1}, Fret ${f} — ${directHit.overlapTooltip}`
                         : `String ${s + 1}, Fret ${f}: ${fullPitch}${
                             role ? ` — Interval Role: ${role}${activeMode === 'scale' ? ` (Degree ${displayRole})` : ''}` : ''
                           }${
@@ -2447,10 +2923,17 @@ export const Fretboard: React.FC<FretboardProps> = ({
                         <td
                           key={f}
                           onClick={() => {
-                            if (directHit && onSelectGrip && !effectiveGripOverride) {
-                              setSelectedScalePathStepIdx(directHit.stepIdx);
-                              onSelectGrip(directHit.stepGrip);
-                              return;
+                            if (directHit && onSelectGrip) {
+                              const hits = directHit.hits || [];
+                              if (hits.length > 0) {
+                                const currIdx = hits.findIndex(
+                                  h => h.stepIdx === selectedScalePathStepIdx
+                                );
+                                const nextHit = hits[(currIdx + 1) % hits.length];
+                                setSelectedScalePathStepIdx(nextHit.stepIdx);
+                                onSelectGrip(nextHit.stepGrip);
+                                return;
+                              }
                             }
                             handleVisualCellClick(s, f, cellD);
                           }}
@@ -2477,50 +2960,64 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             <span
                               data-testid={`quiz-badge-s${s + 1}-f${f}`}
                               className={`note-pill inline-block ${
-                                effectiveSlimNeck ? 'px-1.5 py-0.2 text-[10px]' : 'px-2 py-0.5 text-[10.5px]'
+                                effectiveSlimNeck ? 'px-1 py-0.2 text-[10px]' : 'px-1.5 py-0.5 text-[10.5px]'
                               } rounded leading-tight whitespace-nowrap ${badgePillClass}`}
                             >
                               {quizBadge.label}
                             </span>
                           ) : isBlindQuiz ? (
-                            <span className="note-pill inline-block px-1.5 py-0.2 rounded font-bold text-[10px] leading-tight whitespace-nowrap text-slate-600 hover:text-amber-300">
+                            <span className="note-pill inline-block px-1 py-0.2 rounded font-bold text-[10px] leading-tight whitespace-nowrap text-slate-600 hover:text-amber-300">
                               ·
                             </span>
                           ) : isStackedMobilePill ? (
                             <span
-                              className={`note-pill is-stacked-mobile px-1.5 py-0.5 rounded font-bold whitespace-nowrap transition-all ${
+                              className={`note-pill is-stacked-mobile px-1 py-0.5 rounded font-bold whitespace-nowrap transition-all ${
                                 isPluckedNow || isStrummedVoice
-                                  ? 'ring-2 ring-white scale-110 shadow-[0_0_10px_rgba(56,189,248,0.85)]'
+                                  ? 'ring-2 ring-white scale-105 shadow-[0_0_10px_rgba(56,189,248,0.85)]'
                                   : ''
                               } ${roleCss} ${isRootRole ? 'ring-2 ring-white/90 font-extrabold' : ''} ${
                                 isBassAnchor ? 'bass-anchor-ring' : ''
-                              } ${isDimmedByGripSpotlight ? 'opacity-[0.12] hover:opacity-90' : ''}`}
+                              } ${isDimmedByGripSpotlight ? 'opacity-[0.15] hover:opacity-90' : ''}`}
                             >
                               <span className="text-[11px] font-extrabold leading-none">
                                 {nName}{pullArrow}
                               </span>
                               <span className="text-[9px] leading-none opacity-90">
-                                {directHit && !effectiveGripOverride ? directHit.subLabel || displayRole : displayRole}
+                                {displayRole}
                               </span>
                             </span>
                           ) : (
                             <span
                               className={`note-pill inline-block ${
-                                effectiveSlimNeck
-                                  ? 'px-1.5 py-0.2 text-[10px]'
-                                  : 'px-2 py-0.5 text-[10.5px]'
+                                directHit?.isMultiStepOverlap && selectedScalePathStepIdx === null
+                                  ? 'px-1 py-0.2 text-[9.5px] ring-1 ring-amber-300'
+                                  : effectiveSlimNeck
+                                  ? 'px-1 py-0.2 text-[10px]'
+                                  : 'px-1.5 py-0.5 text-[10.5px]'
                               } rounded font-bold leading-tight whitespace-nowrap transition-all ${
                                 isPluckedNow || isStrummedVoice
-                                  ? 'ring-2 ring-white scale-110 shadow-[0_0_10px_rgba(56,189,248,0.85)]'
+                                  ? 'ring-2 ring-white scale-105 shadow-[0_0_10px_rgba(56,189,248,0.85)]'
                                   : ''
                               } ${
                                 role
-                                  ? `${roleCss} ${isRootRole && !isDimmedByGripSpotlight ? 'ring-2 ring-white/90 font-extrabold' : ''} ${isBassAnchor ? 'bass-anchor-ring' : ''} ${isDimmedByGripSpotlight ? 'opacity-[0.12] hover:opacity-90' : isActiveGripSpotlight ? 'ring-1 ring-white/85 shadow-xs' : ''}`
+                                  ? `${roleCss} ${
+                                      isRootRole && !isDimmedByGripSpotlight
+                                        ? 'ring-2 ring-white/90 font-extrabold'
+                                        : ''
+                                    } ${isBassAnchor ? 'bass-anchor-ring' : ''} ${
+                                      isDimmedByGripSpotlight
+                                        ? directHit
+                                          ? 'opacity-45 hover:opacity-95'
+                                          : 'opacity-[0.14] hover:opacity-90'
+                                        : isActiveGripSpotlight
+                                        ? 'ring-1 ring-white/85 shadow-xs'
+                                        : ''
+                                    }`
                                   : isPluckedNow
                                   ? 'bg-emerald-500 text-slate-950 font-extrabold'
                                   : isPulled
-                                  ? `text-amber-300/90 hover:text-white ${hasActiveVoicingContext ? 'opacity-[0.12] hover:opacity-95' : ''}`
-                                  : `text-slate-500 hover:text-white ${hasActiveVoicingContext ? 'opacity-[0.12] hover:opacity-90' : ''}`
+                                  ? `text-amber-300/90 hover:text-white ${hasActiveVoicingContext ? 'opacity-[0.14] hover:opacity-95' : ''}`
+                                  : `text-slate-500 hover:text-white ${hasActiveVoicingContext ? 'opacity-[0.14] hover:opacity-90' : ''}`
                               }`}
                             >
                               {role ? labelText : `${nName}${pullArrow}`}
