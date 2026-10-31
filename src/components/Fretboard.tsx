@@ -71,6 +71,9 @@ interface FretboardProps {
   onOpenCopedentStudio?: () => void;
   isSlimNeck?: boolean;
   onToggleSlimNeck?: () => void;
+  onClearPocketSpotlight?: () => void;
+  scaleSpotlightRoles?: Set<string> | null;
+  onClearScaleSpotlightRoles?: () => void;
 }
 
 export const Fretboard: React.FC<FretboardProps> = ({
@@ -119,7 +122,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
   onReleaseAllMechs,
   onOpenCopedentStudio,
   isSlimNeck,
-  onToggleSlimNeck
+  onToggleSlimNeck,
+  onClearPocketSpotlight,
+  scaleSpotlightRoles = null,
+  onClearScaleSpotlightRoles
 }) => {
   const isGripAnalyzer = activeMode === 'gripanalyzer';
   const isProgressionMode = activeMode === 'progression';
@@ -369,17 +375,21 @@ export const Fretboard: React.FC<FretboardProps> = ({
         role = effectiveGripOverride.strings[s] || 0;
         isBassAnchor = effectiveGripOverride.bassStringIdx === s;
         isActiveGripSpotlight = true;
-      } else if (activeMode === 'chord' && musicalObject) {
+      } else if ((activeMode === 'chord' || activeMode === 'scale') && musicalObject) {
         role = musicalObject.contains(cellD) || 0;
         isDimmedByGripSpotlight = true;
       }
     } else if (musicalObject) {
+      role = musicalObject.contains(cellD) || 0;
       if (activeMode === 'scale' && highlightedPocketFrets.length > 0) {
-        if (highlightedPocketFrets.includes(f)) {
-          role = musicalObject.contains(cellD);
+        if (!highlightedPocketFrets.includes(f)) {
+          isDimmedByGripSpotlight = true;
         }
-      } else {
-        role = musicalObject.contains(cellD);
+      }
+      if (activeMode === 'scale' && scaleSpotlightRoles && scaleSpotlightRoles.size > 0 && role) {
+        if (!scaleSpotlightRoles.has(String(role))) {
+          isDimmedByGripSpotlight = true;
+        }
       }
     }
     return { role, isBassAnchor, isDimmedByGripSpotlight, isActiveGripSpotlight };
@@ -527,6 +537,40 @@ export const Fretboard: React.FC<FretboardProps> = ({
               </span>
               <span className="px-1.5 py-0.2 rounded bg-slate-950/80 text-amber-300 border border-sky-500/40 text-[10px]">
                 ✕ Show Full Neck
+              </span>
+            </button>
+          )}
+
+          {/* 5-Fret Scale Pocket Spotlight Reset Pill */}
+          {!isQuizMode && !effectiveGripOverride && activeMode === 'scale' && highlightedPocketFrets.length > 0 && onClearPocketSpotlight && (
+            <button
+              type="button"
+              onClick={onClearPocketSpotlight}
+              data-testid="fretboard-pocket-spotlight-pill"
+              title="Click to clear 5-Fret Pocket spotlight and restore full 24-fret brightness"
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/70 text-sky-200 font-mono text-[11px] font-extrabold transition-colors cursor-pointer"
+            >
+              <span>
+                📦 Pocket Frets {Math.min(...highlightedPocketFrets)}–{Math.max(...highlightedPocketFrets)}
+              </span>
+              <span className="px-1.5 py-0.2 rounded bg-slate-950/80 text-amber-300 border border-sky-500/40 text-[10px]">
+                ✕ Show All Frets
+              </span>
+            </button>
+          )}
+
+          {/* Full-Neck Map Scale Degree / Skeleton Spotlight Reset Pill */}
+          {!isQuizMode && !effectiveGripOverride && activeMode === 'scale' && scaleSpotlightRoles && scaleSpotlightRoles.size > 0 && onClearScaleSpotlightRoles && (
+            <button
+              type="button"
+              onClick={onClearScaleSpotlightRoles}
+              data-testid="fretboard-scale-skeleton-spotlight-pill"
+              title="Click to clear active scale-degree skeleton filter and illuminate all scale tones"
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/70 text-emerald-200 font-mono text-[11px] font-extrabold transition-colors cursor-pointer"
+            >
+              <span>🎯 Skeleton Filter ({scaleSpotlightRoles.size} tones)</span>
+              <span className="px-1.5 py-0.2 rounded bg-slate-950/80 text-amber-300 border border-emerald-500/40 text-[10px]">
+                ✕ Show All Degrees
               </span>
             </button>
           )}

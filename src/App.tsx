@@ -198,6 +198,7 @@ export default function App() {
   // Fretboard State
   const [highlightedFret, setHighlightedFret] = React.useState<number>(0);
   const [highlightedPocketFrets, setHighlightedPocketFrets] = React.useState<number[]>([]);
+  const [scaleSpotlightRoles, setScaleSpotlightRoles] = React.useState<Set<string> | null>(null);
   const [activeGripOverride, setActiveGripOverride] = React.useState<GripCandidate | null>(null);
   const [fbView, setFbView] = React.useState<FretboardView>('both');
   const [fbMaxFret, setFbMaxFret] = React.useState<number>(12);
@@ -726,6 +727,70 @@ export default function App() {
       `Stamped ${resolvedLabel} (${noteCount} ${noteCount === 1 ? 'note' : 'notes'} @ Fret ${entry.fret}) to Tab Writer`,
       { label: 'Open Tab Writer →', targetMode: 'tabwriter' }
     );
+  };
+
+  // Batch stamp a multi-step scale pocket / harmonized pathway / diagonal run into Tab Writer
+  const handleStampScaleRunToTab = (
+    items: { grip: GripCandidate; label: string }[],
+    summaryToastLabel: string
+  ) => {
+    if (!items || items.length === 0) return;
+    const nextSteps = [...tabWriterState.steps];
+
+    items.forEach((item, idx) => {
+      const entry = item.grip;
+      const notesMap: Record<number, any> = {};
+      (entry.strings || []).forEach((role, sIdx) => {
+        if (!role) return;
+        const fretForStr =
+          entry.stringFrets && entry.stringFrets[sIdx] !== null
+            ? entry.stringFrets[sIdx]!
+            : entry.fret;
+        const mechs = (entry.mechList || []).filter(m => psg.pedals[m]?.[sIdx]);
+        const d = entry.notesData?.[sIdx] || psg.getNoteAt(sIdx, fretForStr);
+        notesMap[sIdx] = {
+          fret: fretForStr,
+          mechs,
+          art: 'pluck',
+          tie: false,
+          midi: d?.note?.num || 60
+        };
+      });
+      if (Object.keys(notesMap).length === 0) return;
+
+      const curr = nextSteps[tabWriterState.cursorIdx];
+      if (
+        idx === 0 &&
+        curr &&
+        curr.type === 'note' &&
+        Object.keys(curr.notes || {}).length === 0 &&
+        !curr.chordLabel
+      ) {
+        curr.chordLabel = item.label;
+        curr.notes = notesMap;
+      } else {
+        nextSteps.push({
+          type: 'note',
+          duration: tabWriterState.duration,
+          chordLabel: item.label,
+          notes: notesMap
+        });
+      }
+    });
+
+    const nextState = {
+      ...tabWriterState,
+      steps: nextSteps,
+      cursorIdx: nextSteps.length - 1
+    };
+    setTabWriterState(nextState);
+    try {
+      localStorage.setItem(STORAGE_KEY_TAB, JSON.stringify(nextState));
+    } catch (e) {}
+    showToast(`✓ Stamped ${summaryToastLabel} to Tab Writer`, {
+      label: 'Open Tab Writer →',
+      targetMode: 'tabwriter'
+    });
   };
 
   // Stamp any grip from Chords, Scales, Grip Lab, Fretboard, or MIDI Converter via Universal Stamp Target Picker (#chartStampTargetModal)
@@ -2133,6 +2198,9 @@ export default function App() {
                 return next;
               });
             }}
+            onClearPocketSpotlight={() => setHighlightedPocketFrets([])}
+            scaleSpotlightRoles={scaleSpotlightRoles}
+            onClearScaleSpotlightRoles={() => setScaleSpotlightRoles(null)}
           />
 
           {/* Horizontal Mechanical Pedal & Knee Lever Bay (Hidden on mobile when MobilePedalDock is active, or in Tab Writer where the Inline Changer Strip is docked in the Fretboard) */}
@@ -2276,9 +2344,17 @@ export default function App() {
                   activeGripOverride={activeGripOverride}
                   onClearActiveGrip={() => setActiveGripOverride(null)}
                   markerStyle={markerStyle}
-                  onSelectRootAndQuality={(nextRoot, nextType) => {
+                  fbView={fbView}
+                  highlightedPocketFrets={highlightedPocketFrets}
+                  scaleSpotlightRoles={scaleSpotlightRoles}
+                  onScaleSpotlightRolesChange={setScaleSpotlightRoles}
+                  onSelectRootAndQuality={(nextRoot, nextType, switchToChordMode) => {
                     setRootNote(nextRoot);
                     setChordType(nextType);
+                    setActiveGripOverride(null);
+                    if (switchToChordMode) {
+                      handleWorkstationModeChange('chord');
+                    }
                   }}
                   onSelectGrip={g => {
                     const act: Record<string, boolean> = {};
@@ -2315,6 +2391,7 @@ export default function App() {
                     });
                   }}
                   onStampGripToTab={handleStampGripToTab}
+                  onStampScaleRunToTab={handleStampScaleRunToTab}
                   onStampGripToChart={handleStampGripToChart}
                   onSendGripToProgression={handleSendChordOrGripToProgression}
                   onPlayHarmonizedPathway={handlePlayHarmonizedPathway}

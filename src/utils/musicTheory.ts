@@ -225,8 +225,152 @@ export const BARRY_HARRIS_SCALES = {
     degrees: ['1', '2', 'b3', '4', '5', 'b6', '6', '7'],
     roles: ['R', '2°', 'm3', '4°', 'P5', 'b6°', 'M6', '7°'],
     description: 'Interlocks Im6 (1-b3-5-6) and vii°7 (2-4-b6-7) into an 8-note minor chord-scale'
+  },
+  bhDom7Dim: {
+    name: 'Barry Harris Dominant 7th Diminished',
+    group: 'Bebop & Barry Harris 6th-Dim',
+    semitones: [0, 2, 4, 5, 7, 8, 10, 11],
+    degrees: ['1', '2', '3', '4', '5', 'b6', 'b7', '7'],
+    roles: ['R', '2°', 'M3', '4°', 'P5', 'b6°', 'm7', '7°'],
+    description: 'Interlocks I7 (1-3-5-b7) and vii°7 (2-4-b6-7) into an 8-note dominant chord-scale'
   }
 } as const;
+
+export const SCALE_FORMULAS: Record<string, string> = {
+  ionian: '1 – 2 – 3 – 4 – 5 – 6 – 7',
+  mixolydian: '1 – 2 – 3 – 4 – 5 – 6 – ♭7',
+  dorian: '1 – 2 – ♭3 – 4 – 5 – 6 – ♭7',
+  aeolian: '1 – 2 – ♭3 – 4 – 5 – ♭6 – ♭7',
+  bhMajor6Dim: '1 – 2 – 3 – 4 – 5 – ♭6 – 6 – 7',
+  bhMinor6Dim: '1 – 2 – ♭3 – 4 – 5 – ♭6 – 6 – 7',
+  bebopDominant: '1 – 2 – 3 – 4 – 5 – 6 – ♭7 – 7',
+  bebopMajor: '1 – 2 – 3 – 4 – 5 – ♭6 – 6 – 7',
+  majorPentatonic: '1 – 2 – 3 – 5 – 6',
+  minorPentatonic: '1 – ♭3 – 4 – 5 – ♭7',
+  countryBlues: '1 – 2 – ♭3 – 3 – 5 – 6',
+  blues: '1 – ♭3 – 4 – ♭5 – 5 – ♭7',
+  lydian: '1 – 2 – 3 – ♯4 – 5 – 6 – 7',
+  lydianDominant: '1 – 2 – 3 – ♯4 – 5 – 6 – ♭7',
+  melodicMinor: '1 – 2 – ♭3 – 4 – 5 – 6 – 7',
+  harmonicMinor: '1 – 2 – ♭3 – 4 – 5 – ♭6 – 7',
+  altered: '1 – ♭2 – ♯2 – 3 – ♭5 – ♯5 – ♭7',
+  halfWholeDim: '1 – ♭2 – ♯2 – 3 – ♯4 – 5 – 6 – ♭7',
+  wholeHalfDim: '1 – 2 – ♭3 – 4 – ♭5 – ♭6 – 6 – 7',
+  wholeTone: '1 – 2 – 3 – ♯4 – ♯5 – ♭7',
+  phrygian: '1 – ♭2 – ♭3 – 4 – 5 – ♭6 – ♭7',
+  phrygianDominant: '1 – ♭2 – 3 – 4 – 5 – ♭6 – ♭7',
+  locrian: '1 – ♭2 – ♭3 – 4 – ♭5 – ♭6 – ♭7',
+  locrianS2: '1 – 2 – ♭3 – 4 – ♭5 – ♭6 – ♭7',
+  dorianB2: '1 – ♭2 – ♭3 – 4 – 5 – 6 – ♭7',
+  lydianAugmented: '1 – 2 – 3 – ♯4 – ♯5 – 6 – 7',
+  mixolydianB6: '1 – 2 – 3 – 4 – 5 – ♭6 – ♭7',
+  harmonicMajor: '1 – 2 – 3 – 4 – 5 – ♭6 – 7'
+};
+
+export const QUICK_SCALE_PILLS: { id: string; label: string; formula: string; tip: string }[] = [
+  { id: 'ionian', label: 'Major', formula: '1 – 2 – 3 – 4 – 5 – 6 – 7', tip: 'Major (Ionian) Scale (1 – 2 – 3 – 4 – 5 – 6 – 7)' },
+  { id: 'mixolydian', label: 'Mixolydian', formula: '1 – 2 – 3 – 4 – 5 – 6 – ♭7', tip: 'Mixolydian Dominant 7th Scale (1 – 2 – 3 – 4 – 5 – 6 – ♭7)' },
+  { id: 'majorPentatonic', label: 'Maj Pent', formula: '1 – 2 – 3 – 5 – 6', tip: 'Major Pentatonic Scale (1 – 2 – 3 – 5 – 6 — Country & Swing staple)' },
+  { id: 'minorPentatonic', label: 'Min Pent', formula: '1 – ♭3 – 4 – 5 – ♭7', tip: 'Minor Pentatonic Scale (1 – ♭3 – 4 – 5 – ♭7)' },
+  { id: 'blues', label: 'Blues', formula: '1 – ♭3 – 4 – ♭5 – 5 – ♭7', tip: 'Blues Hexatonic Scale (1 – ♭3 – 4 – ♭5 – 5 – ♭7)' },
+  { id: 'bhMajor6Dim', label: 'BH 6th-Dim', formula: '1 – 2 – 3 – 4 – 5 – ♭6 – 6 – 7', tip: 'Barry Harris Major 6th Diminished (I6 + vii°7 octatonic chord-scale)' }
+];
+
+export function isDominantFamilyScale(activeScaleKey: string): boolean {
+  const dominantKeys = new Set([
+    'bhDom7Dim',
+    'mixolydian',
+    'bebopDominant',
+    'lydianDominant',
+    'blues',
+    'countryBlues',
+    'phrygianDominant',
+    'mixolydianB6',
+    'altered',
+    'halfWholeDim'
+  ]);
+  return dominantKeys.has(activeScaleKey);
+}
+
+export function resolveBarryHarrisScaleVariant(activeScaleKey: string): 'bhMinor6Dim' | 'bhDom7Dim' | 'bhMajor6Dim' {
+  const minorKeys = new Set([
+    'bhMinor6Dim',
+    'dorian',
+    'aeolian',
+    'melodicMinor',
+    'harmonicMinor',
+    'minorPentatonic',
+    'dorianB2',
+    'locrian',
+    'locrianS2',
+    'phrygian'
+  ]);
+  if (minorKeys.has(activeScaleKey)) return 'bhMinor6Dim';
+  if (isDominantFamilyScale(activeScaleKey)) return 'bhDom7Dim';
+  return 'bhMajor6Dim';
+}
+
+export type FullNeckSkeletonPresetId = 'all' | 'triad' | 'seventh' | 'pentatonic' | 'guideTones' | 'colorTones';
+
+export interface FullNeckSkeletonPreset {
+  id: FullNeckSkeletonPresetId;
+  label: string;
+  shortLabel: string;
+  roles: string[] | null;
+  description: string;
+  match: (role: string) => boolean;
+}
+
+export const FULL_NECK_SKELETON_PRESETS: FullNeckSkeletonPreset[] = [
+  {
+    id: 'all',
+    label: 'All Scale Notes',
+    shortLabel: 'All Notes',
+    roles: null,
+    description: 'Show all scale degrees across the 24-fret neck at full brightness',
+    match: role => Boolean(role)
+  },
+  {
+    id: 'triad',
+    label: 'Triad Skeleton (1–3–5)',
+    shortLabel: '1–3–5 Triad',
+    roles: ['R', 'M3', 'm3', 'P5', 'd5', 'b5', 'A5', '#5'],
+    description: 'Spotlight core Triad Arpeggio tones (Root, 3rd, 5th) across the neck',
+    match: role => ['R', 'M3', 'm3', 'P5', 'd5', 'b5', 'A5', '#5'].includes(role)
+  },
+  {
+    id: 'seventh',
+    label: '7th Arpeggio (1–3–5–7)',
+    shortLabel: '1–3–5–7 Arp',
+    roles: ['R', 'M3', 'm3', 'P5', 'd5', 'b5', 'A5', 'M7', 'm7', 'M6', 'd7', 'dim7', '7°'],
+    description: 'Spotlight 4-part 7th/6th chord skeleton (1–3–5–7) across the neck',
+    match: role => ['R', 'M3', 'm3', 'P5', 'd5', 'b5', 'A5', 'M7', 'm7', 'M6', 'd7', 'dim7', '7°'].includes(role)
+  },
+  {
+    id: 'pentatonic',
+    label: 'Pentatonic Core (1–2–3–5–6)',
+    shortLabel: 'Pentatonic',
+    roles: ['R', 'M2', '2°', 'M3', 'm3', 'P4', '4°', 'P5', 'M6', 'm7'],
+    description: 'Spotlight consonant 5-note Pentatonic skeleton inside the active scale',
+    match: role => ['R', 'M2', '2°', 'M3', 'm3', 'P4', '4°', 'P5', 'M6', 'm7'].includes(role)
+  },
+  {
+    id: 'guideTones',
+    label: 'Guide Tones (3 & 7)',
+    shortLabel: 'Guide (3 & 7)',
+    roles: ['M3', 'm3', 'M7', 'm7', 'M6', 'd7', 'dim7', '7°'],
+    description: 'Isolate harmonic Guide Tones (3rd & 7th/6th) that define chord quality',
+    match: role => ['M3', 'm3', 'M7', 'm7', 'M6', 'd7', 'dim7', '7°'].includes(role)
+  },
+  {
+    id: 'colorTones',
+    label: 'Color Tones (2/9, 4/11, 6/13)',
+    shortLabel: 'Color (9/11/13)',
+    roles: ['b9', 'm2', 'M2', '2°', 's9', 'P4', '4°', 's11', 'b6°', 'M6', 'A5'],
+    description: 'Isolate upper extension & color tones (9th, 11th, 13th)',
+    match: role => ['b9', 'm2', 'M2', '2°', 's9', 'P4', '4°', 's11', 'b6°', 'M6', 'A5'].includes(role)
+  }
+];
 
 export const SCALE_TYPES: Record<string, { name: string; group?: string }> = {
   ionian: { name: 'Major (Ionian)', group: 'Diatonic & Modes' },
@@ -1083,6 +1227,7 @@ export class Scale {
       case 'harmonicMajor':   add(M2,'M2'); add(M3,'M3'); add(P4,'P4'); add(P5,'P5'); add(b6,'A5'); add(M7,'M7'); break;
       case 'bhMajor6Dim':     add(M2,'2°'); add(M3,'M3'); add(P4,'4°'); add(P5,'P5'); add(b6,'b6°'); add(M6,'M6'); add(M7,'7°'); break;
       case 'bhMinor6Dim':     add(M2,'2°'); add(m3,'m3'); add(P4,'4°'); add(P5,'P5'); add(b6,'b6°'); add(M6,'M6'); add(M7,'7°'); break;
+      case 'bhDom7Dim':       add(M2,'2°'); add(M3,'M3'); add(P4,'4°'); add(P5,'P5'); add(b6,'b6°'); add(b7,'m7'); add(M7,'7°'); break;
       case 'bebopDominant':   add(M2,'M2'); add(M3,'M3'); add(P4,'P4'); add(P5,'P5'); add(M6,'M6'); add(b7,'m7'); add(M7,'M7'); break;
       case 'bebopMajor':      add(M2,'M2'); add(M3,'M3'); add(P4,'P4'); add(P5,'P5'); add(b6,'A5'); add(M6,'M6'); add(M7,'M7'); break;
       case 'wholeTone':       add(M2,'M2'); add(M3,'M3'); add(s4,'s11'); add(s5,'A5'); add(b7,'m7'); break;
@@ -2763,8 +2908,21 @@ export function findHarmonizedScaleTracks(
   psg: PedalSteelGuitar,
   targetStringSpec: string
 ): { sisterInfo: any; pathways: HarmonizedPathway[]; degreeTracks: HarmonizedScaleTrack[] } {
+  const numStrings = psg.notes.length;
   const isBoxMode = targetStringSpec === 'box';
-  const defaultIndices = isBoxMode ? [1, 2] : targetStringSpec.split(',').map(Number);
+  const rawIndices = isBoxMode
+    ? [1, 2]
+    : targetStringSpec
+        .split(',')
+        .map(Number)
+        .filter(n => !isNaN(n));
+  // Normalize if 1-based string numbers (e.g. '8,10' or '6,8,10') were passed on a 10-string neck
+  const hasOneBasedIndex = rawIndices.some(idx => idx >= numStrings);
+  const defaultIndices = (hasOneBasedIndex ? rawIndices.map(i => Math.max(0, i - 1)) : rawIndices).filter(
+    i => i >= 0 && i < numStrings
+  );
+  const safeIndices = defaultIndices.length >= 2 ? defaultIndices : [1, 2];
+
   const combos = getMechanismCombinations(psg, false);
   const tempPsg = psg.getCopy();
   const scalePitchClasses = new Set(scale.tones.map(t => t.note.getPitchClass()));
@@ -2772,8 +2930,8 @@ export function findHarmonizedScaleTracks(
   const degreeTracks: HarmonizedScaleTrack[] = [];
 
   const candidateStringSets = isBoxMode
-    ? [[5, 6], [4, 5], [2, 5], [2, 4], [2, 3], [1, 2]]
-    : [defaultIndices];
+    ? [[5, 6], [4, 5], [2, 5], [2, 4], [2, 3], [1, 2]].filter(arr => arr.every(i => i < numStrings))
+    : [safeIndices];
 
   let anchorFret = 3;
   for (let f = 0; f <= 11; f++) {
@@ -2848,9 +3006,17 @@ export function findHarmonizedScaleTracks(
         c.pcSig === best.pcSig &&
         Math.abs(c.fret - best.fret) <= 4
       );
-      best.altPivotText = exactPitchPivots.length > 0
-        ? `⇄ Same Notes @ F${exactPitchPivots[0].fret} (${exactPitchPivots[0].mechLabel})`
+      const pivotAlt =
+        exactPitchPivots[0] ||
+        candidates.find(
+          c => c !== best && c.fret !== best.fret && Math.abs(c.fret - best.fret) <= 3 && c.mechLabel !== best.mechLabel
+        );
+      best.altPivotText = pivotAlt
+        ? `⇄ Pivot F${pivotAlt.fret}(${pivotAlt.mechLabel})`
         : '';
+      if (pivotAlt) {
+        (best as any).altPivotStep = pivotAlt;
+      }
 
       degreeTracks.push({
         degreeIdx: degIdx,
@@ -2865,7 +3031,7 @@ export function findHarmonizedScaleTracks(
 
   const pairTitle = isBoxMode
     ? 'Connected Multi-Pair Box'
-    : `Strings ${defaultIndices.map(i => i + 1).join(' & ')}`;
+    : `Strings ${safeIndices.map(i => i + 1).join(safeIndices.length === 3 ? '·' : ' & ')}`;
 
   const pathways: HarmonizedPathway[] = [
     {
@@ -2873,6 +3039,12 @@ export function findHarmonizedScaleTracks(
       name: `Pathway 1: ${pairTitle} — Primary Harmonized Track`,
       subtitle: 'Balances open bar positions with active pedals and knee levers',
       steps: degreeTracks.map(t => t.best)
+    },
+    {
+      id: 'dyn_pivot',
+      name: `Pathway 2: ${pairTitle} — Stationary-Pivot & Pedal-Focused Track`,
+      subtitle: 'Prioritizes pedal/lever pivots and reduced horizontal bar movement',
+      steps: degreeTracks.map(t => (t.best as any).altPivotStep || t.alternatives[0] || t.best)
     }
   ];
 
@@ -2975,26 +3147,29 @@ export function buildBarryHarris4NotePathway(
   dimChordSymbol: string;
   dom7b9Symbol: string;
   isMinor6Dim: boolean;
+  isDominant7Dim: boolean;
   stringGroupLabel: string;
 } {
   const numStrings = psg.notes.length;
   const rootPc = scale.rootNote.getPitchClass();
   const rootName = scale.rootName;
-  const isMinor6Dim =
-    scale.type === 'bhMinor6Dim' ||
-    ['dorian', 'aeolian', 'melodicMinor', 'harmonicMinor', 'minorPentatonic', 'blues', 'phrygian', 'locrian'].includes(
-      scale.type
-    );
+  const bhVariant = resolveBarryHarrisScaleVariant(scale.type);
+  const isMinor6Dim = bhVariant === 'bhMinor6Dim';
+  const isDom7Dim = bhVariant === 'bhDom7Dim' || (!isMinor6Dim && isDominantFamilyScale(scale.type));
 
-  const bhSpec = isMinor6Dim ? BARRY_HARRIS_SCALES.bhMinor6Dim : BARRY_HARRIS_SCALES.bhMajor6Dim;
-  const tonicChordType = isMinor6Dim ? 'm6' : '6';
-  const tonicChordSymbol = `${rootName}${tonicChordType}`;
+  const bhSpec = isMinor6Dim
+    ? BARRY_HARRIS_SCALES.bhMinor6Dim
+    : isDom7Dim
+    ? BARRY_HARRIS_SCALES.bhDom7Dim
+    : BARRY_HARRIS_SCALES.bhMajor6Dim;
+  const tonicChordType = isMinor6Dim ? 'm6' : isDom7Dim ? 'dom7' : '6';
+  const tonicChordSymbol = `${rootName}${isMinor6Dim ? 'm6' : isDom7Dim ? '7' : '6'}`;
   const leadingToneName = new Note(scale.rootNote.num + 11).getName(isSmartFlatKey(rootName, scale.type));
   const domRootName = new Note(scale.rootNote.num + 7).getName(isSmartFlatKey(rootName, scale.type));
   const dimChordSymbol = `${leadingToneName}°7`;
   const dom7b9Symbol = `${domRootName}7♭9`;
 
-  const tonicSemitones = isMinor6Dim ? [0, 3, 7, 9] : [0, 4, 7, 9];
+  const tonicSemitones = isMinor6Dim ? [0, 3, 7, 9] : isDom7Dim ? [0, 4, 7, 10] : [0, 4, 7, 9];
   const dimSemitones = [2, 5, 8, 11];
 
   const tonicPcs = new Set(tonicSemitones.map(s => (rootPc + s) % 12));
@@ -3122,10 +3297,11 @@ export function buildBarryHarris4NotePathway(
 
   const inversionFromTopOrBassRole = (role: string, family: 'tonic6' | 'dim7'): string => {
     if (family === 'tonic6') {
-      if (role === 'R') return 'Root Pos (6th)';
-      if (role === 'M3' || role === 'm3') return '1st Inv (6th)';
-      if (role === 'P5') return '2nd Inv (6th)';
-      return '3rd Inv (6th)';
+      const suffix = isDom7Dim ? '7th' : '6th';
+      if (role === 'R') return `Root Pos (${suffix})`;
+      if (role === 'M3' || role === 'm3') return `1st Inv (${suffix})`;
+      if (role === 'P5') return `2nd Inv (${suffix})`;
+      return `3rd Inv (${suffix})`;
     }
     if (role === '2°') return 'ii°7 Inv (V7♭9/5th)';
     if (role === '4°') return 'iv°7 Inv (V7♭9/♭7th)';
@@ -3247,8 +3423,475 @@ export function buildBarryHarris4NotePathway(
     dimChordSymbol,
     dom7b9Symbol,
     isMinor6Dim,
+    isDominant7Dim: isDom7Dim,
     stringGroupLabel: groupEntry ? groupEntry.label : 'Auto Best Drop-2 / Close Path'
   };
 }
+
+/**
+ * Generates the 7-Step Diatonic 7th Chords (Imaj7..viiø7 or mode-native 7th chords) 4-Note Harmonized Scale Pathway
+ * across the selected 4-string group (Drop 2 / 4-Way Close).
+ */
+export function buildDiatonic7th4NotePathway(
+  scale: Scale,
+  psg: PedalSteelGuitar,
+  targetStringSpec = 'auto'
+): {
+  steps: BarryHarrisPathwayStep[];
+  tonicChordSymbol: string;
+  stringGroupLabel: string;
+} {
+  const numStrings = psg.notes.length;
+  const preferFlats = isSmartFlatKey(scale.rootName, scale.type);
+  const diatonicFamily = buildScaleDiatonicChordFamily(scale);
+
+  const allFallbackGroups = [
+    [2, 3, 4, 5],
+    [3, 4, 5, 6],
+    [4, 5, 6, 7],
+    [2, 4, 5, 7],
+    [3, 5, 6, 8],
+    [4, 5, 7, 9],
+    [1, 2, 3, 4],
+    [0, 2, 3, 4],
+    [1, 3, 4, 5]
+  ].filter(g => g.every(s => s < numStrings));
+
+  const candidateGroups: number[][] =
+    targetStringSpec && targetStringSpec !== 'auto'
+      ? [
+          targetStringSpec
+            .split(',')
+            .map(Number)
+            .filter(s => s >= 0 && s < numStrings)
+        ]
+      : allFallbackGroups;
+
+  const combos = getMechanismCombinations(psg, false);
+  const tempPsg = psg.getCopy();
+  const steps: BarryHarrisPathwayStep[] = [];
+  let prevFret = 2;
+
+  diatonicFamily.forEach((degSpec, idx) => {
+    const degChord = new Chord(degSpec.rootName, degSpec.chordType, 'any');
+    const chordPitchMap = new Map<number, string>();
+    degChord.tones.forEach(t => {
+      chordPitchMap.set(t.note.getPitchClass(), t.type);
+    });
+    const degRootPc = degChord.rootNote.getPitchClass();
+
+    const pool: {
+      fret: number;
+      sIndices: number[];
+      mechList: string[];
+      mechLabel: string;
+      cellNotes: { sIdx: number; data: NoteCellData; role: string }[];
+      voicingBadgeLabel: string;
+      notesData: NoteCellData[];
+      score: number;
+    }[] = [];
+
+    const scanGroups = (groupsToScan: number[][]) => {
+      for (const sIndices of groupsToScan) {
+        if (sIndices.length < 4) continue;
+        for (const mechList of combos) {
+          if (
+            mechList.length > 0 &&
+            !mechList.every(m => sIndices.some(sIdx => (psg.pedals[m]?.[sIdx] || 0) !== 0))
+          ) {
+            continue;
+          }
+          const act: Record<string, boolean> = {};
+          mechList.forEach(m => {
+            act[m] = true;
+          });
+          tempPsg.applyActuatedState(act);
+          const mechLabel = mechList.length ? mechList.join(' + ') : 'Open';
+
+          for (let fret = 0; fret <= 15; fret++) {
+            const notesData = tempPsg.getNotesAt(fret);
+            const cellNotes = sIndices.map(sIdx => {
+              const data = notesData[sIdx];
+              const pc = data?.note ? data.note.getPitchClass() : -1;
+              return {
+                sIdx,
+                data,
+                pc,
+                role: chordPitchMap.get(pc) || ''
+              };
+            });
+            if (cellNotes.some(c => !c.data?.note || !c.role)) continue;
+
+            const uniquePcs = new Set(cellNotes.map(c => c.pc));
+            if (uniquePcs.size < 3) continue;
+
+            const sortedByPitch = [...cellNotes].sort((a, b) => a.data.note!.num - b.data.note!.num);
+            const tags = classifyVoicingTypes(
+              sortedByPitch.map(c => c.data.note!.num),
+              sortedByPitch.map(c => c.role),
+              degRootPc
+            );
+            const badge = resolveVoicingBadgeLabel(
+              tags,
+              sortedByPitch.map(c => c.data.note!.num),
+              sortedByPitch.map(c => c.role),
+              degRootPc
+            );
+
+            const targetFret = Math.min(13, 2 + Math.round((idx / Math.max(1, diatonicFamily.length - 1)) * 9));
+            const score =
+              (uniquePcs.size === 4 ? 40 : 18) +
+              (cellNotes[0].pc === degRootPc ? 16 : 0) -
+              Math.abs(fret - targetFret) * 2.2 -
+              Math.abs(fret - prevFret) * 1.4 -
+              mechList.length * 3.2;
+
+            pool.push({
+              fret,
+              sIndices,
+              mechList,
+              mechLabel,
+              cellNotes: cellNotes.map(({ sIdx, data, role }) => ({ sIdx, data, role })),
+              voicingBadgeLabel: badge.badgeLabel,
+              notesData,
+              score
+            });
+          }
+        }
+      }
+    };
+
+    scanGroups(candidateGroups);
+    if (pool.length === 0 && candidateGroups !== allFallbackGroups) {
+      scanGroups(allFallbackGroups);
+    }
+
+    pool.sort((a, b) => b.score - a.score || a.fret - b.fret);
+    const chosen = pool[0];
+    if (chosen) {
+      prevFret = chosen.fret;
+      const stringsMask: (string | number)[] = Array(numStrings).fill(0);
+      const stringFrets: (number | null)[] = Array(numStrings).fill(null);
+      let bassStringIdx = chosen.sIndices[chosen.sIndices.length - 1];
+      let lowestMidi = 999;
+
+      chosen.cellNotes.forEach(cn => {
+        stringsMask[cn.sIdx] = cn.role;
+        stringFrets[cn.sIdx] = chosen.fret;
+        if (cn.data.note && cn.data.note.num < lowestMidi) {
+          lowestMidi = cn.data.note.num;
+          bassStringIdx = cn.sIdx;
+        }
+      });
+
+      const gripCandidate: GripCandidate = {
+        fret: chosen.fret,
+        isSlant: false,
+        mechList: chosen.mechList,
+        mechLabel: chosen.mechLabel,
+        strings: stringsMask,
+        stringFrets,
+        bassStringIdx,
+        bassMidi: lowestMidi,
+        notesData: chosen.notesData,
+        chord: degChord,
+        voicingBadgeLabel: chosen.voicingBadgeLabel
+      };
+
+      steps.push({
+        stepNum: idx + 1,
+        scaleDegreeLabel: degSpec.roman,
+        roleCode: degSpec.scaleRole,
+        degreeNoteName: new Note(degChord.rootNote.num).getName(preferFlats),
+        harmonyFamily: idx % 2 === 0 ? 'tonic6' : 'dim7',
+        chordSymbol: degChord.name,
+        inversionLabel: `${degSpec.roman} · ${degSpec.functionLabel}`,
+        fret: chosen.fret,
+        mechList: chosen.mechList,
+        mechLabel: chosen.mechLabel,
+        sIndices: chosen.sIndices,
+        cellNotes: chosen.cellNotes,
+        voicingBadgeLabel: chosen.voicingBadgeLabel,
+        borrowPivotHint: `Diatonic ${degSpec.roman} (${degChord.name}) in ${scale.rootName} ${scale.typeName}`,
+        gripCandidate
+      });
+    }
+  });
+
+  const groupEntry = BARRY_HARRIS_STRING_GROUPS.find(g => g.value === targetStringSpec);
+  return {
+    steps,
+    tonicChordSymbol: diatonicFamily[0]?.chordSymbol || `${scale.rootName}Maj7`,
+    stringGroupLabel: groupEntry ? groupEntry.label : 'Auto Best Drop-2 / Close Path'
+  };
+}
+
+export interface DiatonicScaleChordCard {
+  degreeIdx: number;
+  degreeNumber: number;
+  nns: string;
+  roman: string;
+  romanLabel: string;
+  rootName: string;
+  chordType: string;
+  chordSymbol: string;
+  seventhSymbol: string;
+  scaleRole: string;
+  functionLabel: string;
+}
+
+/**
+ * Computes the diatonic 7th/triad chord family native to any active Scale for Module C of Full-Neck Map
+ * and the 7-Step Diatonic 7th Harmonizer.
+ */
+export function buildScaleDiatonicChordFamily(scale: Scale): DiatonicScaleChordCard[] {
+  const preferFlats = isSmartFlatKey(scale.rootName, scale.type);
+  const tones = scale.tones;
+  const n = tones.length;
+  if (n === 0) return [];
+
+  const functionLabels = [
+    'Tonic',
+    'Supertonic',
+    'Mediant',
+    'Subdominant',
+    'Dominant',
+    'Submediant',
+    'Leading / Subtonic',
+    'Passing Dim'
+  ];
+
+  // For 7-note scales, stack 1-3-5-7 tertian degrees inside the scale
+  return tones.slice(0, Math.min(n, 7)).map((degTone, idx) => {
+    const rPc = degTone.note.getPitchClass();
+    const rootName = preferFlats ? CHROMATIC_FLAT[rPc] : CHROMATIC_SMART[rPc];
+    const thirdTone = tones[(idx + 2) % n];
+    const fifthTone = tones[(idx + 4) % n];
+    const seventhTone = tones[(idx + 6) % n];
+
+    const thirdSemi = ((thirdTone.note.getPitchClass() - rPc) + 12) % 12;
+    const fifthSemi = ((fifthTone.note.getPitchClass() - rPc) + 12) % 12;
+    const seventhSemi = ((seventhTone.note.getPitchClass() - rPc) + 12) % 12;
+
+    const isMinor3 = thirdSemi === 3;
+    const isDim5 = fifthSemi === 6;
+    const isAug5 = fifthSemi === 8;
+    const isMaj7 = seventhSemi === 11;
+    const isMin7 = seventhSemi === 10;
+    const isDim7 = seventhSemi === 9;
+
+    let chordType = 'M7';
+    if (isMinor3 && isDim5 && isDim7) chordType = 'dim7';
+    else if (isMinor3 && isDim5) chordType = 'm7b5';
+    else if (isMinor3 && isMaj7) chordType = 'm(maj7)';
+    else if (isMinor3 && isMin7) chordType = 'm7';
+    else if (isMinor3) chordType = 'm6';
+    else if (!isMinor3 && isAug5 && isMaj7) chordType = 'maj7s5';
+    else if (!isMinor3 && isMin7) chordType = 'dom7';
+    else if (!isMinor3 && isMaj7) chordType = 'M7';
+    else chordType = '6';
+
+    const ch = new Chord(rootName, chordType, 'any');
+    const romanBase = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][idx] || `${idx + 1}`;
+    const roman =
+      chordType === 'dim7'
+        ? `${romanBase.toLowerCase()}°7`
+        : chordType === 'm7b5'
+        ? `${romanBase.toLowerCase()}ø7`
+        : chordType.startsWith('m')
+        ? `${romanBase.toLowerCase()}7`
+        : chordType === 'dom7'
+        ? `${romanBase}7`
+        : `${romanBase}maj7`;
+
+    return {
+      degreeIdx: idx,
+      degreeNumber: idx + 1,
+      nns: `${idx + 1}`,
+      roman,
+      romanLabel: roman,
+      rootName,
+      chordType,
+      chordSymbol: ch.name,
+      seventhSymbol: functionLabels[idx] || 'Scale Degree',
+      scaleRole: degTone.type,
+      functionLabel: functionLabels[idx] || 'Scale Degree'
+    };
+  });
+}
+
+export interface FullNeckDiagonalPathway {
+  id: string;
+  name: string;
+  title: string;
+  subtitle: string;
+  steps: {
+    stepIdx: number;
+    sIdx: number;
+    stringIdx: number;
+    fret: number;
+    mechList: string[];
+    mechLabel: string;
+    noteName: string;
+    role: string;
+    midi: number;
+  }[];
+}
+
+/**
+ * Generates 3 playable 2-Octave Nut-to-Octave Diagonal Scale Pathways (Fret 0 -> Fret 15)
+ * for Module B of the Full-Neck Map Workbench.
+ */
+export function buildFullNeckDiagonalPathways(
+  scale: Scale,
+  psg: PedalSteelGuitar
+): FullNeckDiagonalPathway[] {
+  const numStrings = psg.notes.length;
+  const preferFlats = isSmartFlatKey(scale.rootName, scale.type);
+  const scaleRoleByPc = new Map<number, string>();
+  scale.tones.forEach(t => {
+    scaleRoleByPc.set(t.note.getPitchClass(), t.type);
+  });
+
+  const combos = getMechanismCombinations(psg, false);
+  const tempPsg = psg.getCopy();
+
+  const buildRun = (
+    id: string,
+    title: string,
+    subtitle: string,
+    mode: 'open' | 'pedal' | 'linear'
+  ): FullNeckDiagonalPathway => {
+    const allowedCombos =
+      mode === 'open'
+        ? [[]]
+        : mode === 'linear'
+        ? combos.filter(c => c.length <= 1)
+        : combos.filter(c => c.length <= 2);
+
+    const candidates: {
+      sIdx: number;
+      stringIdx: number;
+      fret: number;
+      mechList: string[];
+      mechLabel: string;
+      noteName: string;
+      role: string;
+      midi: number;
+    }[] = [];
+
+    const validStrings =
+      mode === 'linear'
+        ? [Math.min(numStrings - 1, 5), Math.min(numStrings - 1, 4), Math.min(numStrings - 1, 3), 2]
+        : Array.from({ length: numStrings }, (_, s) => s);
+
+    for (const mechList of allowedCombos) {
+      const act: Record<string, boolean> = {};
+      mechList.forEach(m => {
+        act[m] = true;
+      });
+      tempPsg.applyActuatedState(act);
+      const mechLabel = mechList.length ? mechList.join('+') : 'Open';
+
+      for (let fret = 0; fret <= 15; fret++) {
+        for (const sIdx of validStrings) {
+          if (
+            mechList.length > 0 &&
+            !mechList.every(m => (psg.pedals[m]?.[sIdx] || 0) !== 0)
+          ) {
+            continue;
+          }
+          const cellD = tempPsg.getNoteAt(sIdx, fret);
+          if (!cellD?.note) continue;
+          const pc = cellD.note.getPitchClass();
+          const role = scaleRoleByPc.get(pc);
+          if (!role) continue;
+          candidates.push({
+            sIdx,
+            stringIdx: sIdx,
+            fret,
+            mechList,
+            mechLabel,
+            noteName: cellD.note.getName(preferFlats),
+            role,
+            midi: cellD.note.num
+          });
+        }
+      }
+    }
+
+    // Collect distinct ascending MIDI scale pitches from low register to upper octave (up to 15 notes)
+    const uniqueMidis = Array.from(new Set(candidates.map(c => c.midi))).sort((a, b) => a - b);
+    // Start near the lowest root or lowest scale tone around Fret 0-3
+    const rootPc = scale.rootNote.getPitchClass();
+    let startIdx = uniqueMidis.findIndex(m => ((m % 12) + 12) % 12 === rootPc);
+    if (startIdx < 0) startIdx = 0;
+    const targetMidis = uniqueMidis.slice(startIdx, startIdx + Math.min(15, scale.tones.length * 2 + 1));
+
+    const steps: FullNeckDiagonalPathway['steps'] = [];
+    let prevFret = 1;
+    let prevString = Math.min(numStrings - 1, 8);
+
+    targetMidis.forEach((targetMidi, idx) => {
+      const matches = candidates.filter(c => c.midi === targetMidi);
+      if (matches.length === 0) return;
+
+      const idealFret = Math.min(15, Math.round((idx / Math.max(1, targetMidis.length - 1)) * 12));
+      matches.sort((a, b) => {
+        const scoreA =
+          -Math.abs(a.fret - idealFret) * 2.5 -
+          Math.abs(a.fret - prevFret) * 2.0 -
+          Math.abs(a.stringIdx - prevString) * 1.5 +
+          (mode === 'pedal' && a.mechList.length > 0 ? 8 : 0) -
+          (mode === 'open' ? a.mechList.length * 20 : 0);
+        const scoreB =
+          -Math.abs(b.fret - idealFret) * 2.5 -
+          Math.abs(b.fret - prevFret) * 2.0 -
+          Math.abs(b.stringIdx - prevString) * 1.5 +
+          (mode === 'pedal' && b.mechList.length > 0 ? 8 : 0) -
+          (mode === 'open' ? b.mechList.length * 20 : 0);
+        return scoreB - scoreA || a.fret - b.fret;
+      });
+
+      const chosen = matches[0];
+      prevFret = chosen.fret;
+      prevString = chosen.stringIdx;
+      steps.push({
+        stepIdx: steps.length + 1,
+        ...chosen
+      });
+    });
+
+    return {
+      id,
+      name: title,
+      title,
+      subtitle,
+      steps
+    };
+  };
+
+  return [
+    buildRun(
+      'diag_open',
+      '1. Open Diagonal Express Run (Fret 0 → Fret 12+)',
+      'Climbs 2 octaves from low bass strings to upper register with zero pedal pulls',
+      'open'
+    ),
+    buildRun(
+      'diag_pedal',
+      '2. Pedal-Assisted Express Pathway (Fret 0 → Fret 15)',
+      'Connects position pockets up the neck using active pedal & knee lever bends',
+      'pedal'
+    ),
+    buildRun(
+      'diag_linear',
+      '3. Sister-String Linear Slide Run (Middle Strings S3–S6)',
+      'Horizontal melodic phrasing along core melody strings with expressive slides & pulls',
+      'linear'
+    )
+  ];
+}
+
 
 

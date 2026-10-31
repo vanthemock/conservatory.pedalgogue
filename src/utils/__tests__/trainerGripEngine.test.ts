@@ -766,5 +766,63 @@ test('Two-Wheel Single-Note Selector (7 Note Letters + 5 Accidentals) parses and
   );
 });
 
+test('Scale Explorer Overhaul: Quick Scale Pills, Barry Harris Dom7-Dim, 7-Step Diatonic 7th Pathway, Full-Neck Diagonal Pathways & Diatonic Chord Family', async () => {
+  const {
+    Scale,
+    QUICK_SCALE_PILLS,
+    SCALE_FORMULAS,
+    FULL_NECK_SKELETON_PRESETS,
+    resolveBarryHarrisScaleVariant,
+    buildBarryHarris4NotePathway,
+    buildDiatonic7th4NotePathway,
+    buildScaleDiatonicChordFamily,
+    buildFullNeckDiagonalPathways,
+    findHarmonizedScaleTracks
+  } = await import('../musicTheory');
 
+  // 1. Verify Quick Scale Pills & Formulas
+  assert.equal(QUICK_SCALE_PILLS.length, 6, 'Should expose 6 Quick Scale Pills');
+  assert.equal(SCALE_FORMULAS.ionian, '1 – 2 – 3 – 4 – 5 – 6 – 7');
+  assert.equal(SCALE_FORMULAS.mixolydian, '1 – 2 – 3 – 4 – 5 – 6 – ♭7');
+  assert.equal(FULL_NECK_SKELETON_PRESETS.length, 6, 'Should expose 6 Full-Neck Skeleton Presets');
 
+  // 2. Verify Barry Harris Major / Minor / Dominant variant resolution
+  assert.equal(resolveBarryHarrisScaleVariant('ionian'), 'bhMajor6Dim');
+  assert.equal(resolveBarryHarrisScaleVariant('dorian'), 'bhMinor6Dim');
+  assert.equal(resolveBarryHarrisScaleVariant('mixolydian'), 'bhDom7Dim');
+
+  const c6Psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT, C6_EXCLUSIVITY);
+  const cDom7Dim = new Scale('C', resolveBarryHarrisScaleVariant('mixolydian'));
+  const domPathway = buildBarryHarris4NotePathway(cDom7Dim, c6Psg, '2,3,4,5');
+  assert.equal(domPathway.isDominant7Dim, true);
+  assert.equal(domPathway.tonicChordSymbol, 'C7');
+  assert.equal(domPathway.steps.length, 8);
+
+  // 3. Verify 7-Step Diatonic 7th Chords 4-Note Pathway
+  const cMajor = new Scale('C', 'ionian');
+  const diatonic7thPath = buildDiatonic7th4NotePathway(cMajor, c6Psg, '2,3,4,5');
+  assert.equal(diatonic7thPath.steps.length, 7, 'Diatonic 7th pathway must have 7 steps (I..vii)');
+  assert.equal(diatonic7thPath.steps[0].chordSymbol, 'CMaj7');
+  assert.equal(diatonic7thPath.steps[1].chordSymbol, 'Dm7');
+  assert.equal(diatonic7thPath.steps[4].chordSymbol, 'G7');
+  assert.equal(diatonic7thPath.steps[6].chordSymbol, 'Bm7♭5');
+
+  // 4. Verify Native Diatonic Chord Family
+  const family = buildScaleDiatonicChordFamily(cMajor);
+  assert.equal(family.length, 7);
+  assert.deepEqual(
+    family.map(f => f.chordSymbol),
+    ['CMaj7', 'Dm7', 'Em7', 'FMaj7', 'G7', 'Am7', 'Bm7♭5']
+  );
+
+  // 5. Verify 3 Nut-to-Octave Diagonal Express Pathways
+  const diag = buildFullNeckDiagonalPathways(cMajor, c6Psg);
+  assert.equal(diag.length, 3, 'Should build 3 Nut-to-Octave Diagonal Express Pathways');
+  diag.forEach(p => {
+    assert.ok(p.steps.length >= 6, `Diagonal pathway ${p.id} should contain ascending steps`);
+  });
+
+  // 6. Verify 2 & 3-Str Tracks attach stationary pivot alternatives
+  const harm = findHarmonizedScaleTracks(cMajor, c6Psg, '3,4');
+  assert.ok(harm.pathways.length >= 2, 'Should build harmonized dyad pathways');
+});

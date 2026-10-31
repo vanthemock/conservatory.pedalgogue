@@ -1335,6 +1335,59 @@ html.theme-light .engraved-rhythm-svg {
   }
 }
 
+/* Single-Column Grip Card Fingerboard Slice with Proportional String Scaling */
+.grip-card-slice-column {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border-left: 2px solid var(--pg-border-bright, #475569);
+  border-right: 2px solid var(--pg-border-bright, #475569);
+  background: var(--pg-fretboard-bg, #020617);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+/* Played strings: full readable height with high-contrast note/role pill */
+.grip-slice-string-row.is-played {
+  min-height: 22px;
+  padding: 2px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(51, 65, 85, 0.45);
+}
+
+/* Unplayed strings: compressed height preserving physical string-skip geometry across S1..S10/12 */
+.grip-slice-string-row.is-unplayed {
+  height: 9px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  opacity: 0.38;
+  font-size: 8px;
+  position: relative;
+}
+.grip-slice-string-row.is-unplayed::after {
+  content: '';
+  position: absolute;
+  left: 26px;
+  right: 8px;
+  top: 50%;
+  height: 1px;
+  background: rgba(148, 163, 184, 0.35);
+}
+
+/* Sticky Left String Column on Horizontal Pathway Tables */
+.pathway-sticky-str-col {
+  position: sticky;
+  left: 0;
+  z-index: 20;
+  background: var(--pg-bg-card, #0f172a);
+  width: 48px;
+  min-width: 48px;
+}
+
 @media screen and (max-width: 767px) {
   body {
     padding-bottom: calc(var(--pg-bottom-shell-h, var(--pg-dock-offset, var(--pg-dock-height, 88px))) + var(--pg-safe-bottom, 0px) + 16px) !important;
@@ -1353,24 +1406,46 @@ html.theme-light .engraved-rhythm-svg {
     overflow-y: auto;
   }
 
-  /* 6x2 Root Note Grid */
+  /* 6x2 Root Note Grid with 42px Touch Target Floor */
   #rootNoteGrid {
     display: grid !important;
     grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
     gap: 6px !important;
   }
   #rootNoteGrid > button {
-    min-height: 38px;
+    min-height: 42px;
+    min-width: 42px;
+    touch-action: manipulation;
   }
 
-  /* 4x2 Quick Chord Quality Grid */
+  /* 4x2 Quick Chord Quality Grid with 42px Touch Target Floor */
   #quickChordPills {
     display: grid !important;
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
     gap: 6px !important;
   }
   #quickChordPills > button {
-    min-height: 38px;
+    min-height: 42px;
+    min-width: 42px;
+    touch-action: manipulation;
+  }
+
+  /* 3x2 Quick Scale Quality Grid with 42px Touch Target Floor */
+  #quickScalePills {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+  #quickScalePills > button {
+    min-height: 42px;
+    min-width: 42px;
+    touch-action: manipulation;
+  }
+
+  .scale-topology-grid > button {
+    min-height: 42px;
+    min-width: 42px;
+    touch-action: manipulation;
   }
 
   /* Stacked Note + Role Pill in 6F Pocket */
@@ -1392,6 +1467,7 @@ html.theme-light .engraved-rhythm-svg {
     background: #0f172a;
   }
 }
+
 
 
 

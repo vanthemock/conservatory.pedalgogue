@@ -9,6 +9,8 @@ import {
   CHORD_FORMULAS,
   SCALE_TYPES,
   SCALE_GROUPS,
+  SCALE_FORMULAS,
+  QUICK_SCALE_PILLS,
   BARRY_HARRIS_STRING_GROUPS,
   FUNCTION_NAMES,
   Scale,
@@ -191,9 +193,23 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
     return CHORD_FORMULAS[chordType]?.formula || '';
   }, [chordType]);
 
+  const activeScaleFormula = React.useMemo(() => {
+    return SCALE_FORMULAS[scaleType] || '1 – 2 – 3 – 4 – 5 – 6 – 7';
+  }, [scaleType]);
+
   const isExtendedQualityActive = React.useMemo(
     () => !QUICK_CHORD_PILLS.some(p => p.id === chordType),
     [chordType]
+  );
+
+  const isExtendedScaleActive = React.useMemo(
+    () => !QUICK_SCALE_PILLS.some(p => p.id === scaleType),
+    [scaleType]
+  );
+
+  const totalScaleCount = React.useMemo(
+    () => SCALE_GROUPS.reduce((sum, g) => sum + g.items.length, 0),
+    []
   );
 
   const chromaticRootList = React.useMemo(() => {
@@ -235,49 +251,20 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
       aria-label="Target Chord and Scale Command Bar"
       data-testid="target-harmony-command-bar"
     >
-      {/* Row 1: Target Badge + 12 Single-Label Chromatic Root Pills + [♯/♭] Toggle + Quality Pills + Mode Switch */}
+      {/* Row 1: 12 Single-Label Chromatic Root Pills + Single Right-End [♯/♭] Toggle + Quick Quality/Scale Pills */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {/* Left: Target Badge + 12 Uniform Chromatic Root Buttons + [♯/♭] Enharmonic Toggle */}
+        {/* Left: 12 Uniform Chromatic Root Buttons + Single Right-Side [♯/♭] Enharmonic Toggle (No duplicate left 0#/b toggle) */}
         <div className="flex items-center gap-2 flex-wrap w-full lg:w-auto">
-          {(() => {
-            const keyMeta = getSmartKeySignatureMeta(rootNote, isScaleMode ? scaleType : chordType);
-            const displayRoot =
-              enharmonicMode === 'sharp'
-                ? CHROMATIC_SHARP[Note.pitchClassFromName(rootNote)]
-                : enharmonicMode === 'flat'
-                ? CHROMATIC_FLAT[Note.pitchClassFromName(rootNote)]
-                : normalizeSmartKeyRoot(rootNote);
-            return (
-              <div className="inline-flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 font-console font-extrabold text-xs text-amber-300">
-                  {isScaleMode
-                    ? `${displayRoot} ${getScaleDisplayName(scaleType)}`
-                    : activeChordSymbol || `${displayRoot} ${chordType}`}
-                </span>
-                <span
-                  data-testid="smart-key-signature-badge"
-                  title={`${keyMeta.description} · Note names across the neck and cards are automatically spelled with ${keyMeta.preferFlats ? 'flats (b)' : 'sharps (#)'}`}
-                  className={`px-1.5 py-0.5 rounded border font-mono text-[10px] font-extrabold tracking-wide whitespace-nowrap ${
-                    keyMeta.preferFlats
-                      ? 'bg-indigo-500/20 border-indigo-400/50 text-indigo-200'
-                      : 'bg-sky-500/15 border-sky-400/40 text-sky-300'
-                  }`}
-                >
-                  {keyMeta.signatureBadge}
-                </span>
-                {longPressFormula && (
-                  <button
-                    type="button"
-                    data-testid="mobile-formula-micro-pill"
-                    onClick={() => setLongPressFormula(null)}
-                    className="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 font-mono text-[10px] font-extrabold shadow-md cursor-pointer"
-                  >
-                    {longPressFormula} ✕
-                  </button>
-                )}
-              </div>
-            );
-          })()}
+          {longPressFormula && (
+            <button
+              type="button"
+              data-testid="mobile-formula-micro-pill"
+              onClick={() => setLongPressFormula(null)}
+              className="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 font-mono text-[10px] font-extrabold shadow-md cursor-pointer"
+            >
+              {longPressFormula} ✕
+            </button>
+          )}
 
           {/* 12 Uniform Single-Label Chromatic Root Pills (6x2 on mobile, 12-col uniform strip on desktop) */}
           <div className="inline-flex items-center gap-1 flex-wrap sm:flex-nowrap w-full sm:w-auto">
@@ -288,7 +275,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               aria-label="Key Signature and Root Pitch Selector"
             >
               {chromaticRootList.map(r => {
-                const rMeta = getSmartKeySignatureMeta(r);
+                const rMeta = getSmartKeySignatureMeta(r, isScaleMode ? scaleType : chordType);
                 const isSelectedRoot = Note.pitchClassFromName(rootNote) === Note.pitchClassFromName(r);
                 const displayLabel = r.replace('#', '♯').replace('b', '♭');
                 return (
@@ -297,8 +284,9 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                     type="button"
                     onClick={() => onRootNoteChange(r)}
                     data-testid={`root-note-btn-${normalizeSmartKeyRoot(r)}`}
+                    data-tooltip={rMeta.description}
                     title={rMeta.description}
-                    className={`min-h-[38px] sm:min-h-0 sm:w-8 px-1.5 py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center ${
+                    className={`min-h-[42px] min-w-[42px] sm:min-h-0 sm:min-w-0 sm:w-8 px-1.5 py-1 rounded text-xs font-mono font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center touch-manipulation ${
                       isSelectedRoot
                         ? 'bg-sky-500 text-slate-950 shadow-xs'
                         : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800/80'
@@ -310,7 +298,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               })}
             </div>
 
-            {/* Enharmonic [ ♯ / ♭ ] Root Spelling Toggle */}
+            {/* Single Right-End Enharmonic [ ♯ / ♭ ] Root Spelling Toggle */}
             <button
               type="button"
               data-testid="enharmonic-root-toggle-btn"
@@ -322,7 +310,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 });
               }}
               title="Cycle root note accidental display: Smart Key Signatures (Db/Eb/F#/Ab/Bb) → All Sharps (♯) → All Flats (♭)"
-              className={`min-h-[38px] sm:min-h-0 px-2 py-1 rounded-lg border text-[11px] font-mono font-extrabold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+              className={`min-h-[42px] min-w-[42px] sm:min-h-0 sm:min-w-0 px-2 py-1 rounded-lg border text-[11px] font-mono font-extrabold cursor-pointer whitespace-nowrap shrink-0 transition-colors touch-manipulation ${
                 enharmonicMode !== 'smart'
                   ? 'bg-indigo-600 border-indigo-400 text-white'
                   : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
@@ -333,7 +321,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
           </div>
         </div>
 
-        {/* Right: Quick Chord Qualities + [+ Extended / Altered ▾] + 2-Way Mode Switch OR Scale Selector */}
+        {/* Right: Quick Chord Qualities + [+ Extended / Altered ▾] + 2-Way Mode Switch OR Quick Scale Pills + Scale Selector */}
         <div className="flex items-center gap-2 flex-wrap flex-1 justify-end w-full lg:w-auto">
           {!isScaleMode ? (
             <>
@@ -356,9 +344,10 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                     onTouchCancel={handleTouchFormulaEnd}
                     data-testid={`quick-quality-btn-${q.id}`}
                     data-formula-tooltip={`${q.label} · ${q.formula}`}
+                    data-tooltip={`${q.label} · ${q.formula}`}
                     aria-label={`${q.label} (${q.formula})`}
                     title={`${q.tip} (${q.formula})`}
-                    className={`min-h-[38px] sm:min-h-0 px-2.5 py-1 rounded text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center ${
+                    className={`min-h-[42px] min-w-[42px] sm:min-h-0 sm:min-w-0 px-2.5 py-1 rounded text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center touch-manipulation ${
                       chordType === q.id
                         ? 'bg-amber-500 text-slate-950 shadow-xs'
                         : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800'
@@ -369,9 +358,10 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 ))}
               </div>
 
-              {/* Compact [ + Extended / Altered ▾ ] Selector (Replaces the wide redundant chord dropdown) */}
+              {/* Compact [ + Extended / Altered ▾ ] Selector */}
               <div
                 data-formula-tooltip={activeQualityFormula ? `${chordType} · ${activeQualityFormula}` : undefined}
+                data-tooltip={activeQualityFormula ? `${CHORD_TYPES[chordType]?.name || chordType} · Formula: ${activeQualityFormula}` : undefined}
                 className={`relative inline-flex w-full sm:w-auto transition-opacity ${
                   isReverseLookup ? 'opacity-40 pointer-events-none' : 'opacity-100'
                 }`}
@@ -383,8 +373,8 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                   }}
                   aria-label="All 31 Chord Types"
                   data-testid="all-chord-types-select"
-                  title={`Browse all ${Object.keys(CHORD_TYPES).length} supported extended, suspended & altered chord qualities (${activeQualityFormula})`}
-                  className={`min-h-[38px] sm:min-h-0 w-full sm:w-auto py-1 px-2.5 rounded-lg border text-xs font-mono font-bold cursor-pointer transition-colors ${
+                  title={`Browse all ${Object.keys(CHORD_TYPES).length} supported extended, suspended & altered chord qualities (Active Formula: ${activeQualityFormula})`}
+                  className={`min-h-[42px] sm:min-h-0 w-full sm:w-auto py-1 px-2.5 rounded-lg border text-xs font-mono font-bold cursor-pointer transition-colors touch-manipulation ${
                     isExtendedQualityActive
                       ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-xs'
                       : 'bg-slate-950 border-slate-700 text-slate-200 hover:border-slate-500'
@@ -396,10 +386,9 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                   <optgroup label="Primary Qualities (8)">
                     {QUICK_CHORD_PILLS.map(q => {
                       const v = CHORD_TYPES[q.id];
-                      const formulaStr = CHORD_FORMULAS[q.id]?.formula || q.formula || '';
                       return (
                         <option key={q.id} value={q.id} className="bg-slate-950 text-slate-100">
-                          {rootNote}{v?.symbol || ''} — {v?.name || q.label}{formulaStr ? ` (${formulaStr})` : ''}
+                          {v?.symbol || q.label} — {v?.name || q.label}
                         </option>
                       );
                     })}
@@ -407,14 +396,11 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                   <optgroup label="Extended, 6/9, Suspended &amp; Altered (23)">
                     {Object.entries(CHORD_TYPES)
                       .filter(([k]) => !QUICK_CHORD_PILLS.some(q => q.id === k))
-                      .map(([k, v]) => {
-                        const formulaStr = CHORD_FORMULAS[k]?.formula || '';
-                        return (
-                          <option key={k} value={k} className="bg-slate-950 text-slate-100">
-                            {rootNote}{v.symbol} — {v.name}{formulaStr ? ` (${formulaStr})` : ''}
-                          </option>
-                        );
-                      })}
+                      .map(([k, v]) => (
+                        <option key={k} value={k} className="bg-slate-950 text-slate-100">
+                          {v.symbol} — {v.name}
+                        </option>
+                      ))}
                   </optgroup>
                 </select>
               </div>
@@ -432,7 +418,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                     onClick={() => {
                       if (isReverseLookup) onToggleReverseLookup();
                     }}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap touch-manipulation ${
                       !isReverseLookup
                         ? 'bg-sky-600 text-white shadow-xs'
                         : 'text-slate-400 hover:text-slate-200'
@@ -455,7 +441,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                       onToggleReverseLookup();
                     }}
                     title="Scans the currently highlighted fret and lists all playable chords matching your engaged pedals/levers."
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap touch-manipulation ${
                       isReverseLookup
                         ? 'bg-amber-500 text-slate-950 shadow-xs'
                         : 'text-slate-400 hover:text-slate-200'
@@ -467,81 +453,71 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               )}
             </>
           ) : (
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="inline-flex items-center gap-1.5">
-                <label className="text-[10px] font-mono uppercase text-slate-400 font-bold">
-                  Scale / Mode:
-                </label>
+            <div className="flex items-center gap-2 flex-wrap w-full lg:w-auto justify-end">
+              {/* 6 One-Tap Quick Scale Pills */}
+              <div
+                id="quickScalePills"
+                className="grid grid-cols-3 sm:inline-flex items-center gap-1 bg-slate-950/90 p-1 rounded-lg border border-slate-800 w-full sm:w-auto"
+                role="group"
+                aria-label="Quick Scale Family Selector"
+              >
+                {QUICK_SCALE_PILLS.map(sp => {
+                  const isActiveQuick =
+                    scaleType === sp.id ||
+                    (sp.id === 'bhMajor6Dim' && scaleType === 'bhMinor6Dim');
+                  return (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => onScaleTypeChange(sp.id)}
+                      onTouchStart={() => handleTouchFormulaStart(`${sp.label} · ${sp.formula}`)}
+                      onTouchEnd={handleTouchFormulaEnd}
+                      onTouchCancel={handleTouchFormulaEnd}
+                      data-testid={`quick-scale-btn-${sp.id}`}
+                      data-formula-tooltip={`${sp.label} · ${sp.formula}`}
+                      data-tooltip={`${sp.tip}`}
+                      title={sp.tip}
+                      className={`min-h-[42px] min-w-[42px] sm:min-h-0 sm:min-w-0 px-2 py-1 rounded text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center touch-manipulation ${
+                        isActiveQuick
+                          ? 'bg-amber-500 text-slate-950 shadow-xs'
+                          : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800'
+                      }`}
+                    >
+                      <span>{sp.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* [+ All Scales (28) ▾] Selector without root-note prefix */}
+              <div
+                data-formula-tooltip={`${getScaleDisplayName(scaleType)} · ${activeScaleFormula}`}
+                data-tooltip={`${getScaleDisplayName(scaleType)} · Formula: ${activeScaleFormula}`}
+                className="relative inline-flex flex-1 sm:flex-initial"
+              >
                 <select
+                  id="selectScaleType"
                   value={scaleType}
                   onChange={e => onScaleTypeChange(e.target.value)}
+                  aria-label="All Scale Types"
                   data-testid="scale-type-select"
-                  className="py-1 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-slate-100 cursor-pointer"
+                  title={`${getScaleDisplayName(scaleType)} (Formula: ${activeScaleFormula}) — Browse all ${totalScaleCount} scales & modes`}
+                  className={`min-h-[42px] sm:min-h-0 w-full sm:w-auto py-1 px-2.5 rounded-lg border text-xs font-mono font-bold cursor-pointer transition-colors touch-manipulation ${
+                    isExtendedScaleActive
+                      ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-xs'
+                      : 'bg-slate-950 border-slate-700 text-slate-100 hover:border-slate-500'
+                  }`}
                 >
                   {SCALE_GROUPS.map(grp => (
                     <optgroup key={grp.group} label={grp.group}>
                       {grp.items.map(item => (
-                        <option key={item.id} value={item.id}>
-                          {rootNote} {item.name}
+                        <option key={item.id} value={item.id} className="bg-slate-950 text-slate-100">
+                          {item.name}
                         </option>
                       ))}
                     </optgroup>
                   ))}
                 </select>
-              </div>
-
-              {/* Scale View Selector with 4 Compact Topology Modes */}
-              <div
-                className="scale-topology-grid inline-flex flex-wrap rounded-lg bg-slate-950 p-0.5 border border-slate-800 text-xs font-mono max-w-full"
-                role="group"
-                aria-label="Scale Mapping Mode"
-              >
-                <button
-                  type="button"
-                  onClick={() => onScaleViewChange('pockets')}
-                  data-testid="scale-view-btn-pockets"
-                  title="5-Fret Stationary Box Pockets: Play the entire scale within a 5-fret reach without sliding the bar"
-                  className={`px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
-                    scaleView === 'pockets' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  5F Pockets
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onScaleViewChange('harmonized')}
-                  data-testid="scale-view-btn-harmonized"
-                  title="Harmonized Dyad & Triad Pathways: Two- and three-string harmonized scale runs across the neck"
-                  className={`px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
-                    scaleView === 'harmonized' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  2-Str Pairs
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onScaleViewChange('bh4note')}
-                  data-testid="scale-view-btn-bh4note"
-                  title="Barry Harris 6th-Diminished 4-Note Harmonized Scale: Alternating Tonic 6th/m6 and vii°7 Diminished 7th 4-voice chord-scale pathway"
-                  className={`px-2.5 py-1 rounded font-bold cursor-pointer whitespace-nowrap shrink-0 ${
-                    scaleView === 'bh4note'
-                      ? 'bg-amber-500 text-slate-950 shadow-xs'
-                      : 'text-amber-300/90 hover:text-amber-200'
-                  }`}
-                >
-                  4-Str 6th-Dim
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onScaleViewChange('single')}
-                  data-testid="scale-view-btn-single"
-                  title="Single-Note Full Neck View: Highlight every scale degree across all strings and frets"
-                  className={`px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
-                    scaleView === 'single' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Full Neck
-                </button>
               </div>
 
               {/* Play Scale Audition Button */}
@@ -566,60 +542,135 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                     });
                   });
                 }}
-                title={`Audition ${rootNote} ${scaleType} ascending and descending (Up/Down)`}
-                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 border border-emerald-400 text-white text-xs font-mono font-bold cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
+                title={`Audition ${rootNote} ${getScaleDisplayName(scaleType)} (${activeScaleFormula}) ascending and descending`}
+                className="min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 border border-emerald-400 text-white text-xs font-mono font-bold cursor-pointer whitespace-nowrap shrink-0 shadow-xs touch-manipulation"
               >
-                ▶ Play Scale
+                🔊 Play Scale
               </button>
-
-              {scaleView === 'harmonized' && (
-                <select
-                  value={harmonizedStrings}
-                  onChange={e => onHarmonizedStringsChange(e.target.value)}
-                  aria-label="Target String Pair or Triad"
-                  title="Select which strings to harmonize up and down the neck"
-                  className="py-1 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-amber-300 cursor-pointer"
-                >
-                  <optgroup label="2-String Dyads">
-                    <option value="1,2">Strings 1 &amp; 2</option>
-                    <option value="2,4">Strings 2 &amp; 4</option>
-                    <option value="3,4">Strings 3 &amp; 4</option>
-                    <option value="3,5">Strings 3 &amp; 5 (Classic E9 3rds/6ths)</option>
-                    <option value="4,5">Strings 4 &amp; 5 (A+B Pedal Track)</option>
-                    <option value="5,6">Strings 5 &amp; 6 (B+C / P5+P6 Track)</option>
-                    <option value="5,8">Strings 5 &amp; 8 (Wide 6ths)</option>
-                    <option value="6,8">Strings 6 &amp; 8 (Lower Dyad Track)</option>
-                    <option value="8,10">Strings 8 &amp; 10 (Low Bass Dyads)</option>
-                  </optgroup>
-                  <optgroup label="3-String Triads">
-                    <option value="3,4,5">Strings 3, 4 &amp; 5 (Upper Triad)</option>
-                    <option value="4,5,6">Strings 4, 5 &amp; 6 (Core Pedal Triad)</option>
-                    <option value="5,6,8">Strings 5, 6 &amp; 8 (Mid-Register Triad)</option>
-                    <option value="6,8,10">Strings 6, 8 &amp; 10 (Lower Grip Triad)</option>
-                  </optgroup>
-                </select>
-              )}
-
-              {scaleView === 'bh4note' && (
-                <select
-                  value={BARRY_HARRIS_STRING_GROUPS.some(g => g.value === harmonizedStrings) ? harmonizedStrings : 'auto'}
-                  onChange={e => onHarmonizedStringsChange(e.target.value)}
-                  aria-label="4-String Group Selector for Barry Harris 6th-Dim"
-                  data-testid="bh-4string-group-select"
-                  title="Choose which 4-string set to voice the 8-note Barry Harris 6th-Diminished scale across"
-                  className="py-1 px-2 rounded-lg bg-slate-950 border border-amber-500/50 text-xs font-mono text-amber-300 cursor-pointer"
-                >
-                  {BARRY_HARRIS_STRING_GROUPS.map(g => (
-                    <option key={g.value} value={g.value}>
-                      {g.label}
-                    </option>
-                  ))}
-                </select>
-              )}
             </div>
           )}
         </div>
       </div>
+
+      {/* Row 2 for Scales Mode: 4 Topology Views + Contextual Track Voicing / 4-Str Group Selector */}
+      {isScaleMode && (
+        <div className="pt-1.5 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+          <div
+            className="scale-topology-grid inline-flex flex-wrap rounded-lg bg-slate-950 p-0.5 border border-slate-800 text-xs font-mono max-w-full"
+            role="group"
+            aria-label="Scale Mapping Mode"
+          >
+            <button
+              type="button"
+              onClick={() => onScaleViewChange('pockets')}
+              data-testid="scale-view-btn-pockets"
+              title="5-Fret Stationary Box Pockets: Play the entire scale within a 5-fret reach without sliding the bar"
+              className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
+                scaleView === 'pockets' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              📦 5F Pockets
+            </button>
+            <button
+              type="button"
+              onClick={() => onScaleViewChange('harmonized')}
+              data-testid="scale-view-btn-harmonized"
+              title="Harmonized 2-String Dyads & 3-String Triad Pathways: Two- and three-string harmonized scale runs across the neck"
+              className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
+                scaleView === 'harmonized' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              🎶 2 &amp; 3-Str Tracks
+            </button>
+            <button
+              type="button"
+              onClick={() => onScaleViewChange('bh4note')}
+              data-testid="scale-view-btn-bh4note"
+              title="4-String Chord-Scale Harmonizer: Barry Harris 6th-Diminished (8-Step) & Diatonic 7th Chords (7-Step) 4-voice pathways"
+              className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-bold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
+                scaleView === 'bh4note'
+                  ? 'bg-amber-500 text-slate-950 shadow-xs'
+                  : 'text-amber-300/90 hover:text-amber-200'
+              }`}
+            >
+              🎹 4-Str Harmonized
+            </button>
+            <button
+              type="button"
+              onClick={() => onScaleViewChange('single')}
+              data-testid="scale-view-btn-single"
+              title="Full-Neck Map Workbench: Interactive scale-degree & skeleton spotlight filter, nut-to-octave diagonal runs, and diatonic chord family"
+              className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
+                scaleView === 'single' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              🗺 Full-Neck Map
+            </button>
+          </div>
+
+          {scaleView === 'harmonized' && (
+            <div className="inline-flex items-center gap-1.5 flex-wrap">
+              <label htmlFor="selectTrackVoicing" className="text-[10.5px] font-bold uppercase text-slate-400">
+                Track Voicing:
+              </label>
+              <select
+                id="selectTrackVoicing"
+                value={harmonizedStrings}
+                onChange={e => onHarmonizedStringsChange(e.target.value)}
+                aria-label="Track Voicing String Pair or Triad"
+                data-testid="track-voicing-select"
+                title="Select 2-String Dyads, 3-String Triads, or Connected Multi-Pair Pocket to harmonize up and down the neck"
+                className="min-h-[42px] sm:min-h-0 py-1 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-amber-300 cursor-pointer touch-manipulation"
+              >
+                <optgroup label="2-String Dyads (3rds &amp; 6ths)">
+                  <option value="2,4">S3 &amp; S5 (Classic E9 3rds/6ths)</option>
+                  <option value="3,4">S4 &amp; S5 (A+B Track)</option>
+                  <option value="4,5">S5 &amp; S6 (B+C / P5+P6 Track)</option>
+                  <option value="4,7">S5 &amp; S8 (Wide 6ths)</option>
+                  <option value="5,7">S6 &amp; S8 (Lower Dyad Track)</option>
+                  <option value="7,9">S8 &amp; S10 (Low Bass Dyads)</option>
+                  <option value="0,1">S1 &amp; S2 (High Register Dyads)</option>
+                  <option value="1,2">S2 &amp; S3 (C6 P6+P7 Pivot Track)</option>
+                  <option value="1,3">S2 &amp; S4 (Upper 3rds/6ths)</option>
+                  <option value="2,3">S3 &amp; S4 (Adjacent Upper Dyads)</option>
+                </optgroup>
+                <optgroup label="3-String Triads">
+                  <option value="2,3,4">S3·4·5 (Upper Triad)</option>
+                  <option value="3,4,5">S4·5·6 (Core Pedal Triad)</option>
+                  <option value="4,5,7">S5·6·8 (Mid-Register Triad)</option>
+                  <option value="5,7,9">S6·8·10 (Lower Grip Triad)</option>
+                </optgroup>
+                <optgroup label="Connected Box">
+                  <option value="box">Connected Multi-Pair Pocket (Minimal Bar Movement)</option>
+                </optgroup>
+              </select>
+            </div>
+          )}
+
+          {scaleView === 'bh4note' && (
+            <div className="inline-flex items-center gap-1.5 flex-wrap">
+              <label htmlFor="select4StrGroup" className="text-[10.5px] font-bold uppercase text-slate-400">
+                4-String Set:
+              </label>
+              <select
+                id="select4StrGroup"
+                value={BARRY_HARRIS_STRING_GROUPS.some(g => g.value === harmonizedStrings) ? harmonizedStrings : 'auto'}
+                onChange={e => onHarmonizedStringsChange(e.target.value)}
+                aria-label="4-String Group Selector for 4-Str Harmonized"
+                data-testid="bh-4string-group-select"
+                title="Choose which 4-string set to voice the 4-Note Harmonized scale across"
+                className="min-h-[42px] sm:min-h-0 py-1 px-2.5 rounded-lg bg-slate-950 border border-amber-500/50 text-xs font-mono text-amber-300 cursor-pointer touch-manipulation"
+              >
+                {BARRY_HARRIS_STRING_GROUPS.map(g => (
+                  <option key={g.value} value={g.value}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Docked 1-Line Collapsible Nashville (1–7) Diatonic Key Ribbon inside Stage 1 (Strictly collapsed behind toggle pill) */}
       {!isScaleMode && !isGripMode && (
