@@ -766,12 +766,15 @@ test('Two-Wheel Single-Note Selector (7 Note Letters + 5 Accidentals) parses and
   );
 });
 
-test('Scale Explorer Overhaul: Quick Scale Pills, Barry Harris Dom7-Dim, 7-Step Diatonic 7th Pathway, Full-Neck Diagonal Pathways & Diatonic Chord Family', async () => {
+test('Scale Explorer Overhaul (Pass 1 & Pass 2): Canonical Quick Scale Pills, SCALE_GROUPS, Clean String-Set Labels, Barry Harris Dom7-Dim, 7-Step Diatonic 7th Pathway & Full-Neck Diagonal Pathways', async () => {
   const {
     Scale,
     QUICK_SCALE_PILLS,
+    SCALE_GROUPS,
     SCALE_FORMULAS,
     FULL_NECK_SKELETON_PRESETS,
+    BARRY_HARRIS_STRING_GROUPS,
+    HARMONIZED_TRACK_STRING_SETS,
     resolveBarryHarrisScaleVariant,
     buildBarryHarris4NotePathway,
     buildDiatonic7th4NotePathway,
@@ -780,13 +783,56 @@ test('Scale Explorer Overhaul: Quick Scale Pills, Barry Harris Dom7-Dim, 7-Step 
     findHarmonizedScaleTracks
   } = await import('../musicTheory');
 
-  // 1. Verify Quick Scale Pills & Formulas
-  assert.equal(QUICK_SCALE_PILLS.length, 6, 'Should expose 6 Quick Scale Pills');
+  // 1. Verify Quick Scale Pills exact Pass 2 canonical order (Rule #4.1)
+  assert.deepEqual(
+    QUICK_SCALE_PILLS.map(p => p.label),
+    ['Major', 'Maj Pent', 'Min Pent', 'Mixolydian', 'Blues', 'Dorian']
+  );
+  assert.deepEqual(
+    QUICK_SCALE_PILLS.map(p => p.id),
+    ['ionian', 'majorPentatonic', 'minorPentatonic', 'mixolydian', 'blues', 'dorian']
+  );
+
+  // 2. Verify SCALE_GROUPS exact Pass 2 canonical group order (Common First -> Exotic Last, Rule #4.2)
+  assert.deepEqual(
+    SCALE_GROUPS.map(g => g.group),
+    [
+      'Foundational & Pentatonic',
+      'Core Diatonic Modes',
+      'Bebop & Barry Harris 6th-Dim',
+      'Melodic & Harmonic Minor',
+      'Symmetrical & Exotic'
+    ]
+  );
+
+  // 3. Verify Clean String-Set Labels without interval descriptors (Rule #5)
+  assert.deepEqual(
+    BARRY_HARRIS_STRING_GROUPS.map(g => g.label),
+    [
+      'Auto Best',
+      'S3 · S4 · S5 · S6',
+      'S4 · S5 · S6 · S7',
+      'S5 · S6 · S7 · S8',
+      'S3 · S5 · S6 · S8',
+      'S4 · S6 · S7 · S9',
+      'S5 · S6 · S8 · S10'
+    ]
+  );
+  for (const grp of HARMONIZED_TRACK_STRING_SETS) {
+    for (const opt of grp.items) {
+      assert.equal(
+        opt.label.includes('('),
+        false,
+        `Track string set label "${opt.label}" must not contain parenthetical interval descriptors`
+      );
+    }
+  }
+
   assert.equal(SCALE_FORMULAS.ionian, '1 – 2 – 3 – 4 – 5 – 6 – 7');
   assert.equal(SCALE_FORMULAS.mixolydian, '1 – 2 – 3 – 4 – 5 – 6 – ♭7');
   assert.equal(FULL_NECK_SKELETON_PRESETS.length, 6, 'Should expose 6 Full-Neck Skeleton Presets');
 
-  // 2. Verify Barry Harris Major / Minor / Dominant variant resolution
+  // 4. Verify Barry Harris Major / Minor / Dominant variant resolution
   assert.equal(resolveBarryHarrisScaleVariant('ionian'), 'bhMajor6Dim');
   assert.equal(resolveBarryHarrisScaleVariant('dorian'), 'bhMinor6Dim');
   assert.equal(resolveBarryHarrisScaleVariant('mixolydian'), 'bhDom7Dim');
@@ -797,8 +843,9 @@ test('Scale Explorer Overhaul: Quick Scale Pills, Barry Harris Dom7-Dim, 7-Step 
   assert.equal(domPathway.isDominant7Dim, true);
   assert.equal(domPathway.tonicChordSymbol, 'C7');
   assert.equal(domPathway.steps.length, 8);
+  assert.equal(domPathway.stringGroupLabel, 'S3 · S4 · S5 · S6');
 
-  // 3. Verify 7-Step Diatonic 7th Chords 4-Note Pathway
+  // 5. Verify 7-Step Diatonic 7th Chords 4-Note Pathway
   const cMajor = new Scale('C', 'ionian');
   const diatonic7thPath = buildDiatonic7th4NotePathway(cMajor, c6Psg, '2,3,4,5');
   assert.equal(diatonic7thPath.steps.length, 7, 'Diatonic 7th pathway must have 7 steps (I..vii)');
@@ -807,7 +854,7 @@ test('Scale Explorer Overhaul: Quick Scale Pills, Barry Harris Dom7-Dim, 7-Step 
   assert.equal(diatonic7thPath.steps[4].chordSymbol, 'G7');
   assert.equal(diatonic7thPath.steps[6].chordSymbol, 'Bm7♭5');
 
-  // 4. Verify Native Diatonic Chord Family
+  // 6. Verify Native Diatonic Chord Family
   const family = buildScaleDiatonicChordFamily(cMajor);
   assert.equal(family.length, 7);
   assert.deepEqual(
@@ -815,14 +862,14 @@ test('Scale Explorer Overhaul: Quick Scale Pills, Barry Harris Dom7-Dim, 7-Step 
     ['CMaj7', 'Dm7', 'Em7', 'FMaj7', 'G7', 'Am7', 'Bm7♭5']
   );
 
-  // 5. Verify 3 Nut-to-Octave Diagonal Express Pathways
+  // 7. Verify 3 Nut-to-Octave Diagonal Express Pathways
   const diag = buildFullNeckDiagonalPathways(cMajor, c6Psg);
   assert.equal(diag.length, 3, 'Should build 3 Nut-to-Octave Diagonal Express Pathways');
   diag.forEach(p => {
     assert.ok(p.steps.length >= 6, `Diagonal pathway ${p.id} should contain ascending steps`);
   });
 
-  // 6. Verify 2 & 3-Str Tracks attach stationary pivot alternatives
+  // 8. Verify 2 & 3-Str Tracks attach stationary pivot alternatives
   const harm = findHarmonizedScaleTracks(cMajor, c6Psg, '3,4');
   assert.ok(harm.pathways.length >= 2, 'Should build harmonized dyad pathways');
 });

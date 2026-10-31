@@ -269,11 +269,11 @@ export const SCALE_FORMULAS: Record<string, string> = {
 
 export const QUICK_SCALE_PILLS: { id: string; label: string; formula: string; tip: string }[] = [
   { id: 'ionian', label: 'Major', formula: '1 – 2 – 3 – 4 – 5 – 6 – 7', tip: 'Major (Ionian) Scale (1 – 2 – 3 – 4 – 5 – 6 – 7)' },
-  { id: 'mixolydian', label: 'Mixolydian', formula: '1 – 2 – 3 – 4 – 5 – 6 – ♭7', tip: 'Mixolydian Dominant 7th Scale (1 – 2 – 3 – 4 – 5 – 6 – ♭7)' },
   { id: 'majorPentatonic', label: 'Maj Pent', formula: '1 – 2 – 3 – 5 – 6', tip: 'Major Pentatonic Scale (1 – 2 – 3 – 5 – 6 — Country & Swing staple)' },
   { id: 'minorPentatonic', label: 'Min Pent', formula: '1 – ♭3 – 4 – 5 – ♭7', tip: 'Minor Pentatonic Scale (1 – ♭3 – 4 – 5 – ♭7)' },
+  { id: 'mixolydian', label: 'Mixolydian', formula: '1 – 2 – 3 – 4 – 5 – 6 – ♭7', tip: 'Mixolydian Dominant 7th Scale (1 – 2 – 3 – 4 – 5 – 6 – ♭7)' },
   { id: 'blues', label: 'Blues', formula: '1 – ♭3 – 4 – ♭5 – 5 – ♭7', tip: 'Blues Hexatonic Scale (1 – ♭3 – 4 – ♭5 – 5 – ♭7)' },
-  { id: 'bhMajor6Dim', label: 'BH 6th-Dim', formula: '1 – 2 – 3 – 4 – 5 – ♭6 – 6 – 7', tip: 'Barry Harris Major 6th Diminished (I6 + vii°7 octatonic chord-scale)' }
+  { id: 'dorian', label: 'Dorian', formula: '1 – 2 – ♭3 – 4 – 5 – 6 – ♭7', tip: 'Dorian Minor Scale (1 – 2 – ♭3 – 4 – 5 – 6 – ♭7)' }
 ];
 
 export function isDominantFamilyScale(activeScaleKey: string): boolean {
@@ -441,33 +441,33 @@ export function getScaleDisplayName(scaleKey: string): string {
 
 export const SCALE_GROUPS: { group: string; items: { id: string; name: string }[] }[] = [
   {
-    group: 'Bebop & Barry Harris 6th-Dim',
+    group: 'Foundational & Pentatonic',
     items: [
-      { id: 'bhMajor6Dim', name: 'Barry Harris Major 6th Diminished (I6 + vii°7)' },
-      { id: 'bhMinor6Dim', name: 'Barry Harris Minor 6th Diminished (Im6 + vii°7)' },
-      { id: 'bebopDominant', name: 'Bebop Dominant' },
-      { id: 'bebopMajor', name: 'Bebop Major' }
+      { id: 'ionian', name: 'Major (Ionian)' },
+      { id: 'majorPentatonic', name: 'Major Pentatonic' },
+      { id: 'aeolian', name: 'Natural Minor (Aeolian)' },
+      { id: 'minorPentatonic', name: 'Minor Pentatonic' },
+      { id: 'countryBlues', name: 'Country / Hybrid Blues' },
+      { id: 'blues', name: 'Blues Scale (Hexatonic)' }
     ]
   },
   {
-    group: 'Diatonic & Modes',
+    group: 'Core Diatonic Modes',
     items: [
-      { id: 'ionian', name: 'Major (Ionian)' },
       { id: 'mixolydian', name: 'Mixolydian (Dominant 7)' },
       { id: 'dorian', name: 'Dorian Minor' },
-      { id: 'aeolian', name: 'Natural Minor (Aeolian)' },
       { id: 'lydian', name: 'Lydian (♯4)' },
       { id: 'phrygian', name: 'Phrygian' },
       { id: 'locrian', name: 'Locrian (m7♭5)' }
     ]
   },
   {
-    group: 'Pentatonic & Blues',
+    group: 'Bebop & Barry Harris 6th-Dim',
     items: [
-      { id: 'majorPentatonic', name: 'Major Pentatonic' },
-      { id: 'minorPentatonic', name: 'Minor Pentatonic' },
-      { id: 'countryBlues', name: 'Country / Hybrid Blues' },
-      { id: 'blues', name: 'Blues Scale (Hexatonic)' }
+      { id: 'bebopDominant', name: 'Bebop Dominant' },
+      { id: 'bebopMajor', name: 'Bebop Major' },
+      { id: 'bhMajor6Dim', name: 'Barry Harris Major 6th Diminished' },
+      { id: 'bhMinor6Dim', name: 'Barry Harris Minor 6th Diminished' }
     ]
   },
   {
@@ -477,17 +477,17 @@ export const SCALE_GROUPS: { group: string; items: { id: string; name: string }[
       { id: 'harmonicMinor', name: 'Harmonic Minor' },
       { id: 'lydianDominant', name: 'Lydian Dominant (♯4, ♭7)' },
       { id: 'phrygianDominant', name: 'Phrygian Dominant' },
+      { id: 'altered', name: 'Altered Dominant (Super Locrian)' },
       { id: 'locrianS2', name: 'Locrian ♮2 (Half-Dim)' },
       { id: 'dorianB2', name: 'Dorian ♭2' },
-      { id: 'lydianAugmented', name: 'Lydian Augmented' },
-      { id: 'mixolydianB6', name: 'Mixolydian ♭6 (Hindu)' },
+      { id: 'lydianAugmented', name: 'Lydian Augmented (♯5)' },
+      { id: 'mixolydianB6', name: 'Mixolydian ♭6' },
       { id: 'harmonicMajor', name: 'Harmonic Major' }
     ]
   },
   {
-    group: 'Symmetrical & Altered',
+    group: 'Symmetrical & Exotic',
     items: [
-      { id: 'altered', name: 'Altered Dominant (Super Locrian)' },
       { id: 'halfWholeDim', name: 'Half-Whole Diminished (Dom7♭9)' },
       { id: 'wholeHalfDim', name: 'Whole-Half Diminished (°7)' },
       { id: 'wholeTone', name: 'Whole Tone (Augmented)' }
@@ -2019,8 +2019,8 @@ export function findScalePockets(
       const hasRootAtCenter = centerNotes.some((d, idx) => !mutedSet.has(idx) && scale.contains(d) === 'R');
       if (!hasRootAtCenter) continue;
 
-      const validFrets = [centerFret - 2, centerFret - 1, centerFret, centerFret + 1, centerFret + 2]
-        .filter(f => f >= 0 && f <= 15);
+      const pocketStart = Math.max(0, Math.min(11, centerFret - 2));
+      const validFrets = [pocketStart, pocketStart + 1, pocketStart + 2, pocketStart + 3, pocketStart + 4];
       const tightFrets = [centerFret - 1, centerFret, centerFret + 1];
 
       const foundTypes = new Set<string>();
@@ -3123,13 +3123,44 @@ export function exportTabToMidiFile(steps: TabStep[], bpm = 100, title = 'pedal-
 }
 
 export const BARRY_HARRIS_STRING_GROUPS: { value: string; label: string }[] = [
-  { value: 'auto', label: '✨ Auto Best Drop-2 / Close 4-Note Path' },
-  { value: '2,3,4,5', label: 'Strings 3 · 4 · 5 · 6 (Upper Core 4-Way Close / Drop 2)' },
-  { value: '3,4,5,6', label: 'Strings 4 · 5 · 6 · 7 (Mid-Neck 4-Way Close / Drop 2)' },
-  { value: '4,5,6,7', label: 'Strings 5 · 6 · 7 · 8 (Lower Core 4-Way Close / Drop 2)' },
-  { value: '2,4,5,7', label: 'Strings 3 · 5 · 6 · 8 (E9/C6 Skip-String Drop 2)' },
-  { value: '3,5,6,8', label: 'Strings 4 · 6 · 7 · 9 (Mid-Low Skip-String Drop 2)' },
-  { value: '4,5,7,9', label: 'Strings 5 · 6 · 8 · 10 (Wide Bass Drop 2 / Drop 3)' }
+  { value: 'auto', label: 'Auto Best' },
+  { value: '2,3,4,5', label: 'S3 · S4 · S5 · S6' },
+  { value: '3,4,5,6', label: 'S4 · S5 · S6 · S7' },
+  { value: '4,5,6,7', label: 'S5 · S6 · S7 · S8' },
+  { value: '2,4,5,7', label: 'S3 · S5 · S6 · S8' },
+  { value: '3,5,6,8', label: 'S4 · S6 · S7 · S9' },
+  { value: '4,5,7,9', label: 'S5 · S6 · S8 · S10' }
+];
+
+export const HARMONIZED_TRACK_STRING_SETS: {
+  group: string;
+  items: { value: string; label: string; quickLabel?: string }[];
+}[] = [
+  {
+    group: '2-String Pairs',
+    items: [
+      { value: '0,1', label: 'S1 & S2' },
+      { value: '1,2', label: 'S2 & S3' },
+      { value: '1,3', label: 'S2 & S4' },
+      { value: '2,3', label: 'S3 & S4' },
+      { value: '2,4', label: 'S3 & S5', quickLabel: 'S3 & S5' },
+      { value: '3,4', label: 'S4 & S5', quickLabel: 'S4 & S5' },
+      { value: '4,5', label: 'S5 & S6', quickLabel: 'S5 & S6' },
+      { value: '4,7', label: 'S5 & S8', quickLabel: 'S5 & S8' },
+      { value: '5,7', label: 'S6 & S8' },
+      { value: '7,9', label: 'S8 & S10' }
+    ]
+  },
+  {
+    group: '3-String Triads & Box',
+    items: [
+      { value: '2,3,4', label: 'S3 · S4 · S5', quickLabel: 'S3·4·5' },
+      { value: '3,4,5', label: 'S4 · S5 · S6', quickLabel: 'S4·5·6' },
+      { value: '4,5,7', label: 'S5 · S6 · S8' },
+      { value: '5,7,9', label: 'S6 · S8 · S10' },
+      { value: 'cross', label: 'Connected Pocket' }
+    ]
+  }
 ];
 
 /**

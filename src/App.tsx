@@ -188,6 +188,7 @@ export default function App() {
   const [scaleType, setScaleType] = React.useState<string>('ionian');
   const [scaleView, setScaleView] = React.useState<ScaleView>('pockets');
   const [harmonizedStrings, setHarmonizedStrings] = React.useState<string>('1,2');
+  const [fourStrEngine, setFourStrEngine] = React.useState<'bh6dim' | 'diatonic7th'>('bh6dim');
   const [bassFilter, setBassFilter] = React.useState<string>('any');
   const [includeSlants, setIncludeSlants] = React.useState<boolean>(false);
   const [maxSlantSpan, setMaxSlantSpan] = React.useState<number>(2);
@@ -2201,6 +2202,27 @@ export default function App() {
             onClearPocketSpotlight={() => setHighlightedPocketFrets([])}
             scaleSpotlightRoles={scaleSpotlightRoles}
             onClearScaleSpotlightRoles={() => setScaleSpotlightRoles(null)}
+            scaleView={scaleView}
+            harmonizedStrings={harmonizedStrings}
+            onHarmonizedStringsChange={setHarmonizedStrings}
+            fourStrEngine={fourStrEngine}
+            onFourStrEngineChange={setFourStrEngine}
+            onScaleSpotlightRolesChange={setScaleSpotlightRoles}
+            onSelectGrip={g => {
+              const act: Record<string, boolean> = {};
+              (g.mechList || []).forEach(m => { act[m] = true; });
+              psg.applyActuatedState(act);
+              setHighlightedFret(g.fret);
+              setHighlightedPocketFrets([]);
+              setActiveGripOverride(g);
+              soundEngine.strumGrip(g.notesData || psg.getNotesAt(g.fret), g.strings);
+              setPsg(psg.getCopy());
+            }}
+            onStampGripToTab={handleStampGripToTab}
+            onStampScaleRunToTab={handleStampScaleRunToTab}
+            onStampGripToChart={handleStampGripToChart}
+            onSendGripToProgression={handleSendChordOrGripToProgression}
+            onPlayHarmonizedPathway={handlePlayHarmonizedPathway}
           />
 
           {/* Horizontal Mechanical Pedal & Knee Lever Bay (Hidden on mobile when MobilePedalDock is active, or in Tab Writer where the Inline Changer Strip is docked in the Fretboard) */}
@@ -2236,8 +2258,8 @@ export default function App() {
             />
           )}
 
-          {/* Progressive-Disclosure Roles, Pulls, Tuning & Steel Glossary Drawer (Hidden in Chord Explorer for clean 3-stage layout) */}
-          {activeMode !== 'quiz' && activeMode !== 'tabwriter' && activeMode !== 'chord' && (
+          {/* Progressive-Disclosure Roles, Pulls, Tuning & Steel Glossary Drawer (Hidden in Chord & Scale Explorer for clean layout) */}
+          {activeMode !== 'quiz' && activeMode !== 'tabwriter' && activeMode !== 'chord' && activeMode !== 'scale' && (
             <ThreeBayConsole
               sectionFilter="roles_tuning_only"
               defaultRolesCollapsed={densityMode === 'focused'}
@@ -2330,6 +2352,8 @@ export default function App() {
                   scaleView={scaleView}
                   harmonizedStrings={harmonizedStrings}
                   onHarmonizedStringsChange={setHarmonizedStrings}
+                  fourStrEngine={fourStrEngine}
+                  onFourStrEngineChange={setFourStrEngine}
                   isReverseLookup={isReverseLookup}
                   analyzedFret={analyzedFret}
                   highlightedFret={highlightedFret}

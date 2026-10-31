@@ -1335,47 +1335,106 @@ html.theme-light .engraved-rhythm-svg {
   }
 }
 
-/* Single-Column Grip Card Fingerboard Slice with Proportional String Scaling */
+/* Single-Column Grip Card Fingerboard Slice with Uniform 22px String Geometry */
 .grip-card-slice-column {
   display: flex;
   flex-direction: column;
   width: 100%;
   border-left: 2px solid var(--pg-border-bright, #475569);
   border-right: 2px solid var(--pg-border-bright, #475569);
-  background: var(--pg-fretboard-bg, #020617);
+  background: var(--pg-fretboard-bg, #071912);
   border-radius: 6px;
   overflow: hidden;
 }
 
-/* Played strings: full readable height with high-contrast note/role pill */
-.grip-slice-string-row.is-played {
-  min-height: 22px;
-  padding: 2px 6px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid rgba(51, 65, 85, 0.45);
-}
-
-/* Unplayed strings: compressed height preserving physical string-skip geometry across S1..S10/12 */
+/* UNIFORM STRING ROW HEIGHT: Every string row (played or unplayed) is strictly 22px */
+.grip-slice-string-row,
+.grip-slice-string-row.is-played,
 .grip-slice-string-row.is-unplayed {
-  height: 9px;
+  height: 22px !important;
+  min-height: 22px !important;
+  max-height: 22px !important;
   padding: 0 6px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  opacity: 0.38;
-  font-size: 8px;
   position: relative;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  box-sizing: border-box;
 }
-.grip-slice-string-row.is-unplayed::after {
+
+.grip-slice-string-row:last-child {
+  border-bottom: none;
+}
+
+/* Continuous horizontal string wire across the fingerboard slice */
+.grip-slice-string-row::before {
   content: '';
   position: absolute;
-  left: 26px;
-  right: 8px;
+  left: 28px;
+  right: 6px;
   top: 50%;
-  height: 1px;
-  background: rgba(148, 163, 184, 0.35);
+  transform: translateY(-50%);
+  height: var(--wire-w, 1.2px);
+  background: rgba(148, 163, 184, 0.32);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Played string: full opacity, pill sits on top of the string wire (z-index: 1) */
+.grip-slice-string-row.is-played {
+  opacity: 1;
+}
+
+/* Unplayed string: identical 22px row height, dimmed opacity so active notes pop */
+.grip-slice-string-row.is-unplayed {
+  opacity: 0.42;
+  font-size: 9.5px;
+}
+
+/* 5-Fret Pocket True Fingerboard Chunk Table */
+.pocket-fretboard-chunk {
+  background-color: var(--pg-fretboard-bg, #071912);
+  background-image: var(--pg-fretboard-grad);
+  border: 2px solid var(--pg-border-bright, #2d6e53);
+  border-radius: 6px;
+  overflow: hidden;
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pocket-fret-cell {
+  position: relative;
+  height: 22px;
+  min-height: 22px;
+  max-height: 22px;
+  padding: 0;
+  vertical-align: middle;
+  text-align: center;
+}
+
+.pocket-fret-cell::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: var(--wire-w, 1.2px);
+  background: rgba(148, 163, 184, 0.34);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.pocket-fret-cell.wound-string::before {
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(217, 119, 6, 0.55) 0px,
+    rgba(217, 119, 6, 0.55) 2px,
+    rgba(120, 53, 15, 0.65) 2px,
+    rgba(120, 53, 15, 0.65) 4px
+  );
 }
 
 /* Sticky Left String Column on Horizontal Pathway Tables */

@@ -607,68 +607,6 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               🗺 Full-Neck Map
             </button>
           </div>
-
-          {scaleView === 'harmonized' && (
-            <div className="inline-flex items-center gap-1.5 flex-wrap">
-              <label htmlFor="selectTrackVoicing" className="text-[10.5px] font-bold uppercase text-slate-400">
-                Track Voicing:
-              </label>
-              <select
-                id="selectTrackVoicing"
-                value={harmonizedStrings}
-                onChange={e => onHarmonizedStringsChange(e.target.value)}
-                aria-label="Track Voicing String Pair or Triad"
-                data-testid="track-voicing-select"
-                title="Select 2-String Dyads, 3-String Triads, or Connected Multi-Pair Pocket to harmonize up and down the neck"
-                className="min-h-[42px] sm:min-h-0 py-1 px-2.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-amber-300 cursor-pointer touch-manipulation"
-              >
-                <optgroup label="2-String Dyads (3rds &amp; 6ths)">
-                  <option value="2,4">S3 &amp; S5 (Classic E9 3rds/6ths)</option>
-                  <option value="3,4">S4 &amp; S5 (A+B Track)</option>
-                  <option value="4,5">S5 &amp; S6 (B+C / P5+P6 Track)</option>
-                  <option value="4,7">S5 &amp; S8 (Wide 6ths)</option>
-                  <option value="5,7">S6 &amp; S8 (Lower Dyad Track)</option>
-                  <option value="7,9">S8 &amp; S10 (Low Bass Dyads)</option>
-                  <option value="0,1">S1 &amp; S2 (High Register Dyads)</option>
-                  <option value="1,2">S2 &amp; S3 (C6 P6+P7 Pivot Track)</option>
-                  <option value="1,3">S2 &amp; S4 (Upper 3rds/6ths)</option>
-                  <option value="2,3">S3 &amp; S4 (Adjacent Upper Dyads)</option>
-                </optgroup>
-                <optgroup label="3-String Triads">
-                  <option value="2,3,4">S3·4·5 (Upper Triad)</option>
-                  <option value="3,4,5">S4·5·6 (Core Pedal Triad)</option>
-                  <option value="4,5,7">S5·6·8 (Mid-Register Triad)</option>
-                  <option value="5,7,9">S6·8·10 (Lower Grip Triad)</option>
-                </optgroup>
-                <optgroup label="Connected Box">
-                  <option value="box">Connected Multi-Pair Pocket (Minimal Bar Movement)</option>
-                </optgroup>
-              </select>
-            </div>
-          )}
-
-          {scaleView === 'bh4note' && (
-            <div className="inline-flex items-center gap-1.5 flex-wrap">
-              <label htmlFor="select4StrGroup" className="text-[10.5px] font-bold uppercase text-slate-400">
-                4-String Set:
-              </label>
-              <select
-                id="select4StrGroup"
-                value={BARRY_HARRIS_STRING_GROUPS.some(g => g.value === harmonizedStrings) ? harmonizedStrings : 'auto'}
-                onChange={e => onHarmonizedStringsChange(e.target.value)}
-                aria-label="4-String Group Selector for 4-Str Harmonized"
-                data-testid="bh-4string-group-select"
-                title="Choose which 4-string set to voice the 4-Note Harmonized scale across"
-                className="min-h-[42px] sm:min-h-0 py-1 px-2.5 rounded-lg bg-slate-950 border border-amber-500/50 text-xs font-mono text-amber-300 cursor-pointer touch-manipulation"
-              >
-                {BARRY_HARRIS_STRING_GROUPS.map(g => (
-                  <option key={g.value} value={g.value}>
-                    {g.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
         </div>
       )}
 

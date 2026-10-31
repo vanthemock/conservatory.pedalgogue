@@ -245,7 +245,8 @@ export const Header: React.FC<HeaderProps> = ({
 
   const shortTargetReadout = React.useMemo(() => {
     if (activeMode === 'scale') {
-      const shortScale = scaleType.split('(')[0].trim();
+      const displayScale = getScaleDisplayName(scaleType);
+      const shortScale = displayScale.split('(')[0].trim();
       return `${rootNote} ${shortScale}`;
     }
     const qPill = QUICK_CHORD_PILLS.find(p => p.id === chordType);
