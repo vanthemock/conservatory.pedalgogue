@@ -124,7 +124,7 @@ export const MODE_UX_METADATA: Record<WorkstationMode, ModeUxMetadata> = {
     tagline: 'Nashville Number System lead sheets with staff melody & grip stamps',
     quickStartTip: 'Click any measure to see & edit its voicing on the fretboard, play the chart in real time on the neck, or use the Studio Keypad.',
     recommendedConsoleMode: 'compact',
-    defaultFretboardCollapsed: false,
+    defaultFretboardCollapsed: true,
     horizontalLinks: [
       { targetMode: 'progression', actionLabel: 'Send to Progression Lab', description: 'Optimize voice leading for this chart' },
       { targetMode: 'tabwriter', actionLabel: 'Convert to Tab Writer', description: 'Generate playable pedal steel tab from chart' }
@@ -154,7 +154,7 @@ export const MODE_UX_METADATA: Record<WorkstationMode, ModeUxMetadata> = {
     tagline: '24 4-string & 120 5-string T·I·M·R right-hand roll permutations',
     quickStartTip: 'Choose a 4- or 5-string grip and practice right-hand picking permutations with synchronized metronome auto-advance.',
     recommendedConsoleMode: 'compact',
-    defaultFretboardCollapsed: false,
+    defaultFretboardCollapsed: true,
     horizontalLinks: [
       { targetMode: 'tabwriter', actionLabel: 'Stamp Drill to Tab', description: 'Send picking roll pattern to Tab Writer' }
     ]
@@ -997,19 +997,25 @@ export function analyzeGripChordCandidates(params: {
 
       if (hitEssentials.length === c.essentialTones.length || (combinedPCs.length <= 3 && hitEssentials.length >= Math.min(2, c.essentialTones.length))) {
         const gripIncludesRoot = uniquePCs.includes(bassRootPC);
-        const exactCompletenessBonus = presentRoleSet.size === totalTonesInDef ? 26 : 0;
+        const isExactCompleteChord =
+          presentRoleSet.size === totalTonesInDef && hitEssentials.length === c.essentialTones.length;
+        const exactCompletenessBonus = isExactCompleteChord ? 65 : presentRoleSet.size === totalTonesInDef ? 26 : 0;
+        const basicTriadOr7thBonus = ['M', 'm', 'dom7', 'M7', 'm7', '6', 'm6'].includes(q) ? 18 : 0;
         const rhythmTypeMatchBonus = rhythmChordType && rhythmChordType === q ? 35 : 0;
         const baseScore =
-          120 +
+          140 +
           presentRoleSet.size * 24 -
-          (totalTonesInDef - presentRoleSet.size) * 10 +
+          (totalTonesInDef - presentRoleSet.size) * 14 +
           exactCompletenessBonus +
+          basicTriadOr7thBonus +
           rhythmTypeMatchBonus;
 
         const ctx = computeContextualBonus(normBassRoot, q, 'R', true);
-        const roleListStr = activeEntries.map(e => stringRolesMap[e.stringIdx]).join(' - ');
+        const roleListStr = activeEntries.map(e => stringRolesMap[e.stringIdx]).join(' · ');
         const invLabel = gripIncludesRoot
           ? `Over ${normBassRoot} Bass (${roleListStr})`
+          : isExactCompleteChord
+          ? `Complete ${c.name} with Implied ${normBassRoot} Bass (Neck plays ${roleListStr})`
           : `Rootless Upper-Structure over ${normBassRoot} Bass (${roleListStr})`;
 
         bassContextOptions.push({
@@ -1018,18 +1024,18 @@ export function analyzeGripChordCandidates(params: {
           root: normBassRoot,
           type: q,
           bass: 'R',
-          chordSymbol: `${c.name}${gripIncludesRoot ? '' : ` (Rootless ${roleListStr} over ${normBassRoot})`}`,
+          chordSymbol: c.name,
           nnsLabel: ctx.nnsLabel,
           romanLabel: ctx.romanLabel,
           functionalRole: ctx.functionalRole,
           invLabel,
-          dropdownLabel: `${c.name} over ${normBassRoot} Bass — [${roleListStr}]`,
+          dropdownLabel: `${c.name} (Implied ${normBassRoot} Bass + Neck [${roleListStr}])`,
           score: baseScore + ctx.bonus,
           chord: c,
           stringRolesMap,
           contextSummary: gripIncludesRoot
             ? `Functions as ${c.name} over ${normBassRoot} bass (Strings voice ${roleListStr})`
-            : `Rootless upper-structure voicing of ${c.name} over ${normBassRoot} bass (Strings voice ${roleListStr})`
+            : `Neck plays ${roleListStr} + Implied ${normBassRoot} Bass → Complete ${c.name} (${Array.from(presentRoleSet).join(' · ')})`
         });
       }
     });

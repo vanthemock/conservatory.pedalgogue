@@ -1,4 +1,4 @@
-export type NeckType = 'c6' | 'e9' | 'u12';
+export type NeckType = 'c6' | 'e9' | 'u12' | 'lap';
 
 export type ThemePalette = 'pool' | 'vegas' | 'speedway' | 'tiki' | 'studio';
 

@@ -90,6 +90,8 @@ interface HeaderProps {
   onOpenModeSplash?: () => void;
   tipLensActive?: boolean;
   onToggleTipLens?: () => void;
+  tooltipsEnabled?: boolean;
+  onToggleTooltips?: () => void;
 }
 
 const MODE_GROUPS: {
@@ -228,7 +230,9 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleJustIntonation,
   onOpenModeSplash,
   tipLensActive = false,
-  onToggleTipLens
+  onToggleTipLens,
+  tooltipsEnabled = true,
+  onToggleTooltips
 }) => {
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
   const [isQuickHarmonyOpen, setIsQuickHarmonyOpen] = React.useState(false);
@@ -285,11 +289,11 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </div>
 
-            {/* Neck Selector: C6 / E9 / U12 */}
+            {/* Neck Selector: C6 / E9 / U12 / Lap */}
             <div
               className="inline-flex items-center rounded-lg bg-slate-900 p-0.5 border border-slate-800 min-h-[36px] md:min-h-0 shrink-0"
               role="group"
-              aria-label="Pedal Steel Neck Tuning Selector"
+              aria-label="Pedal Steel & Lap Steel Neck Tuning Selector"
             >
               <button
                 type="button"
@@ -327,17 +331,34 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 U12
               </button>
+              <button
+                type="button"
+                data-testid="header-lap-steel-selector-btn"
+                onClick={() => onNeckChange('lap')}
+                title="Switch to Lap Steel, Dobro & Non-Pedal Console Neck (6, 7, 8, 9, or 10 Strings)"
+                className={`px-1.5 sm:px-2 py-1 rounded-md text-[11px] sm:text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[32px] md:min-h-0 ${
+                  currentNeck === 'lap'
+                    ? 'bg-emerald-500 text-slate-950 shadow-xs'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Lap
+              </button>
             </div>
 
-            {/* Copedent Studio Button (Desktop visible, in ⚙️ Studio Drawer on mobile) */}
+            {/* Copedent / Tuning Studio Button (Desktop visible, in ⚙️ Studio Drawer on mobile) */}
             <button
               type="button"
               onClick={onOpenCopedentStudio}
               data-testid="header-copedent-studio-btn"
-              title="Open Copedent Studio: Customize open string tunings, floor pedals, knee levers, half-stops, and tuning splits"
+              title={
+                currentNeck === 'lap'
+                  ? 'Open Tuning Studio: Customize open string tunings (6–10 strings) and behind-bar pulls'
+                  : 'Open Copedent Studio: Customize open string tunings, floor pedals, knee levers, half-stops, and tuning splits'
+              }
               className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span>⚙ Copedent</span>
+              <span>{currentNeck === 'lap' ? '⚙ Tuning' : '⚙ Copedent'}</span>
             </button>
           </div>
 
@@ -468,10 +489,10 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* Center / Adaptive Tier 2 (Desktop & Tablet >= 768px): Grouped Primary Navigation (Explore | Labs | Write) — Zero Horizontal Scrollbars */}
+          {/* Center / Dedicated Tier 2 (Desktop & Tablet >= 768px): Grouped Primary Navigation (Explore | Labs | Write) — Clean Single Horizontal Row */}
           <nav
             id="headerModeNav"
-            className="hidden md:flex order-4 min-[1360px]:order-2 w-full min-[1360px]:w-auto min-[1360px]:flex-1 items-center justify-center flex-wrap gap-1 pt-1.5 min-[1360px]:pt-0 border-t border-slate-800/70 min-[1360px]:border-t-0 min-w-0"
+            className="hidden md:flex order-4 w-full items-center justify-center flex-wrap gap-1.5 pt-1.5 border-t border-slate-800/70 min-w-0"
             aria-label="Workstation Mode Navigation"
           >
             {MODE_GROUPS.map((group, gIdx) => (
@@ -625,21 +646,45 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </button>
 
-            {/* Mobile MIDI Status / Quick Trigger Icon (420px-767px) */}
+            {/* Item 15: Global Header MIDI Status & Converter Button (Desktop + Mobile) */}
             <button
               type="button"
               onClick={onToggleMidi}
-              data-testid="header-mobile-midi-btn"
-              aria-label="MIDI Converter"
-              title="Open MIDI & Piano-to-Steel Converter"
-              className={`hidden min-[420px]:inline-flex md:hidden items-center justify-center px-1.5 py-1 min-h-[36px] rounded-md border text-xs font-mono font-bold cursor-pointer ${
+              data-testid="header-midi-btn"
+              aria-label="MIDI Input & File Converter"
+              title={
+                hasMidiDevice
+                  ? 'MIDI Input Connected — Click to configure hardware MIDI input or convert a .MID file to Pedal Steel Tab'
+                  : 'Open Hardware MIDI Input & .MID File-to-Tab Converter'
+              }
+              className={`hidden min-[420px]:inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[36px] md:min-h-0 rounded-md border text-xs font-mono font-bold cursor-pointer transition-colors ${
                 isMidiOpen
                   ? 'bg-purple-600 text-white border-purple-400'
-                  : 'bg-slate-900 text-slate-300 border-slate-700'
+                  : hasMidiDevice
+                  ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/50 hover:bg-emerald-900/60'
+                  : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
               }`}
             >
               <Piano className="w-3.5 h-3.5" />
-              {hasMidiDevice && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 ml-0.5" />}
+              <span className="hidden lg:inline">MIDI</span>
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  hasMidiDevice ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600'
+                }`}
+              />
+            </button>
+
+            {/* Item 15: Global Header 1-Click Share Permalink Button */}
+            <button
+              type="button"
+              onClick={onShareLink}
+              data-testid="header-share-btn"
+              aria-label="Copy Direct Share Permalink"
+              title="Copy 1-Click Permalink URL encoding active Neck, Copedent, Root/Chord/Scale, Fret, and engaged Pedals"
+              className="hidden sm:inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[36px] md:min-h-0 rounded-md bg-slate-900 hover:bg-slate-800 border border-sky-500/40 text-xs font-mono font-bold text-sky-300 hover:text-sky-200 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">Share</span>
             </button>
 
             {/* Compact Offline Badge Slot + In-App PWA Install & Offline Ready Button */}
@@ -672,6 +717,30 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <span>?</span>
             </button>
+
+            {/* Item 6: 1-Click Toggle to Turn Hover Tooltips ON / OFF (💬) */}
+            {onToggleTooltips && (
+              <button
+                type="button"
+                onClick={onToggleTooltips}
+                data-testid="header-tooltips-toggle-btn"
+                aria-pressed={tooltipsEnabled}
+                aria-label={tooltipsEnabled ? 'Hover Tooltips ON (Click to mute)' : 'Hover Tooltips OFF (Click to enable)'}
+                title={
+                  tooltipsEnabled
+                    ? 'Hover Tooltips: ON — Click to mute hover tooltips across the studio'
+                    : 'Hover Tooltips: OFF — Click to re-enable hover tooltips'
+                }
+                className={`hidden sm:inline-flex items-center justify-center gap-1 px-2 py-1 rounded-md border text-xs font-mono font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  tooltipsEnabled
+                    ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
+                    : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-500 line-through'
+                }`}
+              >
+                <span aria-hidden="true">💬</span>
+                <span className="hidden xl:inline">{tooltipsEnabled ? 'Tips: ON' : 'Tips: OFF'}</span>
+              </button>
+            )}
 
             {/* Optional Tooltip Lens Toggle (ⓘ) */}
             {onToggleTipLens && (
@@ -742,7 +811,7 @@ export const Header: React.FC<HeaderProps> = ({
                       className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-amber-500/20 border border-amber-500/50 text-amber-300 font-bold cursor-pointer"
                     >
                       <Sliders className="w-3.5 h-3.5" />
-                      <span>Copedent Studio</span>
+                      <span>{currentNeck === 'lap' ? 'Tuning Studio' : 'Copedent Studio'}</span>
                     </button>
                     <button
                       type="button"

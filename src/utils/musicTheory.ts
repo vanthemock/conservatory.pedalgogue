@@ -1563,6 +1563,47 @@ function buildExpandedRoleMapForVoicing(
   return map;
 }
 
+/**
+ * Item 3: True Pitch-Sorted Voicing Inversion Classifier
+ * Sorts voicing notes strictly by actual sounding MIDI pitch (`midiPitch` ascending)
+ * rather than string index (`S1..S12`), since E9/C6/U12 have re-entrant strings.
+ */
+export function getTrueVoicingInversion(
+  voicingNotes: { stringIndex?: number; sIdx?: number; midiPitch: number; noteName?: string; role?: string }[],
+  chordRootPc: number
+): {
+  invCode: 'ROOT' | '1ST' | '2ND' | '3RD' | 'EXT';
+  invLabel: string;
+  shortInvLabel: string;
+  bassNote: { stringIndex?: number; sIdx?: number; midiPitch: number; noteName?: string; role?: string };
+  topNote: { stringIndex?: number; sIdx?: number; midiPitch: number; noteName?: string; role?: string };
+} | null {
+  if (!voicingNotes || voicingNotes.length === 0) return null;
+
+  // 1. Sort strictly by ACTUAL SOUNDING MIDI PITCH (Lowest pitch = index 0 = True Bass Voice)
+  const pitchSorted = [...voicingNotes].sort((a, b) => a.midiPitch - b.midiPitch);
+  const bassNote = pitchSorted[0];
+  const topNote = pitchSorted[pitchSorted.length - 1];
+
+  // 2. Compute interval of the lowest sounding pitch relative to the chord root
+  const bassInterval = ((bassNote.midiPitch - chordRootPc) % 12 + 12) % 12;
+
+  if (bassInterval === 0) {
+    return { invCode: 'ROOT', invLabel: 'Root Pos (R in Bass)', shortInvLabel: 'Root Pos', bassNote, topNote };
+  }
+  if (bassInterval === 3 || bassInterval === 4) {
+    return { invCode: '1ST', invLabel: '1st Inv (3rd in Bass)', shortInvLabel: '1st Inv', bassNote, topNote };
+  }
+  if (bassInterval === 6 || bassInterval === 7 || bassInterval === 8) {
+    return { invCode: '2ND', invLabel: '2nd Inv (5th in Bass)', shortInvLabel: '2nd Inv', bassNote, topNote };
+  }
+  if (bassInterval === 9 || bassInterval === 10 || bassInterval === 11) {
+    const degLabel = bassInterval === 9 ? '6th/°7' : '7th';
+    return { invCode: '3RD', invLabel: `3rd Inv (${degLabel} in Bass)`, shortInvLabel: '3rd Inv', bassNote, topNote };
+  }
+  return { invCode: 'EXT', invLabel: 'Upper-Ext Bass', shortInvLabel: 'Ext Inv', bassNote, topNote };
+}
+
 function annotateGripVoicingMetadata(
   grip: GripCandidate,
   rootPc: number,
@@ -3427,6 +3468,19 @@ export function buildBarryHarris4NotePathway(
         voicingBadgeLabel: chosen.voicingBadgeLabel
       };
 
+      const chordRootPcForStep = harmonyFamily === 'tonic6' ? rootPc : (rootPc + 11) % 12;
+      const trueInv = getTrueVoicingInversion(
+        chosen.cellNotes
+          .filter(cn => cn.data?.note)
+          .map(cn => ({
+            sIdx: cn.sIdx,
+            midiPitch: cn.data.note!.num,
+            noteName: cn.data.note!.getName(),
+            role: cn.role
+          })),
+        chordRootPcForStep
+      );
+
       steps.push({
         stepNum: idx + 1,
         scaleDegreeLabel: degLabel === 'b3' ? '♭3' : degLabel === 'b6' ? '♭6°' : idx % 2 === 1 ? `${degLabel}°` : degLabel,
@@ -3434,7 +3488,7 @@ export function buildBarryHarris4NotePathway(
         degreeNoteName,
         harmonyFamily,
         chordSymbol: harmonyFamily === 'tonic6' ? tonicChordSymbol : `${dimChordSymbol} (${dom7b9Symbol})`,
-        inversionLabel: inversionFromTopOrBassRole(roleCode, harmonyFamily),
+        inversionLabel: trueInv ? trueInv.invLabel : inversionFromTopOrBassRole(roleCode, harmonyFamily),
         fret: chosen.fret,
         mechList: chosen.mechList,
         mechLabel: chosen.mechLabel,
@@ -3629,6 +3683,18 @@ export function buildDiatonic7th4NotePathway(
         voicingBadgeLabel: chosen.voicingBadgeLabel
       };
 
+      const trueInv = getTrueVoicingInversion(
+        chosen.cellNotes
+          .filter(cn => cn.data?.note)
+          .map(cn => ({
+            sIdx: cn.sIdx,
+            midiPitch: cn.data.note!.num,
+            noteName: cn.data.note!.getName(),
+            role: cn.role
+          })),
+        degRootPc
+      );
+
       steps.push({
         stepNum: idx + 1,
         scaleDegreeLabel: degSpec.roman,
@@ -3636,7 +3702,7 @@ export function buildDiatonic7th4NotePathway(
         degreeNoteName: new Note(degChord.rootNote.num).getName(preferFlats),
         harmonyFamily: idx % 2 === 0 ? 'tonic6' : 'dim7',
         chordSymbol: degChord.name,
-        inversionLabel: `${degSpec.roman} · ${degSpec.functionLabel}`,
+        inversionLabel: trueInv ? `${trueInv.invLabel} · ${degSpec.functionLabel}` : `${degSpec.roman} · ${degSpec.functionLabel}`,
         fret: chosen.fret,
         mechList: chosen.mechList,
         mechLabel: chosen.mechLabel,

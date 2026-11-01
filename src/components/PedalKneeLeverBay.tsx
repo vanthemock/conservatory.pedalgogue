@@ -25,6 +25,10 @@ interface PedalKneeLeverBayProps {
   onToggleGlissando?: () => void;
   useJustIntonation?: boolean;
   onToggleJustIntonation?: () => void;
+  includeSlants?: boolean;
+  onToggleSlants?: (val: boolean) => void;
+  maxSlantSpan?: number;
+  onMaxSlantSpanChange?: (span: number) => void;
 }
 
 const renderPullSummaryTokens = (summary: string | undefined, hideFunctions: boolean, isFull: boolean, isHalf: boolean) => {
@@ -614,9 +618,14 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
   bendGlissando = true,
   onToggleGlissando,
   useJustIntonation = false,
-  onToggleJustIntonation
+  onToggleJustIntonation,
+  includeSlants = false,
+  onToggleSlants,
+  maxSlantSpan = 2,
+  onMaxSlantSpanChange
 }) => {
   const [isCollapsed, setIsCollapsed] = React.useState(false);
+  const isLapNeck = currentNeck === 'lap';
 
   React.useEffect(() => {
     if (quizInteractivePrompt?.active) {
@@ -647,17 +656,27 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
 
   const { kneeZones } = rack;
 
+  const lapSummaryLabel = React.useMemo(() => {
+    if (!isLapNeck) return rack.engagedSummaryLabel;
+    const activePulls = Object.keys(psg.actuated).filter(m => psg.actuated[m]);
+    const slantPart = includeSlants ? `Slants (±${maxSlantSpan}F)` : 'Straight Bar';
+    if (activePulls.length > 0) {
+      return `${slantPart} · Pulls: ${activePulls.join(' + ')}`;
+    }
+    return slantPart;
+  }, [isLapNeck, rack.engagedSummaryLabel, psg.actuated, includeSlants, maxSlantSpan]);
+
   return (
     <section
       className="console-unit overflow-hidden"
-      aria-label="Pedal and Knee Lever Bay"
+      aria-label={isLapNeck ? 'Lap Steel Bar, Slants and Behind-Bar Pulls Bay' : 'Pedal and Knee Lever Bay'}
       data-testid="pedal-knee-lever-bay"
     >
       {/* Top Control & Status Bar */}
       <div className="px-3.5 py-2 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2 bg-slate-950/60">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="font-console text-xs font-bold text-amber-400 tracking-wide">
-            Pedals &amp; Levers
+            {isLapNeck ? 'Bar, Slants & Pulls' : 'Pedals & Levers'}
           </span>
           <span aria-hidden="true" className="text-slate-600">·</span>
           <span
@@ -668,7 +687,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
             }`}
             data-testid="rack-engaged-summary"
           >
-            {rack.engagedSummaryLabel}
+            {lapSummaryLabel}
           </span>
           {hideFunctions && (
             <span
@@ -680,14 +699,20 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
           )}
         </div>
 
-        {/* Right Controls: Copedent Artist Preset Selector, Release All, Copedent Matrix Button, Collapse */}
+        {/* Right Controls: Copedent / Tuning Artist Preset Selector, Release All, Studio Button, Collapse */}
         <div className="flex items-center gap-2 flex-wrap font-mono text-xs">
           <select
             value={activePresetKey}
+            data-testid="pedal-bay-preset-select"
             onChange={e => onSelectPresetKey(e.target.value)}
-            className="min-w-[175px] max-w-[260px] py-1 px-2 rounded-md bg-slate-950 border border-slate-700 text-xs text-sky-300 font-semibold cursor-pointer"
-            aria-label="Copedent Artist Preset"
+            className="min-w-[175px] max-w-[300px] py-1 px-2 rounded-md bg-slate-950 border border-slate-700 text-xs text-sky-300 font-semibold cursor-pointer"
+            aria-label={isLapNeck ? 'Lap Steel Tuning Preset' : 'Copedent Artist Preset'}
           >
+            {activePresetKey === 'custom' && (
+              <option value="custom">
+                Custom {isLapNeck ? 'Tuning' : 'Copedent'} ({psg.notes.length}-String)
+              </option>
+            )}
             {presetsForNeck.map(([k, p]) => (
               <option key={k} value={k}>
                 {p.label}
@@ -719,7 +744,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
                 ? 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/50 text-amber-200 cursor-pointer'
                 : 'bg-slate-900/60 border-slate-800 text-slate-500 cursor-not-allowed'
             }`}
-            title="Release all engaged pedals and knee levers"
+            title={isLapNeck ? 'Release all engaged behind-bar string pulls' : 'Release all engaged pedals and knee levers'}
           >
             <RotateCcw className="w-3 h-3" />
             <span>{rack.engagedCount > 0 ? `Release (${rack.engagedCount})` : 'Release'}</span>
@@ -735,7 +760,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
                   ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
                   : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
               }`}
-              title="Toggle realistic changer pitch-bend glissando when engaging pedals and knee levers"
+              title="Toggle realistic pitch-bend glissando when engaging pulls, pedals, and levers"
             >
               <span>Gliss {bendGlissando ? 'ON' : 'OFF'}</span>
             </button>
@@ -751,7 +776,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
                   ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
                   : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
               }`}
-              title="Switch between Equal Temperament (440 Hz ET) and Newman/Emmons Sweetened Just Intonation (JI)"
+              title="Switch between Equal Temperament (440 Hz ET) and Sweetened Just Intonation (JI)"
             >
               <span>{useJustIntonation ? 'JI Sweetened' : 'ET 440Hz'}</span>
             </button>
@@ -760,12 +785,17 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
           {onOpenCopedentStudio && (
             <button
               type="button"
+              data-testid="pedal-bay-edit-btn"
               onClick={onOpenCopedentStudio}
               className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-semibold cursor-pointer"
-              title="Open Copedent Studio to customize pedals, knee levers, half-stops, and string pulls"
+              title={
+                isLapNeck
+                  ? 'Open Tuning Studio to customize open string tunings (6–10 strings) and behind-bar pulls'
+                  : 'Open Copedent Studio to customize pedals, knee levers, half-stops, and string pulls'
+              }
             >
               <Sliders className="w-3 h-3 text-amber-400" />
-              <span className="hidden md:inline">Edit</span>
+              <span className="hidden md:inline">{isLapNeck ? 'Tuning' : 'Edit'}</span>
             </button>
           )}
 
@@ -773,7 +803,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
             type="button"
             onClick={() => setIsCollapsed(prev => !prev)}
             className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-[11px] cursor-pointer"
-            title={isCollapsed ? 'Expand Pedal & Knee Lever Bay' : 'Collapse Pedal & Knee Lever Bay'}
+            title={isCollapsed ? 'Expand Bay' : 'Collapse Bay'}
           >
             {isCollapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
             <span>{isCollapsed ? 'Show' : 'Hide'}</span>
@@ -789,7 +819,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
         >
           <div className="flex items-center gap-2 flex-wrap">
             <span className="px-2 py-0.5 rounded bg-orange-500 text-slate-950 font-extrabold text-[11px]">
-              PEDAL BAY INPUT ACTIVE
+              {isLapNeck ? 'PULL INPUT ACTIVE' : 'PEDAL BAY INPUT ACTIVE'}
             </span>
             <span className="text-orange-200 font-bold">
               {quizInteractivePrompt.promptLabel}
@@ -801,7 +831,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
               <strong className="text-amber-300">
                 {quizInteractivePrompt.engagedMechs.length > 0
                   ? quizInteractivePrompt.engagedMechs.join(' + ')
-                  : 'None (Pedals Up)'}
+                  : 'None (Open)'}
               </strong>
             </span>
             {quizInteractivePrompt.canSubmit && (
@@ -812,145 +842,245 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>Submit Pedal/Lever Selection</span>
+                <span>Submit Selection</span>
               </button>
             )}
           </div>
         </div>
       )}
 
-      {/* Unified Physical Stage: Knee Levers (Top Row, Left & Right Clusters) + Floor Pedals (Bottom Row Under LKL -> Center) */}
+      {/* Unified Physical Stage */}
       {!isCollapsed && (
-        <div className="px-3 py-2 sm:px-6 sm:py-2.5 console-well m-2 overflow-x-auto">
-          <div className="min-w-[680px] flex flex-col gap-1.5">
-            {/* UPPER TIER: KNEE LEVERS (Left Knee Cluster towards Left, Right Knee Cluster towards Right) */}
-            {rack.levers.length > 0 && (
-              <div
-                className="grid grid-cols-12 items-start px-2 sm:px-4"
-                data-testid="rack-knee-levers-tier"
-              >
-                {/* LEFT KNEE CLUSTER: Positioned towards the left portion of the fingerboard diagram */}
-                <div className="col-span-6 flex flex-col gap-1 shrink-0">
-                  <div
-                    className="text-[9.5px] font-mono text-slate-400 px-1 flex items-center gap-1.5 select-none"
-                    title="Left Knee Levers: LKL = Left Knee Left · LKV = Left Knee Vertical (Upward) · LKR = Left Knee Right"
+        isLapNeck ? (
+          <div
+            className="px-3 py-2.5 sm:px-5 sm:py-3 console-well m-2 flex flex-wrap items-center justify-between gap-3 font-mono text-xs"
+            data-testid="lap-steel-slant-and-pull-stage"
+          >
+            {/* Left: Bar Technique & Slant Span Controls */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mr-1">
+                Bar Geometry:
+              </span>
+              {(
+                [
+                  { id: 'straight', label: 'Straight Bar', slants: false, span: 1, tip: 'Straight Bar only (single fret across all strings)' },
+                  { id: 'slant1', label: '⟋⟍ Slants (±1F)', slants: true, span: 1, tip: 'Include Forward (⟋) and Reverse (⟍) 1-fret bar slants' },
+                  { id: 'slant2', label: '⟋⟍ Slants (±2F)', slants: true, span: 2, tip: 'Include Forward (⟋) and Reverse (⟍) 1- and 2-fret bar slants' },
+                  { id: 'slant3', label: '⟋⟍ Extended (±3F)', slants: true, span: 3, tip: 'Include wide 3-fret bar slants' }
+                ] as const
+              ).map(opt => {
+                const isSelected =
+                  opt.slants === false
+                    ? !includeSlants
+                    : Boolean(includeSlants && maxSlantSpan === opt.span);
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`lap-slant-btn-${opt.id}`}
+                    title={opt.tip}
+                    onClick={() => {
+                      onToggleSlants?.(opt.slants);
+                      onMaxSlantSpanChange?.(opt.span);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-sky-600 text-white border-sky-400 shadow-xs'
+                        : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+                    }`}
                   >
-                    <span className="font-bold text-sky-400 uppercase">Left Knee:</span>
-                    <span>← LKL ↑ LKV → LKR</span>
-                  </div>
-                  <div
-                    className="flex items-start gap-1 shrink-0"
-                    data-testid="rack-left-knee-cluster"
-                  >
-                    {/* Extra LKL (to the left of LKL, rendered only when called for in copedent) */}
-                    <KneeSlotContainer
-                      items={kneeZones.leftOfLkl}
-                      onToggle={onPedalToggle}
-                      reserveWhenEmpty={false}
-                      hideFunctions={hideFunctions}
-                    />
-                    {/* Fixed LKL Slot (starts vertical, moves left) */}
-                    <KneeSlotContainer
-                      items={kneeZones.lkl}
-                      onToggle={onPedalToggle}
-                      reserveWhenEmpty={true}
-                      hideFunctions={hideFunctions}
-                    />
-                    {/* Fixed LKV Slot (starts horizontal, moves upward) */}
-                    <KneeSlotContainer
-                      items={kneeZones.lkv}
-                      onToggle={onPedalToggle}
-                      reserveWhenEmpty={true}
-                      hideFunctions={hideFunctions}
-                    />
-                    {/* Fixed LKR Slot (starts vertical, moves right) */}
-                    <KneeSlotContainer
-                      items={kneeZones.lkr}
-                      onToggle={onPedalToggle}
-                      reserveWhenEmpty={true}
-                      hideFunctions={hideFunctions}
-                    />
-                    {/* Extra LKR (to the right of LKR, rendered only when called for in copedent) */}
-                    <KneeSlotContainer
-                      items={kneeZones.rightOfLkr}
-                      onToggle={onPedalToggle}
-                      reserveWhenEmpty={false}
-                      hideFunctions={hideFunctions}
-                    />
-                  </div>
-                </div>
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
 
-                {/* RIGHT KNEE CLUSTER: Positioned towards the right portion of the fingerboard diagram */}
-                <div className="col-span-6 flex flex-col gap-1 shrink-0 pl-4 sm:pl-12">
-                  <div
-                    className="text-[9.5px] font-mono text-slate-400 px-1 flex items-center gap-1.5 select-none"
-                    title="Right Knee Levers: RKL = Right Knee Left · RKV = Right Knee Vertical (Upward) · RKR = Right Knee Right"
-                  >
-                    <span className="font-bold text-amber-400 uppercase">Right Knee:</span>
-                    <span>← RKL ↑ RKV → RKR</span>
-                  </div>
-                  <div
-                    className="flex items-start gap-1 shrink-0"
-                    data-testid="rack-right-knee-cluster"
-                  >
-                    {/* Extra RKL (to the left of RKL, rendered only when called for in copedent) */}
-                    <KneeSlotContainer
-                      items={kneeZones.leftOfRkl}
-                      onToggle={onPedalToggle}
-                      reserveWhenEmpty={false}
-                      hideFunctions={hideFunctions}
-                    />
-                    {/* Fixed RKL Slot (starts vertical, moves left) */}
-                    <KneeSlotContainer
-                      items={kneeZones.rkl}
-                      onToggle={onPedalToggle}
-                      reserveWhenEmpty={true}
-                      hideFunctions={hideFunctions}
-                    />
-                    {/* Fixed RKV Slot (starts horizontal, moves upward) */}
-                    <KneeSlotContainer
-                      items={kneeZones.rkv}
-                      onToggle={onPedalToggle}
-                      reserveWhenEmpty={true}
-                      hideFunctions={hideFunctions}
-                    />
-                    {/* Fixed RKR Slot (starts vertical, moves right) */}
-                    <KneeSlotContainer
-                      items={kneeZones.rkr}
-                      onToggle={onPedalToggle}
-                      reserveWhenEmpty={true}
-                      hideFunctions={hideFunctions}
-                    />
-                    {/* Extra RKR (to the right of RKR, rendered only when called for in copedent) */}
-                    <KneeSlotContainer
-                      items={kneeZones.rightOfRkr}
-                      onToggle={onPedalToggle}
-                      reserveWhenEmpty={false}
-                      hideFunctions={hideFunctions}
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* LOWER TIER: FLOOR PEDALS (Leftmost pedal aligned directly under LKL / LKL extra, progressing towards center) */}
-            {rack.pedals.length > 0 && (
-              <div
-                className="flex items-start gap-1.5 pl-4 sm:pl-6 pr-2 pt-1 border-t border-slate-800/50"
-                data-testid="rack-floor-pedals-tier"
-              >
-                {rack.pedals.map(item => (
-                  <FloorPedalUnit
-                    key={item.baseId}
-                    item={item}
-                    onToggle={onPedalToggle}
-                    hideFunctions={hideFunctions}
-                  />
-                ))}
-              </div>
-            )}
+            {/* Right: Behind-Bar String Pulls & Benders */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 mr-1">
+                Behind-Bar Pulls:
+              </span>
+              {psg.allMechanisms.length === 0 ? (
+                <span className="text-[11px] text-slate-500">None configured</span>
+              ) : (
+                psg.allMechanisms.map(mech => {
+                  const isEngaged = Boolean(psg.actuated[mech]);
+                  const changes = psg.pedals[mech] || {};
+                  const pullTokens = Object.entries(changes)
+                    .filter(([, delta]) => typeof delta === 'number' && delta !== 0)
+                    .map(([sKey, delta]) => {
+                      const sNum = Number(sKey) + 1;
+                      const dNum = Number(delta);
+                      return `S${sNum}${dNum > 0 ? `↑+${dNum}` : `↓${dNum}`}`;
+                    })
+                    .join(' ');
+                  return (
+                    <button
+                      key={mech}
+                      type="button"
+                      data-testid={`lap-pull-btn-${mech}`}
+                      onClick={() => onPedalToggle(mech)}
+                      title={
+                        hideFunctions
+                          ? `Toggle Behind-Bar Pull ${mech}`
+                          : `Behind-Bar Pull ${mech}: ${pullTokens || 'No pull'}`
+                      }
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                        isEngaged
+                          ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.4)]'
+                          : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200'
+                      }`}
+                    >
+                      <span>{mech}</span>
+                      {!hideFunctions && pullTokens && (
+                        <span
+                          className={`text-[10px] px-1 py-0.2 rounded ${
+                            isEngaged
+                              ? 'bg-slate-950/20 text-slate-950 font-extrabold'
+                              : 'bg-slate-950 text-amber-300'
+                          }`}
+                        >
+                          {pullTokens}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="px-3 py-2 sm:px-6 sm:py-2.5 console-well m-2 overflow-x-auto">
+            <div className="min-w-[680px] flex flex-col gap-1.5">
+              {/* UPPER TIER: KNEE LEVERS (Left Knee Cluster towards Left, Right Knee Cluster towards Right) */}
+              {rack.levers.length > 0 && (
+                <div
+                  className="grid grid-cols-12 items-start px-2 sm:px-4"
+                  data-testid="rack-knee-levers-tier"
+                >
+                  {/* LEFT KNEE CLUSTER: Positioned towards the left portion of the fingerboard diagram */}
+                  <div className="col-span-6 flex flex-col gap-1 shrink-0">
+                    <div
+                      className="text-[9.5px] font-mono text-slate-400 px-1 flex items-center gap-1.5 select-none"
+                      title="Left Knee Levers: LKL = Left Knee Left · LKV = Left Knee Vertical (Upward) · LKR = Left Knee Right"
+                    >
+                      <span className="font-bold text-sky-400 uppercase">Left Knee:</span>
+                      <span>← LKL ↑ LKV → LKR</span>
+                    </div>
+                    <div
+                      className="flex items-start gap-1 shrink-0"
+                      data-testid="rack-left-knee-cluster"
+                    >
+                      {/* Extra LKL (to the left of LKL, rendered only when called for in copedent) */}
+                      <KneeSlotContainer
+                        items={kneeZones.leftOfLkl}
+                        onToggle={onPedalToggle}
+                        reserveWhenEmpty={false}
+                        hideFunctions={hideFunctions}
+                      />
+                      {/* Fixed LKL Slot (starts vertical, moves left) */}
+                      <KneeSlotContainer
+                        items={kneeZones.lkl}
+                        onToggle={onPedalToggle}
+                        reserveWhenEmpty={true}
+                        hideFunctions={hideFunctions}
+                      />
+                      {/* Fixed LKV Slot (starts horizontal, moves upward) */}
+                      <KneeSlotContainer
+                        items={kneeZones.lkv}
+                        onToggle={onPedalToggle}
+                        reserveWhenEmpty={true}
+                        hideFunctions={hideFunctions}
+                      />
+                      {/* Fixed LKR Slot (starts vertical, moves right) */}
+                      <KneeSlotContainer
+                        items={kneeZones.lkr}
+                        onToggle={onPedalToggle}
+                        reserveWhenEmpty={true}
+                        hideFunctions={hideFunctions}
+                      />
+                      {/* Extra LKR (to the right of LKR, rendered only when called for in copedent) */}
+                      <KneeSlotContainer
+                        items={kneeZones.rightOfLkr}
+                        onToggle={onPedalToggle}
+                        reserveWhenEmpty={false}
+                        hideFunctions={hideFunctions}
+                      />
+                    </div>
+                  </div>
+
+                  {/* RIGHT KNEE CLUSTER: Positioned towards the right portion of the fingerboard diagram */}
+                  <div className="col-span-6 flex flex-col gap-1 shrink-0 pl-4 sm:pl-12">
+                    <div
+                      className="text-[9.5px] font-mono text-slate-400 px-1 flex items-center gap-1.5 select-none"
+                      title="Right Knee Levers: RKL = Right Knee Left · RKV = Right Knee Vertical (Upward) · RKR = Right Knee Right"
+                    >
+                      <span className="font-bold text-amber-400 uppercase">Right Knee:</span>
+                      <span>← RKL ↑ RKV → RKR</span>
+                    </div>
+                    <div
+                      className="flex items-start gap-1 shrink-0"
+                      data-testid="rack-right-knee-cluster"
+                    >
+                      {/* Extra RKL (to the left of RKL, rendered only when called for in copedent) */}
+                      <KneeSlotContainer
+                        items={kneeZones.leftOfRkl}
+                        onToggle={onPedalToggle}
+                        reserveWhenEmpty={false}
+                        hideFunctions={hideFunctions}
+                      />
+                      {/* Fixed RKL Slot (starts vertical, moves left) */}
+                      <KneeSlotContainer
+                        items={kneeZones.rkl}
+                        onToggle={onPedalToggle}
+                        reserveWhenEmpty={true}
+                        hideFunctions={hideFunctions}
+                      />
+                      {/* Fixed RKV Slot (starts horizontal, moves upward) */}
+                      <KneeSlotContainer
+                        items={kneeZones.rkv}
+                        onToggle={onPedalToggle}
+                        reserveWhenEmpty={true}
+                        hideFunctions={hideFunctions}
+                      />
+                      {/* Fixed RKR Slot (starts vertical, moves right) */}
+                      <KneeSlotContainer
+                        items={kneeZones.rkr}
+                        onToggle={onPedalToggle}
+                        reserveWhenEmpty={true}
+                        hideFunctions={hideFunctions}
+                      />
+                      {/* Extra RKR (to the right of RKR, rendered only when called for in copedent) */}
+                      <KneeSlotContainer
+                        items={kneeZones.rightOfRkr}
+                        onToggle={onPedalToggle}
+                        reserveWhenEmpty={false}
+                        hideFunctions={hideFunctions}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* LOWER TIER: FLOOR PEDALS (Leftmost pedal aligned directly under LKL / LKL extra, progressing towards center) */}
+              {rack.pedals.length > 0 && (
+                <div
+                  className="flex items-start gap-1.5 pl-4 sm:pl-6 pr-2 pt-1 border-t border-slate-800/50"
+                  data-testid="rack-floor-pedals-tier"
+                >
+                  {rack.pedals.map(item => (
+                    <FloorPedalUnit
+                      key={item.baseId}
+                      item={item}
+                      onToggle={onPedalToggle}
+                      hideFunctions={hideFunctions}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )
       )}
     </section>
   );

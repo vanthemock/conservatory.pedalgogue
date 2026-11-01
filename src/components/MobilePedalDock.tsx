@@ -151,7 +151,7 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
 
   const handleNeckCycle = () => {
     triggerHaptic();
-    const order: NeckType[] = ['c6', 'e9', 'u12'];
+    const order: NeckType[] = ['c6', 'e9', 'u12', 'lap'];
     const nextIdx = (order.indexOf(currentNeck) + 1) % order.length;
     onNeckChange(order[nextIdx]);
   };
@@ -221,9 +221,9 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
                   onClick={handleNeckCycle}
                   data-testid="mobile-dock-neck-cycle"
                   className="min-h-[32px] px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 font-extrabold uppercase shrink-0 cursor-pointer"
-                  title="Tap to switch C6 / E9 / U12 Neck"
+                  title="Tap to switch C6 / E9 / U12 / Lap Neck"
                 >
-                  {currentNeck.toUpperCase()}
+                  {currentNeck === 'lap' ? 'LAP' : currentNeck.toUpperCase()}
                 </button>
                 <div className="inline-flex items-center rounded-md bg-slate-900 border border-slate-700 min-h-[32px]">
                   <button
@@ -307,10 +307,10 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
                       ? 'bg-amber-500/20 border-amber-400 text-amber-300'
                       : 'bg-slate-800 border-slate-700 text-amber-300'
                   }`}
-                  title="Expand or Collapse Thumb Pedal & Knee Lever Drawer"
+                  title="Expand or Collapse Thumb Pedal & Pull Drawer"
                 >
                   {isCollapsed
-                    ? `▲ PEDALS${activeList.length > 0 ? ` (${activeList.length})` : ''}`
+                    ? `▲ ${currentNeck === 'lap' ? 'PULLS' : 'PEDALS'}${activeList.length > 0 ? ` (${activeList.length})` : ''}`
                     : '▼ HIDE'}
                 </button>
               </div>

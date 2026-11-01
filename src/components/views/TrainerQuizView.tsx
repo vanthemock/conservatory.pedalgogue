@@ -1765,13 +1765,35 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   const lastAutoPlayedQuestionKeyRef = React.useRef<string | null>(null);
   const playQuestionAudioRef = React.useRef<(q: QuizQuestion) => void>(() => {});
 
-  const [moduleStats, setModuleStats] = React.useState<Record<string, { correct: number; total: number }>>(() => {
+  const [moduleStats, setModuleStats] = React.useState<
+    Record<string, { correct: number; total: number; attempts?: number; totalResponseMs?: number; lastPlayedAt?: number }>
+  >(() => {
     try {
+      const lifetimeRaw = localStorage.getItem('pg_trainer_lifetime_v1');
+      if (lifetimeRaw) {
+        const parsed = JSON.parse(lifetimeRaw);
+        if (parsed && typeof parsed === 'object') {
+          const normalized: Record<string, any> = {};
+          Object.entries(parsed).forEach(([k, v]: [string, any]) => {
+            const total = Number(v?.attempts ?? v?.total ?? 0);
+            const correct = Number(v?.correct ?? 0);
+            normalized[k] = {
+              correct,
+              total,
+              attempts: total,
+              totalResponseMs: Number(v?.totalResponseMs ?? 0),
+              lastPlayedAt: Number(v?.lastPlayedAt ?? Date.now())
+            };
+          });
+          return normalized;
+        }
+      }
       const raw = localStorage.getItem('psg_trainer_module_stats_v2');
       if (raw) return JSON.parse(raw);
     } catch (e) {}
     return {};
   });
+  const [showClearRecordsModal, setShowClearRecordsModal] = React.useState<boolean>(false);
 
   React.useEffect(() => {
     try {
@@ -1799,24 +1821,43 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     });
   };
 
-  const recordModuleAttempt = (modLabel: string, isCorrect: boolean) => {
+  const recordModuleAttempt = (modLabel: string, isCorrect: boolean, responseMs = 1500) => {
     const matchedMeta = TRAINER_MODULES_META.find(m => modLabel.includes(m.label.slice(3)) || m.label === modLabel);
     const key = matchedMeta ? matchedMeta.id : modLabel;
     setModuleStats(prev => {
-      const curr = prev[key] || { correct: 0, total: 0 };
+      const curr = prev[key] || { correct: 0, total: 0, attempts: 0, totalResponseMs: 0, lastPlayedAt: 0 };
+      const nextTotal = (curr.total || curr.attempts || 0) + 1;
+      const nextCorrect = (curr.correct || 0) + (isCorrect ? 1 : 0);
       const next = {
         ...prev,
         [key]: {
-          correct: curr.correct + (isCorrect ? 1 : 0),
-          total: curr.total + 1
+          correct: nextCorrect,
+          total: nextTotal,
+          attempts: nextTotal,
+          totalResponseMs: (curr.totalResponseMs || 0) + responseMs,
+          lastPlayedAt: Date.now()
         }
       };
       try {
         localStorage.setItem('psg_trainer_module_stats_v2', JSON.stringify(next));
+        localStorage.setItem('pg_trainer_lifetime_v1', JSON.stringify(next));
       } catch (e) {}
       return next;
     });
   };
+
+  const overallProficiencySummary = React.useMemo(() => {
+    let totalAttempts = 0;
+    let totalCorrect = 0;
+    Object.values(moduleStats).forEach(st => {
+      const t = Number(st?.total ?? st?.attempts ?? 0);
+      const c = Number(st?.correct ?? 0);
+      totalAttempts += t;
+      totalCorrect += c;
+    });
+    const pct = totalAttempts > 0 ? Math.round((totalCorrect / totalAttempts) * 100) : 0;
+    return { totalAttempts, totalCorrect, pct };
+  }, [moduleStats]);
 
   const playCadentialAnchorOnly = React.useCallback((tonicMidi: number) => {
     soundEngine.init();
@@ -4502,8 +4543,18 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                           {tierMods.map(modItem => {
                             const isFocused = appliedCategoryFilter === modItem.id;
                             const st = moduleStats[modItem.id];
-                            const pct =
-                              st && st.total > 0 ? `${Math.round((st.correct / st.total) * 100)}%` : null;
+                            const totalQs = st ? Number(st.total ?? st.attempts ?? 0) : 0;
+                            const pctVal = totalQs > 0 ? Math.round((st.correct / totalQs) * 100) : null;
+                            const badgeColorClass =
+                              pctVal === null
+                                ? isFocused
+                                  ? 'bg-slate-950/25 text-slate-900'
+                                  : 'bg-slate-800/80 text-slate-400'
+                                : pctVal >= 85
+                                ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/40'
+                                : pctVal >= 65
+                                ? 'bg-amber-500/25 text-amber-300 border border-amber-500/40'
+                                : 'bg-rose-500/25 text-rose-300 border border-rose-500/40';
                             return (
                               <div
                                 key={modItem.id}
@@ -4524,17 +4575,12 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                                   className="px-2.5 py-1 cursor-pointer flex items-center gap-1.5"
                                 >
                                   <span>{modItem.shortLabel}</span>
-                                  {pct && (
-                                    <span
-                                      className={`text-[9.5px] px-1 rounded ${
-                                        isFocused
-                                          ? 'bg-slate-950/20 text-slate-950'
-                                          : 'bg-slate-800 text-sky-300'
-                                      }`}
-                                    >
-                                      {pct}
-                                    </span>
-                                  )}
+                                  <span
+                                    data-testid={`module-proficiency-badge-${modItem.id}`}
+                                    className={`text-[9.5px] px-1.5 py-0.2 rounded font-bold ${badgeColorClass}`}
+                                  >
+                                    {pctVal !== null ? `${pctVal}% · ${totalQs} Qs` : 'New'}
+                                  </span>
                                 </button>
                                 <button
                                   type="button"
@@ -4690,6 +4736,26 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               >
               <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs">
                 <div className="flex flex-wrap items-center gap-3">
+                  <span
+                    data-testid="trainer-overall-proficiency-badge"
+                    className="text-slate-300 font-bold"
+                  >
+                    Overall Proficiency:{' '}
+                    <strong
+                      className={
+                        overallProficiencySummary.totalAttempts === 0
+                          ? 'text-slate-400'
+                          : overallProficiencySummary.pct >= 85
+                          ? 'text-emerald-400'
+                          : overallProficiencySummary.pct >= 65
+                          ? 'text-amber-400'
+                          : 'text-rose-400'
+                      }
+                    >
+                      {overallProficiencySummary.pct}% ({overallProficiencySummary.totalAttempts} Qs)
+                    </strong>
+                  </span>
+                  <span className="text-slate-600">·</span>
                   <span className="text-slate-400">
                     🏆 Best Score: <strong className="text-amber-400">{bestScore}</strong>
                   </span>
@@ -4711,22 +4777,79 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   >
                     📜 View Recent Runs ({scoreboard.length}) {recentRunsExpanded ? '▴' : '▾'}
                   </button>
-                  {scoreboard.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setScoreboard([]);
-                        try {
-                          localStorage.removeItem('psg_quiz_scoreboard_v1');
-                        } catch (e) {}
-                      }}
-                      className="px-2 py-1 rounded text-[11px] text-slate-500 hover:text-rose-400 cursor-pointer"
-                    >
-                      Reset
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    data-testid="trainer-clear-records-btn"
+                    onClick={() => setShowClearRecordsModal(true)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/60 text-[11px] font-bold text-slate-300 hover:text-rose-300 cursor-pointer transition-colors"
+                  >
+                    🗑 Clear Records
+                  </button>
                 </div>
               </div>
+
+              {showClearRecordsModal && (
+                <div
+                  id="pgClearRecordsModal"
+                  data-testid="pg-clear-records-modal"
+                  className="fixed inset-0 z-[120] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+                  onClick={() => setShowClearRecordsModal(false)}
+                >
+                  <div
+                    className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl p-4 space-y-3 font-mono"
+                    onClick={e => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-sm font-extrabold text-white">🗑 Clear Trainer Records</h4>
+                      <button
+                        type="button"
+                        onClick={() => setShowClearRecordsModal(false)}
+                        className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:text-white text-xs cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      Choose whether to reset the current curriculum track or clear all lifetime Trainer &amp; Ear Training records across Pedalgogue.
+                    </p>
+                    <div className="flex flex-col gap-2 pt-1">
+                      <button
+                        type="button"
+                        data-testid="clear-current-track-records-btn"
+                        onClick={() => {
+                          setModuleStats({});
+                          try {
+                            localStorage.removeItem('psg_trainer_module_stats_v2');
+                            localStorage.removeItem('pg_trainer_lifetime_v1');
+                          } catch (e) {}
+                          setShowClearRecordsModal(false);
+                        }}
+                        className="w-full px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-200 font-bold text-xs cursor-pointer text-left"
+                      >
+                        Reset Current Track Only ({hubTrack})
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="clear-all-trainer-records-btn"
+                        onClick={() => {
+                          setModuleStats({});
+                          setScoreboard([]);
+                          try {
+                            localStorage.removeItem('psg_trainer_module_stats_v2');
+                            localStorage.removeItem('pg_trainer_lifetime_v1');
+                            localStorage.removeItem('psg_quiz_scoreboard_v1');
+                            localStorage.removeItem('pg_ear_progress_v1');
+                          } catch (e) {}
+                          setShowClearRecordsModal(false);
+                        }}
+                        className="w-full px-3 py-2 rounded-xl bg-rose-600/25 hover:bg-rose-600/40 border border-rose-400/60 text-rose-200 font-bold text-xs cursor-pointer text-left"
+                      >
+                        Reset All Trainer &amp; Ear Training Records
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {recentRunsExpanded && (
                 <div className="max-h-52 overflow-y-auto studio-scroll space-y-1.5 px-1 text-xs font-mono">

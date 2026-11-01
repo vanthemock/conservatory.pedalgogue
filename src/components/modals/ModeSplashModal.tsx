@@ -107,6 +107,17 @@ export const ModeSplashAndTooltipHost: React.FC<ModeSplashAndTooltipHostProps> =
     };
 
     const showTooltipForElement = (target: HTMLElement) => {
+      try {
+        if (
+          !tipLensActive &&
+          (localStorage.getItem('pg_tooltips_enabled') === '0' ||
+            document.body.dataset.tooltips === 'off')
+        ) {
+          return false;
+        }
+      } catch (_err) {
+        // ignore storage errors
+      }
       const resolved = inferTooltipFromElement(target);
       if (!resolved) return false;
 

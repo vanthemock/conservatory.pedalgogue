@@ -37,10 +37,12 @@ import {
   DEFAULT_C6_COPEDENT,
   DEFAULT_E9_COPEDENT,
   DEFAULT_U12_COPEDENT,
+  DEFAULT_LAP_COPEDENT,
   COPEDENT_PRESETS,
   C6_EXCLUSIVITY,
   E9_EXCLUSIVITY,
-  U12_EXCLUSIVITY
+  U12_EXCLUSIVITY,
+  LAP_EXCLUSIVITY
 } from './constants/copedents';
 import { soundEngine } from './services/soundEngine';
 
@@ -77,6 +79,11 @@ import { InteractiveStudioTourModal, TourLiveDemoPayload } from './components/mo
 import { ChartStampTargetModal, UniversalChartStampPayload } from './components/modals/ChartStampTargetModal';
 import { WorkflowPipelineBar } from './components/WorkflowPipelineBar';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { StudioContextMenu } from './components/StudioContextMenu';
+import {
+  PG_LAP_STEEL_TUNINGS,
+  buildCopedentFromLapTuning
+} from './constants/lapSteelTunings';
 import {
   ConsoleLayoutMode,
   QUICK_START_GOALS,
@@ -98,6 +105,7 @@ import {
 const STORAGE_KEY_C6 = 'user_copedent_c6';
 const STORAGE_KEY_E9 = 'user_copedent_e9';
 const STORAGE_KEY_U12 = 'user_copedent_u12';
+const STORAGE_KEY_LAP = 'user_copedent_lap';
 const STORAGE_KEY_THEME = 'pedalgogue_theme';
 const STORAGE_KEY_PALETTE = 'pedalgogue_palette_v1';
 const STORAGE_KEY_MARKER = 'pedalgogue_marker_style_v1';
@@ -108,7 +116,14 @@ const STORAGE_KEY_SLIM_NECK = 'pedalgogue_slim_neck';
 
 function loadStoredCopedent(neck: NeckType, fallback: CopedentData): CopedentData {
   try {
-    const key = neck === 'c6' ? STORAGE_KEY_C6 : neck === 'u12' ? STORAGE_KEY_U12 : STORAGE_KEY_E9;
+    const key =
+      neck === 'c6'
+        ? STORAGE_KEY_C6
+        : neck === 'u12'
+        ? STORAGE_KEY_U12
+        : neck === 'lap'
+        ? STORAGE_KEY_LAP
+        : STORAGE_KEY_E9;
     const raw = localStorage.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw);
@@ -168,6 +183,19 @@ export default function App() {
   // Navigation & Neck State
   const [currentNeck, setCurrentNeck] = React.useState<NeckType>('c6');
   const [activeMode, setActiveMode] = React.useState<WorkstationMode>('chord');
+  const [tooltipsEnabled, setTooltipsEnabled] = React.useState<boolean>(() => {
+    try {
+      return localStorage.getItem('pg_tooltips_enabled') !== '0';
+    } catch (e) {
+      return true;
+    }
+  });
+
+  React.useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.body.dataset.tooltips = tooltipsEnabled ? 'on' : 'off';
+    }
+  }, [tooltipsEnabled]);
 
   // Theme, Aesthetic Palette, Marker Style & Mobile State
   const [theme, setTheme] = React.useState<'light' | 'dark'>(() => {
@@ -343,37 +371,73 @@ export default function App() {
   const [activeLensChord, setActiveLensChord] = React.useState<Chord | null>(null);
 
   // Copedents per Neck
-  const [copedentMap, setCopedentMap] = React.useState<{ c6: CopedentData; e9: CopedentData; u12: CopedentData }>(() => ({
+  const [copedentMap, setCopedentMap] = React.useState<{
+    c6: CopedentData;
+    e9: CopedentData;
+    u12: CopedentData;
+    lap: CopedentData;
+  }>(() => ({
     c6: loadStoredCopedent('c6', DEFAULT_C6_COPEDENT),
     e9: loadStoredCopedent('e9', DEFAULT_E9_COPEDENT),
-    u12: loadStoredCopedent('u12', DEFAULT_U12_COPEDENT)
+    u12: loadStoredCopedent('u12', DEFAULT_U12_COPEDENT),
+    lap: loadStoredCopedent('lap', DEFAULT_LAP_COPEDENT)
   }));
-  const [selectedPresetKeys, setSelectedPresetKeys] = React.useState<{ c6: string; e9: string; u12: string }>({
+  const [selectedPresetKeys, setSelectedPresetKeys] = React.useState<{
+    c6: string;
+    e9: string;
+    u12: string;
+    lap: string;
+  }>({
     c6: 'c6_default',
     e9: 'e9_default',
-    u12: 'u12_default'
+    u12: 'u12_default',
+    lap: 'lap_6_c6_std'
   });
-  const [mutedStringsMap, setMutedStringsMap] = React.useState<{ c6: Set<number>; e9: Set<number>; u12: Set<number> }>({
+  const [mutedStringsMap, setMutedStringsMap] = React.useState<{
+    c6: Set<number>;
+    e9: Set<number>;
+    u12: Set<number>;
+    lap: Set<number>;
+  }>({
     c6: new Set<number>(),
     e9: new Set<number>(),
-    u12: new Set<number>()
+    u12: new Set<number>(),
+    lap: new Set<number>()
   });
 
   // Active PSG instance
   const [psg, setPsg] = React.useState<PedalSteelGuitar>(() => {
     return new PedalSteelGuitar(
       copedentMap[currentNeck],
-      currentNeck === 'c6' ? C6_EXCLUSIVITY : currentNeck === 'u12' ? U12_EXCLUSIVITY : E9_EXCLUSIVITY
+      currentNeck === 'c6'
+        ? C6_EXCLUSIVITY
+        : currentNeck === 'u12'
+        ? U12_EXCLUSIVITY
+        : currentNeck === 'lap'
+        ? LAP_EXCLUSIVITY
+        : E9_EXCLUSIVITY
     );
   });
 
-  // Rebuild PSG on neck or copedent change
+  // Rebuild PSG on neck or copedent/tuning change
   React.useEffect(() => {
-    const rules = currentNeck === 'c6' ? C6_EXCLUSIVITY : currentNeck === 'u12' ? U12_EXCLUSIVITY : E9_EXCLUSIVITY;
+    const rules =
+      currentNeck === 'c6'
+        ? C6_EXCLUSIVITY
+        : currentNeck === 'u12'
+        ? U12_EXCLUSIVITY
+        : currentNeck === 'lap'
+        ? LAP_EXCLUSIVITY
+        : E9_EXCLUSIVITY;
     const newPsg = new PedalSteelGuitar(copedentMap[currentNeck], rules);
     setPsg(newPsg);
     setActiveGripOverride(null);
-    setHarmonizedStrings(currentNeck === 'c6' ? '1,2' : '2,4');
+    if (currentNeck === 'lap') {
+      setIncludeSlants(true);
+      setHarmonizedStrings('1,2');
+    } else {
+      setHarmonizedStrings(currentNeck === 'c6' ? '1,2' : '2,4');
+    }
   }, [currentNeck, copedentMap]);
 
   // Apply theme & aesthetic palette to document
@@ -1208,7 +1272,13 @@ export default function App() {
       if (!data) return;
 
       if (data.c6 && data.e9 && data.u12) {
-        setCopedentMap({ c6: data.c6, e9: data.e9, u12: data.u12 });
+        setCopedentMap(prev => ({
+          ...prev,
+          c6: data.c6,
+          e9: data.e9,
+          u12: data.u12,
+          ...(data.lap ? { lap: data.lap } : {})
+        }));
       }
       if (data.n) setCurrentNeck(data.n);
       if (data.m) setActiveMode(data.m);
@@ -1667,6 +1737,21 @@ export default function App() {
           setCurrentNeck(neck);
           setActiveGripOverride(null);
         }}
+        tooltipsEnabled={tooltipsEnabled}
+        onToggleTooltips={() => {
+          const next = !tooltipsEnabled;
+          setTooltipsEnabled(next);
+          try {
+            localStorage.setItem('pg_tooltips_enabled', next ? '1' : '0');
+          } catch (e) {}
+          if (typeof document !== 'undefined') {
+            document.body.dataset.tooltips = next ? 'on' : 'off';
+          }
+          showStudioToast(
+            next ? '💬 Hover Tooltips Enabled' : '💬 Hover Tooltips Muted',
+            { icon: '💬', duration: 2200 }
+          );
+        }}
         activeMode={activeMode}
         onModeChange={handleWorkstationModeChange}
         tabCount={tabNoteStepCount}
@@ -1798,8 +1883,8 @@ export default function App() {
 
         {/* Unified Workstation Surface (Top-to-Bottom Mental Workflow: Step 1 Target Harmony -> Step 2 Neck & Pedals -> Step 3 Active Tool) */}
         <div className="space-y-2.5">
-          {/* STEP 1: Target Chord / Scale Selector Placed ABOVE the Fretboard */}
-          {activeMode !== 'quiz' && activeMode !== 'tabwriter' && (
+          {/* STEP 1: Target Chord / Scale Selector Placed ABOVE the Fretboard (Scoped strictly to Chords & Scales) */}
+          {(activeMode === 'chord' || activeMode === 'scale') && (
             <ThreeBayConsole
               sectionFilter="target_harmony_only"
               currentNeck={currentNeck}
@@ -2261,112 +2346,48 @@ export default function App() {
             onPlayHarmonizedPathway={handlePlayHarmonizedPathway}
           />
 
-          {/* Horizontal Mechanical Pedal & Knee Lever Bay (Hidden on mobile when MobilePedalDock is active, or in Tab Writer where the Inline Changer Strip is docked in the Fretboard) */}
+          {/* Horizontal Mechanical Pedal & Knee Lever Bay (or Lap Steel Bar, Slants & Pulls Bay) */}
           {activeMode !== 'tabwriter' &&
             (!isMobileMode || !pedalDockVisible || (activeMode === 'quiz' && Boolean(quizNeckState.quizInteractivePrompt))) && (
-            <PedalKneeLeverBay
-              currentNeck={currentNeck}
-              psg={psg}
-              activeMode={activeMode}
-              activePresetKey={selectedPresetKeys[currentNeck]}
-              onSelectPresetKey={pk => {
-                setSelectedPresetKeys(prev => ({ ...prev, [currentNeck]: pk }));
-                const preset = COPEDENT_PRESETS[pk];
-                if (preset) {
-                  setCopedentMap(prev => ({ ...prev, [currentNeck]: JSON.parse(JSON.stringify(preset.data)) }));
-                  showToast(`Loaded ${preset.label}`);
+              <PedalKneeLeverBay
+                currentNeck={currentNeck}
+                psg={psg}
+                activeMode={activeMode}
+                activePresetKey={selectedPresetKeys[currentNeck]}
+                onSelectPresetKey={pk => {
+                  setSelectedPresetKeys(prev => ({ ...prev, [currentNeck]: pk }));
+                  const preset = COPEDENT_PRESETS[pk];
+                  if (preset) {
+                    setCopedentMap(prev => ({ ...prev, [currentNeck]: JSON.parse(JSON.stringify(preset.data)) }));
+                    showToast(`Loaded ${preset.label}`);
+                  }
+                }}
+                onPedalToggle={handlePedalToggle}
+                onReleaseAllMechs={handleReleaseAllMechs}
+                onOpenCopedentStudio={() => setIsCopedentStudioOpen(true)}
+                highlightedFret={highlightedFret}
+                hideFunctions={
+                  activeMode === 'quiz' && !quizNeckState.quizFretboardConfig?.isAnswered
                 }
-              }}
-              onPedalToggle={handlePedalToggle}
-              onReleaseAllMechs={handleReleaseAllMechs}
-              onOpenCopedentStudio={() => setIsCopedentStudioOpen(true)}
-              highlightedFret={highlightedFret}
-              hideFunctions={
-                activeMode === 'quiz' && !quizNeckState.quizFretboardConfig?.isAnswered
-              }
-              quizInteractivePrompt={
-                activeMode === 'quiz' ? quizNeckState.quizInteractivePrompt : null
-              }
-              bendGlissando={bendGlissando}
-              onToggleGlissando={() => setBendGlissando(!bendGlissando)}
-              useJustIntonation={useJustIntonation}
-              onToggleJustIntonation={() => setUseJustIntonation(!useJustIntonation)}
-            />
-          )}
-
-          {/* Progressive-Disclosure Roles, Pulls, Tuning & Steel Glossary Drawer (Hidden in Chord & Scale Explorer for clean layout) */}
-          {activeMode !== 'quiz' && activeMode !== 'tabwriter' && activeMode !== 'chord' && activeMode !== 'scale' && (
-            <ThreeBayConsole
-              sectionFilter="roles_tuning_only"
-              defaultRolesCollapsed={densityMode === 'focused'}
-              currentNeck={currentNeck}
-              psg={psg}
-              activeMode={activeMode}
-              rootNote={rootNote}
-              onRootNoteChange={r => {
-                setRootNote(r);
-                setActiveGripOverride(null);
-              }}
-              chordType={chordType}
-              onChordTypeChange={t => {
-                setChordType(t);
-                setActiveGripOverride(null);
-              }}
-              scaleType={scaleType}
-              onScaleTypeChange={st => {
-                setScaleType(st);
-                setHighlightedPocketFrets([]);
-              }}
-              scaleView={scaleView}
-              onScaleViewChange={v => {
-                setScaleView(v);
-                setHighlightedPocketFrets([]);
-              }}
-              harmonizedStrings={harmonizedStrings}
-              onHarmonizedStringsChange={setHarmonizedStrings}
-              bassFilter={bassFilter}
-              onBassFilterChange={b => {
-                setBassFilter(b);
-                setActiveGripOverride(null);
-              }}
-              includeSlants={includeSlants}
-              onToggleSlants={sl => {
-                setIncludeSlants(sl);
-                setActiveGripOverride(null);
-              }}
-              maxSlantSpan={maxSlantSpan}
-              onMaxSlantSpanChange={setMaxSlantSpan}
-              isReverseLookup={isReverseLookup}
-              onToggleReverseLookup={() => setIsReverseLookup(!isReverseLookup)}
-              activePresetKey={selectedPresetKeys[currentNeck]}
-              onSelectPresetKey={pk => {
-                setSelectedPresetKeys(prev => ({ ...prev, [currentNeck]: pk }));
-                const preset = COPEDENT_PRESETS[pk];
-                if (preset) {
-                  setCopedentMap(prev => ({ ...prev, [currentNeck]: JSON.parse(JSON.stringify(preset.data)) }));
-                  showToast(`Loaded ${preset.label}`);
+                quizInteractivePrompt={
+                  activeMode === 'quiz' ? quizNeckState.quizInteractivePrompt : null
                 }
-              }}
-              onPedalToggle={handlePedalToggle}
-              onReleaseAllMechs={handleReleaseAllMechs}
-              bendGlissando={bendGlissando}
-              onToggleGlissando={() => setBendGlissando(!bendGlissando)}
-              useJustIntonation={useJustIntonation}
-              onToggleJustIntonation={() => setUseJustIntonation(!useJustIntonation)}
-              isMobileMode={isMobileMode}
-              mobileActiveBay={mobileActiveBay}
-              onMobileActiveBayChange={setMobileActiveBay}
-              activeToneTypes={activeMusicalObj.getAllToneTypes()}
-              activeChordSymbol={activeChord.name}
-              isConsoleCompact={isConsoleCompact}
-              onToggleConsoleCompact={() => {
-                setConsoleLayoutMode(prev => (prev === 'compact' ? 'three_bay' : 'compact'));
-              }}
-              consoleLayoutMode={consoleLayoutMode}
-              onConsoleLayoutModeChange={setConsoleLayoutMode}
-              highlightedFret={highlightedFret}
-            />
-          )}
+                bendGlissando={bendGlissando}
+                onToggleGlissando={() => setBendGlissando(!bendGlissando)}
+                useJustIntonation={useJustIntonation}
+                onToggleJustIntonation={() => setUseJustIntonation(!useJustIntonation)}
+                includeSlants={includeSlants}
+                onToggleSlants={sl => {
+                  setIncludeSlants(sl);
+                  setActiveGripOverride(null);
+                }}
+                maxSlantSpan={maxSlantSpan}
+                onMaxSlantSpanChange={span => {
+                  setMaxSlantSpan(span);
+                  setActiveGripOverride(null);
+                }}
+              />
+            )}
 
           {/* Active Mode Workbench */}
           <div>
@@ -2894,18 +2915,50 @@ export default function App() {
         onClose={() => setIsCopedentStudioOpen(false)}
         neck={currentNeck}
         copedentData={copedentMap[currentNeck]}
+        copedentMap={copedentMap}
         onSaveCopedent={(n, d) => {
           setCopedentMap(prev => ({ ...prev, [n]: d }));
+          setSelectedPresetKeys(prev => ({ ...prev, [n]: 'custom' }));
           try {
-            const key = n === 'c6' ? STORAGE_KEY_C6 : n === 'u12' ? STORAGE_KEY_U12 : STORAGE_KEY_E9;
+            const key =
+              n === 'c6'
+                ? STORAGE_KEY_C6
+                : n === 'u12'
+                ? STORAGE_KEY_U12
+                : n === 'lap'
+                ? STORAGE_KEY_LAP
+                : STORAGE_KEY_E9;
             localStorage.setItem(key, JSON.stringify(d));
           } catch (e) {}
         }}
         onResetCopedent={n => {
-          const fallback = n === 'c6' ? DEFAULT_C6_COPEDENT : n === 'u12' ? DEFAULT_U12_COPEDENT : DEFAULT_E9_COPEDENT;
+          const fallback =
+            n === 'c6'
+              ? DEFAULT_C6_COPEDENT
+              : n === 'u12'
+              ? DEFAULT_U12_COPEDENT
+              : n === 'lap'
+              ? DEFAULT_LAP_COPEDENT
+              : DEFAULT_E9_COPEDENT;
+          const defaultKey =
+            n === 'c6'
+              ? 'c6_default'
+              : n === 'u12'
+              ? 'u12_default'
+              : n === 'lap'
+              ? 'lap_6_c6_std'
+              : 'e9_default';
           setCopedentMap(prev => ({ ...prev, [n]: JSON.parse(JSON.stringify(fallback)) }));
+          setSelectedPresetKeys(prev => ({ ...prev, [n]: defaultKey }));
           try {
-            const key = n === 'c6' ? STORAGE_KEY_C6 : n === 'u12' ? STORAGE_KEY_U12 : STORAGE_KEY_E9;
+            const key =
+              n === 'c6'
+                ? STORAGE_KEY_C6
+                : n === 'u12'
+                ? STORAGE_KEY_U12
+                : n === 'lap'
+                ? STORAGE_KEY_LAP
+                : STORAGE_KEY_E9;
             localStorage.removeItem(key);
           } catch (e) {}
         }}
@@ -3044,6 +3097,67 @@ export default function App() {
           }
           if (payload.toastText) {
             showToast(payload.toastText);
+          }
+        }}
+      />
+
+      <StudioContextMenu
+        onAction={(actionId, target) => {
+          soundEngine.init();
+          if (actionId === 'audition') {
+            if (target.grip) {
+              soundEngine.strumGrip(
+                target.grip.notesData || psg.getNotesAt(target.grip.fret ?? highlightedFret),
+                target.grip.strings
+              );
+            } else {
+              handleStrumActive(target.fret ?? highlightedFret, null);
+            }
+            return;
+          }
+          if (actionId === 'set_root_note' && target.noteName) {
+            const cleanRoot = target.noteName.replace(/[0-9]/g, '');
+            setRootNote(cleanRoot);
+            setActiveGripOverride(null);
+            showStudioToast(`Set Root Note to ${cleanRoot}`, { icon: '🎯', duration: 2000 });
+            return;
+          }
+          if (actionId === 'set_bar_fret' && typeof target.fret === 'number') {
+            setHighlightedFret(target.fret);
+            setActiveGripOverride(null);
+            showStudioToast(`Bar positioned at Fret ${target.fret}`, { icon: '🎸', duration: 2000 });
+            return;
+          }
+          if (actionId === 'send_to_grip_lab') {
+            if (target.grip) {
+              setSelectedGripStrings(extractGripStringsMapFromCandidate(target.grip));
+            } else if (typeof target.stringIdx === 'number' && typeof target.fret === 'number') {
+              setSelectedGripStrings(prev => ({ ...prev, [target.stringIdx!]: target.fret! }));
+            }
+            setActiveMode('gripanalyzer');
+            showStudioToast('Sent selection to Grip Lab', { icon: '🧪', duration: 2200 });
+            return;
+          }
+          if (actionId === 'stamp_to_tab') {
+            handleStampGripToTab(target.grip || getCurrentHighlightedFretboardGrip());
+            return;
+          }
+          if (actionId === 'stamp_to_chart') {
+            handleStampGripToChart(target.grip || getActiveContextualSelectionCandidate(), target.chordName);
+            return;
+          }
+          if (actionId === 'add_to_progression') {
+            handleSendChordOrGripToProgression(target.chordName, target.grip, false);
+            return;
+          }
+          if (actionId === 'find_grips_in_chords') {
+            handleTransportToChords(target.chordName);
+            return;
+          }
+          if (actionId === 'practice_in_picking') {
+            setActiveMode('righthand');
+            showStudioToast('Opened Picking Drills with current neck grip', { icon: '🎯', duration: 2200 });
+            return;
           }
         }}
       />

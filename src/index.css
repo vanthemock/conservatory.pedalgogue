@@ -1723,8 +1723,18 @@ html.theme-light .engraved-rhythm-svg {
   font-size: 0.72rem;
 }
 
+/* Global 1-Click Tooltips Mute (body[data-tooltips="off"]) */
+body[data-tooltips="off"] #pgSmartTooltip,
+body[data-tooltips="off"] [data-formula-tooltip]::after {
+  display: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
 
-
-
-
+/* Stand Mode Full-Viewport Sheet Layout (Chart Writer & Tab Writer) */
+body.is-stand-fullscreen .hotrod-header,
+body.is-stand-fullscreen .neck-cabinet-frame,
+body.is-stand-fullscreen #lapSteelSlantStrip {
+  display: none !important;
+}
 

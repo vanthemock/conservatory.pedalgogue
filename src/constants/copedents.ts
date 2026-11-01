@@ -1,4 +1,9 @@
 import { CopedentData, CopedentPreset, ExclusivityRules } from '../types/pedalSteel';
+import {
+  PG_LAP_STEEL_TUNINGS,
+  PG_LAP_STEEL_TUNING_LIST,
+  buildCopedentFromLapTuning
+} from './lapSteelTunings';
 
 export const DEFAULT_C6_COPEDENT: CopedentData = {
   openStrings: ['D4', 'E4', 'C4', 'A3', 'G3', 'E3', 'C3', 'A2', 'F2', 'C2'],
@@ -56,6 +61,10 @@ export const DEFAULT_U12_COPEDENT: CopedentData = {
   ]
 };
 
+export const DEFAULT_LAP_COPEDENT: CopedentData = buildCopedentFromLapTuning(
+  PG_LAP_STEEL_TUNINGS.lap_6_c6_std
+);
+
 export const C6_EXCLUSIVITY: ExclusivityRules = {
   'RKL': ['RKR'],
   'RKR': ['RKL']
@@ -77,6 +86,19 @@ export const U12_EXCLUSIVITY: ExclusivityRules = {
   'RKR_Half': ['RKL', 'RKR_Full'],
   'RKR_Full': ['RKL', 'RKR_Half']
 };
+
+export const LAP_EXCLUSIVITY: ExclusivityRules = {};
+
+const LAP_PRESET_ENTRIES: Record<string, CopedentPreset> = Object.fromEntries(
+  PG_LAP_STEEL_TUNING_LIST.map(t => [
+    t.id,
+    {
+      neck: 'lap' as const,
+      label: `${t.name} — ${t.artist} (${t.openStrings.join('·')})`,
+      data: buildCopedentFromLapTuning(t)
+    }
+  ])
+);
 
 export const COPEDENT_PRESETS: Record<string, CopedentPreset> = {
   // ============================================================================
@@ -966,5 +988,7 @@ export const COPEDENT_PRESETS: Record<string, CopedentPreset> = {
         { stringIndex: 3, mech1: 'LKR', mech2: 'RKL', semitones: 0, returnToNeutral: true }
       ]
     }
-  }
+  },
+  ...LAP_PRESET_ENTRIES
 };
+

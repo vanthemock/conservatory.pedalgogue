@@ -83,41 +83,62 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
   const CHROMATIC = getChromaticScaleForKey();
 
   if (activeEntries.length >= 2) {
+    const impliedBassPc =
+      bassContextRoot && bassContextRoot.trim().length > 0
+        ? ((new Chord(bassContextRoot, 'M').rootNote.num % 12) + 12) % 12
+        : null;
+
     CHROMATIC.forEach(rName => {
       const rootPCVal = ((new Chord(rName, 'M').rootNote.num % 12) + 12) % 12;
-      const rootPresent = uniquePCs.includes(rootPCVal);
+      const rootPresentOnNeck = uniquePCs.includes(rootPCVal);
+      const rootProvidedByBass = impliedBassPc !== null && impliedBassPc === rootPCVal;
 
       ALL_QUALS.forEach(q => {
         const c = new Chord(rName, q, 'any');
         const rolesForEntries = activeEntries.map(e => c.contains(e.note));
         if (rolesForEntries.some(r => !r)) return;
 
-        const presentRoleSet = new Set(rolesForEntries);
+        const presentRoleSet = new Set([
+          ...(rootProvidedByBass ? ['R'] : []),
+          ...rolesForEntries
+        ]);
         const hitEssentials = c.essentialTones.filter(req => presentRoleSet.has(req));
         const totalTonesInDef = c.tones.length;
 
-        if (rootPresent && hitEssentials.length === c.essentialTones.length) {
-          const bassRole = c.contains(bassEntry.note);
-          let invLabel = 'Root Position';
-          if (bassRole === 'M3' || bassRole === 'm3' || bassRole === 'P4') invLabel = '1st Inv (3rd)';
-          else if (bassRole === 'P5' || bassRole === 'd5' || bassRole === 'A5') invLabel = '2nd Inv (5th)';
-          else if (bassRole === 'm7' || bassRole === 'M7' || bassRole === 'd7' || bassRole === 'M6') invLabel = '3rd Inv (7th/6th)';
-          else if (bassRole !== 'R') invLabel = `${bassRole} Bass`;
+        if ((rootPresentOnNeck || rootProvidedByBass) && hitEssentials.length === c.essentialTones.length) {
+          const bassRole = rootProvidedByBass ? 'R' : c.contains(bassEntry.note);
+          let invLabel = rootProvidedByBass && !rootPresentOnNeck
+            ? `Complete ${c.name} w/ Implied ${bassContextRoot} Bass`
+            : 'Root Position';
+          if (!rootProvidedByBass) {
+            if (bassRole === 'M3' || bassRole === 'm3' || bassRole === 'P4') invLabel = '1st Inv (3rd)';
+            else if (bassRole === 'P5' || bassRole === 'd5' || bassRole === 'A5') invLabel = '2nd Inv (5th)';
+            else if (bassRole === 'm7' || bassRole === 'M7' || bassRole === 'd7' || bassRole === 'M6') invLabel = '3rd Inv (7th/6th)';
+            else if (bassRole !== 'R') invLabel = `${bassRole} Bass`;
+          }
 
-          const score = (presentRoleSet.size * 22) - (totalTonesInDef - presentRoleSet.size) * 6 + (bassRole === 'R' ? 8 : 0);
+          const impliedBassBonus = rootProvidedByBass ? 65 : 0;
+          const exactCompleteBonus = presentRoleSet.size === totalTonesInDef ? 25 : 0;
+          const score =
+            presentRoleSet.size * 22 -
+            (totalTonesInDef - presentRoleSet.size) * 8 +
+            (bassRole === 'R' ? 8 : 0) +
+            impliedBassBonus +
+            exactCompleteBonus;
           directMatches.push({
             chord: c,
             invLabel,
             bassRole,
+            isImpliedBassComplete: rootProvidedByBass && !rootPresentOnNeck,
             rolesByString: Object.fromEntries(activeEntries.map((e, i) => [e.stringIdx, rolesForEntries[i]])),
             score
           });
-        } else if (!rootPresent && uniquePCs.length >= 3) {
+        } else if (!rootPresentOnNeck && uniquePCs.length >= 2) {
           const nonRootEssentials = c.essentialTones.filter(t => t !== 'R');
           const hitNonRoot = nonRootEssentials.filter(req => presentRoleSet.has(req));
-          if (hitNonRoot.length === nonRootEssentials.length && presentRoleSet.size >= 3) {
+          if (hitNonRoot.length === nonRootEssentials.length && presentRoleSet.size >= 2) {
             const slashSymbol = `${c.name} (no R) / ${bassEntry.note?.getName()}`;
-            const score = (presentRoleSet.size * 18) - (totalTonesInDef - presentRoleSet.size) * 5;
+            const score = presentRoleSet.size * 18 - (totalTonesInDef - presentRoleSet.size) * 5;
             rootlessMatches.push({
               chord: c,
               invLabel: `Rootless (${slashSymbol})`,
@@ -536,56 +557,6 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                   );
                 })}
               </select>
-            </div>
-
-            {/* Distinct 3-String Triads vs 4-String Voicings Quick Grabs (Swipeable 40px strip on mobile) */}
-            <div className="flex items-center gap-1.5 overflow-x-auto max-w-full studio-scroll pb-0.5 sm:pb-0">
-              <div
-                data-testid="grip-lab-triad-grabs"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 shrink-0"
-              >
-                <span className="text-[10px] font-bold uppercase text-emerald-400 mr-0.5">
-                  3-Str Triads:
-                </span>
-                {[
-                  { label: 'S3·4·5', str: [2, 3, 4], tip: 'Select upper 3-string triad grab (Strings 3, 4, 5)' },
-                  { label: 'S4·5·6', str: [3, 4, 5], tip: 'Select mid-register 3-string triad grab (Strings 4, 5, 6)' },
-                  { label: 'S5·6·8', str: [4, 5, 7], tip: 'Select classic open-voiced triad grab (Strings 5, 6, 8)' }
-                ].map(qg => (
-                  <button
-                    key={qg.label}
-                    type="button"
-                    onClick={() => handleQuickGrab(qg.str)}
-                    title={qg.tip}
-                    className="min-h-[38px] sm:min-h-0 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-emerald-900/50 border border-emerald-500/30 text-xs font-bold text-emerald-300 cursor-pointer shrink-0"
-                  >
-                    {qg.label}
-                  </button>
-                ))}
-              </div>
-
-              <div
-                data-testid="grip-lab-4note-grabs"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 shrink-0"
-              >
-                <span className="text-[10px] font-bold uppercase text-sky-400 mr-0.5">
-                  4-Str Voicings:
-                </span>
-                {[
-                  { label: 'S3·4·5·6', str: [2, 3, 4, 5], tip: 'Select adjacent 4-string right-hand grab (Strings 3, 4, 5, 6)' },
-                  { label: 'S3·5·6·8', str: [2, 4, 5, 7], tip: 'Select wide 4-string chord grab (Strings 3, 5, 6, 8)' }
-                ].map(qg => (
-                  <button
-                    key={qg.label}
-                    type="button"
-                    onClick={() => handleQuickGrab(qg.str)}
-                    title={qg.tip}
-                    className="min-h-[38px] sm:min-h-0 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-sky-900/50 border border-sky-500/30 text-xs font-bold text-sky-300 cursor-pointer shrink-0"
-                  >
-                    {qg.label}
-                  </button>
-                ))}
-              </div>
             </div>
 
             <button

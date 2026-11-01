@@ -24,6 +24,8 @@ import {
   DEFAULT_C6_COPEDENT,
   DEFAULT_E9_COPEDENT,
   DEFAULT_U12_COPEDENT,
+  DEFAULT_LAP_COPEDENT,
+  COPEDENT_PRESETS,
   C6_EXCLUSIVITY,
   E9_EXCLUSIVITY,
   U12_EXCLUSIVITY
@@ -964,3 +966,93 @@ test('Three-Way Onboarding & Documentation Synchronization: 8 Mode Splash Tutori
   assert.ok(c6P6Pulls && c6P6Pulls.includes('S6'), `C6 P6 should pull S6: ${c6P6Pulls}`);
 });
 
+test('15-Point Directive Verification: 27 Lap Steel Tunings, True Sounding-Pitch Inversion Naming, E+C# over A Implied Bass -> A Major, and 6 Distinct Synth Patches', async () => {
+  const {
+    PG_LAP_STEEL_TUNINGS,
+    PG_LAP_STEEL_TUNING_LIST,
+    buildCopedentFromLapTuning,
+    SAFE_UI_LABELS
+  } = await import('../../constants/lapSteelTunings');
+  const { Scale, getTrueVoicingInversion, buildBarryHarris4NotePathway } = await import('../musicTheory');
+  const { analyzeGripChordCandidates } = await import('../workspaceUxEngine');
+  const { PG_SYNTH_PATCHES } = await import('../../services/soundEngine');
+
+  // 1. Safe BMP UI labels (zero Astral Plane symbols)
+  assert.equal(SAFE_UI_LABELS.staffPlusTab, '♩+⌗ Staff + Tab');
+  assert.equal(SAFE_UI_LABELS.tabOnly, '⌗ Tab Only');
+  assert.equal(SAFE_UI_LABELS.staffOnly, '♩ Staff Only');
+  assert.equal(SAFE_UI_LABELS.standModeEnter, '⛶ Stand Mode');
+
+  // 2. 27+ Historical Lap Steel & Dobro Tunings across 6, 7, 8, 9, and 10 strings
+  assert.ok(PG_LAP_STEEL_TUNING_LIST.length >= 27, 'Must include all 27+ historical Lap Steel & Dobro tunings');
+  for (const sc of [6, 7, 8, 9, 10] as const) {
+    const countForStr = PG_LAP_STEEL_TUNING_LIST.filter(t => t.stringCount === sc).length;
+    assert.ok(countForStr > 0, `Must have Lap Steel tunings for ${sc} strings`);
+  }
+  const lapC6 = PG_LAP_STEEL_TUNINGS.lap_6_c6_std;
+  assert.equal(lapC6.stringCount, 6);
+  const lapC6Psg = new PedalSteelGuitar(buildCopedentFromLapTuning(lapC6), []);
+  assert.equal(lapC6Psg.getNotesAt(0).length, 6);
+  assert.equal(lapC6Psg.getNotesAt(0)[0].note.name, 'E4');
+
+  // 3. True Voicing Inversion by Lowest Sounding MIDI Pitch (fixes C6 S1=D4 re-entrant bug)
+  // On 10-String C6 Open at Fret 0: S2=E4(64), S3=C4(60), S4=A3(57), S5=G3(55) -> lowest sounding pitch is G3 (5th of C)
+  const c6OpenVoicing = [
+    { stringIndex: 2, midiPitch: 64, pitchClass: 4, noteName: 'E4' },
+    { stringIndex: 3, midiPitch: 60, pitchClass: 0, noteName: 'C4' },
+    { stringIndex: 4, midiPitch: 57, pitchClass: 9, noteName: 'A3' },
+    { stringIndex: 5, midiPitch: 55, pitchClass: 7, noteName: 'G3' }
+  ];
+  const invRes = getTrueVoicingInversion(c6OpenVoicing, 0);
+  assert.equal(invRes.invCode, '2ND');
+  assert.equal(invRes.invLabel, '2nd Inv (5th in Bass)');
+  assert.equal(invRes.bassNote.noteName, 'G3');
+
+  const c6Psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT, C6_EXCLUSIVITY);
+  const bhPath = buildBarryHarris4NotePathway(new Scale('C', 'bhMajor6Dim'), c6Psg, '1,2,3,4').steps;
+  const openStep = bhPath.find(s => s.fret === 0 && s.mechLabel === 'Open');
+  assert.ok(openStep, 'Should find C6 Open step at Fret 0 on strings 2,3,4,5 (0-indexed 1,2,3,4)');
+  assert.equal(openStep!.inversionLabel, '2nd Inv (5th in Bass)');
+
+  // 4. E + C# on neck over A Implied Bass -> Complete A Major Triad (#1 match)
+  // On C6: S2 (index 1) at Fret 0 = E4, S3 (index 2) at Fret 1 = C#4
+  const eAndCsCandidates = analyzeGripChordCandidates({
+    grip: {
+      fret: 0,
+      isSlant: true,
+      mechList: [],
+      mechLabel: 'Open',
+      strings: [0, 'P5', 'M3', 0, 0, 0, 0, 0, 0, 0],
+      stringFrets: [null, 0, 1, null, null, null, null, null, null, null],
+      bassStringIdx: 2,
+      bassMidi: 61
+    } as any,
+    psg: c6Psg,
+    bassContextRoot: 'A'
+  });
+  assert.ok(eAndCsCandidates.length > 0, 'Should return chord candidates for E + C# over A bass');
+  assert.equal(eAndCsCandidates[0].chordSymbol, 'A', 'Top candidate for C# + E over A bass must be A Major');
+  assert.ok(
+    eAndCsCandidates[0].invLabel.includes('Implied A Bass'),
+    `Expected Implied A Bass label, got: ${eAndCsCandidates[0].invLabel}`
+  );
+
+  // 5. 6 Distinct Synth Patches in PG_SYNTH_PATCHES
+  assert.equal(PG_SYNTH_PATCHES.length, 6, 'PG_SYNTH_PATCHES must provide 6 distinct instrument voices');
+  const patchIds = PG_SYNTH_PATCHES.map(p => p.id);
+  assert.deepEqual(patchIds, [
+    'pedal_steel',
+    'grand_piano',
+    'rhodes',
+    'drawbar_organ',
+    'acoustic_guitar',
+    'warm_strings'
+  ]);
+
+  // 6. Lap Steel Tunings integrated directly into COPEDENT_PRESETS under neck: 'lap'
+  assert.equal(DEFAULT_LAP_COPEDENT.openStrings.length, 6, 'DEFAULT_LAP_COPEDENT defaults to 6-string Standard C6');
+  const lapPresets = Object.entries(COPEDENT_PRESETS).filter(([, p]) => p.neck === 'lap');
+  assert.ok(lapPresets.length >= 27, `Expected at least 27 Lap Steel presets in COPEDENT_PRESETS, got ${lapPresets.length}`);
+  assert.ok(COPEDENT_PRESETS.lap_6_c6_std, 'COPEDENT_PRESETS must include lap_6_c6_std');
+  assert.ok(lapPresets.every(([, p]) => p.data.openStrings.length >= 6), 'All Lap Steel presets must have >= 6 openStrings');
+});

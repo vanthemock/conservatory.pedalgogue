@@ -762,6 +762,14 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                 <div
                   key={idx}
                   data-slot-card={idx}
+                  data-pg-context-type="progression-step"
+                  data-pg-context-payload={JSON.stringify({
+                    stepIndex: idx,
+                    chordName: `${slot.root}${slot.type === 'M' ? '' : slot.type}`,
+                    fret: stepGrip?.fret ?? 0,
+                    mechLabel: stepGrip?.mechLabel ?? 'Open',
+                    grip: stepGrip
+                  })}
                   onClick={() => {
                     setFocusedSlotIdx(idx);
                     if (stepGrip && !isMutedSlot) {

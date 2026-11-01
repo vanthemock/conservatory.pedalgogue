@@ -277,9 +277,9 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
               <span
                 style={{ backgroundColor: activeDegMeta.colorHex, borderColor: activeDegMeta.borderHex }}
                 className="px-2 py-0.5 rounded-md border font-console font-black text-xs text-white shadow-xs"
-                title={`Scale Degree ${activeNns.degree}${activeNns.quality} (${activeDegMeta.romanLabel} — ${activeDegMeta.functionalRole}) in Song Key of ${refKeyCenter}`}
+                title={`Scale Degree ${activeNns.degree || '1'}${activeNns.quality || ''} (${activeDegMeta.romanLabel} — ${activeDegMeta.functionalRole}) in Song Key of ${refKeyCenter}`}
               >
-                {activeNns.degree}{activeNns.quality} ({activeDegMeta.romanLabel})
+                {activeNns.degree || '1'}{activeNns.quality || ''} ({activeDegMeta.romanLabel})
               </span>
               <h2
                 className="text-base font-console font-bold text-white"
@@ -1749,6 +1749,13 @@ const GripCard: React.FC<{
       onClick={() => onSelectGrip(grip)}
       title={cardTooltip}
       data-testid={`grip-card-f${grip.fret}`}
+      data-pg-context-type="grip-card"
+      data-pg-context-payload={JSON.stringify({
+        fret: grip.fret,
+        mechLabel: grip.mechLabel,
+        chordName: chordTitle || grip.chord?.name || '',
+        grip
+      })}
       className={`${
         grip.isSlant ? 'w-full sm:w-[222px]' : 'w-full sm:w-[198px]'
       } shrink-0 p-2 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-1.5 overflow-hidden ${
@@ -1773,7 +1780,7 @@ const GripCard: React.FC<{
               <span
                 style={{ backgroundColor: cardDegMeta.colorHex }}
                 className="px-1.5 py-0.2 rounded text-[9.5px] font-console font-black text-white shrink-0"
-                title={`${cardNns?.degree}${cardNns?.quality} (${cardDegMeta.romanLabel} — ${cardDegMeta.functionalRole})`}
+                title={`${cardNns?.degree || '1'}${cardNns?.quality || ''} (${cardDegMeta.romanLabel} — ${cardDegMeta.functionalRole})`}
               >
                 {cardDegMeta.romanLabel}
               </span>

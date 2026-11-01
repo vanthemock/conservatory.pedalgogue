@@ -784,10 +784,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
             isBassAnchor = effectiveGripOverride.bassStringIdx === s;
           }
         } else {
-          // Keep other steps in the pathway visible as dimmed breadcrumbs instead of hiding them
+          // Layer 2: Other steps in the active pathway visible as medium-dimmed breadcrumbs (55% opacity)
           isDimmedByGripSpotlight = true;
         }
-      } else if (scaleView === 'single' && selectedScalePathStepIdx === null && musicalObject) {
+      } else if (musicalObject) {
+        // Layer 3 (Item 4): Always show all remaining diatonic scale degrees below root & above octave across Frets 0-24 as dimmed ghost badges
         role = musicalObject.contains(cellD) || 0;
         isDimmedByGripSpotlight = true;
       }
@@ -883,11 +884,13 @@ export const Fretboard: React.FC<FretboardProps> = ({
   ]);
 
   const neckTitle =
-    currentNeck === 'c6'
-      ? 'C6 (10-String) Neck'
+    currentNeck === 'lap'
+      ? `Lap Steel (${numStrings}-String) Neck`
+      : currentNeck === 'c6'
+      ? `C6 (${numStrings}-String) Neck`
       : currentNeck === 'e9'
-      ? 'E9 (10-String) Neck'
-      : 'U12 (12-String) Neck';
+      ? `E9 (${numStrings}-String) Neck`
+      : `U12 (${numStrings}-String) Neck`;
 
   // Compute active sounding notes at highlightedFret for instant harmonic relay
   const activeFretNotesData = psg.getNotesAt(highlightedFret);
@@ -909,417 +912,415 @@ export const Fretboard: React.FC<FretboardProps> = ({
             {neckTitle}
           </h2>
 
-          {isQuizMode && (
+          {!isCollapsed && (
             <>
-              <span
-                data-testid="fretboard-blind-quiz-pill"
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[11px] font-extrabold whitespace-nowrap ${
-                  quizConfig?.isAnswered
-                    ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
-                    : 'bg-amber-500/20 border-amber-400/60 text-amber-300'
-                }`}
-                title={
-                  quizConfig?.isAnswered
-                    ? 'Answer revealed on fretboard'
-                    : 'Note names, interval roles, and pedal pull functions are masked until answered'
-                }
-              >
-                <span>{quizConfig?.isAnswered ? '✓ Answer Revealed' : '🎯 Blind Neck'}</span>
-              </span>
-              {quizConfig?.isAnswered &&
-                (quizConfig.revealContextLabel || quizConfig.revealMusicalObject?.name) && (
-                  <span
-                    data-testid="fretboard-reveal-context-pill"
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border bg-sky-500/20 border-sky-400/60 text-sky-200 font-mono text-[11px] font-extrabold whitespace-nowrap"
-                    title="Other locations of the question's chord tones, interval notes, or key degrees illuminated across the neck"
-                  >
-                    <span>
-                      🗺 Neck Context: {quizConfig.revealContextLabel || quizConfig.revealMusicalObject?.name}
-                    </span>
-                  </span>
-                )}
-            </>
-          )}
-
-          {/* Active Grip Spotlight Pill Across Chords, Scales & Progression Lab */}
-          {!isQuizMode && effectiveGripOverride && onClearGrip && (
-            <button
-              type="button"
-              onClick={onClearGrip}
-              data-testid="fretboard-active-grip-spotlight-pill"
-              title="Click to clear active grip spotlight and show all tones across the full neck"
-              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/70 text-sky-200 font-mono text-[11px] font-extrabold transition-colors cursor-pointer"
-            >
-              <span>
-                🎯 Showing Grip: {effectiveGripOverride.chord?.name || musicalObject?.name || 'Voicing'} (Fret{' '}
-                {effectiveGripOverride.fret} · {effectiveGripOverride.mechLabel || 'Open'} · S
-                {effectiveGripOverride.strings
-                  .map((r, idx) => (r ? idx + 1 : null))
-                  .filter(Boolean)
-                  .join('·')}
-                )
-              </span>
-              <span className="px-1.5 py-0.2 rounded bg-slate-950/80 text-amber-300 border border-sky-500/40 text-[10px]">
-                ✕ Show Full Neck
-              </span>
-            </button>
-          )}
-
-          {/* 5-Fret Scale Pocket Spotlight Reset Pill */}
-          {!isQuizMode && !effectiveGripOverride && activeMode === 'scale' && highlightedPocketFrets.length > 0 && onClearPocketSpotlight && (
-            <button
-              type="button"
-              onClick={onClearPocketSpotlight}
-              data-testid="fretboard-pocket-spotlight-pill"
-              title="Click to clear 5-Fret Pocket spotlight and restore full 24-fret brightness"
-              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/70 text-sky-200 font-mono text-[11px] font-extrabold transition-colors cursor-pointer"
-            >
-              <span>
-                📦 Pocket Frets {Math.min(...highlightedPocketFrets)}–{Math.max(...highlightedPocketFrets)}
-              </span>
-              <span className="px-1.5 py-0.2 rounded bg-slate-950/80 text-amber-300 border border-sky-500/40 text-[10px]">
-                ✕ Show All Frets
-              </span>
-            </button>
-          )}
-
-          {/* Full-Neck Map Scale Degree / Skeleton Spotlight Reset Pill */}
-          {!isQuizMode && !effectiveGripOverride && activeMode === 'scale' && scaleSpotlightRoles && scaleSpotlightRoles.size > 0 && onClearScaleSpotlightRoles && (
-            <button
-              type="button"
-              onClick={onClearScaleSpotlightRoles}
-              data-testid="fretboard-scale-skeleton-spotlight-pill"
-              title="Click to clear active scale-degree skeleton filter and illuminate all scale tones"
-              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/70 text-emerald-200 font-mono text-[11px] font-extrabold transition-colors cursor-pointer"
-            >
-              <span>🎯 Skeleton Filter ({scaleSpotlightRoles.size} tones)</span>
-              <span className="px-1.5 py-0.2 rounded bg-slate-950/80 text-amber-300 border border-emerald-500/40 text-[10px]">
-                ✕ Show All Degrees
-              </span>
-            </button>
-          )}
-
-          {/* Interactive Bar Position Stepper */}
-          <div className="inline-flex items-center rounded-md bg-slate-900 border border-slate-700/80 p-0.5 font-mono text-xs tabular-nums">
-            <button
-              type="button"
-              onClick={() => onFretClick(Math.max(0, highlightedFret - 1))}
-              className="px-1.5 py-0.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-              title="Slide bar down 1 fret ([)"
-              aria-label="Previous Fret"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <span className="px-2 py-0.5 font-bold text-sky-300 whitespace-nowrap">
-              Bar @ Fret {highlightedFret}
-            </span>
-            <button
-              type="button"
-              onClick={() => onFretClick(Math.min(24, highlightedFret + 1))}
-              className="px-1.5 py-0.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-              title="Slide bar up 1 fret (])"
-              aria-label="Next Fret"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          {/* Quick Inlay Fret Jumpers (Single Suit-Marker Fret Jump Bar across all viewports) */}
-          <div className="inline-flex flex-wrap items-center gap-1 font-mono text-[11px] tabular-nums">
-            {[
-              { f: 0, label: '0', tip: 'Jump bar to Open Nut (Fret 0)' },
-              { f: 3, label: markerStyle === 'dots' ? '3●' : '3♦', tip: 'Jump bar to Fret 3 (Diamond Inlay ♦ — Minor 3rd landmark)' },
-              { f: 5, label: markerStyle === 'dots' ? '5●' : '5♠', tip: 'Jump bar to Fret 5 (Spade Inlay ♠ — Perfect 4th / Subdominant landmark)' },
-              { f: 7, label: markerStyle === 'dots' ? '7●' : '7♣', tip: 'Jump bar to Fret 7 (Club Inlay ♣ — Perfect 5th / Dominant landmark)' },
-              { f: 9, label: markerStyle === 'dots' ? '9●' : '9♥', tip: 'Jump bar to Fret 9 (Heart Inlay ♥ — Major 6th / Relative Minor landmark)' },
-              { f: 12, label: markerStyle === 'dots' ? '12●●' : '12♠♠', tip: 'Jump bar to Fret 12 (Double Octave Spades Inlay ♠♠)' },
-              { f: 15, label: markerStyle === 'dots' ? '15●' : '15♦', tip: 'Jump bar to Fret 15 (Upper Diamond Inlay ♦)' }
-            ].map(j => (
-              <button
-                key={j.f}
-                type="button"
-                onClick={() => onFretClick(j.f)}
-                className={`px-1.5 py-0.5 rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  highlightedFret === j.f
-                    ? 'bg-sky-600 text-white font-bold'
-                    : 'bg-slate-900/70 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800'
-                }`}
-                title={j.tip}
-              >
-                {j.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Live Audio & Pulled String Readout */}
-          {(liveAudioText || (!isBlindQuiz && pulledStringsCount > 0)) && (
-            <div className="hidden md:flex items-center gap-2 text-xs font-mono text-slate-400 tabular-nums">
-              <span aria-hidden="true" className="text-slate-700">|</span>
-              {liveAudioText && (
-                <span
-                  data-testid="fretboard-live-audio-status"
-                  className={`transition-colors ${
-                    activeAudioGlow ? 'text-emerald-300 font-bold' : 'text-sky-300'
-                  }`}
-                >
-                  {liveAudioText}
-                </span>
-              )}
-              {!isBlindQuiz && pulledStringsCount > 0 && (
+              {isQuizMode && (
                 <>
-                  {liveAudioText && <span aria-hidden="true" className="text-slate-700">·</span>}
-                  <span className="text-amber-300 font-semibold">
-                    {pulledStringsCount} {pulledStringsCount === 1 ? 'string' : 'strings'} pulled
+                  <span
+                    data-testid="fretboard-blind-quiz-pill"
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[11px] font-extrabold whitespace-nowrap ${
+                      quizConfig?.isAnswered
+                        ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
+                        : 'bg-amber-500/20 border-amber-400/60 text-amber-300'
+                    }`}
+                    title={
+                      quizConfig?.isAnswered
+                        ? 'Answer revealed on fretboard'
+                        : 'Note names, interval roles, and pedal pull functions are masked until answered'
+                    }
+                  >
+                    <span>{quizConfig?.isAnswered ? '✓ Answer Revealed' : '🎯 Blind Neck'}</span>
                   </span>
+                  {quizConfig?.isAnswered &&
+                    (quizConfig.revealContextLabel || quizConfig.revealMusicalObject?.name) && (
+                      <span
+                        data-testid="fretboard-reveal-context-pill"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border bg-sky-500/20 border-sky-400/60 text-sky-200 font-mono text-[11px] font-extrabold whitespace-nowrap"
+                        title="Other locations of the question's chord tones, interval notes, or key degrees illuminated across the neck"
+                      >
+                        <span>
+                          🗺 Neck Context: {quizConfig.revealContextLabel || quizConfig.revealMusicalObject?.name}
+                        </span>
+                      </span>
+                    )}
                 </>
               )}
-            </div>
+
+              {/* Active Grip Spotlight Reset Pill Across Chords, Scales & Progression Lab */}
+              {!isQuizMode && effectiveGripOverride && onClearGrip && (
+                <button
+                  type="button"
+                  onClick={onClearGrip}
+                  data-testid="fretboard-active-grip-spotlight-pill"
+                  data-tooltip={`Spotlighted Grip: ${effectiveGripOverride.chord?.name || musicalObject?.name || 'Voicing'} (Fret ${effectiveGripOverride.fret} · ${effectiveGripOverride.mechLabel || 'Open'} · S${effectiveGripOverride.strings.map((r, idx) => (r ? idx + 1 : null)).filter(Boolean).join('·')}) — Click to restore all tones across the full neck`}
+                  title={`Spotlighted Grip: ${effectiveGripOverride.chord?.name || musicalObject?.name || 'Voicing'} (Fret ${effectiveGripOverride.fret} · ${effectiveGripOverride.mechLabel || 'Open'}) — Click to show full neck`}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/70 text-amber-300 font-mono text-[11px] font-extrabold transition-colors cursor-pointer"
+                >
+                  <span>✕ Show Full Neck</span>
+                </button>
+              )}
+
+              {/* 5-Fret Scale Pocket Spotlight Reset Pill */}
+              {!isQuizMode && !effectiveGripOverride && activeMode === 'scale' && highlightedPocketFrets.length > 0 && onClearPocketSpotlight && (
+                <button
+                  type="button"
+                  onClick={onClearPocketSpotlight}
+                  data-testid="fretboard-pocket-spotlight-pill"
+                  title="Click to clear 5-Fret Pocket spotlight and restore full 24-fret brightness"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/70 text-sky-200 font-mono text-[11px] font-extrabold transition-colors cursor-pointer"
+                >
+                  <span>
+                    📦 Pocket Frets {Math.min(...highlightedPocketFrets)}–{Math.max(...highlightedPocketFrets)}
+                  </span>
+                  <span className="px-1.5 py-0.2 rounded bg-slate-950/80 text-amber-300 border border-sky-500/40 text-[10px]">
+                    ✕ Show All Frets
+                  </span>
+                </button>
+              )}
+
+              {/* Full-Neck Map Scale Degree / Skeleton Spotlight Reset Pill */}
+              {!isQuizMode && !effectiveGripOverride && activeMode === 'scale' && scaleSpotlightRoles && scaleSpotlightRoles.size > 0 && onClearScaleSpotlightRoles && (
+                <button
+                  type="button"
+                  onClick={onClearScaleSpotlightRoles}
+                  data-testid="fretboard-scale-skeleton-spotlight-pill"
+                  title="Click to clear active scale-degree skeleton filter and illuminate all scale tones"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/70 text-emerald-200 font-mono text-[11px] font-extrabold transition-colors cursor-pointer"
+                >
+                  <span>🎯 Skeleton Filter ({scaleSpotlightRoles.size} tones)</span>
+                  <span className="px-1.5 py-0.2 rounded bg-slate-950/80 text-amber-300 border border-emerald-500/40 text-[10px]">
+                    ✕ Show All Degrees
+                  </span>
+                </button>
+              )}
+
+              {/* Interactive Bar Position Stepper */}
+              <div className="inline-flex items-center rounded-md bg-slate-900 border border-slate-700/80 p-0.5 font-mono text-xs tabular-nums">
+                <button
+                  type="button"
+                  onClick={() => onFretClick(Math.max(0, highlightedFret - 1))}
+                  className="px-1.5 py-0.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  title="Slide bar down 1 fret ([)"
+                  aria-label="Previous Fret"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <span className="px-2 py-0.5 font-bold text-sky-300 whitespace-nowrap">
+                  Bar @ Fret {highlightedFret}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onFretClick(Math.min(24, highlightedFret + 1))}
+                  className="px-1.5 py-0.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  title="Slide bar up 1 fret (])"
+                  aria-label="Next Fret"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {/* Quick Inlay Fret Jumpers (Single Suit-Marker Fret Jump Bar across all viewports) */}
+              <div className="inline-flex flex-wrap items-center gap-1 font-mono text-[11px] tabular-nums">
+                {[
+                  { f: 0, label: '0', tip: 'Jump bar to Open Nut (Fret 0)' },
+                  { f: 3, label: markerStyle === 'dots' ? '3●' : '3♦', tip: 'Jump bar to Fret 3 (Diamond Inlay ♦ — Minor 3rd landmark)' },
+                  { f: 5, label: markerStyle === 'dots' ? '5●' : '5♠', tip: 'Jump bar to Fret 5 (Spade Inlay ♠ — Perfect 4th / Subdominant landmark)' },
+                  { f: 7, label: markerStyle === 'dots' ? '7●' : '7♣', tip: 'Jump bar to Fret 7 (Club Inlay ♣ — Perfect 5th / Dominant landmark)' },
+                  { f: 9, label: markerStyle === 'dots' ? '9●' : '9♥', tip: 'Jump bar to Fret 9 (Heart Inlay ♥ — Major 6th / Relative Minor landmark)' },
+                  { f: 12, label: markerStyle === 'dots' ? '12●●' : '12♠♠', tip: 'Jump bar to Fret 12 (Double Octave Spades Inlay ♠♠)' },
+                  { f: 15, label: markerStyle === 'dots' ? '15●' : '15♦', tip: 'Jump bar to Fret 15 (Upper Diamond Inlay ♦)' }
+                ].map(j => (
+                  <button
+                    key={j.f}
+                    type="button"
+                    onClick={() => onFretClick(j.f)}
+                    className={`px-1.5 py-0.5 rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      highlightedFret === j.f
+                        ? 'bg-sky-600 text-white font-bold'
+                        : 'bg-slate-900/70 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800'
+                    }`}
+                    title={j.tip}
+                  >
+                    {j.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Live Audio & Pulled String Readout */}
+              {(liveAudioText || (!isBlindQuiz && pulledStringsCount > 0)) && (
+                <div className="hidden md:flex items-center gap-2 text-xs font-mono text-slate-400 tabular-nums">
+                  <span aria-hidden="true" className="text-slate-700">|</span>
+                  {liveAudioText && (
+                    <span
+                      data-testid="fretboard-live-audio-status"
+                      className={`transition-colors ${
+                        activeAudioGlow ? 'text-emerald-300 font-bold' : 'text-sky-300'
+                      }`}
+                    >
+                      {liveAudioText}
+                    </span>
+                  )}
+                  {!isBlindQuiz && pulledStringsCount > 0 && (
+                    <>
+                      {liveAudioText && <span aria-hidden="true" className="text-slate-700">·</span>}
+                      <span className="text-amber-300 font-semibold">
+                        {pulledStringsCount} {pulledStringsCount === 1 ? 'string' : 'strings'} pulled
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
+            </>
           )}
         </div>
 
         {/* Right: Unified Strum/Audition Cluster + Send/Stamp Split Action + Display Switches */}
         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap font-mono">
-          {/* Unified Strum / Audition Button with Visual Audio Waveform Confirmation */}
-          <button
-            type="button"
-            onClick={handleVisualStrumClick}
-            data-testid="fretboard-strum-grip-btn"
-            data-audio-active={activeAudioGlow ? 'true' : 'false'}
-            className={`${isCollapsed ? 'hidden sm:inline-flex' : 'inline-flex'} items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs font-bold text-white transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-              activeAudioGlow
-                ? 'bg-emerald-500 ring-2 ring-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.5)] scale-102'
-                : 'bg-sky-600 hover:bg-sky-500 shadow-xs'
-            }`}
-            title={`Strum & audition active grip at Fret ${highlightedFret} (Spacebar)`}
-          >
-            <Volume2 className={`w-3.5 h-3.5 ${activeAudioGlow ? 'animate-bounce' : ''}`} />
-            <span>▶ Strum</span>
-            <span aria-hidden="true" className="inline-flex items-end gap-0.5 h-3 ml-0.5">
-              <span
-                className={`w-0.5 rounded-full transition-all duration-150 ${
-                  activeAudioGlow ? 'h-3 bg-white animate-bounce' : 'h-1.5 bg-sky-200/70'
-                }`}
-              />
-              <span
-                className={`w-0.5 rounded-full transition-all duration-150 ${
-                  activeAudioGlow ? 'h-2.5 bg-amber-200 animate-pulse' : 'h-2 bg-sky-200/70'
-                }`}
-              />
-              <span
-                className={`w-0.5 rounded-full transition-all duration-150 ${
-                  activeAudioGlow ? 'h-3 bg-white animate-bounce' : 'h-1 bg-sky-200/70'
-                }`}
-              />
-            </span>
-          </button>
-
-          {/* Prominent Clear Grip Button in Fretboard Cabinet Toolbar (Strictly Scoped to Grip Lab when strings are selected) */}
-          {onClearGrip && isGripAnalyzer && selectedNoteCount > 0 && (
-            <button
-              type="button"
-              onClick={onClearGrip}
-              data-testid="fretboard-clear-grip-btn"
-              title="Clear all selected strings on the fretboard and reset harmonic lens (Esc / Backspace)"
-              className={`${isCollapsed ? 'hidden sm:inline-flex' : 'inline-flex'} items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md border text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer bg-rose-500/20 hover:bg-rose-500/30 border-rose-400 text-rose-200 shadow-xs`}
-            >
-              <span>✕ Clear Grip ({selectedNoteCount})</span>
-            </button>
-          )}
-
-          {/* Unified Send / Stamp Selection Split-Button Cluster */}
-          {!isQuizMode && (
-            <div className={`relative ${isCollapsed ? 'hidden sm:inline-flex' : 'inline-flex'} items-center`} ref={sendMenuRef}>
+          {!isCollapsed && (
+            <>
+              {/* Unified Strum / Audition Button with Visual Audio Waveform Confirmation */}
               <button
                 type="button"
-                onClick={onStampToTab}
-                data-testid="fretboard-stamp-to-tab-btn"
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-l-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-bold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                title="Stamp the currently highlighted notes on the fretboard into Tab Writer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Tab</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsSendMenuOpen(prev => !prev)}
-                data-testid="fretboard-send-selection-menu-btn"
-                aria-expanded={isSendMenuOpen}
-                title="Send active fretboard voicing to Grip Lab, Progression Lab, Chart Writer, or Tab Writer"
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-r-md border-y border-r text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  isSendMenuOpen
-                    ? 'bg-amber-500 text-slate-950 border-amber-400'
-                    : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-200'
+                onClick={handleVisualStrumClick}
+                data-testid="fretboard-strum-grip-btn"
+                data-audio-active={activeAudioGlow ? 'true' : 'false'}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs font-bold text-white transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeAudioGlow
+                    ? 'bg-emerald-500 ring-2 ring-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.5)] scale-102'
+                    : 'bg-sky-600 hover:bg-sky-500 shadow-xs'
                 }`}
+                title={`Strum & audition active grip at Fret ${highlightedFret} (Spacebar)`}
               >
-                <ChevronDown className="w-3.5 h-3.5" />
+                <Volume2 className={`w-3.5 h-3.5 ${activeAudioGlow ? 'animate-bounce' : ''}`} />
+                <span>▶ Strum</span>
+                <span aria-hidden="true" className="inline-flex items-end gap-0.5 h-3 ml-0.5">
+                  <span
+                    className={`w-0.5 rounded-full transition-all duration-150 ${
+                      activeAudioGlow ? 'h-3 bg-white animate-bounce' : 'h-1.5 bg-sky-200/70'
+                    }`}
+                  />
+                  <span
+                    className={`w-0.5 rounded-full transition-all duration-150 ${
+                      activeAudioGlow ? 'h-2.5 bg-amber-200 animate-pulse' : 'h-2 bg-sky-200/70'
+                    }`}
+                  />
+                  <span
+                    className={`w-0.5 rounded-full transition-all duration-150 ${
+                      activeAudioGlow ? 'h-3 bg-white animate-bounce' : 'h-1 bg-sky-200/70'
+                    }`}
+                  />
+                </span>
               </button>
 
-              {isSendMenuOpen && (
-                <div
-                  data-testid="fretboard-send-selection-popover"
-                  className="absolute right-0 top-full mt-1.5 w-64 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl p-2 z-50 space-y-1 text-xs font-mono"
+              {/* Prominent Clear Grip Button in Fretboard Cabinet Toolbar (Strictly Scoped to Grip Lab when strings are selected) */}
+              {onClearGrip && isGripAnalyzer && selectedNoteCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onClearGrip}
+                  data-testid="fretboard-clear-grip-btn"
+                  title="Clear all selected strings on the fretboard and reset harmonic lens (Esc / Backspace)"
+                  className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md border text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer bg-rose-500/20 hover:bg-rose-500/30 border-rose-400 text-rose-200 shadow-xs"
                 >
-                  <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800">
-                    Dispatch Fret {highlightedFret} Selection To:
-                  </div>
-                  {onTransportToGripLab && activeMode !== 'gripanalyzer' && (
-                    <button
-                      type="button"
-                      data-testid="pipeline-to-grip-lab-btn"
-                      onClick={() => {
-                        onTransportToGripLab();
-                        setIsSendMenuOpen(false);
-                      }}
-                      className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-emerald-300 font-bold cursor-pointer text-left"
-                    >
-                      <span>→ Send to Grip Lab</span>
-                      <span className="text-[10px] text-slate-400">Analyze</span>
-                    </button>
-                  )}
-                  {onTransportToProgression && activeMode !== 'progression' && (
-                    <button
-                      type="button"
-                      data-testid="pipeline-to-progression-btn"
-                      onClick={() => {
-                        onTransportToProgression();
-                        setIsSendMenuOpen(false);
-                      }}
-                      className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-cyan-300 font-bold cursor-pointer text-left"
-                    >
-                      <span>+ Add to Progression Lab</span>
-                      <span className="px-1.5 py-0.2 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-[10px] tabular-nums">
-                        {progressionCount}
-                      </span>
-                    </button>
-                  )}
-                  {onTransportToChart && activeMode !== 'nnschart' && (
-                    <button
-                      type="button"
-                      data-testid="pipeline-to-chart-btn"
-                      onClick={() => {
-                        onTransportToChart();
-                        setIsSendMenuOpen(false);
-                      }}
-                      className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-indigo-300 font-bold cursor-pointer text-left"
-                    >
-                      <span>+ Stamp to Chart Writer</span>
-                      <span className="text-[10px] text-slate-400">NNS</span>
-                    </button>
-                  )}
+                  <span>✕ Clear Grip ({selectedNoteCount})</span>
+                </button>
+              )}
+
+              {/* Unified Send / Stamp Selection Split-Button Cluster */}
+              {!isQuizMode && (
+                <div className="relative inline-flex items-center" ref={sendMenuRef}>
                   <button
                     type="button"
-                    onClick={() => {
-                      onStampToTab();
-                      setIsSendMenuOpen(false);
-                    }}
-                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-amber-300 font-bold cursor-pointer text-left"
+                    onClick={onStampToTab}
+                    data-testid="fretboard-stamp-to-tab-btn"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-l-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-bold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    title="Stamp the currently highlighted notes on the fretboard into Tab Writer"
                   >
-                    <span>+ Stamp to Tab Writer</span>
-                    <span className="px-1.5 py-0.2 rounded-full bg-amber-500/20 border border-amber-500/40 text-[10px] tabular-nums">
-                      {tabStepCount}
-                    </span>
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Tab</span>
                   </button>
-                  {onTransportToChords && activeMode !== 'chord' && (
-                    <button
-                      type="button"
-                      data-testid="pipeline-to-chords-btn"
-                      onClick={() => {
-                        onTransportToChords();
-                        setIsSendMenuOpen(false);
-                      }}
-                      className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-sky-300 font-bold cursor-pointer text-left"
+                  <button
+                    type="button"
+                    onClick={() => setIsSendMenuOpen(prev => !prev)}
+                    data-testid="fretboard-send-selection-menu-btn"
+                    aria-expanded={isSendMenuOpen}
+                    title="Send active fretboard voicing to Grip Lab, Progression Lab, Chart Writer, or Tab Writer"
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-r-md border-y border-r text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      isSendMenuOpen
+                        ? 'bg-amber-500 text-slate-950 border-amber-400'
+                        : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-200'
+                    }`}
+                  >
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </button>
+
+                  {isSendMenuOpen && (
+                    <div
+                      data-testid="fretboard-send-selection-popover"
+                      className="absolute right-0 top-full mt-1.5 w-64 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl p-2 z-50 space-y-1 text-xs font-mono"
                     >
-                      <span>→ Open in Chords Explorer</span>
-                      <span className="text-[10px] text-slate-400">Voicings</span>
-                    </button>
+                      <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800">
+                        Dispatch Fret {highlightedFret} Selection To:
+                      </div>
+                      {onTransportToGripLab && activeMode !== 'gripanalyzer' && (
+                        <button
+                          type="button"
+                          data-testid="pipeline-to-grip-lab-btn"
+                          onClick={() => {
+                            onTransportToGripLab();
+                            setIsSendMenuOpen(false);
+                          }}
+                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-emerald-300 font-bold cursor-pointer text-left"
+                        >
+                          <span>→ Send to Grip Lab</span>
+                          <span className="text-[10px] text-slate-400">Analyze</span>
+                        </button>
+                      )}
+                      {onTransportToProgression && activeMode !== 'progression' && (
+                        <button
+                          type="button"
+                          data-testid="pipeline-to-progression-btn"
+                          onClick={() => {
+                            onTransportToProgression();
+                            setIsSendMenuOpen(false);
+                          }}
+                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-cyan-300 font-bold cursor-pointer text-left"
+                        >
+                          <span>+ Add to Progression Lab</span>
+                          <span className="px-1.5 py-0.2 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-[10px] tabular-nums">
+                            {progressionCount}
+                          </span>
+                        </button>
+                      )}
+                      {onTransportToChart && activeMode !== 'nnschart' && (
+                        <button
+                          type="button"
+                          data-testid="pipeline-to-chart-btn"
+                          onClick={() => {
+                            onTransportToChart();
+                            setIsSendMenuOpen(false);
+                          }}
+                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-indigo-300 font-bold cursor-pointer text-left"
+                        >
+                          <span>+ Stamp to Chart Writer</span>
+                          <span className="text-[10px] text-slate-400">NNS</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onStampToTab();
+                          setIsSendMenuOpen(false);
+                        }}
+                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-amber-300 font-bold cursor-pointer text-left"
+                      >
+                        <span>+ Stamp to Tab Writer</span>
+                        <span className="px-1.5 py-0.2 rounded-full bg-amber-500/20 border border-amber-500/40 text-[10px] tabular-nums">
+                          {tabStepCount}
+                        </span>
+                      </button>
+                      {onTransportToChords && activeMode !== 'chord' && (
+                        <button
+                          type="button"
+                          data-testid="pipeline-to-chords-btn"
+                          onClick={() => {
+                            onTransportToChords();
+                            setIsSendMenuOpen(false);
+                          }}
+                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-sky-300 font-bold cursor-pointer text-left"
+                        >
+                          <span>→ Open in Chords Explorer</span>
+                          <span className="text-[10px] text-slate-400">Voicings</span>
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
-            </div>
-          )}
 
-          {/* Display Mode: BOTH / NOTES / ROLES */}
-          <div
-            className={`${isCollapsed ? 'hidden sm:inline-flex' : 'inline-flex'} rounded-md bg-slate-900 p-0.5 border border-slate-700/80 text-[11px]`}
-            title="Choose whether fretboard cells display Note Names, Interval Roles, or Both"
-          >
-            <button
-              type="button"
-              onClick={() => onFbViewChange('both')}
-              title="Show both Pitch Name and Harmonic Interval Role on each fretboard cell (e.g., E·M3)"
-              className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                fbView === 'both' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              BOTH
-            </button>
-            <button
-              type="button"
-              onClick={() => onFbViewChange('note')}
-              title="Show only Pitch Names on fretboard cells (e.g., C, E, G)"
-              className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                fbView === 'note' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              NOTES
-            </button>
-            <button
-              type="button"
-              onClick={() => onFbViewChange('interval')}
-              title="Show only Harmonic Interval Roles on fretboard cells (e.g., R, M3, P5, m7)"
-              className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                fbView === 'interval' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              ROLES
-            </button>
-          </div>
+              {/* Display Mode: BOTH / NOTES / ROLES */}
+              <div
+                className="inline-flex rounded-md bg-slate-900 p-0.5 border border-slate-700/80 text-[11px]"
+                title="Choose whether fretboard cells display Note Names, Interval Roles, or Both"
+              >
+                <button
+                  type="button"
+                  onClick={() => onFbViewChange('both')}
+                  title="Show both Pitch Name and Harmonic Interval Role on each fretboard cell (e.g., E·M3)"
+                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    fbView === 'both' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  BOTH
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onFbViewChange('note')}
+                  title="Show only Pitch Names on fretboard cells (e.g., C, E, G)"
+                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    fbView === 'note' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  NOTES
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onFbViewChange('interval')}
+                  title="Show only Harmonic Interval Roles on fretboard cells (e.g., R, M3, P5, m7)"
+                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    fbView === 'interval' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  ROLES
+                </button>
+              </div>
 
-          {/* 12F / 24F Range Switch (Desktop or Scroll/Vertical Mode) */}
-          {(!isMobileMode || mobileFretboardMode !== 'pocket') && (
-            <div
-              className="inline-flex rounded-md bg-slate-900 p-0.5 border border-slate-700/80 text-[11px]"
-              title="Toggle between 12-Fret compact view (roomier cells) and full 24-Fret neck"
-            >
+              {/* 12F / 24F Range Switch (Desktop or Scroll/Vertical Mode) */}
+              {(!isMobileMode || mobileFretboardMode !== 'pocket') && (
+                <div
+                  className="inline-flex rounded-md bg-slate-900 p-0.5 border border-slate-700/80 text-[11px]"
+                  title="Toggle between 12-Fret compact view (roomier cells) and full 24-Fret neck"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onFbMaxFretChange(12)}
+                    title="12-Fret First Octave View (wider cells, ideal for standard positions and touch screens)"
+                    className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      fbMaxFret === 12 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    12F
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onFbMaxFretChange(24)}
+                    title="Full 24-Fret Two-Octave Neck View"
+                    className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      fbMaxFret === 24 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    24F
+                  </button>
+                </div>
+              )}
+
+              {/* Global Slim Neck Toggle Across All 8 Workstation Modes */}
               <button
                 type="button"
-                onClick={() => onFbMaxFretChange(12)}
-                title="12-Fret First Octave View (wider cells, ideal for standard positions and touch screens)"
-                className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  fbMaxFret === 12 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                onClick={handleToggleSlimNeck}
+                data-testid="fretboard-slim-neck-btn"
+                aria-pressed={effectiveSlimNeck}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  effectiveSlimNeck
+                    ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
+                    : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
                 }`}
+                title="Toggle Slim Neck compact string row height across all workstation modes"
               >
-                12F
+                {effectiveSlimNeck ? <Maximize2 className="w-3 h-3" /> : <Minimize2 className="w-3 h-3" />}
+                <span>↕ Slim Neck</span>
               </button>
-              <button
-                type="button"
-                onClick={() => onFbMaxFretChange(24)}
-                title="Full 24-Fret Two-Octave Neck View"
-                className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  fbMaxFret === 24 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                24F
-              </button>
-            </div>
+            </>
           )}
-
-          {/* Global Slim Neck Toggle Across All 8 Workstation Modes */}
-          <button
-            type="button"
-            onClick={handleToggleSlimNeck}
-            data-testid="fretboard-slim-neck-btn"
-            aria-pressed={effectiveSlimNeck}
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              effectiveSlimNeck
-                ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
-                : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
-            }`}
-            title="Toggle Slim Neck compact string row height across all workstation modes"
-          >
-            {effectiveSlimNeck ? <Maximize2 className="w-3 h-3" /> : <Minimize2 className="w-3 h-3" />}
-            <span>↕ Slim Neck</span>
-          </button>
 
           {onToggleCollapsed && (
             <button
@@ -2760,8 +2761,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     className={`border-b border-slate-800/70 transition-colors ${
                       isMuted
                         ? 'opacity-35'
-                        : isNonGripDimmed || isScaleTrackStringDimmed
+                        : isNonGripDimmed
                         ? 'opacity-20'
+                        : isScaleTrackStringDimmed
+                        ? 'opacity-45'
                         : ''
                     } ${
                       isTargetStringRow
@@ -2941,8 +2944,21 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           data-testid={`fret-cell-s${s + 1}-f${f}`}
                           data-string-idx={s}
                           data-fret={f}
+                          data-pg-context-type="fretboard-cell"
+                          data-pg-string-idx={s}
+                          data-pg-fret={f}
+                          data-pg-note={nName}
                           data-active-voice={role ? String(role) : undefined}
                           data-grip-spotlight={isActiveGripSpotlight ? 'true' : isDimmedByGripSpotlight ? 'dimmed' : undefined}
+                          data-scale-layer={
+                            isScaleMode && role
+                              ? isActiveGripSpotlight
+                                ? 'layer-1-active'
+                                : directHit
+                                ? 'layer-2-pathway'
+                                : 'layer-3-ghost'
+                              : undefined
+                          }
                           className={`fret-cell ${s >= 5 ? 'wound-string' : ''} ${
                             effectiveSlimNeck ? 'py-0.5' : 'py-1.5'
                           } px-0.5 text-center font-mono cursor-pointer ${wireClass} ${
@@ -2977,7 +2993,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                   : ''
                               } ${roleCss} ${isRootRole ? 'ring-2 ring-white/90 font-extrabold' : ''} ${
                                 isBassAnchor ? 'bass-anchor-ring' : ''
-                              } ${isDimmedByGripSpotlight ? 'opacity-[0.15] hover:opacity-90' : ''}`}
+                              } ${isDimmedByGripSpotlight ? 'opacity-30 hover:opacity-90' : ''}`}
                             >
                               <span className="text-[11px] font-extrabold leading-none">
                                 {nName}{pullArrow}
@@ -3007,8 +3023,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                     } ${isBassAnchor ? 'bass-anchor-ring' : ''} ${
                                       isDimmedByGripSpotlight
                                         ? directHit
-                                          ? 'opacity-45 hover:opacity-95'
-                                          : 'opacity-[0.14] hover:opacity-90'
+                                          ? 'opacity-55 hover:opacity-95'
+                                          : isScaleMode
+                                          ? 'opacity-30 hover:opacity-95'
+                                          : 'opacity-[0.16] hover:opacity-90'
                                         : isActiveGripSpotlight
                                         ? 'ring-1 ring-white/85 shadow-xs'
                                         : ''

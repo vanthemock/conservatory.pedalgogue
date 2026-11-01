@@ -908,13 +908,18 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 flex-wrap">
             <label className="text-[10px] font-bold uppercase text-amber-300">
-              Copedent Preset:
+              {currentNeck === 'lap' ? 'Tuning Preset:' : 'Copedent Preset:'}
             </label>
             <select
               value={activePresetKey}
               onChange={e => onSelectPresetKey(e.target.value)}
               className="py-1 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 cursor-pointer"
             >
+              {activePresetKey === 'custom' && (
+                <option value="custom">
+                  {currentNeck === 'lap' ? 'Custom Tuning' : 'Custom Copedent'}
+                </option>
+              )}
               {neckPresets.map(([k, p]) => (
                 <option key={k} value={k}>
                   {p.label}
@@ -938,7 +943,9 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
           </div>
           {pulledStringEntries.length === 0 ? (
             <div className="text-[11px] text-slate-400">
-              No strings pulled. Use the bottom Thumb Pedal Dock to engage pedals &amp; knee levers.
+              {currentNeck === 'lap'
+                ? 'No strings pulled. Open string tuning engaged.'
+                : 'No strings pulled. Use the bottom Thumb Pedal Dock to engage pedals & knee levers.'}
             </div>
           ) : (
             <div className="flex flex-wrap gap-1.5">
@@ -998,7 +1005,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 : 'bg-slate-900/70 text-slate-300 hover:text-white'
             }`}
           >
-            🎛 Pedals ({activeMechs.length > 0 ? activeMechs.join('+') : 'Open'}) {effectiveBay === '2' ? '▴' : '▾'}
+            🎛 {currentNeck === 'lap' ? 'Tuning & Pulls' : 'Pedals'} ({activeMechs.length > 0 ? activeMechs.join('+') : 'Open'}) {effectiveBay === '2' ? '▴' : '▾'}
           </button>
         </div>
 

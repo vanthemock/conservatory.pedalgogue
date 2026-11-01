@@ -1539,9 +1539,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           >
             {(
               [
-                { id: 'split', label: '⎚+🖹 Staff + Tab', testId: 'score-lens-split' },
-                { id: 'tab', label: '🖹 Tab Only', testId: 'score-lens-tab' },
-                { id: 'staff', label: '𝄞 Staff Only', testId: 'score-lens-staff' }
+                { id: 'split', label: '♩+⌗ Staff + Tab', testId: 'score-lens-split' },
+                { id: 'tab', label: '⌗ Tab Only', testId: 'score-lens-tab' },
+                { id: 'staff', label: '♩ Staff Only', testId: 'score-lens-staff' }
               ] as const
             ).map(lens => (
               <button
@@ -2046,6 +2046,12 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
       <div
         key={idx}
         data-testid={`tab-step-col-${idx}`}
+        data-pg-context-type="tab-beat"
+        data-pg-context-payload={JSON.stringify({
+          stepIndex: idx,
+          chordName: step.chordLabel || '',
+          fret: (Object.values(sourceStepNotes || {})[0] as any)?.fret ?? 0
+        })}
         onClick={e => {
           const mappedBeat = engravedConversion.stepToBeatIdx[idx];
           if ((e.shiftKey || rangeSelectMode) && mappedBeat !== undefined) {
@@ -2630,14 +2636,14 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 type="button"
                 data-testid="tab-maximize-sheet-btn"
                 onClick={onToggleSheetView}
-                title="Maximize Sheet: Collapse top Fretboard to expand the Score Canvas"
+                title="Stand Mode (F / Esc): Hide top chrome and Fretboard to fill the viewport with the Score Canvas"
                 className={`px-2 py-0.5 rounded text-[10.5px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
                   isSheetView
                     ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
                     : 'bg-slate-900 text-amber-300 border-amber-500/40 hover:bg-slate-800'
                 }`}
               >
-                {isSheetView ? '⛶ Restore' : '⛶ Maximize'}
+                {isSheetView ? '✕ Exit Stand Mode (Esc)' : '⛶ Stand Mode'}
               </button>
             )}
           </div>

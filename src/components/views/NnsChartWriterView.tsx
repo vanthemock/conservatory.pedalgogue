@@ -327,6 +327,9 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
   const effectivePaperPreview = isPaperPreview;
   const [isPlayingChart, setIsPlayingChart] = React.useState<boolean>(false);
   const [activePlayMeasureId, setActivePlayMeasureId] = React.useState<string | null>(null);
+  const [metronomeClickEnabled, setMetronomeClickEnabled] = React.useState<boolean>(true);
+  const [countInEnabled, setCountInEnabled] = React.useState<boolean>(false);
+  const [activeBeatPulseIdx, setActiveBeatPulseIdx] = React.useState<number>(-1);
   const [quickChartText, setQuickChartText] = React.useState<string>('');
   const [copiedMeasure, setCopiedMeasure] = React.useState<NnsMeasure | null>(null);
   const [rapidKeyMode, setRapidKeyMode] = React.useState<boolean>(true);
@@ -1323,10 +1326,11 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
     }
   };
 
-  // Play through the entire chart
+  // Play through the entire chart with optional Metronome Click & 1-Bar Count-In
   React.useEffect(() => {
     if (!isPlayingChart) {
       setActivePlayMeasureId(null);
+      setActiveBeatPulseIdx(-1);
       return;
     }
     soundEngine.ensureRunning();
@@ -1337,17 +1341,39 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
       return;
     }
 
-    let mIdx = 0;
     const secPerBeat = 60 / Math.max(40, Math.min(240, doc.bpm));
+    const beatMs = Math.round(secPerBeat * 1000);
     const beatsPerMeasure = getBeatsPerMeasure(doc.timeSig);
     const measureDurationMs = Math.round(beatsPerMeasure * secPerBeat * 1000);
+    let mIdx = countInEnabled ? -1 : 0;
+    const subTimers: any[] = [];
 
     const playStep = () => {
       if (mIdx >= allMeasures.length) {
         setIsPlayingChart(false);
         setActivePlayMeasureId(null);
+        setActiveBeatPulseIdx(-1);
         return;
       }
+
+      // Schedule woodblock clicks & visual beat pulse for each beat in the bar
+      for (let b = 0; b < beatsPerMeasure; b++) {
+        const t = setTimeout(() => {
+          setActiveBeatPulseIdx(b);
+          if (metronomeClickEnabled || mIdx < 0) {
+            soundEngine.playMetronomeClick(b === 0);
+          }
+        }, b * beatMs);
+        subTimers.push(t);
+      }
+
+      if (mIdx < 0) {
+        // Count-In Measure
+        setActivePlayMeasureId(allMeasures[0]?.id || null);
+        mIdx++;
+        return;
+      }
+
       const meas = allMeasures[mIdx];
       setActivePlayMeasureId(meas.id);
       setSelectedMeasureId(meas.id);
@@ -1358,9 +1384,10 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
       } else if (meas.chords.length > 1) {
         meas.chords.forEach((ch, cIdx) => {
           const delayMs = (measureDurationMs / meas.chords.length) * cIdx;
-          setTimeout(() => {
+          const ct = setTimeout(() => {
             handleAuditionChord(ch);
           }, delayMs);
+          subTimers.push(ct);
         });
       }
 
@@ -1369,8 +1396,11 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
 
     playStep();
     const interval = setInterval(playStep, measureDurationMs);
-    return () => clearInterval(interval);
-  }, [isPlayingChart, doc.bpm, doc.timeSig, doc.keyRoot, doc.rows]);
+    return () => {
+      clearInterval(interval);
+      subTimers.forEach(t => clearTimeout(t));
+    };
+  }, [isPlayingChart, doc.bpm, doc.timeSig, doc.keyRoot, doc.rows, metronomeClickEnabled, countInEnabled]);
 
   // Transpose Chart Key (using Smart Key Signatures: Db, Eb, Ab, Bb)
   const handleTransposeKey = (semitones: number) => {
@@ -2558,6 +2588,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             {/* Play Chart Audio */}
             <button
               type="button"
+              data-testid="chart-play-btn"
               onClick={() => setIsPlayingChart(!isPlayingChart)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-bold text-white shadow-xs whitespace-nowrap shrink-0 cursor-pointer ${
                 isPlayingChart ? 'bg-rose-600 hover:bg-rose-500' : 'bg-emerald-600 hover:bg-emerald-500'
@@ -2566,6 +2597,36 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             >
               {isPlayingChart ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
               <span>{isPlayingChart ? 'Stop' : 'Play'}</span>
+            </button>
+
+            {/* Metronome Click Toggle */}
+            <button
+              type="button"
+              data-testid="chart-metronome-click-btn"
+              onClick={() => setMetronomeClickEnabled(prev => !prev)}
+              title="Toggle Metronome Woodblock Click during Chart playback (high-pitch downbeat on Beat 1, mid-pitch on sub-beats)"
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                metronomeClickEnabled
+                  ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                  : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+              }`}
+            >
+              <span>🔔 Click</span>
+            </button>
+
+            {/* 1-Bar Count-In Toggle */}
+            <button
+              type="button"
+              data-testid="chart-count-in-btn"
+              onClick={() => setCountInEnabled(prev => !prev)}
+              title="Toggle 1-Bar Count-In before Measure 1 during Chart playback"
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                countInEnabled
+                  ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                  : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+              }`}
+            >
+              <span>1·2·3·4 Count-In</span>
             </button>
 
             {/* Print Button */}
@@ -2591,7 +2652,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               <span>Print</span>
             </button>
 
-            {/* Local Maximize Sheet Toggle */}
+            {/* Stand Mode Full-Viewport Sheet Toggle */}
             <button
               type="button"
               data-testid="chart-maximize-sheet-btn"
@@ -2600,15 +2661,18 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                 setIsSheetMaximized(next);
                 layout.setModuleCollapsed('studio_inspector', next);
                 layout.setModuleCollapsed('chart_canvas', false);
+                if (typeof document !== 'undefined') {
+                  document.body.classList.toggle('is-stand-fullscreen', next);
+                }
               }}
               className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 isSheetMaximized
                   ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
                   : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200 hover:text-white'
               }`}
-              title="Maximize Lead Sheet Canvas (collapses Studio Console while keeping Key, Tempo, and Play controls visible)"
+              title="Stand Mode (F / Esc): Hide top chrome and Studio Console so the Lead Sheet fills 100% of the screen"
             >
-              <span>⛶ {isSheetMaximized ? 'Restore Console' : 'Maximize Sheet'}</span>
+              <span>{isSheetMaximized ? '✕ Exit Stand Mode (Esc)' : '⛶ Stand Mode'}</span>
             </button>
             {/* Mobile Tools & View Toggle Button (< 768px) */}
             <button
@@ -3690,6 +3754,14 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
 
                           <div
                             data-testid={`nns-measure-cell-${rIdx * 4 + mIdx + 1}`}
+                            data-pg-context-type="chart-bar"
+                            data-pg-context-payload={JSON.stringify({
+                              measureIdx: rIdx * 4 + mIdx,
+                              measureId: meas.id,
+                              chordName: meas.chords[0]
+                                ? `${meas.chords[0].degree}${meas.chords[0].quality || ''}`
+                                : '1'
+                            })}
                             onClick={() => {
                               setSelectedMeasureId(meas.id);
                               setSelectedChordId(meas.chords[0]?.id || null);

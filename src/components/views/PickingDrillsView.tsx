@@ -334,20 +334,6 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            data-testid="picking-maximize-sheet-btn"
-            onClick={() => setIsMaximizedSheet(prev => !prev)}
-            title="Maximize roll sheet canvas while keeping a compact 1-line Fret / Tempo / Play bar at the top"
-            className={`px-2.5 py-1 rounded-md border text-xs font-mono font-bold transition-colors cursor-pointer ${
-              isMaximizedSheet
-                ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
-                : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200'
-            }`}
-          >
-            {isMaximizedSheet ? '✕ Exit Maximize' : '⛶ Maximize Sheet'}
-          </button>
-
           <div className="inline-flex rounded-sm bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
             <button
               type="button"

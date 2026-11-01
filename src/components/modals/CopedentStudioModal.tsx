@@ -1,22 +1,26 @@
 import React from 'react';
 import { Trash2 } from 'lucide-react';
 import { CopedentData, NeckType } from '../../types/pedalSteel';
-import { COPEDENT_PRESETS, DEFAULT_C6_COPEDENT, DEFAULT_E9_COPEDENT, DEFAULT_U12_COPEDENT } from '../../constants/copedents';
+import { COPEDENT_PRESETS } from '../../constants/copedents';
 
 interface CopedentStudioModalProps {
   isOpen: boolean;
   onClose: () => void;
   neck: NeckType;
   copedentData: CopedentData;
+  copedentMap?: Record<NeckType, CopedentData>;
   onSaveCopedent: (neck: NeckType, data: CopedentData) => void;
   onResetCopedent: (neck: NeckType) => void;
 }
+
+const DEFAULT_FALLBACK_STRINGS = ['E4', 'C4', 'A3', 'G3', 'E3', 'C3', 'A2', 'G2', 'E2', 'C2', 'A1', 'F1'];
 
 export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
   isOpen,
   onClose,
   neck: initialNeck,
   copedentData,
+  copedentMap,
   onSaveCopedent,
   onResetCopedent
 }) => {
@@ -32,12 +36,15 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
 
   React.useEffect(() => {
     if (!isOpen) return;
-    setOpenStrings([...copedentData.openStrings]);
-    setMechanisms(JSON.parse(JSON.stringify(copedentData.mechanisms || {})));
-    setJsonText(JSON.stringify(copedentData, null, 2));
-  }, [isOpen, copedentData, modalNeck]);
+    const sourceData = copedentMap?.[modalNeck] || copedentData;
+    setOpenStrings([...sourceData.openStrings]);
+    setMechanisms(JSON.parse(JSON.stringify(sourceData.mechanisms || {})));
+    setJsonText(JSON.stringify(sourceData, null, 2));
+  }, [isOpen, copedentData, copedentMap, modalNeck]);
 
   if (!isOpen) return null;
+
+  const isLapNeck = modalNeck === 'lap';
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -45,6 +52,43 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
   };
 
   const numStrings = openStrings.length;
+
+  const handleStringCountChange = (nextCount: number) => {
+    const clamped = Math.max(4, Math.min(12, nextCount));
+    if (clamped === openStrings.length) return;
+    let nextOpen: string[];
+    if (clamped < openStrings.length) {
+      nextOpen = openStrings.slice(0, clamped);
+    } else {
+      nextOpen = [...openStrings];
+      while (nextOpen.length < clamped) {
+        nextOpen.push(DEFAULT_FALLBACK_STRINGS[nextOpen.length] || 'C2');
+      }
+    }
+    const nextMechs: Record<string, number[]> = {};
+    Object.entries(mechanisms).forEach(([k, arr]) => {
+      if (clamped < arr.length) {
+        nextMechs[k] = arr.slice(0, clamped);
+      } else {
+        const padded = [...arr];
+        while (padded.length < clamped) padded.push(0);
+        nextMechs[k] = padded;
+      }
+    });
+    setOpenStrings(nextOpen);
+    setMechanisms(nextMechs);
+    setJsonText(
+      JSON.stringify(
+        {
+          openStrings: nextOpen,
+          mechanisms: nextMechs,
+          splits: (copedentMap?.[modalNeck] || copedentData).splits || []
+        },
+        null,
+        2
+      )
+    );
+  };
 
   const handleOpenStringChange = (idx: number, val: string) => {
     const next = [...openStrings];
@@ -69,7 +113,8 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
   };
 
   const handleAddMech = () => {
-    const newName = `P${Object.keys(mechanisms).length + 1}`;
+    const prefix = isLapNeck ? 'Pull' : 'P';
+    const newName = `${prefix}${Object.keys(mechanisms).length + 1}`;
     setMechanisms({
       ...mechanisms,
       [newName]: new Array(numStrings).fill(0)
@@ -83,13 +128,14 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
   };
 
   const handleSave = () => {
+    const sourceData = copedentMap?.[modalNeck] || copedentData;
     const cleanData: CopedentData = {
       openStrings: openStrings.map(s => s.trim() || 'C3'),
       mechanisms,
-      splits: copedentData.splits || []
+      splits: sourceData.splits || []
     };
     onSaveCopedent(modalNeck, cleanData);
-    showToast(`Saved ${modalNeck.toUpperCase()} Copedent!`);
+    showToast(isLapNeck ? 'Saved Custom Lap Steel Tuning!' : `Saved ${modalNeck.toUpperCase()} Copedent!`);
     onClose();
   };
 
@@ -109,9 +155,9 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
       if (Array.isArray(parsed.openStrings) && parsed.mechanisms) {
         setOpenStrings([...parsed.openStrings]);
         setMechanisms(parsed.mechanisms);
-        showToast('Imported Copedent JSON!');
+        showToast(isLapNeck ? 'Imported Tuning JSON!' : 'Imported Copedent JSON!');
       } else {
-        showToast('Invalid Copedent JSON structure');
+        showToast('Invalid JSON structure');
       }
     } catch (e) {
       showToast('JSON Parse Error');
@@ -132,7 +178,9 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <h2 className="text-base font-extrabold text-white">Copedent Studio</h2>
+            <h2 className="text-base font-extrabold text-white" data-testid="copedent-studio-modal-title">
+              {isLapNeck ? 'Tuning Studio' : 'Copedent Studio'}
+            </h2>
             <div className="inline-flex rounded-lg bg-slate-800 p-0.5 border border-slate-700">
               <button
                 type="button"
@@ -161,15 +209,27 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
               >
                 U12
               </button>
+              <button
+                type="button"
+                data-testid="studio-modal-neck-lap"
+                onClick={() => setModalNeck('lap')}
+                className={`px-3 py-1 rounded text-xs font-bold cursor-pointer ${
+                  modalNeck === 'lap' ? 'bg-emerald-600 text-white' : 'text-slate-300'
+                }`}
+              >
+                Lap
+              </button>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <select
-              defaultValue=""
+              value=""
               onChange={e => handlePresetChange(e.target.value)}
-              className="p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-sky-300 font-semibold"
+              className="p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-sky-300 font-semibold max-w-[260px]"
             >
-              <option value="">— Load Artist Preset —</option>
+              <option value="">
+                {isLapNeck ? '— Load Lap Steel / Dobro Tuning —' : '— Load Artist Preset —'}
+              </option>
               {presetsForNeck.map(([k, p]) => (
                 <option key={k} value={k}>
                   {p.label}
@@ -196,12 +256,39 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
             </div>
           )}
 
-          {/* Open Strings Tuning */}
+          {/* Open Strings Tuning + Custom String Count Selector */}
           <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-sky-400 mb-2">
-              Open String Tuning (Strings 1–{numStrings})
-            </h3>
-            <div className={`grid gap-1.5 ${numStrings === 12 ? 'grid-cols-6 sm:grid-cols-12' : 'grid-cols-5 sm:grid-cols-10'}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-sky-400">
+                Open String Tuning (Strings 1–{numStrings})
+              </h3>
+              {isLapNeck && (
+                <div className="flex flex-wrap items-center gap-1 font-mono text-xs" data-testid="lap-string-count-selector">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 mr-1">
+                    Strings:
+                  </span>
+                  {[6, 7, 8, 9, 10].map(cnt => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      data-testid={`lap-str-count-${cnt}`}
+                      onClick={() => handleStringCountChange(cnt)}
+                      className={`px-2 py-0.5 rounded border text-[11px] font-bold cursor-pointer ${
+                        numStrings === cnt
+                          ? 'bg-emerald-600 border-emerald-400 text-white'
+                          : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      {cnt}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div
+              className="grid gap-1.5"
+              style={{ gridTemplateColumns: `repeat(${Math.min(numStrings, 12)}, minmax(0, 1fr))` }}
+            >
               {openStrings.map((n, i) => (
                 <div key={i}>
                   <label className="block text-[10px] font-bold text-sky-300 text-center mb-0.5">
@@ -209,6 +296,7 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
                   </label>
                   <input
                     type="text"
+                    data-testid={`open-string-input-${i + 1}`}
                     value={n}
                     onChange={e => handleOpenStringChange(i, e.target.value)}
                     className="w-full p-1 rounded bg-slate-800 border border-slate-700 text-xs font-mono text-center text-white"
@@ -222,14 +310,16 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-sky-400">
-                Pedal &amp; Knee Lever Semitone Pulls (Strings 1–{numStrings})
+                {isLapNeck
+                  ? `Behind-Bar Pulls & Benders (Strings 1–${numStrings})`
+                  : `Pedal & Knee Lever Semitone Pulls (Strings 1–${numStrings})`}
               </h3>
               <button
                 type="button"
                 onClick={handleAddMech}
                 className="px-2.5 py-1 rounded-lg bg-sky-600/30 hover:bg-sky-500 border border-sky-500/40 text-xs font-bold text-white cursor-pointer"
               >
-                + Add Pedal / Lever
+                {isLapNeck ? '+ Add Behind-Bar Pull' : '+ Add Pedal / Lever'}
               </button>
             </div>
 
@@ -484,10 +574,11 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
           </button>
           <button
             type="button"
+            data-testid="save-copedent-studio-btn"
             onClick={handleSave}
             className="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-extrabold text-white shadow cursor-pointer"
           >
-            Save Copedent
+            {isLapNeck ? 'Save Tuning' : 'Save Copedent'}
           </button>
         </div>
       </div>
