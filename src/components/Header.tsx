@@ -87,6 +87,9 @@ interface HeaderProps {
   onToggleGlissando?: () => void;
   useJustIntonation?: boolean;
   onToggleJustIntonation?: () => void;
+  onOpenModeSplash?: () => void;
+  tipLensActive?: boolean;
+  onToggleTipLens?: () => void;
 }
 
 const MODE_GROUPS: {
@@ -222,7 +225,10 @@ export const Header: React.FC<HeaderProps> = ({
   bendGlissando = true,
   onToggleGlissando,
   useJustIntonation = false,
-  onToggleJustIntonation
+  onToggleJustIntonation,
+  onOpenModeSplash,
+  tipLensActive = false,
+  onToggleTipLens
 }) => {
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
   const [isQuickHarmonyOpen, setIsQuickHarmonyOpen] = React.useState(false);
@@ -640,17 +646,51 @@ export const Header: React.FC<HeaderProps> = ({
             <div id="pg-header-offline-slot" className="inline-flex items-center shrink-0" />
             <PWAInstallButton variant="header" />
 
+            {/* Mode Quick-Start Splash Tip Button (💡 Tip) */}
+            {onOpenModeSplash && (
+              <button
+                type="button"
+                onClick={onOpenModeSplash}
+                data-testid="header-mode-tip-btn"
+                data-tip-key="mode-quick-tip"
+                aria-label="Open Mode Quick-Start Tip"
+                className="inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[36px] md:min-h-0 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-mono font-extrabold text-amber-300 hover:text-amber-200 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span aria-hidden="true">💡</span>
+                <span className="hidden sm:inline">Tip</span>
+              </button>
+            )}
+
             {/* Studio Manual Quick Button (?) */}
             <button
               type="button"
               onClick={onOpenManual}
               data-testid="header-manual-btn"
-              title="Open Pedalgogue Studio Manual, Guided Tour & Jargon Glossary (?)"
+              data-tip-key="help-handbook-btn"
               aria-label="Open Studio Manual (?)"
               className="hidden sm:inline-flex items-center justify-center px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono font-extrabold text-amber-300 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>?</span>
             </button>
+
+            {/* Optional Tooltip Lens Toggle (ⓘ) */}
+            {onToggleTipLens && (
+              <button
+                type="button"
+                onClick={onToggleTipLens}
+                data-testid="header-tip-lens-btn"
+                data-tip-key="tip-lens-toggle"
+                aria-pressed={tipLensActive}
+                aria-label="Toggle Interactive Tooltip Lens"
+                className={`hidden md:inline-flex items-center justify-center px-2 py-1 rounded-md border text-xs font-mono font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  tipLensActive
+                    ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-sm'
+                    : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-400 hover:text-amber-300'
+                }`}
+              >
+                <span>ⓘ</span>
+              </button>
+            )}
 
             {/* Consolidated Studio Utilities & Appearance Drawer Button (⚙) */}
             <div className="relative" ref={settingsRef}>

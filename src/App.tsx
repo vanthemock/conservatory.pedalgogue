@@ -65,6 +65,12 @@ import { CopedentStudioModal } from './components/modals/CopedentStudioModal';
 import { MidiConverterDrawer } from './components/modals/MidiConverterDrawer';
 import { PrintSheetModal } from './components/modals/PrintSheetModal';
 import { HandbookModal } from './components/modals/HandbookModal';
+import { ModeSplashAndTooltipHost } from './components/modals/ModeSplashModal';
+import {
+  CanonicalOnboardingModeId,
+  canonicalToWorkstationMode,
+  normalizeOnboardingModeKey
+} from './utils/onboardingAndTooltips';
 import { TermsModal } from './components/modals/TermsModal';
 import { StudioCommandModal } from './components/StudioCommandModal';
 import { InteractiveStudioTourModal, TourLiveDemoPayload } from './components/modals/InteractiveStudioTourModal';
@@ -217,11 +223,28 @@ export default function App() {
   const [isMidiOpen, setIsMidiOpen] = React.useState<boolean>(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = React.useState<boolean>(false);
   const [isHandbookOpen, setIsHandbookOpen] = React.useState<boolean>(false);
+  const [handbookInitialChapter, setHandbookInitialChapter] = React.useState<string | null>(null);
+  const [activeSplashModeId, setActiveSplashModeId] = React.useState<CanonicalOnboardingModeId | null>(null);
+  const [tipLensActive, setTipLensActive] = React.useState<boolean>(false);
   const [isTermsOpen, setIsTermsOpen] = React.useState<boolean>(false);
   const [isCommandModalOpen, setIsCommandModalOpen] = React.useState<boolean>(false);
   const [chartStampModalPayload, setChartStampModalPayload] = React.useState<UniversalChartStampPayload | null>(null);
   const [showTutorialBanner, setShowTutorialBanner] = React.useState<boolean>(false);
   const [tourStep, setTourStep] = React.useState<number>(0);
+
+  const triggerModeSplash = React.useCallback(
+    (modeOrKey: WorkstationMode | CanonicalOnboardingModeId | string, force = false) => {
+      const canonical = normalizeOnboardingModeKey(modeOrKey);
+      if (!force) {
+        try {
+          if (localStorage.getItem('pg_splash_mute_all') === '1') return;
+          if (localStorage.getItem('pg_splash_seen_' + canonical) === '1') return;
+        } catch (e) {}
+      }
+      setActiveSplashModeId(canonical);
+    },
+    []
+  );
   const [densityMode, setDensityMode] = React.useState<WorkspaceDensityMode>(() => {
     return (localStorage.getItem(STORAGE_KEY_DENSITY) as WorkspaceDensityMode) || 'focused';
   });
@@ -1255,6 +1278,7 @@ export default function App() {
     } else if (mode === 'chord' || mode === 'scale') {
       setMobileActiveBay('1');
     }
+    triggerModeSplash(mode, false);
   };
 
   const handleToggleDensityMode = (nextDensity?: WorkspaceDensityMode) => {
@@ -1710,6 +1734,18 @@ export default function App() {
         onToggleGlissando={() => setBendGlissando(!bendGlissando)}
         useJustIntonation={useJustIntonation}
         onToggleJustIntonation={() => setUseJustIntonation(!useJustIntonation)}
+        onOpenModeSplash={() => triggerModeSplash(activeMode, true)}
+        tipLensActive={tipLensActive}
+        onToggleTipLens={() => {
+          const next = !tipLensActive;
+          setTipLensActive(next);
+          showStudioToast(
+            next
+              ? 'ⓘ Tooltip Lens ON — Tap any control to inspect what it does'
+              : 'ⓘ Tooltip Lens OFF — Normal studio controls restored',
+            { icon: 'ⓘ', duration: 2200 }
+          );
+        }}
       />
 
       <main className="max-w-[1640px] mx-auto px-4 sm:px-6 pt-2.5 space-y-2.5">
@@ -2886,11 +2922,31 @@ export default function App() {
       <HandbookModal
         isOpen={isHandbookOpen}
         onClose={() => setIsHandbookOpen(false)}
+        initialChapterId={handbookInitialChapter}
+        onReplayModeSplash={modeKey => {
+          triggerModeSplash(modeKey, true);
+        }}
+        onJumpToMode={modeKey => {
+          const wsMode = canonicalToWorkstationMode(modeKey);
+          handleWorkstationModeChange(wsMode);
+        }}
         onRestoreWelcomeTip={() => {
           localStorage.removeItem(STORAGE_KEY_TUTORIAL);
           setShowTutorialBanner(true);
           setIsHandbookOpen(false);
         }}
+      />
+
+      <ModeSplashAndTooltipHost
+        activeSplashModeId={activeSplashModeId}
+        onCloseSplash={() => setActiveSplashModeId(null)}
+        onOpenManualChapter={chapterId => {
+          setHandbookInitialChapter(chapterId);
+          setIsHandbookOpen(true);
+        }}
+        onTriggerSplash={(modeKey, force) => triggerModeSplash(modeKey, force)}
+        psg={psg}
+        tipLensActive={tipLensActive}
       />
 
       <TermsModal

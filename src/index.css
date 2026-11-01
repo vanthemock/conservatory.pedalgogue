@@ -1555,6 +1555,175 @@ html.theme-light .engraved-rhythm-svg {
   }
 }
 
+/* ==========================================================================
+   Per-Mode Quick-Start Splash Card (#pgModeSplashCard)
+   ========================================================================== */
+.pg-splash-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  pointer-events: none;
+}
+
+.pg-splash-card {
+  width: min(460px, 100%);
+  background: linear-gradient(180deg, #0f172a 0%, #090d16 100%);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+  pointer-events: auto;
+}
+
+.pg-splash-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.pg-splash-icon {
+  font-size: 1.55rem;
+  line-height: 1;
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 10px;
+  padding: 8px;
+  flex-shrink: 0;
+}
+
+.pg-splash-title {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #fbbf24;
+  margin: 0 0 3px 0;
+}
+
+.pg-splash-tagline {
+  font-size: 0.82rem;
+  color: #cbd5e1;
+  margin: 0;
+  line-height: 1.38;
+}
+
+.pg-splash-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 10px;
+}
+
+.pg-splash-step {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  font-size: 0.81rem;
+  color: #e2e8f0;
+  line-height: 1.38;
+}
+
+.pg-splash-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 999px;
+  background: #fbbf24;
+  color: #090d16;
+  font-size: 0.72rem;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.pg-splash-protip {
+  font-size: 0.77rem;
+  color: #93c5fd;
+  background: rgba(30, 58, 138, 0.25);
+  border-left: 3px solid #60a5fa;
+  padding: 7px 10px;
+  border-radius: 0 6px 6px 0;
+  margin-bottom: 14px;
+  line-height: 1.35;
+}
+
+.pg-splash-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   Universal Smart Tooltip (#pgSmartTooltip)
+   ========================================================================== */
+#pgSmartTooltip {
+  position: fixed;
+  z-index: 80;
+  max-width: 284px;
+  background: #090d16;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-radius: 9px;
+  padding: 8px 11px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+  color: #f1f5f9;
+  font-size: 0.76rem;
+  line-height: 1.38;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+#pgSmartTooltip.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.pg-tip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+
+.pg-tip-title {
+  font-weight: 800;
+  color: #fbbf24;
+  font-size: 0.78rem;
+}
+
+.pg-tip-kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.67rem;
+  background: rgba(148, 163, 184, 0.18);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: #e2e8f0;
+}
+
+.pg-tip-dynamic {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.22);
+  color: #6ee7b7;
+  font-weight: 600;
+  font-size: 0.72rem;
+}
+
+
 
 
 

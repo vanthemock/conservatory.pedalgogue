@@ -898,3 +898,69 @@ test('Scale Explorer Overhaul (Pass 1 & Pass 2): Canonical Quick Scale Pills, SC
   const harm = findHarmonizedScaleTracks(cMajor, c6Psg, '3,4');
   assert.ok(harm.pathways.length >= 2, 'Should build harmonized dyad pathways');
 });
+
+test('Three-Way Onboarding & Documentation Synchronization: 8 Mode Splash Tutorials, Universal Tooltip Registry, Dynamic Pull Readouts & 10-Chapter Manual', async () => {
+  const {
+    PG_SPLASH_TUTORIALS,
+    PG_TOOLTIP_REGISTRY,
+    PG_USER_MANUAL_CHAPTERS,
+    PG_PLAIN_ENGLISH_GLOSSARY,
+    normalizeOnboardingModeKey,
+    getDynamicCopedentPullSummary
+  } = await import('../onboardingAndTooltips');
+
+  // 1. All 8 canonical modes must exist in PG_SPLASH_TUTORIALS with 3-step strips and valid manualChapterId
+  const expectedModes = [
+    'chords',
+    'scales',
+    'grips',
+    'progression',
+    'drills',
+    'trainer',
+    'chart-writer',
+    'tab-writer'
+  ] as const;
+
+  for (const modeKey of expectedModes) {
+    const splash = PG_SPLASH_TUTORIALS[modeKey];
+    assert.ok(splash, `Missing splash tutorial for ${modeKey}`);
+    assert.equal(splash.steps.length, 3, `Splash for ${modeKey} must have a 3-step action strip`);
+    assert.ok(splash.tagline.length > 10, `Splash for ${modeKey} must have a tagline`);
+    assert.ok(splash.proTip.length > 10, `Splash for ${modeKey} must have a proTip`);
+    const linkedChap = PG_USER_MANUAL_CHAPTERS.find(c => c.id === splash.manualChapterId);
+    assert.ok(linkedChap, `Splash for ${modeKey} must link to a valid manual chapter (${splash.manualChapterId})`);
+  }
+
+  // Verify internal WorkstationMode normalization
+  assert.equal(normalizeOnboardingModeKey('chord'), 'chords');
+  assert.equal(normalizeOnboardingModeKey('scale'), 'scales');
+  assert.equal(normalizeOnboardingModeKey('gripanalyzer'), 'grips');
+  assert.equal(normalizeOnboardingModeKey('progression'), 'progression');
+  assert.equal(normalizeOnboardingModeKey('righthand'), 'drills');
+  assert.equal(normalizeOnboardingModeKey('quiz'), 'trainer');
+  assert.equal(normalizeOnboardingModeKey('nnschart'), 'chart-writer');
+  assert.equal(normalizeOnboardingModeKey('tabwriter'), 'tab-writer');
+
+  // 2. All 10 Player's Guide chapters must exist with non-empty "What the Buttons Mean" decoder tables
+  assert.equal(PG_USER_MANUAL_CHAPTERS.length, 10, 'Player’s Guide must contain 10 chapters');
+  for (const chap of PG_USER_MANUAL_CHAPTERS) {
+    assert.ok(chap.sections.length > 0, `Chapter ${chap.id} must have narrative sections`);
+    assert.ok(chap.decoderTable.length >= 3, `Chapter ${chap.id} must include a Button Decoder table`);
+  }
+  assert.ok(PG_PLAIN_ENGLISH_GLOSSARY.length >= 10, 'Plain-English Glossary must define core terms');
+
+  // 3. Universal Tooltip Registry must have entries across global, fretboard, and mode controls
+  assert.ok(Object.keys(PG_TOOLTIP_REGISTRY).length >= 55, 'PG_TOOLTIP_REGISTRY must cover studio controls');
+
+  // 4. Dynamic Copedent Pull Summary must format live string raises/lowers on E9 and C6
+  const e9Psg = new PedalSteelGuitar(DEFAULT_E9_COPEDENT, E9_EXCLUSIVITY);
+  const c6Psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT, C6_EXCLUSIVITY);
+
+  const e9P1Pulls = getDynamicCopedentPullSummary('P1', e9Psg);
+  assert.ok(e9P1Pulls && e9P1Pulls.startsWith('Pulls:'), `Expected E9 P1 pull summary, got: ${e9P1Pulls}`);
+  assert.ok(e9P1Pulls!.includes('S5') && e9P1Pulls!.includes('S10'), `E9 P1 should pull S5 and S10: ${e9P1Pulls}`);
+
+  const c6P6Pulls = getDynamicCopedentPullSummary('P6', c6Psg);
+  assert.ok(c6P6Pulls && c6P6Pulls.includes('S6'), `C6 P6 should pull S6: ${c6P6Pulls}`);
+});
+
