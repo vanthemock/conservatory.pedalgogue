@@ -23,11 +23,21 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '2.8.0',
+  version: '2.8.1',
   updatedAt: '2026-11-02',
-  releaseType: 'minor',
-  releaseTitle: 'Universal Right-Click Studio OS Context Menu Across All 10 Regions',
+  releaseType: 'patch',
+  releaseTitle: 'Fretboard Grip Override & Context Spotlight Safety Fix',
   changelog: [
+    {
+      version: '2.8.1',
+      date: '2026-11-02',
+      type: 'patch',
+      title: 'Fretboard Grip Override & Context Spotlight Safety Fix',
+      highlights: [
+        'Fixed TypeError when evaluating effectiveGripOverride.strings.map on Fretboard grip spotlighting and slant checks',
+        'Normalized data-pg-context-payload grip extraction in StudioContextMenu so right-click Spotlight Neck always passes a validated GripCandidate with strings array'
+      ]
+    },
     {
       version: '2.8.0',
       date: '2026-11-02',

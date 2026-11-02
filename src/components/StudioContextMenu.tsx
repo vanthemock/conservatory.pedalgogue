@@ -149,15 +149,32 @@ export function resolveStudioContextTarget(
 ): ResolvedContextTarget | null {
   if (!rawTarget || typeof rawTarget.closest !== 'function') return null;
 
-  const parseGripAttr = (el: Element | null): any => {
+  const parseContextPayload = (el: Element | null): any => {
     if (!el) return null;
-    const raw = el.getAttribute('data-pg-grip-json') || el.getAttribute('data-grip-json');
+    const host =
+      el.hasAttribute('data-pg-context-payload') ||
+      el.hasAttribute('data-pg-grip-json') ||
+      el.hasAttribute('data-grip-json')
+        ? el
+        : el.closest('[data-pg-context-payload], [data-pg-grip-json], [data-grip-json]');
+    if (!host) return null;
+    const raw =
+      host.getAttribute('data-pg-context-payload') ||
+      host.getAttribute('data-pg-grip-json') ||
+      host.getAttribute('data-grip-json');
     if (!raw) return null;
     try {
       return JSON.parse(raw);
     } catch {
       return null;
     }
+  };
+
+  const parseGripAttr = (el: Element | null): any => {
+    const parsed = parseContextPayload(el);
+    if (!parsed) return null;
+    const candidate = parsed.grip && typeof parsed.grip === 'object' ? parsed.grip : parsed;
+    return Array.isArray(candidate?.strings) ? candidate : null;
   };
 
   // =========================================================================
@@ -659,11 +676,25 @@ export function resolveStudioContextTarget(
   ) as HTMLElement | null;
   if (gripStringRowEl) {
     const parentCard = gripStringRowEl.closest('[data-pg-context-type="grip-card"], .grip-card, .vertical-steel-slice') as HTMLElement | null;
+    const ctxPayload = parseContextPayload(parentCard);
+    const gripObj = parseGripAttr(parentCard);
     const rowText = (gripStringRowEl.textContent || '').trim();
     const sMatch = rowText.match(/S(\d+)/);
     const stringIdx = sMatch ? parseInt(sMatch[1], 10) - 1 : 0;
-    const chordName = parentCard?.getAttribute('data-pg-chord-name') || 'Grip Voicing';
-    const fret = Number(parentCard?.getAttribute('data-pg-fret') || 0);
+    const chordName =
+      parentCard?.getAttribute('data-pg-chord-name') ||
+      ctxPayload?.chordName ||
+      gripObj?.chord?.name ||
+      'Grip Voicing';
+    const rawFretAttr = parentCard?.getAttribute('data-pg-fret');
+    const fret =
+      rawFretAttr !== null && rawFretAttr !== undefined
+        ? Number(rawFretAttr)
+        : typeof ctxPayload?.fret === 'number'
+        ? ctxPayload.fret
+        : typeof gripObj?.fret === 'number'
+        ? gripObj.fret
+        : 0;
     return {
       region: 'R3_CHORD_EXPLORER',
       elementCode: '3D',
@@ -672,7 +703,8 @@ export function resolveStudioContextTarget(
       stringIdx,
       fret,
       chordName,
-      gripPayload: parseGripAttr(parentCard)
+      mechLabel: ctxPayload?.mechLabel || gripObj?.mechLabel,
+      gripPayload: gripObj
     };
   }
 
@@ -699,10 +731,22 @@ export function resolveStudioContextTarget(
     '[data-pg-context-type="grip-card"], .grip-card, .vertical-steel-slice'
   ) as HTMLElement | null;
   if (gripCardEl) {
+    const ctxPayload = parseContextPayload(gripCardEl);
+    const gripObj = parseGripAttr(gripCardEl);
     const chordName =
       gripCardEl.getAttribute('data-pg-chord-name') ||
+      ctxPayload?.chordName ||
+      gripObj?.chord?.name ||
       (gripCardEl.querySelector('h4, .font-extrabold')?.textContent || 'Chord Voicing').trim();
-    const fret = Number(gripCardEl.getAttribute('data-pg-fret') || 0);
+    const rawFretAttr = gripCardEl.getAttribute('data-pg-fret');
+    const fret =
+      rawFretAttr !== null
+        ? Number(rawFretAttr)
+        : typeof ctxPayload?.fret === 'number'
+        ? ctxPayload.fret
+        : typeof gripObj?.fret === 'number'
+        ? gripObj.fret
+        : 0;
     return {
       region: activeMode === 'gripanalyzer' ? 'R5_GRIP_LAB' : 'R3_CHORD_EXPLORER',
       elementCode: activeMode === 'gripanalyzer' ? '5B' : '3C',
@@ -710,7 +754,8 @@ export function resolveStudioContextTarget(
       title: `${chordName} · Fret ${fret}`,
       chordName,
       fret,
-      gripPayload: parseGripAttr(gripCardEl)
+      mechLabel: ctxPayload?.mechLabel || gripObj?.mechLabel,
+      gripPayload: gripObj
     };
   }
 
@@ -1634,6 +1679,8 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
     engineRef.current = engine;
     (window as any).pgContextMenuEngine = engine;
 
+    let lastOpenTimestamp = 0;
+
     const handleContextMenu = (e: MouseEvent) => {
       // Shift + Right-Click preserves native browser DevTools Inspect Element
       if (e.shiftKey) return;
@@ -1641,6 +1688,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       if (!schema) return;
       e.preventDefault();
       e.stopPropagation();
+      lastOpenTimestamp = Date.now();
       engine.renderAndOpen(schema, e.clientX, e.clientY);
     };
 
@@ -1651,12 +1699,14 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         const schema = engine.resolveContextSchema(targetEl);
         if (schema) {
           e.preventDefault();
+          lastOpenTimestamp = Date.now();
           engine.renderAndOpen(schema, t.clientX, t.clientY);
         }
       }
     };
 
     const handlePointerDown = (e: PointerEvent) => {
+      if (e.button === 2) return;
       if (
         menuRef.current &&
         menuRef.current.classList.contains('is-open') &&
@@ -1680,7 +1730,9 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       }
     };
 
-    const handleScrollOrResize = () => {
+    const handleScrollOrResize = (e: Event) => {
+      if (Date.now() - lastOpenTimestamp < 250) return;
+      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) return;
       engine.close();
     };
 

@@ -425,6 +425,23 @@ export class SoundEngine {
     }
   }
 
+  private resolveNoteFrequency(n: any, centsOffset = 0): number {
+    if (!n) return 261.63;
+    if (typeof n.getFrequency === 'function') {
+      return n.getFrequency(centsOffset);
+    }
+    const midi = typeof n.num === 'number' ? n.num : typeof n.midi === 'number' ? n.midi : 60;
+    return 440 * Math.pow(2, (midi - 69 + centsOffset / 100) / 12);
+  }
+
+  private resolveNoteNameWithOctave(n: any): string {
+    if (!n) return '';
+    if (typeof n.getNameWithOctave === 'function') {
+      return n.getNameWithOctave();
+    }
+    return String(n.name || n.noteName || '');
+  }
+
   playNote(
     noteObj: NoteLike | null | undefined,
     options: {
@@ -505,11 +522,11 @@ export class SoundEngine {
         : 0;
     const totalCents = centsOffset + jiCents;
 
-    const targetFreq = Math.max(30, Math.min(8000, noteObj.getFrequency(totalCents)));
+    const targetFreq = Math.max(30, Math.min(8000, this.resolveNoteFrequency(noteObj, totalCents)));
     const hasPullSlide = startNote && startNote.num !== noteObj.num;
     const startFreq =
       (this.bendGlissando || activeTimbreId === 'pedal_steel') && this.bendGlissando && hasPullSlide
-        ? Math.max(30, Math.min(8000, startNote.getFrequency(totalCents)))
+        ? Math.max(30, Math.min(8000, this.resolveNoteFrequency(startNote, totalCents)))
         : targetFreq;
 
     const oscMain = this.ctx.createOscillator();
@@ -733,7 +750,7 @@ export class SoundEngine {
 
     if (delay === 0 && this.onLiveNoteCallback) {
       this.onLiveNoteCallback({
-        noteName: noteObj.getNameWithOctave(),
+        noteName: this.resolveNoteNameWithOctave(noteObj),
         freq: targetFreq,
         stringIdx,
         fret

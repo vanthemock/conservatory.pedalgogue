@@ -427,10 +427,18 @@ export const Fretboard: React.FC<FretboardProps> = ({
     }
   }, [psg, numStrings]);
 
-  const effectiveGripOverride: GripCandidate | null =
+  const rawGripOverride: any =
     isSequenceMode
       ? activeGripOverride || progressionSteps?.[selectedProgressionIdx] || null
       : activeGripOverride;
+  const unwrappedGripOverride: any =
+    rawGripOverride && typeof rawGripOverride === 'object' && rawGripOverride.grip
+      ? rawGripOverride.grip
+      : rawGripOverride;
+  const effectiveGripOverride: GripCandidate | null =
+    unwrappedGripOverride && Array.isArray(unwrappedGripOverride.strings)
+      ? (unwrappedGripOverride as GripCandidate)
+      : null;
 
   // Auto-Scroll & Pocket Sync on External Selection (Grip cards, Scale pockets, Progression steps, Fret nudges)
   React.useEffect(() => {
@@ -908,7 +916,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
         const targetFretForStr = effectiveGripOverride.stringFrets
           ? effectiveGripOverride.stringFrets[s]
           : effectiveGripOverride.fret;
-        if (targetFretForStr === f && effectiveGripOverride.strings[s]) {
+        if (targetFretForStr === f && effectiveGripOverride.strings?.[s]) {
           role = effectiveGripOverride.strings[s] || 0;
           isBassAnchor = effectiveGripOverride.bassStringIdx === s;
         }
@@ -935,7 +943,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
           ? effectiveGripOverride.stringFrets[s]
           : effectiveGripOverride.fret;
         if (targetFretForStr === f) {
-          role = effectiveGripOverride.strings[s] || 0;
+          role = effectiveGripOverride.strings?.[s] || 0;
           isBassAnchor = effectiveGripOverride.bassStringIdx === s;
         }
       }
@@ -964,7 +972,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
       const targetFretForStr = effectiveGripOverride.stringFrets
         ? effectiveGripOverride.stringFrets[s]
         : effectiveGripOverride.fret;
-      if (targetFretForStr === f && effectiveGripOverride.strings[s]) {
+      if (targetFretForStr === f && effectiveGripOverride.strings?.[s]) {
         role = effectiveGripOverride.strings[s] || 0;
         isBassAnchor = effectiveGripOverride.bassStringIdx === s;
         isActiveGripSpotlight = true;
@@ -1120,7 +1128,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   type="button"
                   onClick={onClearGrip}
                   data-testid="fretboard-active-grip-spotlight-pill"
-                  data-tooltip={`Spotlighted Grip: ${effectiveGripOverride.chord?.name || musicalObject?.name || 'Voicing'} (Fret ${effectiveGripOverride.fret} · ${effectiveGripOverride.mechLabel || 'Open'} · S${effectiveGripOverride.strings.map((r, idx) => (r ? idx + 1 : null)).filter(Boolean).join('·')}) — Click to restore all tones across the full neck`}
+                  data-tooltip={`Spotlighted Grip: ${effectiveGripOverride.chord?.name || musicalObject?.name || 'Voicing'} (Fret ${effectiveGripOverride.fret} · ${effectiveGripOverride.mechLabel || 'Open'} · S${(effectiveGripOverride.strings || []).map((r, idx) => (r ? idx + 1 : null)).filter(Boolean).join('·')}) — Click to restore all tones across the full neck`}
                   title={`Spotlighted Grip: ${effectiveGripOverride.chord?.name || musicalObject?.name || 'Voicing'} (Fret ${effectiveGripOverride.fret} · ${effectiveGripOverride.mechLabel || 'Open'}) — Click to show full neck`}
                   className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/70 text-amber-300 font-mono text-[11px] font-extrabold transition-colors cursor-pointer"
                 >
@@ -2505,8 +2513,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
                               selectedScalePathStepIdx === null
                                 ? total - 1
                                 : (selectedScalePathStepIdx - 1 + total) % total;
+                            const nextSt = bhPathwayData.steps[nextIdx];
                             setSelectedScalePathStepIdx(nextIdx);
-                            onSelectGrip?.(bhPathwayData.steps[nextIdx].gripCandidate);
+                            if (nextSt) {
+                              onSelectGrip?.(nextSt.gripCandidate || buildGripFromHarmStep(nextSt));
+                            }
                           }}
                           className="px-1.5 py-0.5 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
                           title="Previous chord step"
@@ -2522,8 +2533,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
                               selectedScalePathStepIdx === null
                                 ? 0
                                 : (selectedScalePathStepIdx + 1) % total;
+                            const nextSt = bhPathwayData.steps[nextIdx];
                             setSelectedScalePathStepIdx(nextIdx);
-                            onSelectGrip?.(bhPathwayData.steps[nextIdx].gripCandidate);
+                            if (nextSt) {
+                              onSelectGrip?.(nextSt.gripCandidate || buildGripFromHarmStep(nextSt));
+                            }
                           }}
                           className="px-1.5 py-0.5 border-l border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
                           title="Next chord step"
@@ -2545,7 +2559,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             data-testid={`fb-bh-step-pill-${idx}`}
                             onClick={() => {
                               setSelectedScalePathStepIdx(idx);
-                              onSelectGrip?.(st.gripCandidate);
+                              onSelectGrip?.(st.gripCandidate || buildGripFromHarmStep(st));
                             }}
                             title={`Step ${st.stepNum}: ${st.chordSymbol} (${st.inversionLabel}) @ Fret ${st.fret} (${st.mechLabel})${
                               isSameFretPivot ? ' · Stationary Same-Fret Pivot (⚓)' : ''
@@ -3091,12 +3105,12 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           ? 'marker-border'
                           : 'fret-wire';
                       const isSlantCell =
-                        activeGripOverride?.isSlant &&
-                        activeGripOverride.stringFrets &&
-                        activeGripOverride.stringFrets[s] === f &&
-                        activeGripOverride.strings[s];
+                        effectiveGripOverride?.isSlant &&
+                        effectiveGripOverride.stringFrets &&
+                        effectiveGripOverride.stringFrets[s] === f &&
+                        effectiveGripOverride.strings?.[s];
                       const isPocketCol = activeMode === 'scale' && highlightedPocketFrets.includes(f);
-                      const isColHi = !activeGripOverride?.isSlant && f === highlightedFret;
+                      const isColHi = !effectiveGripOverride?.isSlant && f === highlightedFret;
                       const isPluckedNow = pluckedCellKey === `${s}:${f}`;
 
                       const cellD = psg.getNoteAt(s, f);

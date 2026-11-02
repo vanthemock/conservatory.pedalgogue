@@ -2359,13 +2359,15 @@ export default function App() {
             onFourStrEngineChange={setFourStrEngine}
             onScaleSpotlightRolesChange={setScaleSpotlightRoles}
             onSelectGrip={g => {
+              const validGrip = (g as any)?.grip ? (g as any).grip : g;
+              if (!validGrip || !Array.isArray(validGrip.strings)) return;
               const act: Record<string, boolean> = {};
-              (g.mechList || []).forEach(m => { act[m] = true; });
+              (validGrip.mechList || []).forEach((m: string) => { act[m] = true; });
               psg.applyActuatedState(act);
-              setHighlightedFret(g.fret);
+              setHighlightedFret(validGrip.fret);
               setHighlightedPocketFrets([]);
-              setActiveGripOverride(g);
-              soundEngine.strumGrip(g.notesData || psg.getNotesAt(g.fret), g.strings);
+              setActiveGripOverride(validGrip);
+              soundEngine.strumGrip(validGrip.notesData || psg.getNotesAt(validGrip.fret), validGrip.strings);
               setPsg(psg.getCopy());
             }}
             onStampGripToTab={handleStampGripToTab}
@@ -2467,13 +2469,15 @@ export default function App() {
                     }
                   }}
                   onSelectGrip={g => {
+                    const validGrip = (g as any)?.grip ? (g as any).grip : g;
+                    if (!validGrip || !Array.isArray(validGrip.strings)) return;
                     const act: Record<string, boolean> = {};
-                    (g.mechList || []).forEach(m => { act[m] = true; });
+                    (validGrip.mechList || []).forEach((m: string) => { act[m] = true; });
                     psg.applyActuatedState(act);
-                    setHighlightedFret(g.fret);
+                    setHighlightedFret(validGrip.fret);
                     setHighlightedPocketFrets([]);
-                    setActiveGripOverride(g);
-                    soundEngine.strumGrip(g.notesData || psg.getNotesAt(g.fret), g.strings);
+                    setActiveGripOverride(validGrip);
+                    soundEngine.strumGrip(validGrip.notesData || psg.getNotesAt(validGrip.fret), validGrip.strings);
                     setPsg(psg.getCopy());
                   }}
                   onSelectScalePocket={(fret, validFrets, mechList, scaleObj) => {
@@ -3333,14 +3337,20 @@ export default function App() {
             return;
           }
           if (actionId === 'spotlight_grip_on_neck') {
-            if (target.grip) {
-              setActiveGripOverride(target.grip);
-              if (typeof target.grip.fret === 'number') setHighlightedFret(target.grip.fret);
+            const rawGrip = target.grip?.grip ? target.grip.grip : target.grip;
+            const validGrip = rawGrip && Array.isArray(rawGrip.strings) ? rawGrip : null;
+            if (validGrip) {
+              const act: Record<string, boolean> = {};
+              (validGrip.mechList || []).forEach((m: string) => { act[m] = true; });
+              psg.applyActuatedState(act);
+              setActiveGripOverride(validGrip);
+              if (typeof validGrip.fret === 'number') setHighlightedFret(validGrip.fret);
+              setPsg(psg.getCopy());
             } else if (typeof target.fret === 'number') {
               setHighlightedFret(target.fret);
             }
             setIsFretboardCollapsed(false);
-            handleStrumActive(target.fret ?? highlightedFret, target.grip || null);
+            handleStrumActive(validGrip?.fret ?? target.fret ?? highlightedFret, validGrip);
             showStudioToast('Spotlighted voicing on Fingerboard', { icon: '🎯', duration: 1800 });
             return;
           }
