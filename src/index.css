@@ -1738,3 +1738,49 @@ body.is-stand-fullscreen #lapSteelSlantStrip {
   display: none !important;
 }
 
+/* 2D Focal-Point Fretboard Map Zoom & Semantic De-Truncation */
+#fretboardScrollContainer {
+  --fb-zoom-x: 1;
+  --fb-zoom-y: 1;
+}
+
+#fretboardTable[data-zoom-tier="2"] .fret-cell {
+  padding-top: calc(0.28rem * var(--fb-zoom-y, 1.25));
+  padding-bottom: calc(0.28rem * var(--fb-zoom-y, 1.25));
+}
+
+#fretboardTable[data-zoom-tier="2"] .note-pill {
+  max-width: none !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  font-size: 11px !important;
+}
+
+#fretboardTable[data-zoom-tier="3"] .fret-cell {
+  padding-top: calc(0.38rem * var(--fb-zoom-y, 1.5));
+  padding-bottom: calc(0.38rem * var(--fb-zoom-y, 1.5));
+}
+
+#fretboardTable[data-zoom-tier="3"] .note-pill {
+  max-width: none !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  font-size: 12px !important;
+  padding-left: 7px !important;
+  padding-right: 7px !important;
+}
+
+/* Zero-Shift Pinned Trainer Deck */
+#trainerPromptAndFeedbackBar {
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#trainerPinnedAnswerDeck {
+  min-height: 220px;
+}
+
+

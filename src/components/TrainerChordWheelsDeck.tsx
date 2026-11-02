@@ -87,9 +87,9 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
   onSubmitChordAnswer,
   onStrumGrip
 }) => {
-  const [selectedRoot, setSelectedRoot] = React.useState<string>('C');
-  const [selectedQuality, setSelectedQuality] = React.useState<string>('Maj');
-  const [textValue, setTextValue] = React.useState<string>('C Maj');
+  const [selectedRoot, setSelectedRoot] = React.useState<string | null>(bassRootNote || null);
+  const [selectedQuality, setSelectedQuality] = React.useState<string | null>(null);
+  const [textValue, setTextValue] = React.useState<string>('');
   const [includeExtBasicTriads, setIncludeExtBasicTriads] = React.useState<boolean>(true);
 
   const qualities = React.useMemo<CustomQualityWheelItem[]>(
@@ -111,29 +111,33 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
     [qualities]
   );
 
-  // Reset default selection when question changes or when bassRootNote is provided
+  // Reset to blank selection when a new question arrives (P3.3)
   React.useEffect(() => {
     if (!isAnswered) {
-      const initRoot = bassRootNote || 'C';
-      const initQual = qualities[0]?.id || 'Maj';
-      setSelectedRoot(initRoot);
-      setSelectedQuality(initQual);
-      setTextValue(formatSymbol(initRoot, initQual));
+      setSelectedRoot(bassRootNote || null);
+      setSelectedQuality(null);
+      setTextValue('');
     }
-  }, [isAnswered, bassRootNote, correctAnswerSymbol, qualities, formatSymbol]);
+  }, [isAnswered, bassRootNote, correctAnswerSymbol]);
 
   const handleSelectRootWedge = (root: string) => {
     if (isAnswered) return;
     setSelectedRoot(root);
-    const nextSym = formatSymbol(root, selectedQuality);
-    setTextValue(nextSym);
+    if (selectedQuality) {
+      setTextValue(formatSymbol(root, selectedQuality));
+    } else {
+      setTextValue(root);
+    }
   };
 
   const handleSelectQualityWedge = (qual: string) => {
     if (isAnswered) return;
     setSelectedQuality(qual);
-    const nextSym = formatSymbol(selectedRoot, qual);
-    setTextValue(nextSym);
+    const activeRoot = selectedRoot || bassRootNote;
+    if (activeRoot) {
+      if (!selectedRoot && bassRootNote) setSelectedRoot(bassRootNote);
+      setTextValue(formatSymbol(activeRoot, qual));
+    }
   };
 
   const handleTextChange = (raw: string) => {
@@ -144,7 +148,6 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
       setSelectedQuality(parsed.quality);
       return;
     }
-    // Also check if typed input matches `<Root> <customQuality>`
     const m = raw.trim().match(/^([A-Ga-g][#♯b♭]?)\s*(.+)$/);
     if (m) {
       const rPart = m[1].replace('♯', '#').replace('♭', 'b');
@@ -163,11 +166,19 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
     }
   };
 
+  const canSubmit = Boolean(
+    !isAnswered &&
+      ((selectedRoot && selectedQuality) || textValue.trim().length >= 2)
+  );
+
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (isAnswered) return;
-    const candidate = textValue.trim() || formatSymbol(selectedRoot, selectedQuality);
-    onSubmitChordAnswer(candidate, selectedQuality, selectedRoot);
+    if (isAnswered || !canSubmit) return;
+    const candidate =
+      selectedRoot && selectedQuality
+        ? formatSymbol(selectedRoot, selectedQuality)
+        : textValue.trim();
+    onSubmitChordAnswer(candidate, selectedQuality || undefined, selectedRoot || undefined);
   };
 
   const cx = 110;
@@ -179,8 +190,14 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
   const qualityCount = qualities.length;
   const qualitySweepDeg = 360 / Math.max(1, qualityCount);
 
-  const activeCombinedSymbol = formatSymbol(selectedRoot, selectedQuality);
+  const activeCombinedSymbol =
+    selectedRoot && selectedQuality
+      ? formatSymbol(selectedRoot, selectedQuality)
+      : selectedRoot
+      ? `${selectedRoot} …`
+      : 'Select';
   const primaryCorrectParsed = parseTrainerChordSymbol(correctAnswerSymbol);
+  const secondaryIdentities = acceptedIdentities.slice(1);
 
   return (
     <div
@@ -207,7 +224,7 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
             disabled={isAnswered}
             value={textValue}
             onChange={e => handleTextChange(e.target.value)}
-            placeholder="Type chord (e.g. FMaj9, Cm7, G7#9) & press Enter"
+            placeholder="Select Root & Quality below or type chord (e.g. FMaj9, Cm7)"
             className="flex-1 min-w-[150px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-sky-400 focus:outline-none text-sm font-bold text-white"
           />
         </div>
@@ -252,7 +269,7 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
 
           <button
             type="submit"
-            disabled={isAnswered}
+            disabled={isAnswered || !canSubmit}
             data-testid="trainer-submit-chord-btn"
             data-tooltip="Submit chord answer (Shortcut: Enter)"
             className={`min-h-[42px] min-w-[42px] touch-manipulation inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg font-extrabold text-xs shadow transition-colors ${
@@ -260,11 +277,17 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
                 ? isCorrect
                   ? 'bg-emerald-600 text-white cursor-default'
                   : 'bg-rose-700 text-white cursor-default'
-                : 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
+                : canSubmit
+                ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
+                : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-60'
             }`}
           >
             <Check className="w-3.5 h-3.5" />
-            <span>Submit: {textValue.trim() || activeCombinedSymbol}</span>
+            <span>
+              {canSubmit
+                ? `Submit: ${selectedRoot && selectedQuality ? activeCombinedSymbol : textValue.trim()}`
+                : 'Select Root & Quality'}
+            </span>
           </button>
         </div>
       </form>
@@ -294,10 +317,11 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
               const labelPos = polarPoint(cx, cy, labelR, item.angleDeg);
 
               const isSelected = selectedRoot === item.root;
+              // Canonical-First Highlighting (P3.5): only highlight the primary canonical root on wheel reveal
               const isCorrectRoot =
                 isAnswered &&
                 (primaryCorrectParsed?.rootPc === item.pitchClass ||
-                  acceptedIdentities.some(id => id.rootPc === item.pitchClass) ||
+                  acceptedIdentities[0]?.rootPc === item.pitchClass ||
                   (bassRootNote ? Note.pitchClassFromName(bassRootNote) === item.pitchClass : false));
 
               const fill = isCorrectRoot
@@ -369,13 +393,13 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
               x={cx}
               y={cy + 9}
               textAnchor="middle"
-              fontSize="15"
+              fontSize={selectedRoot ? '15' : '9.5'}
               fontFamily="monospace"
               fontWeight="900"
-              fill="#38bdf8"
+              fill={selectedRoot ? '#38bdf8' : '#64748b'}
               data-testid="wheel-root-hub-readout"
             >
-              {selectedRoot}
+              {selectedRoot || 'Select'}
             </text>
           </svg>
         </div>
@@ -404,10 +428,11 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
               const labelPos = polarPoint(cx, cy, labelR, centerDeg);
 
               const isSelected = selectedQuality === qItem.id;
+              // Canonical-First Highlighting (P3.5): only highlight the primary canonical quality on wheel reveal
               const isCorrectQual =
                 isAnswered &&
                 (primaryCorrectParsed?.quality === qItem.id ||
-                  acceptedIdentities.some(id => id.quality === qItem.id) ||
+                  acceptedIdentities[0]?.quality === qItem.id ||
                   correctAnswerSymbol === qItem.id ||
                   correctAnswerSymbol === qItem.displaySuffix ||
                   correctAnswerSymbol.endsWith(` ${qItem.displaySuffix}`));
@@ -481,10 +506,10 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
               x={cx}
               y={cy + 9}
               textAnchor="middle"
-              fontSize="12.5"
+              fontSize={selectedQuality ? '12.5' : '9.5'}
               fontFamily="monospace"
               fontWeight="900"
-              fill="#fbbf24"
+              fill={selectedQuality ? '#fbbf24' : '#64748b'}
               data-testid="wheel-quality-hub-readout"
             >
               {activeCombinedSymbol}
@@ -492,6 +517,17 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
           </svg>
         </div>
       </div>
+
+      {/* Secondary Enharmonic / Dual Identity Footnote Pill at 45% Opacity (P3.5) */}
+      {isAnswered && secondaryIdentities.length > 0 && (
+        <div
+          data-testid="trainer-chord-enharmonic-footnote"
+          className="px-2.5 py-1 rounded-lg bg-slate-950 border border-dashed border-slate-600 text-[11px] font-mono text-slate-300 opacity-45"
+        >
+          Also enharmonic / dual identity:{' '}
+          {secondaryIdentities.map(id => id.displaySymbol).join(' · ')}
+        </div>
+      )}
     </div>
   );
 };

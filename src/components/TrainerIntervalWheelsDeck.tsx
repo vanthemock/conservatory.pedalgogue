@@ -15,6 +15,7 @@ import {
 interface TrainerIntervalWheelsDeckProps {
   difficulty: TrainerIntervalDifficultyLevel;
   bandChordSymbol?: string | null;
+  isChordRoleContext?: boolean;
   nodeA?: {
     stringIdx: number;
     fret: number;
@@ -88,6 +89,7 @@ const PERFECT_FAMILY_TYPES: TrainerIntervalTypeId[] = ['1', '4', '5', '8', '11',
 export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps> = ({
   difficulty,
   bandChordSymbol,
+  isChordRoleContext,
   nodeA,
   nodeB,
   isAnswered,
@@ -97,24 +99,32 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
   onSubmitIntervalAnswer,
   onAuditionDyad
 }) => {
-  const [selectedType, setSelectedType] = React.useState<TrainerIntervalTypeId>('3');
-  const [selectedQuality, setSelectedQuality] = React.useState<TrainerIntervalQualityId>('M');
-  const [textValue, setTextValue] = React.useState<string>(formatTrainerIntervalSymbol('3', 'M'));
+  const [selectedType, setSelectedType] = React.useState<TrainerIntervalTypeId | null>(null);
+  const [selectedQuality, setSelectedQuality] = React.useState<TrainerIntervalQualityId | null>(null);
+  const [textValue, setTextValue] = React.useState<string>('');
   const [showCompoundWedges, setShowCompoundWedges] = React.useState<boolean>(false);
 
-  const typeWheelItems = React.useMemo(
-    () => (showCompoundWedges ? COMPOUND_INTERVAL_TYPE_WHEEL_ITEMS : INTERVAL_TYPE_WHEEL_ITEMS),
-    [showCompoundWedges]
-  );
+  const useRootLabel = Boolean(isChordRoleContext || bandChordSymbol);
 
-  // Reset default selection when question changes
+  const typeWheelItems = React.useMemo(() => {
+    const rawItems = showCompoundWedges ? COMPOUND_INTERVAL_TYPE_WHEEL_ITEMS : INTERVAL_TYPE_WHEEL_ITEMS;
+    return rawItems.map(item =>
+      item.id === '1'
+        ? {
+            ...item,
+            wheelLabel: useRootLabel ? 'Root' : 'Unison',
+            fullLabel: useRootLabel ? 'Root' : 'Unison'
+          }
+        : item
+    );
+  }, [showCompoundWedges, useRootLabel]);
+
+  // Reset to blank selection when a new question arrives (P3.3)
   React.useEffect(() => {
     if (!isAnswered) {
-      const initType: TrainerIntervalTypeId = '3';
-      const initQual: TrainerIntervalQualityId = 'M';
-      setSelectedType(initType);
-      setSelectedQuality(initQual);
-      setTextValue(formatTrainerIntervalSymbol(initType, initQual));
+      setSelectedType(null);
+      setSelectedQuality(null);
+      setTextValue('');
     }
   }, [isAnswered, correctAnswerSymbol]);
 
@@ -122,11 +132,13 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
     if (isAnswered) return;
     setSelectedType(nextType);
 
-    // Smart quality assist: if switching between Perfect-family (1,4,5,8) and Imperfect-family (2,3,6,7),
-    // auto-snap Major/Minor <-> Perfect while preserving Diminished/Augmented if selected
     let nextQual = selectedQuality;
     const isNextPerfectFamily = PERFECT_FAMILY_TYPES.includes(nextType);
-    if (isNextPerfectFamily && (selectedQuality === 'M' || selectedQuality === 'm')) {
+    // If Root/Unison ('1') or Octave ('8') is clicked while quality is unset, auto-pair 'P' so 1-click Root/Octave is ready
+    if ((nextType === '1' || nextType === '8') && !nextQual) {
+      nextQual = 'P';
+      setSelectedQuality('P');
+    } else if (isNextPerfectFamily && (selectedQuality === 'M' || selectedQuality === 'm')) {
       nextQual = 'P';
       setSelectedQuality('P');
     } else if (!isNextPerfectFamily && selectedQuality === 'P') {
@@ -134,15 +146,17 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
       setSelectedQuality('M');
     }
 
-    const nextSym = formatTrainerIntervalSymbol(nextType, nextQual);
-    setTextValue(nextSym);
+    if (nextQual) {
+      setTextValue(formatTrainerIntervalSymbol(nextType, nextQual));
+    }
   };
 
   const handleSelectQualityWedge = (nextQual: TrainerIntervalQualityId) => {
     if (isAnswered) return;
     setSelectedQuality(nextQual);
-    const nextSym = formatTrainerIntervalSymbol(selectedType, nextQual);
-    setTextValue(nextSym);
+    if (selectedType) {
+      setTextValue(formatTrainerIntervalSymbol(selectedType, nextQual));
+    }
   };
 
   const handleTextChange = (raw: string) => {
@@ -154,10 +168,18 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
     }
   };
 
+  const canSubmit = Boolean(
+    !isAnswered &&
+      ((selectedType && selectedQuality) || parseTrainerIntervalSymbol(textValue) !== null)
+  );
+
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (isAnswered) return;
-    const candidate = textValue.trim() || formatTrainerIntervalSymbol(selectedType, selectedQuality);
+    if (isAnswered || !canSubmit) return;
+    const candidate =
+      selectedType && selectedQuality
+        ? formatTrainerIntervalSymbol(selectedType, selectedQuality)
+        : textValue.trim();
     if (typeof onSubmitIntervalAnswer === 'function') {
       onSubmitIntervalAnswer(candidate);
     }
@@ -175,8 +197,13 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
   const qualityCount = INTERVAL_QUALITY_WHEEL_ITEMS.length;
   const qualitySweepDeg = 360 / Math.max(1, qualityCount);
 
-  const activeCombinedSymbol = formatTrainerIntervalSymbol(selectedType, selectedQuality);
-  const primaryCorrectParsed = parseTrainerIntervalSymbol(correctAnswerSymbol);
+  const activeCombinedSymbol =
+    selectedType && selectedQuality
+      ? formatTrainerIntervalSymbol(selectedType, selectedQuality)
+      : 'Select Interval & Quality';
+  const primaryCorrectParsed =
+    acceptedIdentities[0] || parseTrainerIntervalSymbol(correctAnswerSymbol);
+  const secondaryEnharmonicIdentities = acceptedIdentities.slice(1);
 
   return (
     <div
@@ -203,7 +230,7 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
             disabled={isAnswered}
             value={textValue}
             onChange={e => handleTextChange(e.target.value)}
-            placeholder="Type interval (e.g. M3, Perfect 5th, m7, d5, Octave) & press Enter"
+            placeholder="Select Type & Quality below or type (e.g. M3, P5, m7, Root)"
             className="flex-1 min-w-[150px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-sky-400 focus:outline-none text-sm font-bold text-white"
           />
         </div>
@@ -223,8 +250,8 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
               data-testid="trainer-interval-nodes-badge"
               className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-sky-300 font-bold text-[11px]"
             >
-              📍 S{nodeA.stringIdx + 1}@F{nodeA.fret}
-              {isAnswered ? ` (${nodeA.noteName})` : ''} ↔ S{nodeB.stringIdx + 1}@F{nodeB.fret}
+              📍 S{nodeA.stringIdx + 1}@Fret {nodeA.fret}
+              {isAnswered ? ` (${nodeA.noteName})` : ''} ↔ S{nodeB.stringIdx + 1}@Fret {nodeB.fret}
               {isAnswered ? ` (${nodeB.noteName})` : ''}
             </span>
           )}
@@ -239,7 +266,7 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
                   ? 'bg-sky-950/70 border-sky-500/50 text-sky-200'
                   : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
               }`}
-              title="Toggle between Simple 8-Wedge Wheel (Unison–Octave) and Compound 15-Wedge Wheel (Unison–15th). Both simple and compound equivalents are accepted!"
+              title="Toggle between Simple 8-Wedge Wheel and Compound 15-Wedge Wheel"
             >
               {showCompoundWedges ? '15 Wedges (1st–15th)' : '8 Wedges (1st–Octave)'}
             </button>
@@ -260,7 +287,7 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
 
           <button
             type="submit"
-            disabled={isAnswered}
+            disabled={isAnswered || !canSubmit}
             data-testid="trainer-submit-interval-btn"
             data-tooltip="Submit interval answer (Shortcut: Enter)"
             className={`min-h-[42px] min-w-[42px] touch-manipulation inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg font-extrabold text-xs shadow transition-colors ${
@@ -268,24 +295,30 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
                 ? isCorrect
                   ? 'bg-emerald-600 text-white cursor-default'
                   : 'bg-rose-700 text-white cursor-default'
-                : 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
+                : canSubmit
+                ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
+                : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-60'
             }`}
           >
             <Check className="w-3.5 h-3.5" />
-            <span>Submit: {textValue.trim() || activeCombinedSymbol}</span>
+            <span>
+              {canSubmit
+                ? `Submit: ${selectedType && selectedQuality ? activeCombinedSymbol : textValue.trim()}`
+                : 'Select Type & Quality'}
+            </span>
           </button>
         </div>
       </form>
 
       {/* Dual SVG Selector Wheels: Wheel 1 (Interval Type) + Wheel 2 (Interval Quality) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {/* WHEEL 1: INTERVAL TYPE WHEEL (Unison, 2nd, 3rd, 4th, 5th, 6th, 7th, Octave...) */}
+        {/* WHEEL 1: INTERVAL TYPE WHEEL (Root/Unison, 2nd, 3rd, 4th, 5th, 6th, 7th, Octave...) */}
         <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center">
           <div className="w-full flex items-center justify-between text-[11px] font-mono text-slate-400 mb-1">
             <span className="font-bold uppercase text-sky-400">
               Wheel 1: Interval Type ({typeCount} Wedges)
             </span>
-            <span>Unison @ 12:00 · Ascending ↻</span>
+            <span>{useRootLabel ? 'Root' : 'Unison'} @ 12:00 · Ascending ↻</span>
           </div>
 
           <svg
@@ -303,10 +336,9 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
               const labelPos = polarPoint(cx, cy, labelR, centerDeg);
 
               const isSelected = selectedType === item.id;
+              // Canonical-First Highlighting (P3.5): highlight ONLY the primary canonical interval type on reveal
               const isCorrectType =
-                isAnswered &&
-                (primaryCorrectParsed?.typeId === item.id ||
-                  acceptedIdentities.some(id => id.typeId === item.id));
+                isAnswered && primaryCorrectParsed?.typeId === item.id;
 
               const fill = isCorrectType
                 ? '#059669'
@@ -377,13 +409,15 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
               x={cx}
               y={cy + 9}
               textAnchor="middle"
-              fontSize="13.5"
+              fontSize={selectedType ? '13.5' : '9.5'}
               fontFamily="monospace"
               fontWeight="900"
-              fill="#38bdf8"
+              fill={selectedType ? '#38bdf8' : '#64748b'}
               data-testid="wheel-interval-type-hub-readout"
             >
-              {typeWheelItems.find(t => t.id === selectedType)?.wheelLabel || selectedType}
+              {selectedType
+                ? typeWheelItems.find(t => t.id === selectedType)?.wheelLabel || selectedType
+                : 'Select'}
             </text>
           </svg>
         </div>
@@ -412,10 +446,9 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
               const labelPos = polarPoint(cx, cy, labelR, centerDeg);
 
               const isSelected = selectedQuality === qItem.id;
+              // Canonical-First Highlighting (P3.5): highlight ONLY the primary canonical quality on reveal
               const isCorrectQual =
-                isAnswered &&
-                (primaryCorrectParsed?.qualityId === qItem.id ||
-                  acceptedIdentities.some(id => id.qualityId === qItem.id));
+                isAnswered && primaryCorrectParsed?.qualityId === qItem.id;
 
               const fill = isCorrectQual
                 ? '#059669'
@@ -486,17 +519,30 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
               x={cx}
               y={cy + 9}
               textAnchor="middle"
-              fontSize="13.5"
+              fontSize={selectedQuality && selectedType ? '13.5' : '9.5'}
               fontFamily="monospace"
               fontWeight="900"
-              fill="#fbbf24"
+              fill={selectedQuality ? '#fbbf24' : '#64748b'}
               data-testid="wheel-interval-quality-hub-readout"
             >
-              { `${selectedQuality}${selectedType}` }
+              {selectedQuality && selectedType
+                ? `${selectedQuality}${selectedType}`
+                : selectedQuality || 'Select'}
             </text>
           </svg>
         </div>
       </div>
+
+      {/* Rare Enharmonic Footnote Pill at 45% Opacity (P3.5) */}
+      {isAnswered && secondaryEnharmonicIdentities.length > 0 && (
+        <div
+          data-testid="trainer-interval-enharmonic-footnote"
+          className="px-2.5 py-1 rounded-lg bg-slate-950 border border-dashed border-slate-600 text-[11px] font-mono text-slate-300 opacity-45"
+        >
+          Also enharmonic to:{' '}
+          {secondaryEnharmonicIdentities.map(id => id.displayName).join(' · ')}
+        </div>
+      )}
     </div>
   );
 };

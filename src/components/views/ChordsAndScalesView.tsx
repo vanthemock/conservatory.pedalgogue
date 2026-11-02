@@ -774,7 +774,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                             <span className="text-white font-extrabold">{st.chordSymbol.split(' ')[0]}</span>
                           </div>
                           <div className="text-[9.5px] text-amber-300 mt-0.5">
-                            F{st.fret} · {st.mechLabel}
+                            Fret {st.fret} · {st.mechLabel}
                           </div>
                         </div>
                       );
@@ -1710,7 +1710,11 @@ const GripCard: React.FC<{
   const chordTitle = customTitle || (targetChord ? targetChord.name : '');
   const cardNns = targetChord
     ? chordSlotToNnsItem(
-        { root: targetChord.rootName, type: targetChord.type, bass: targetChord.bassFilter || 'any' },
+        {
+          root: targetChord.rootName,
+          type: targetChord.typeName || targetChord.type || 'M',
+          bass: targetChord.bassSpec || targetChord.bassFilter || 'any'
+        },
         songKeyCenter || 'C'
       )
     : null;
@@ -1859,7 +1863,7 @@ const GripCard: React.FC<{
                     className="flex-1 text-center font-bold text-slate-300 py-0.5"
                     title={`Fret ${f}${fSuit ? ` (${fSuit.name} Inlay)` : ''}`}
                   >
-                    F{f}{fSuit ? <span className={`ml-0.5 ${fSuit.color}`}>{markerStyle === 'dots' ? fSuit.dotSymbol : fSuit.symbol}</span> : null}
+                    Fr {f}{fSuit ? <span className={`ml-0.5 ${fSuit.color}`}>{markerStyle === 'dots' ? fSuit.dotSymbol : fSuit.symbol}</span> : null}
                   </div>
                 );
               })}
@@ -1982,7 +1986,7 @@ const GripCard: React.FC<{
             {activeVoices.length}v · Bass S{(grip.bassStringIdx ?? 0) + 1}
           </span>
           <span className="text-[9px] text-slate-500 truncate">
-            F{grip.fret}
+            Fret {grip.fret}
           </span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-1 w-full">
@@ -2203,12 +2207,12 @@ const HarmonizedPathwayStaff: React.FC<{
                     }`}
                     title={
                       st.isSwappedPivot
-                        ? `Swapped to Stationary Pivot @ F${st.fret}(${st.mechLabel}) — Click to revert to F${st.originalFret}(${st.originalMechLabel})`
+                        ? `Swapped to Stationary Pivot @ Fret ${st.fret}(${st.mechLabel}) — Click to revert to Fret ${st.originalFret}(${st.originalMechLabel})`
                         : `Click to swap this step in place to Stationary Pedal Pivot: ${st.altPivotText}`
                     }
                   >
                     {st.isSwappedPivot
-                      ? `✓ Pivot F${st.fret}(${st.mechLabel})`
+                      ? `✓ Pivot Fr ${st.fret}(${st.mechLabel})`
                       : st.altPivotText}
                   </button>
                 )}

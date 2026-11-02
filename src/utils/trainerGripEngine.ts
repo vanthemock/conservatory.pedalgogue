@@ -843,7 +843,7 @@ export function generateGripChordIdCandidates(params: {
               upperStructureName: null,
               acceptedIdentities: accepted,
               grip,
-              prompt: `Name Grip: F${fret} (${mechLabel}) · S${strLabel}`,
+              prompt: `Name Grip: Fret ${fret} (${mechLabel}) · S${strLabel}`,
               explanation: `Strings ${strLabel} at Fret ${fret} (${mechLabel}) on ${currentNeck.toUpperCase()} voice ${noteNamesSummary} → ${formatTrainerChordSymbol(
                 rootEntry.root,
                 qualSpec.id
@@ -975,7 +975,7 @@ export function generateGripChordIdCandidates(params: {
                   }
                 ],
                 grip,
-                prompt: `Implied Chord: F${fret} (${mechLabel}) · S${strLabel} / ${bassRootNote}`,
+                prompt: `Implied Chord: Fret ${fret} (${mechLabel}) · S${strLabel} / ${bassRootNote}`,
                 explanation: `Playing a rootless ${upperName} grip on Strings ${strLabel} (${noteNamesSummary}) over a ${bassRootNote} Bass Player Root creates ${targetSymbol}.`
               });
             }
@@ -1188,7 +1188,7 @@ export function generateViableSameFretPivotCandidates(params: {
           targetChordName: targetMatch.displayName,
           startingGrip,
           targetGrip,
-          prompt: `Pivot ${startMatch.displayName} → ${targetMatch.displayName} · F${fret} (S${strLabel})`,
+          prompt: `Pivot ${startMatch.displayName} → ${targetMatch.displayName} · Fret ${fret} (S${strLabel})`,
           explanation: `At Fret ${fret} on Strings ${strLabel}, engaging ${cleanMech} pivots the ${strSet.length}-string ${startMatch.displayName} grip into ${targetMatch.displayName}.`,
           options: pivotOptionPool
         });
@@ -2101,8 +2101,8 @@ export function generateNameThatIntervalCandidates(params: {
                 bandChordQuality: null,
                 prompt: `Name Interval: ${
                   fretA === fretB
-                    ? `S${sA + 1}·${sB + 1}@F${fretA}`
-                    : `S${sA + 1}@F${fretA}·S${sB + 1}@F${fretB}`
+                    ? `S${sA + 1}·${sB + 1} @ Fret ${fretA}`
+                    : `S${sA + 1}@Fr ${fretA} · S${sB + 1}@Fr ${fretB}`
                 } (${mechLabel})`,
                 explanation: `On ${currentNeck.toUpperCase()} (${mechLabel}), String ${lowerNode.stringIdx + 1}@Fret ${lowerNode.fret} (${lowerNode.noteNameWithOctave}) to String ${upperNode.stringIdx + 1}@Fret ${upperNode.fret} (${upperNode.noteNameWithOctave}) spans ${semitones} semitone${semitones === 1 ? '' : 's'} → ${primaryIdentity.displayName}${altText}.`
               });
@@ -2152,8 +2152,8 @@ export function generateNameThatIntervalCandidates(params: {
                 bandChordMask: mask,
                 prompt: `Band [${bandChordSymbol}]: Interval ${
                   fretA === fretB
-                    ? `S${sA + 1}·${sB + 1}@F${fretA}`
-                    : `S${sA + 1}@F${fretA}·S${sB + 1}@F${fretB}`
+                    ? `S${sA + 1}·${sB + 1} @ Fret ${fretA}`
+                    : `S${sA + 1}@Fr ${fretA} · S${sB + 1}@Fr ${fretB}`
                 }?`,
                 explanation: `Over the band's [ ${bandChordSymbol} ] chord, String ${lowerNode.stringIdx + 1}@Fret ${lowerNode.fret} anchors the Root (${lowerNode.noteNameWithOctave}) and String ${upperNode.stringIdx + 1}@Fret ${upperNode.fret} voices ${upperNode.noteNameWithOctave} (${semitones} semitones above) → ${primaryIdentity.displayName}.`
               });
@@ -2482,7 +2482,7 @@ export function validateChordInputSubmission(params: {
 
   const mechSummary = engagedMechs.length > 0 ? engagedMechs.join('+') : 'Open';
   const userSummary = `${soundingNotes
-    .map(n => `S${n.sIdx + 1}@F${n.fret}(${n.noteName})`)
+    .map(n => `S${n.sIdx + 1}@Fret ${n.fret}(${n.noteName})`)
     .join(' · ')} [${mechSummary}]`;
 
   const nonChordTones = soundingNotes.filter(n => !qualSpec.intervals.includes(n.relPc));
@@ -2952,6 +2952,121 @@ export function validateStaffSightreadSubmission(params: {
     openSoundedMidi: null
   };
 }
+
+// ============================================================================
+// STATEFUL ANTI-REPEAT COOLDOWN QUEUE & FISHER-YATES DECK (P1.4)
+// ============================================================================
+
+export interface QuestionHistoryState<T = any> {
+  lastSignature: string | null;
+  recentQueue: string[];
+  deck: T[];
+}
+
+export function getQuestionSignatureKey(q: any): string {
+  if (!q) return '';
+  return String(
+    q.signatureKey ||
+      q.promptSignature ||
+      q.id ||
+      `${q.moduleId || q.engine || ''}:${q.prompt || q.promptBadge || ''}:${q.answer || q.correctAnswer || ''}`
+  );
+}
+
+/**
+ * Stateful Fisher-Yates deck & sliding anti-repeat cooldown queue (`min(4, pool.length - 1)`).
+ * Guarantees that two identical questions are NEVER presented back-to-back as long as `pool.length >= 2`.
+ */
+export function pickNonRepeatingQuestion<T>(
+  pool: T[],
+  historyState: QuestionHistoryState<T>
+): T | null {
+  if (!Array.isArray(pool) || pool.length === 0) return null;
+  if (pool.length === 1) {
+    const only = pool[0];
+    historyState.lastSignature = getQuestionSignatureKey(only);
+    return only;
+  }
+
+  const cooldownSize = Math.min(4, Math.max(1, pool.length - 1));
+
+  if (!Array.isArray(historyState.deck) || historyState.deck.length === 0) {
+    const copy = [...pool];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    // If the top of the new deck (popped from the end) matches `lastSignature`, swap it with another element
+    if (
+      historyState.lastSignature &&
+      getQuestionSignatureKey(copy[copy.length - 1]) === historyState.lastSignature
+    ) {
+      const swapIdx = copy.findIndex(
+        item => getQuestionSignatureKey(item) !== historyState.lastSignature
+      );
+      if (swapIdx >= 0) {
+        const lastIdx = copy.length - 1;
+        [copy[lastIdx], copy[swapIdx]] = [copy[swapIdx], copy[lastIdx]];
+      }
+    }
+    historyState.deck = copy;
+  }
+
+  if (!Array.isArray(historyState.recentQueue)) {
+    historyState.recentQueue = [];
+  }
+
+  let candidateIdx = -1;
+  for (let i = historyState.deck.length - 1; i >= 0; i--) {
+    const sig = getQuestionSignatureKey(historyState.deck[i]);
+    if (
+      sig !== historyState.lastSignature &&
+      !historyState.recentQueue.includes(sig)
+    ) {
+      candidateIdx = i;
+      break;
+    }
+  }
+
+  // Fallback if all remaining deck items are in recentQueue: still strictly block immediate back-to-back repeat
+  if (candidateIdx === -1) {
+    for (let i = historyState.deck.length - 1; i >= 0; i--) {
+      const sig = getQuestionSignatureKey(historyState.deck[i]);
+      if (sig !== historyState.lastSignature) {
+        candidateIdx = i;
+        break;
+      }
+    }
+  }
+
+  // If the entire remaining deck has the same signature as lastSignature, pick from pool directly
+  if (candidateIdx === -1) {
+    const nonRepeatFromPool = pool.find(
+      item => getQuestionSignatureKey(item) !== historyState.lastSignature
+    );
+    if (nonRepeatFromPool) {
+      const sig = getQuestionSignatureKey(nonRepeatFromPool);
+      historyState.lastSignature = sig;
+      historyState.recentQueue.push(sig);
+      while (historyState.recentQueue.length > cooldownSize) {
+        historyState.recentQueue.shift();
+      }
+      return nonRepeatFromPool;
+    }
+    candidateIdx = historyState.deck.length - 1;
+  }
+
+  const [picked] = historyState.deck.splice(candidateIdx, 1);
+  const pickedSig = getQuestionSignatureKey(picked);
+  historyState.lastSignature = pickedSig;
+  historyState.recentQueue.push(pickedSig);
+  while (historyState.recentQueue.length > cooldownSize) {
+    historyState.recentQueue.shift();
+  }
+
+  return picked;
+}
+
 
 
 

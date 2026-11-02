@@ -29,7 +29,11 @@ import {
   getScaleDiagonalOctaveOptions,
   DiagonalOctaveId,
   resolveBarryHarrisScaleVariant,
-  getScaleDisplayName
+  getScaleDisplayName,
+  buildInfiniteHarmonizedScaleMap,
+  buildScaleRunTopologies,
+  ScaleRunTopologyMode,
+  ScaleRunMechanicsMode
 } from '../utils/musicTheory';
 import { soundEngine } from '../services/soundEngine';
 import { COPEDENT_PRESETS } from '../constants/copedents';
@@ -220,6 +224,108 @@ export const Fretboard: React.FC<FretboardProps> = ({
   const pointerStartRef = React.useRef<{ x: number; y: number } | null>(null);
   const touchSlopExceededRef = React.useRef<boolean>(false);
   const pocketSwipeStartRef = React.useRef<{ x: number; startFret: number } | null>(null);
+  const fretboardTableRef = React.useRef<HTMLTableElement | null>(null);
+  const [fbZoom, setFbZoom] = React.useState<{ x: number; y: number; tier: 1 | 2 | 3 }>({
+    x: 1,
+    y: 1,
+    tier: 1
+  });
+  const fbZoomRef = React.useRef<{ x: number; y: number }>({ x: 1, y: 1 });
+  const resetFretboardZoom = React.useCallback(() => {
+    fbZoomRef.current = { x: 1, y: 1 };
+    setFbZoom({ x: 1, y: 1, tier: 1 });
+    const container = scrollContainerRef.current;
+    if (container) {
+      container.style.setProperty('--fb-zoom-x', '1.000');
+      container.style.setProperty('--fb-zoom-y', '1.000');
+    }
+  }, []);
+
+  React.useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const clamp = (val: number, min: number, max: number) => Math.max(min, Math.min(max, val));
+
+    const applyZoomWithFocalPoint = (nextZoomX: number, nextZoomY: number, clientX: number, clientY: number) => {
+      const rect = container.getBoundingClientRect();
+      const prevX = fbZoomRef.current.x;
+      const prevY = fbZoomRef.current.y;
+      const zx = clamp(nextZoomX, 1.0, 2.8);
+      const zy = clamp(nextZoomY, 1.0, 2.0);
+      if (Math.abs(zx - prevX) < 0.005 && Math.abs(zy - prevY) < 0.005) return;
+
+      const focalOffsetX = clientX - rect.left + container.scrollLeft;
+      const focalOffsetY = clientY - rect.top + container.scrollTop;
+      const ratioX = zx / prevX;
+      const ratioY = zy / prevY;
+
+      fbZoomRef.current = { x: zx, y: zy };
+      const tier: 1 | 2 | 3 = zx >= 1.85 ? 3 : zx >= 1.35 ? 2 : 1;
+      setFbZoom({ x: zx, y: zy, tier });
+      container.style.setProperty('--fb-zoom-x', zx.toFixed(3));
+      container.style.setProperty('--fb-zoom-y', zy.toFixed(3));
+
+      requestAnimationFrame(() => {
+        container.scrollLeft = focalOffsetX * ratioX - (clientX - rect.left);
+        container.scrollTop = focalOffsetY * ratioY - (clientY - rect.top);
+      });
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      const isModifierZoom = e.ctrlKey || e.metaKey || e.altKey;
+      if (!isModifierZoom) return;
+      e.preventDefault();
+      const deltaFactor = e.deltaY < 0 ? 1.12 : 0.89;
+      applyZoomWithFocalPoint(
+        fbZoomRef.current.x * deltaFactor,
+        fbZoomRef.current.y * (1 + (deltaFactor - 1) * 0.65),
+        e.clientX,
+        e.clientY
+      );
+    };
+
+    let pinchStartDist = 0;
+    let pinchStartZoomX = 1;
+    let pinchStartZoomY = 1;
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        pinchStartDist = Math.hypot(dx, dy);
+        pinchStartZoomX = fbZoomRef.current.x;
+        pinchStartZoomY = fbZoomRef.current.y;
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2 && pinchStartDist > 12) {
+        e.preventDefault();
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        const scaleRatio = dist / pinchStartDist;
+        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        applyZoomWithFocalPoint(
+          pinchStartZoomX * scaleRatio,
+          pinchStartZoomY * (1 + (scaleRatio - 1) * 0.65),
+          midX,
+          midY
+        );
+      }
+    };
+
+    container.addEventListener('wheel', handleWheel, { passive: false });
+    container.addEventListener('touchstart', handleTouchStart, { passive: true });
+    container.addEventListener('touchmove', handleTouchMove, { passive: false });
+    return () => {
+      container.removeEventListener('wheel', handleWheel);
+      container.removeEventListener('touchstart', handleTouchStart);
+      container.removeEventListener('touchmove', handleTouchMove);
+    };
+  }, [isCollapsed]);
 
   const selectedNoteCount = Object.keys(selectedStrings || {}).length;
 
@@ -369,6 +475,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
   const [activeSkeletonPresetId, setActiveSkeletonPresetId] = React.useState<string>('all');
   const [activeDiagonalRunId, setActiveDiagonalRunId] = React.useState<string>('off');
+  const [scaleRunTopologyMode, setScaleRunTopologyMode] = React.useState<ScaleRunTopologyMode>('off');
+  const [scaleRunMechanicsMode, setScaleRunMechanicsMode] = React.useState<ScaleRunMechanicsMode>('pedalAssisted');
+  const [hybridPermutationSeed, setHybridPermutationSeed] = React.useState<number>(0);
   const [diagonalStartOctave, setDiagonalStartOctave] = React.useState<DiagonalOctaveId>('low');
   const [harmPathwayVariantIdx, setHarmPathwayVariantIdx] = React.useState<number>(0);
   const [swappedTrackSteps, setSwappedTrackSteps] = React.useState<Record<number, boolean>>({});
@@ -377,7 +486,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
   React.useEffect(() => {
     setSelectedScalePathStepIdx(null);
     setSwappedTrackSteps({});
-  }, [scaleView, harmonizedStrings, fourStrEngine, musicalObject?.name, currentNeck, diagonalStartOctave, harmPathwayVariantIdx]);
+  }, [scaleView, harmonizedStrings, fourStrEngine, musicalObject?.name, currentNeck, diagonalStartOctave, harmPathwayVariantIdx, scaleRunTopologyMode, scaleRunMechanicsMode, hybridPermutationSeed]);
 
   React.useEffect(() => {
     if (!scaleSpotlightRoles || scaleSpotlightRoles.size === 0) {
@@ -396,9 +505,31 @@ export const Fretboard: React.FC<FretboardProps> = ({
   }, [isScaleMode, scaleView, musicalObject, psg, diagonalStartOctave]);
 
   const activeDiagonalRun = React.useMemo(() => {
+    if (!isScaleMode || scaleView !== 'single' || !musicalObject) return null;
+    if (scaleRunTopologyMode !== 'off') {
+      return buildScaleRunTopologies(musicalObject, psg, {
+        topology: scaleRunTopologyMode,
+        mechanics: scaleRunMechanicsMode,
+        startOctave: diagonalStartOctave,
+        anchorFret: highlightedFret,
+        hybridSeed: hybridPermutationSeed
+      });
+    }
     if (activeDiagonalRunId === 'off') return null;
     return diagonalPathways.find(dp => dp.id === activeDiagonalRunId) || diagonalPathways[0] || null;
-  }, [diagonalPathways, activeDiagonalRunId]);
+  }, [
+    isScaleMode,
+    scaleView,
+    musicalObject,
+    psg,
+    scaleRunTopologyMode,
+    scaleRunMechanicsMode,
+    diagonalStartOctave,
+    highlightedFret,
+    hybridPermutationSeed,
+    diagonalPathways,
+    activeDiagonalRunId
+  ]);
 
   const harmonizedTrackData = React.useMemo(() => {
     if (!isScaleMode || scaleView !== 'harmonized' || !musicalObject) return null;
@@ -493,7 +624,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
       mechLabel: string;
       isPulledInStep: boolean;
       stepGrip: GripCandidate;
-      isDim?: boolean;
+      isExtension?: boolean;
     };
     const hitsByCell = new Map<string, PathwayHitItem[]>();
     const fretMap = new Map<
@@ -516,6 +647,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
         mechLabel: string;
         stepGrip: GripCandidate;
         isDim?: boolean;
+        isExtension?: boolean;
         isMultiStepOverlap: boolean;
         isSelectedStepHit: boolean;
         hits: PathwayHitItem[];
@@ -551,19 +683,29 @@ export const Fretboard: React.FC<FretboardProps> = ({
     };
 
     if (scaleView === 'harmonized' && effectiveHarmSteps.length > 0) {
-      effectiveHarmSteps.forEach((st: any, idx: number) => {
-        const g = buildGripFromHarmStep(st);
+      const infiniteMap = buildInfiniteHarmonizedScaleMap({
+        primaryOctaveSteps: effectiveHarmSteps,
+        activeStepIdx: selectedScalePathStepIdx,
+        maxFret: 24
+      });
+      infiniteMap.trackNodes.forEach(node => {
+        const st = node.sourceStep;
+        const idx = node.degreeIndex;
+        const projStep = { ...st, fret: node.fret };
+        const g = buildGripFromHarmStep(projStep);
         const stepNumBadge = CIRCLED_NUMS[idx] || `${idx + 1}.`;
-        pushFretStep(st.fret, {
-          stepIdx: idx,
-          stepNumBadge,
-          label: `${stepNumBadge} ${st.degreeRoman}`,
-          mechLabel: st.mechLabel || 'Open',
-          stepGrip: g
-        });
+        if (!node.isExtension) {
+          pushFretStep(node.fret, {
+            stepIdx: idx,
+            stepNumBadge,
+            label: `${stepNumBadge} ${st.degreeRoman}`,
+            mechLabel: st.mechLabel || 'Open',
+            stepGrip: g
+          });
+        }
         (st.cellNotes || []).forEach((c: any) => {
           strSet.add(c.sIdx);
-          const key = `${c.sIdx}:${st.fret}`;
+          const key = `${c.sIdx}:${node.fret}`;
           const role = String((musicalObject && musicalObject.contains(c.data)) || 'R');
           const nName = c.data?.note ? c.data.note.getName() : '';
           const isPulledInStep = Boolean(c.data?.delta && c.data.delta !== 0);
@@ -575,24 +717,41 @@ export const Fretboard: React.FC<FretboardProps> = ({
             subLabel: st.degreeRoman,
             mechLabel: st.mechLabel || 'Open',
             isPulledInStep,
-            stepGrip: g
+            stepGrip: g,
+            isExtension: node.isExtension
           });
         });
       });
     } else if (scaleView === 'bh4note' && bhPathwayData?.steps?.length) {
-      bhPathwayData.steps.forEach((st: any, idx: number) => {
+      const infiniteMap = buildInfiniteHarmonizedScaleMap({
+        primaryOctaveSteps: bhPathwayData.steps.map((s: any, idx: number) => ({ ...s, degreeIdx: idx })),
+        activeStepIdx: selectedScalePathStepIdx,
+        maxFret: 24
+      });
+      infiniteMap.trackNodes.forEach(node => {
+        const st = node.sourceStep;
+        const idx = node.degreeIndex;
         const stepNumBadge = CIRCLED_NUMS[idx] || `${idx + 1}.`;
         const shortChord = (st.chordSymbol || '').split(' ')[0];
-        pushFretStep(st.fret, {
-          stepIdx: idx,
-          stepNumBadge,
-          label: `${stepNumBadge} ${shortChord}`,
-          mechLabel: st.mechLabel || 'Open',
-          stepGrip: st.gripCandidate
-        });
+        const projGrip: GripCandidate = st.gripCandidate
+          ? {
+              ...st.gripCandidate,
+              fret: node.fret,
+              stringFrets: (st.gripCandidate.strings || []).map((r: any) => (r ? node.fret : null))
+            }
+          : buildGripFromHarmStep({ ...st, fret: node.fret });
+        if (!node.isExtension) {
+          pushFretStep(node.fret, {
+            stepIdx: idx,
+            stepNumBadge,
+            label: `${stepNumBadge} ${shortChord}`,
+            mechLabel: st.mechLabel || 'Open',
+            stepGrip: projGrip
+          });
+        }
         (st.cellNotes || []).forEach((c: any) => {
           strSet.add(c.sIdx);
-          const key = `${c.sIdx}:${st.fret}`;
+          const key = `${c.sIdx}:${node.fret}`;
           const nName = c.data?.note ? c.data.note.getName() : '';
           const isPulledInStep = Boolean(c.data?.delta && c.data.delta !== 0);
           pushCellHit(key, {
@@ -603,8 +762,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
             subLabel: st.scaleDegreeLabel,
             mechLabel: st.mechLabel || 'Open',
             isPulledInStep,
-            stepGrip: st.gripCandidate,
-            isDim: st.harmonyFamily === 'dim7'
+            stepGrip: projGrip,
+            isDim: st.harmonyFamily === 'dim7',
+            isExtension: node.isExtension
           });
         });
       });
@@ -654,14 +814,19 @@ export const Fretboard: React.FC<FretboardProps> = ({
     }
 
     hitsByCell.forEach((hits, key) => {
+      // Prefer non-extension primary octave hits when both exist at the same cell
+      const sortedHits = [...hits].sort((a, b) => Number(Boolean(a.isExtension)) - Number(Boolean(b.isExtension)));
       const selectedHit =
         selectedScalePathStepIdx !== null
-          ? hits.find(h => h.stepIdx === selectedScalePathStepIdx)
+          ? sortedHits.find(h => h.stepIdx === selectedScalePathStepIdx && !h.isExtension) ||
+            sortedHits.find(h => h.stepIdx === selectedScalePathStepIdx)
           : undefined;
-      const primaryHit = selectedHit || hits[0];
+      const primaryHit = selectedHit || sortedHits[0];
+      const isExtensionOnly = sortedHits.every(h => Boolean(h.isExtension));
       const isSelectedStepHit =
-        selectedScalePathStepIdx === null || Boolean(selectedHit);
-      const isMultiStepOverlap = hits.length > 1;
+        !isExtensionOnly && (selectedScalePathStepIdx === null || Boolean(selectedHit));
+      const primaryOctaveHits = sortedHits.filter(h => !h.isExtension);
+      const isMultiStepOverlap = primaryOctaveHits.length > 1;
 
       let badgeText = '';
       if (selectedHit) {
@@ -671,23 +836,25 @@ export const Fretboard: React.FC<FretboardProps> = ({
         const pullMark = primaryHit.isPulledInStep ? '↑' : '';
         badgeText = `${primaryHit.stepNumBadge}${primaryHit.noteName}${pullMark}`;
       } else if (isMultiStepOverlap) {
-        badgeText = hits
+        badgeText = primaryOctaveHits
           .slice(0, 2)
           .map(h => `${h.stepNumBadge}${h.noteName}${h.isPulledInStep ? '↑' : ''}`)
           .join('⇄');
-        if (hits.length > 2) badgeText += `+`;
+        if (primaryOctaveHits.length > 2) badgeText += `+`;
       } else {
         const pullMark = primaryHit.isPulledInStep ? '↑' : '';
         badgeText = `${primaryHit.stepNumBadge}${primaryHit.noteName}${pullMark}`;
       }
 
       const overlapTooltip = isMultiStepOverlap
-        ? `Same-Cell Multi-Step Pivot (${hits.length} steps share this string & fret): ` +
-          hits
+        ? `Same-Cell Multi-Step Pivot (${primaryOctaveHits.length} steps share this string & fret): ` +
+          primaryOctaveHits
             .map(h => `Step ${h.stepNumBadge} ${h.subLabel}: ${h.noteName} (${h.mechLabel})`)
             .join('  ⇄  ') +
           ' — Click cell to cycle steps!'
-        : `Step ${primaryHit.stepNumBadge} (${primaryHit.subLabel}): ${primaryHit.noteName} @ ${primaryHit.mechLabel}`;
+        : `Step ${primaryHit.stepNumBadge} (${primaryHit.subLabel}): ${primaryHit.noteName} @ ${primaryHit.mechLabel}${
+            isExtensionOnly ? ' [Octave Track Extension]' : ''
+          }`;
 
       cellMap.set(key, {
         badgeText,
@@ -697,9 +864,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
         mechLabel: primaryHit.mechLabel,
         stepGrip: primaryHit.stepGrip,
         isDim: primaryHit.isDim,
+        isExtension: isExtensionOnly,
         isMultiStepOverlap,
         isSelectedStepHit,
-        hits,
+        hits: sortedHits,
         overlapTooltip
       });
     });
@@ -1274,7 +1442,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 </button>
               </div>
 
-              {/* 12F / 24F Range Switch (Desktop or Scroll/Vertical Mode) */}
+              {/* 12 Frets / 24 Frets Range Switch (Desktop or Scroll/Vertical Mode) */}
               {(!isMobileMode || mobileFretboardMode !== 'pocket') && (
                 <div
                   className="inline-flex rounded-md bg-slate-900 p-0.5 border border-slate-700/80 text-[11px]"
@@ -1288,7 +1456,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       fbMaxFret === 12 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    12F
+                    12 Frets
                   </button>
                   <button
                     type="button"
@@ -1298,9 +1466,21 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       fbMaxFret === 24 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    24F
+                    24 Frets
                   </button>
                 </div>
+              )}
+
+              {(fbZoom.x > 1.03 || fbZoom.y > 1.03) && (
+                <button
+                  type="button"
+                  data-testid="fretboard-zoom-reset-btn"
+                  onClick={resetFretboardZoom}
+                  title="Reset Fretboard 2D Zoom back to 100% (Tip: Hold Ctrl/Cmd/Alt + Mouse Wheel or 2-finger pinch to zoom)"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/60 text-cyan-200 text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>🔍 {Math.round(fbZoom.x * 100)}% · Reset</span>
+                </button>
               )}
 
               {/* Global Slim Neck Toggle Across All 8 Workstation Modes */}
@@ -1543,59 +1723,111 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     </div>
                   </div>
 
-                  {/* Diagonal Run Overlay Selector + Starting Octave Register Selector */}
+                  {/* 4-Mode Scale Run Topology & Permutation Selector + Starting Octave Register Selector */}
                   <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-800/80">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <div className="flex flex-wrap items-center gap-1">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mr-0.5">
-                          Diagonal Run:
+                          Run Topology:
                         </span>
                         <button
                           type="button"
                           data-testid="fb-diagonal-run-off"
                           onClick={() => {
                             setActiveDiagonalRunId('off');
+                            setScaleRunTopologyMode('off');
                             setSelectedScalePathStepIdx(null);
                             if (activeGripOverride) onClearGrip?.();
                           }}
                           className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer ${
-                            activeDiagonalRunId === 'off'
+                            activeDiagonalRunId === 'off' && scaleRunTopologyMode === 'off'
                               ? 'bg-sky-600 border-sky-300 text-white'
                               : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
                           }`}
                         >
                           Off
                         </button>
-                        {diagonalPathways.map((dp, dpIdx) => {
-                          const shortTitle =
-                            dpIdx === 0
-                              ? 'Open Climb'
-                              : dpIdx === 1
-                              ? 'Pedal Express'
-                              : 'Linear S3–S6';
-                          const isAct = activeDiagonalRunId === dp.id;
+                        {(
+                          [
+                            { id: 'vertical', label: '↕ Vertical Box', tip: 'Single-Fret Box (±2 frets around anchor)' },
+                            { id: 'horizontal', label: '↔ Horizontal', tip: 'Single-String Linear climb across Frets 0–24' },
+                            { id: 'diagonal', label: '⟋ Diagonal', tip: 'Cross-String Diagonal climb from low to high registers' },
+                            { id: 'hybrid', label: '🔀 Hybrid Permutations', tip: 'Procedural combinations of vertical pedal pockets + horizontal slides' }
+                          ] as const
+                        ).map(tMode => {
+                          const isAct = scaleRunTopologyMode === tMode.id;
                           return (
                             <button
-                              key={dp.id}
+                              key={tMode.id}
                               type="button"
-                              data-testid={`fb-diagonal-run-${dp.id}`}
+                              data-testid={`fb-run-topology-${tMode.id}`}
                               onClick={() => {
-                                setActiveDiagonalRunId(dp.id);
+                                setScaleRunTopologyMode(tMode.id);
+                                setActiveDiagonalRunId('off');
                                 setSelectedScalePathStepIdx(null);
                                 if (activeGripOverride) onClearGrip?.();
                               }}
-                              title={dp.subtitle}
+                              title={tMode.tip}
                               className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer ${
                                 isAct
                                   ? 'bg-amber-500 border-amber-300 text-slate-950 font-extrabold'
                                   : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
                               }`}
                             >
-                              {shortTitle}
+                              {tMode.label}
                             </button>
                           );
                         })}
+
+                        {scaleRunTopologyMode === 'hybrid' && (
+                          <button
+                            type="button"
+                            data-testid="fb-run-next-hybrid-btn"
+                            onClick={() => {
+                              setHybridPermutationSeed(prev => prev + 1);
+                              setSelectedScalePathStepIdx(null);
+                              if (activeGripOverride) onClearGrip?.();
+                            }}
+                            title="Generate next Hybrid Scale Run Permutation"
+                            className="px-2 py-0.5 rounded border border-purple-400/60 bg-purple-950/70 hover:bg-purple-900 text-purple-200 text-[10.5px] font-extrabold cursor-pointer"
+                          >
+                            🎲 Next Variation (#{(hybridPermutationSeed % 12) + 1})
+                          </button>
+                        )}
                       </div>
+
+                      {/* Mechanics Mode Toggle (Open Strings Only vs + Pedals & Levers) */}
+                      {scaleRunTopologyMode !== 'off' && (
+                        <div
+                          data-testid="fb-run-mechanics-group"
+                          className="inline-flex items-center rounded bg-slate-900 p-0.5 border border-slate-700 text-[10px]"
+                        >
+                          <button
+                            type="button"
+                            data-testid="fb-run-mech-open"
+                            onClick={() => setScaleRunMechanicsMode('openOnly')}
+                            className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                              scaleRunMechanicsMode === 'openOnly'
+                                ? 'bg-emerald-600 text-white'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            Open Only
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="fb-run-mech-pedals"
+                            onClick={() => setScaleRunMechanicsMode('pedalAssisted')}
+                            className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                              scaleRunMechanicsMode === 'pedalAssisted'
+                                ? 'bg-amber-500 text-slate-950 font-extrabold'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            + Pedals & Levers
+                          </button>
+                        </div>
+                      )}
 
                       {/* Starting Octave Selector (Low / Mid / High / 2-Octave Full) */}
                       {diagonalOctaveOptions.length > 0 && (
@@ -1615,17 +1847,16 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                 data-testid={`fb-diagonal-octave-${opt.id}`}
                                 onClick={() => {
                                   setDiagonalStartOctave(opt.id);
-                                  if (activeDiagonalRunId === 'off' && diagonalPathways[0]) {
-                                    setActiveDiagonalRunId(diagonalPathways[0].id);
+                                  if (scaleRunTopologyMode === 'off' && activeDiagonalRunId === 'off') {
+                                    setScaleRunTopologyMode('diagonal');
                                   }
                                   setSelectedScalePathStepIdx(null);
                                   if (activeGripOverride) onClearGrip?.();
-                                  // Auto-expand to 24F if High or 2-Octave selected
                                   if ((opt.id === 'high' || opt.id === 'two_octave') && fbMaxFret < 24) {
                                     onFbMaxFretChange(24);
                                   }
                                 }}
-                                title={`${opt.label} (${opt.shortBadge} · ${opt.rangeHint})`}
+                                title={`${opt.label}`}
                                 className={`px-2 py-0.5 rounded border text-[10px] font-bold cursor-pointer transition-colors ${
                                   isOctAct
                                     ? 'bg-cyan-600 border-cyan-300 text-white font-extrabold'
@@ -1647,8 +1878,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           data-testid="fb-play-diagonal-run-btn"
                           onClick={() => {
                             soundEngine.init();
-                            activeDiagonalRun.steps.forEach((st: any, idx: number) => {
-                              setTimeout(() => {
+                            const events = activeDiagonalRun.steps.map((st: any, idx: number) => ({
+                              offsetSec: idx * 0.22,
+                              durationSec: 0.42,
+                              onAudio: (audioTime: number) => {
                                 const tempPsg = psg.getCopy();
                                 const act: Record<string, boolean> = {};
                                 (st.mechList || []).forEach((m: string) => {
@@ -1660,11 +1893,16 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                   soundEngine.playNote(cellD.note, {
                                     stringIdx: st.sIdx,
                                     fret: st.fret,
-                                    duration: 0.42
+                                    duration: 0.42,
+                                    startTime: audioTime
                                   });
                                 }
-                              }, idx * 200);
-                            });
+                              },
+                              onVisual: () => {
+                                setSelectedScalePathStepIdx(idx);
+                              }
+                            }));
+                            soundEngine.startSequenceScheduler(events);
                           }}
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10.5px] font-bold cursor-pointer"
                         >
@@ -1795,7 +2033,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                               {idx + 1}.{st.noteName}
                             </span>
                             <span className={`ml-1 ${isSel ? 'text-slate-900' : 'text-sky-300'}`}>
-                              S{st.sIdx + 1}·F{st.fret}
+                              S{st.sIdx + 1}·Fr {st.fret}
                               {st.mechLabel && st.mechLabel !== 'Open' ? `(${st.mechLabel})` : ''}
                               {sharedFretCount > 1 ? '⚓' : ''}
                             </span>
@@ -2057,7 +2295,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                 {idx + 1}.{st.degreeRoman}
                               </span>
                               <span className={isSel ? 'text-slate-900' : 'text-sky-300'}>
-                                F{st.fret} {st.mechLabel || 'Open'}
+                                Fr {st.fret} {st.mechLabel || 'Open'}
                               </span>
                               {noteNames && (
                                 <span className={`hidden sm:inline ${isSel ? 'text-slate-950/80' : 'text-emerald-300'}`}>
@@ -2324,7 +2562,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                               {idx + 1}.{st.scaleDegreeLabel} {shortChord}
                             </span>
                             <span className={`ml-1 ${isSel ? 'text-slate-900' : 'text-sky-300'}`}>
-                              F{st.fret}
+                              Fr {st.fret}
                               {st.mechLabel && st.mechLabel !== 'Open' ? ` ${st.mechLabel}` : ''}
                               {isSameFretPivot ? ' ⚓' : ''}
                             </span>
@@ -2616,13 +2854,26 @@ export const Fretboard: React.FC<FretboardProps> = ({
         ) : (
           /* Horizontal Fretboard Table */
           <table
+            id="fretboardTable"
+            ref={fretboardTableRef}
+            data-zoom-tier={fbZoom.tier}
             className="w-full border-collapse text-xs select-none"
-            style={{ tableLayout: 'fixed', minWidth: totalWidthPx ? `${totalWidthPx}px` : undefined }}
+            style={{
+              tableLayout: 'fixed',
+              minWidth: totalWidthPx ? `${Math.round(totalWidthPx * fbZoom.x)}px` : undefined
+            }}
           >
             <colgroup>
               <col style={{ width: isPocketWindow ? '68px' : '94px' }} />
               {fretList.map(f => (
-                <col key={f} style={{ width: isPocketWindow ? undefined : `${fretWidths[f] || 48}px` }} />
+                <col
+                  key={f}
+                  style={{
+                    width: isPocketWindow
+                      ? undefined
+                      : `${Math.round((fretWidths[f] || 48) * fbZoom.x)}px`
+                  }}
+                />
               ))}
             </colgroup>
             <thead className="bg-slate-900/95 border-b border-slate-800">
@@ -2763,8 +3014,6 @@ export const Fretboard: React.FC<FretboardProps> = ({
                         ? 'opacity-35'
                         : isNonGripDimmed
                         ? 'opacity-20'
-                        : isScaleTrackStringDimmed
-                        ? 'opacity-45'
                         : ''
                     } ${
                       isTargetStringRow
@@ -2950,13 +3199,15 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           data-pg-note={nName}
                           data-active-voice={role ? String(role) : undefined}
                           data-grip-spotlight={isActiveGripSpotlight ? 'true' : isDimmedByGripSpotlight ? 'dimmed' : undefined}
-                          data-scale-layer={
+                           data-scale-layer={
                             isScaleMode && role
                               ? isActiveGripSpotlight
                                 ? 'layer-1-active'
                                 : directHit
-                                ? 'layer-2-pathway'
-                                : 'layer-3-ghost'
+                                ? directHit.isExtension
+                                  ? 'layer-3-extension'
+                                  : 'layer-2-pathway'
+                                : 'layer-4-background-scale'
                               : undefined
                           }
                           className={`fret-cell ${s >= 5 ? 'wound-string' : ''} ${
@@ -3023,12 +3274,20 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                     } ${isBassAnchor ? 'bass-anchor-ring' : ''} ${
                                       isDimmedByGripSpotlight
                                         ? directHit
-                                          ? 'opacity-55 hover:opacity-95'
+                                          ? directHit.isExtension
+                                            ? 'opacity-[0.52] border border-dashed border-white/60 hover:opacity-95'
+                                            : 'opacity-[0.82] hover:opacity-100'
+                                          : isScaleMode && (scaleView === 'harmonized' || scaleView === 'bh4note' || Boolean(activeDiagonalRun))
+                                          ? 'opacity-[0.16] hover:opacity-90'
                                           : isScaleMode
                                           ? 'opacity-30 hover:opacity-95'
                                           : 'opacity-[0.16] hover:opacity-90'
                                         : isActiveGripSpotlight
-                                        ? 'ring-1 ring-white/85 shadow-xs'
+                                        ? selectedScalePathStepIdx !== null && directHit
+                                          ? 'opacity-100 ring-2 ring-white shadow-[0_0_10px_rgba(255,255,255,0.45)]'
+                                          : directHit
+                                          ? 'opacity-[0.92] ring-1 ring-white/85 shadow-xs'
+                                          : 'ring-1 ring-white/85 shadow-xs'
                                         : ''
                                     }`
                                   : isPluckedNow

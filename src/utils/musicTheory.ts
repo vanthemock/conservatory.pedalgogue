@@ -972,7 +972,9 @@ export class PedalSteelGuitar {
 export class Chord {
   rootName: string;
   typeName: string;
+  type: string;
   bassSpec: string;
+  bassFilter: string;
   rootNote: Note;
   tones: { note: Note; type: string }[] = [];
   toneMap: Record<string, Note> = {};
@@ -986,8 +988,10 @@ export class Chord {
     this.rootName = Note.globalPreferFlats
       ? CHROMATIC_FLAT[pc]
       : normalizeSmartKeyRoot(root);
-    this.typeName = type;
+    this.typeName = type || 'M';
+    this.type = this.typeName;
     this.bassSpec = bassSpec || 'any';
+    this.bassFilter = this.bassSpec;
 
     const R = this.rootNote;
     const b9 = R.addHalfSteps(1);
@@ -2213,32 +2217,36 @@ export function parseChordSymbolToken(rawToken: string, activeRoot = 'C'): { roo
 }
 
 export function chordSlotToNashvilleNumber(
-  slot: { root: string; type: string; bass: string },
+  slot: { root: string; type?: string; typeName?: string; bass?: string },
   activeRoot = 'C'
 ): string {
   const keyPC = Note.pitchClassFromName(activeRoot || 'C');
-  const rootPC = Note.pitchClassFromName(slot.root || 'C');
+  const rootPC = Note.pitchClassFromName(slot?.root || 'C');
   const diff = ((rootPC - keyPC) % 12 + 12) % 12;
   const semiToDeg: Record<number, string> = {
     0: '1', 1: 'b2', 2: '2', 3: 'b3', 4: '3', 5: '4',
     6: '#4', 7: '5', 8: 'b6', 9: '6', 10: 'b7', 11: '7'
   };
   const deg = semiToDeg[diff] || '1';
+  const rawType = slot?.type || slot?.typeName || 'M';
   const typeToNns: Record<string, string> = {
-    M: '', m: '-', '6': '6', m6: '-6', '6/9': 'add9',
+    M: '', m: '-', '6': '6', m6: '-6', '6/9': '6/9', 'm6/9': '-6/9',
     aug: '+', dim: '°', dom7: '7', M7: 'Δ', m7: '-7',
     m7b5: '-7b5', dim7: '°7', 'm(maj7)': '-Δ7', '7sus4': '7sus',
-    dom9: '9', maj9: 'Δ9', m9: '-9', dom13: '13', '7s5': '+7', '7b9': '7b9'
+    dom9: '9', maj9: 'Δ9', m9: '-9', m11: '-11',
+    dom13: '13', maj13: 'Δ13', m13: '-13', '13sus4': '13sus',
+    maj7s11: 'Δ#11', maj7s5: 'Δ+',
+    '7b5': '7b5', '7s5': '+7', '7b9': '7b9', '7s9': '7#9', '7s11': '7#11', '7alt': '7alt'
   };
-  const q = typeToNns[slot.type] !== undefined ? typeToNns[slot.type] : slot.type;
+  const q = typeToNns[rawType] !== undefined ? typeToNns[rawType] : String(rawType || '');
   let bassPart = '';
-  if (slot.bass && slot.bass !== 'any' && slot.bass !== 'R') {
+  if (slot?.bass && slot.bass !== 'any' && slot.bass !== 'R') {
     if (slot.bass.startsWith('note:')) {
       const bPC = Note.pitchClassFromName(slot.bass.slice(5));
       const bDiff = ((bPC - keyPC) % 12 + 12) % 12;
       bassPart = `/${semiToDeg[bDiff] || '1'}`;
     } else if (slot.bass === '3') {
-      const bDiff = ((diff + (slot.type.startsWith('m') ? 3 : 4)) % 12 + 12) % 12;
+      const bDiff = ((diff + (rawType.startsWith('m') && !rawType.startsWith('maj') ? 3 : 4)) % 12 + 12) % 12;
       bassPart = `/${semiToDeg[bDiff] || '3'}`;
     } else if (slot.bass === '5') {
       const bDiff = ((diff + 7) % 12 + 12) % 12;
@@ -2249,32 +2257,36 @@ export function chordSlotToNashvilleNumber(
 }
 
 export function chordSlotToNnsItem(
-  slot: { root: string; type: string; bass?: string },
+  slot: { root: string; type?: string; typeName?: string; bass?: string },
   activeRoot = 'C'
 ): { degree: string; quality: string; bassDegree?: string } {
   const keyPC = Note.pitchClassFromName(activeRoot || 'C');
-  const rootPC = Note.pitchClassFromName(slot.root || 'C');
+  const rootPC = Note.pitchClassFromName(slot?.root || 'C');
   const diff = ((rootPC - keyPC) % 12 + 12) % 12;
   const semiToDeg: Record<number, string> = {
     0: '1', 1: 'b2', 2: '2', 3: 'b3', 4: '3', 5: '4',
     6: '#4', 7: '5', 8: 'b6', 9: '6', 10: 'b7', 11: '7'
   };
   const degree = semiToDeg[diff] || '1';
+  const rawType = slot?.type || slot?.typeName || 'M';
   const typeToNns: Record<string, string> = {
-    M: '', m: '-', '6': '6', m6: '-6', '6/9': 'add9',
+    M: '', m: '-', '6': '6', m6: '-6', '6/9': '6/9', 'm6/9': '-6/9',
     aug: '+', dim: '°', dom7: '7', M7: 'Δ', m7: '-7',
     m7b5: 'ø', dim7: '°7', 'm(maj7)': '-Δ7', '7sus4': '7sus',
-    dom9: '9', maj9: 'Δ9', m9: '-9', dom13: '13', '7s5': '+7', '7b9': '7b9'
+    dom9: '9', maj9: 'Δ9', m9: '-9', m11: '-11',
+    dom13: '13', maj13: 'Δ13', m13: '-13', '13sus4': '13sus',
+    maj7s11: 'Δ#11', maj7s5: 'Δ+',
+    '7b5': '7b5', '7s5': '+7', '7b9': '7b9', '7s9': '7#9', '7s11': '7#11', '7alt': '7alt'
   };
-  const quality = typeToNns[slot.type] !== undefined ? typeToNns[slot.type] : slot.type;
+  const quality = typeToNns[rawType] !== undefined ? typeToNns[rawType] : String(rawType || '');
   let bassDegree: string | undefined;
-  if (slot.bass && slot.bass !== 'any' && slot.bass !== 'R') {
+  if (slot?.bass && slot.bass !== 'any' && slot.bass !== 'R') {
     if (slot.bass.startsWith('note:')) {
       const bPC = Note.pitchClassFromName(slot.bass.slice(5));
       const bDiff = ((bPC - keyPC) % 12 + 12) % 12;
       bassDegree = semiToDeg[bDiff] || '1';
     } else if (slot.bass === '3') {
-      const bDiff = ((diff + (slot.type.startsWith('m') ? 3 : 4)) % 12 + 12) % 12;
+      const bDiff = ((diff + (rawType.startsWith('m') && !rawType.startsWith('maj') ? 3 : 4)) % 12 + 12) % 12;
       bassDegree = semiToDeg[bDiff] || '3';
     } else if (slot.bass === '5') {
       const bDiff = ((diff + 7) % 12 + 12) % 12;
@@ -4102,7 +4114,7 @@ export function buildFullNeckDiagonalPathways(
 
     return {
       id,
-      name: `${title} [${startPitchLabel} · F${minStepFret}→F${maxStepFret}]`,
+      name: `${title} [${startPitchLabel} · Fret ${minStepFret}→Fret ${maxStepFret}]`,
       title,
       subtitle,
       startOctave,
@@ -4132,6 +4144,396 @@ export function buildFullNeckDiagonalPathways(
     )
   ];
 }
+
+export type HarmonizedOpacityTier =
+  | 'tier-1-active'
+  | 'tier-2-primary'
+  | 'tier-3-extension'
+  | 'tier-4-background-scale';
+
+export interface InfiniteHarmonizedStepNode {
+  fret: number;
+  degreeIndex: number;
+  isExtension: boolean;
+  octaveShift: number;
+  tier: HarmonizedOpacityTier;
+  opacity: number;
+  sourceStep: any;
+}
+
+/**
+ * Generates an infinite bi-directional harmonized scale track across all frets (0..24)
+ * with a 4-tier opacity hierarchy:
+ *  - Tier 1 (1.00): Active/selected step in primary octave
+ *  - Tier 2 (0.82): Unselected primary-octave track steps
+ *  - Tier 3 (0.52): Infinite pre-root (down to Fret 0) & post-octave (up to Fret 24) track extensions
+ *  - Tier 4 (0.16): Remaining background scale notes on the neck ("visible, but only just")
+ */
+export function buildInfiniteHarmonizedScaleMap({
+  primaryOctaveSteps = [],
+  activeStepIdx = null,
+  maxFret = 24
+}: {
+  primaryOctaveSteps: any[];
+  activeStepIdx?: number | null;
+  maxFret?: number;
+}): {
+  trackNodes: InfiniteHarmonizedStepNode[];
+  tierOpacities: {
+    activeStep: number;
+    primaryTrack: number;
+    infiniteExtension: number;
+    backgroundScale: number;
+  };
+} {
+  const trackNodes: InfiniteHarmonizedStepNode[] = [];
+  const seenStepFret = new Set<string>();
+  const octaveShifts = [-12, 0, 12, 24];
+
+  primaryOctaveSteps.forEach((step, idx) => {
+    const baseFret = typeof step?.fret === 'number' ? step.fret : 0;
+    const degIdx = typeof step?.degreeIdx === 'number' ? step.degreeIdx : idx;
+    for (const shift of octaveShifts) {
+      const projectedFret = baseFret + shift;
+      if (projectedFret < 0 || projectedFret > maxFret) continue;
+      const dedupKey = `${idx}:${projectedFret}`;
+      if (seenStepFret.has(dedupKey)) continue;
+      seenStepFret.add(dedupKey);
+
+      const isExtension = shift !== 0;
+      const isSelected = !isExtension && activeStepIdx !== null && activeStepIdx === idx;
+      const tier: HarmonizedOpacityTier = isSelected
+        ? 'tier-1-active'
+        : !isExtension
+        ? 'tier-2-primary'
+        : 'tier-3-extension';
+      const opacity = isSelected ? 1.0 : !isExtension ? 0.82 : 0.52;
+
+      trackNodes.push({
+        fret: projectedFret,
+        degreeIndex: degIdx,
+        isExtension,
+        octaveShift: shift,
+        tier,
+        opacity,
+        sourceStep: step
+      });
+    }
+  });
+
+  trackNodes.sort((a, b) => a.fret - b.fret || a.degreeIndex - b.degreeIndex);
+
+  return {
+    trackNodes,
+    tierOpacities: {
+      activeStep: 1.0,
+      primaryTrack: 0.82,
+      infiniteExtension: 0.52,
+      backgroundScale: 0.16
+    }
+  };
+}
+
+export type ScaleRunTopologyMode = 'off' | 'vertical' | 'horizontal' | 'diagonal' | 'hybrid';
+export type ScaleRunMechanicsMode = 'openOnly' | 'pedalAssisted';
+
+/**
+ * 4-Mode Scale Run Topology & Permutation Engine:
+ *  - 'vertical':   ↕ Single-Fret Box (±2 frets around root anchor, climbing vertically across strings)
+ *  - 'horizontal': ↔ Single-String Linear (climbs all scale degrees along 1 melody string across Frets 0..24)
+ *  - 'diagonal':   ⟋ Cross-String Diagonal (climbs across strings and frets simultaneously)
+ *  - 'hybrid':     🔀 Hybrid Permutations (seeded procedural combinations of vertical pedal boxes + horizontal/diagonal slides)
+ */
+export function buildScaleRunTopologies(
+  scale: Scale,
+  psg: PedalSteelGuitar,
+  options: {
+    topology: Exclude<ScaleRunTopologyMode, 'off'>;
+    mechanics: ScaleRunMechanicsMode;
+    startOctave?: DiagonalOctaveId;
+    anchorFret?: number;
+    anchorStringIdx?: number;
+    hybridSeed?: number;
+  }
+): FullNeckDiagonalPathway {
+  const {
+    topology,
+    mechanics,
+    startOctave = 'low',
+    anchorFret,
+    anchorStringIdx,
+    hybridSeed = 0
+  } = options;
+
+  const numStrings = psg.notes.length;
+  const preferFlats = isSmartFlatKey(scale.rootName, scale.type);
+  const rootPc = scale.rootNote.getPitchClass();
+  const scaleRoleByPc = new Map<number, string>();
+  scale.tones.forEach(t => {
+    scaleRoleByPc.set(t.note.getPitchClass(), t.type);
+  });
+
+  const octaveOptions = getScaleDiagonalOctaveOptions(scale, psg);
+  const activeOctaveSpec =
+    octaveOptions.find(o => o.id === startOctave) || octaveOptions[0];
+
+  const allCombos = getMechanismCombinations(psg, false);
+  const allowedCombos =
+    mechanics === 'openOnly'
+      ? [[]]
+      : allCombos.filter(c => c.length <= 2);
+
+  const tempPsg = psg.getCopy();
+
+  interface RunCandidate {
+    sIdx: number;
+    stringIdx: number;
+    fret: number;
+    mechList: string[];
+    mechLabel: string;
+    noteName: string;
+    pitchWithOctave: string;
+    role: string;
+    midi: number;
+  }
+
+  const allCandidates: RunCandidate[] = [];
+  for (const mechList of allowedCombos) {
+    const act: Record<string, boolean> = {};
+    mechList.forEach(m => {
+      act[m] = true;
+    });
+    tempPsg.applyActuatedState(act);
+    const mechLabel = mechList.length ? mechList.join('+') : 'Open';
+
+    for (let fret = 0; fret <= 24; fret++) {
+      for (let sIdx = 0; sIdx < numStrings; sIdx++) {
+        if (
+          mechList.length > 0 &&
+          !mechList.every(m => (psg.pedals[m]?.[sIdx] || 0) !== 0)
+        ) {
+          continue;
+        }
+        const cellD = tempPsg.getNoteAt(sIdx, fret);
+        if (!cellD?.note) continue;
+        const pc = cellD.note.getPitchClass();
+        const role = scaleRoleByPc.get(pc);
+        if (!role) continue;
+        allCandidates.push({
+          sIdx,
+          stringIdx: sIdx,
+          fret,
+          mechList,
+          mechLabel,
+          noteName: cellD.note.getName(preferFlats),
+          pitchWithOctave: cellD.note.getNameWithOctave(preferFlats),
+          role,
+          midi: cellD.note.num
+        });
+      }
+    }
+  }
+
+  const uniqueMidis = Array.from(new Set(allCandidates.map(c => c.midi))).sort((a, b) => a - b);
+  let startIdx = uniqueMidis.findIndex(
+    m => m >= activeOctaveSpec.startMidi && ((m % 12) + 12) % 12 === rootPc
+  );
+  if (startIdx < 0) {
+    const allRootIndices = uniqueMidis
+      .map((m, idx) => (((m % 12) + 12) % 12 === rootPc ? idx : -1))
+      .filter(idx => idx >= 0);
+    startIdx = allRootIndices[0] ?? 0;
+  }
+
+  const noteCount =
+    activeOctaveSpec.octaveCount === 2
+      ? Math.min(15, scale.tones.length * 2 + 1)
+      : Math.min(9, scale.tones.length + 1);
+  const targetMidis = uniqueMidis.slice(startIdx, startIdx + noteCount);
+
+  let boxCenterFret = typeof anchorFret === 'number' ? anchorFret : 3;
+  if (typeof anchorFret !== 'number') {
+    const firstMidi = targetMidis[0];
+    const rootHits = allCandidates.filter(c => c.midi === firstMidi && c.mechList.length === 0);
+    if (rootHits.length > 0) {
+      const midTarget = startOctave === 'high' ? 10 : startOctave === 'mid' ? 6 : 3;
+      rootHits.sort((a, b) => Math.abs(a.fret - midTarget) - Math.abs(b.fret - midTarget));
+      boxCenterFret = rootHits[0].fret;
+    }
+  }
+
+  const steps: FullNeckDiagonalPathway['steps'] = [];
+
+  if (topology === 'horizontal') {
+    const targetString =
+      typeof anchorStringIdx === 'number' && anchorStringIdx >= 0 && anchorStringIdx < numStrings
+        ? anchorStringIdx
+        : startOctave === 'high'
+        ? Math.min(numStrings - 1, 2)
+        : startOctave === 'mid'
+        ? Math.min(numStrings - 1, 4)
+        : Math.min(numStrings - 1, 5);
+
+    const strCandidates = allCandidates.filter(c => c.sIdx === targetString);
+    const strMidis = Array.from(new Set(strCandidates.map(c => c.midi))).sort((a, b) => a - b);
+    let strStartIdx = strMidis.findIndex(m => ((m % 12) + 12) % 12 === rootPc);
+    if (strStartIdx < 0) strStartIdx = 0;
+    const horizTargets = strMidis.slice(strStartIdx, strStartIdx + Math.min(9, scale.tones.length + 1));
+
+    let prevFret = 0;
+    horizTargets.forEach(tMidi => {
+      const hits = strCandidates.filter(c => c.midi === tMidi);
+      if (!hits.length) return;
+      hits.sort((a, b) => {
+        const scoreA =
+          -Math.abs(a.fret - prevFret) * 1.8 +
+          (mechanics === 'pedalAssisted' && a.mechList.length > 0 ? 5 : -a.mechList.length * 10);
+        const scoreB =
+          -Math.abs(b.fret - prevFret) * 1.8 +
+          (mechanics === 'pedalAssisted' && b.mechList.length > 0 ? 5 : -b.mechList.length * 10);
+        return scoreB - scoreA || a.fret - b.fret;
+      });
+      const chosen = hits[0];
+      prevFret = chosen.fret;
+      steps.push({
+        stepIdx: steps.length + 1,
+        ...chosen
+      });
+    });
+  } else if (topology === 'vertical') {
+    let prevFret = boxCenterFret;
+    let prevString = numStrings - 1;
+    targetMidis.forEach(tMidi => {
+      const hits = allCandidates.filter(c => c.midi === tMidi);
+      if (!hits.length) return;
+      hits.sort((a, b) => {
+        const distA = Math.abs(a.fret - boxCenterFret);
+        const distB = Math.abs(b.fret - boxCenterFret);
+        const boxBonusA = distA === 0 ? 18 : distA <= 1 ? 10 : distA <= 2 ? 4 : -distA * 6;
+        const boxBonusB = distB === 0 ? 18 : distB <= 1 ? 10 : distB <= 2 ? 4 : -distB * 6;
+        const mechBonusA =
+          mechanics === 'pedalAssisted' && a.mechList.length > 0 && distA === 0
+            ? 9
+            : -a.mechList.length * 4;
+        const mechBonusB =
+          mechanics === 'pedalAssisted' && b.mechList.length > 0 && distB === 0
+            ? 9
+            : -b.mechList.length * 4;
+        const scoreA = boxBonusA + mechBonusA - Math.abs(a.fret - prevFret) * 2.5 - Math.abs(a.sIdx - prevString) * 0.8;
+        const scoreB = boxBonusB + mechBonusB - Math.abs(b.fret - prevFret) * 2.5 - Math.abs(b.sIdx - prevString) * 0.8;
+        return scoreB - scoreA || a.fret - b.fret;
+      });
+      const chosen = hits[0];
+      prevFret = chosen.fret;
+      prevString = chosen.sIdx;
+      steps.push({
+        stepIdx: steps.length + 1,
+        ...chosen
+      });
+    });
+  } else if (topology === 'diagonal') {
+    const minIdealFret = startOctave === 'high' ? 6 : startOctave === 'mid' ? 2 : 0;
+    const maxIdealFret = startOctave === 'high' ? 17 : startOctave === 'mid' ? 12 : activeOctaveSpec.octaveCount === 2 ? 15 : 8;
+    let prevFret = minIdealFret;
+    let prevString = startOctave === 'high' ? Math.min(numStrings - 1, 4) : Math.min(numStrings - 1, 8);
+
+    targetMidis.forEach((tMidi, idx) => {
+      const hits = allCandidates.filter(c => c.midi === tMidi);
+      if (!hits.length) return;
+      const progress = idx / Math.max(1, targetMidis.length - 1);
+      const idealFret = Math.round(minIdealFret + progress * (maxIdealFret - minIdealFret));
+      hits.sort((a, b) => {
+        const scoreA =
+          -Math.abs(a.fret - idealFret) * 2.4 -
+          Math.abs(a.fret - prevFret) * 1.8 -
+          Math.abs(a.sIdx - prevString) * 1.5 +
+          (mechanics === 'pedalAssisted' && a.mechList.length > 0 ? 7 : -a.mechList.length * 12);
+        const scoreB =
+          -Math.abs(b.fret - idealFret) * 2.4 -
+          Math.abs(b.fret - prevFret) * 1.8 -
+          Math.abs(b.sIdx - prevString) * 1.5 +
+          (mechanics === 'pedalAssisted' && b.mechList.length > 0 ? 7 : -b.mechList.length * 12);
+        return scoreB - scoreA || a.fret - b.fret;
+      });
+      const chosen = hits[0];
+      prevFret = chosen.fret;
+      prevString = chosen.sIdx;
+      steps.push({
+        stepIdx: steps.length + 1,
+        ...chosen
+      });
+    });
+  } else {
+    const seed = Math.max(0, Math.floor(hybridSeed));
+    let prevFret = boxCenterFret + ((seed * 2) % 5) - 1;
+    let prevString = Math.min(numStrings - 1, 7 - (seed % 3));
+
+    targetMidis.forEach((tMidi, idx) => {
+      const hits = allCandidates.filter(c => c.midi === tMidi);
+      if (!hits.length) return;
+      const preferSameFretStep = (idx + seed) % 3 !== 0;
+      hits.sort((a, b) => {
+        const sameFretBonusA = preferSameFretStep
+          ? Math.abs(a.fret - prevFret) === 0
+            ? 14
+            : -Math.abs(a.fret - prevFret) * 3
+          : Math.abs(a.fret - prevFret) >= 1 && Math.abs(a.fret - prevFret) <= 3
+          ? 12
+          : -Math.abs(a.fret - prevFret) * 2;
+        const sameFretBonusB = preferSameFretStep
+          ? Math.abs(b.fret - prevFret) === 0
+            ? 14
+            : -Math.abs(b.fret - prevFret) * 3
+          : Math.abs(b.fret - prevFret) >= 1 && Math.abs(b.fret - prevFret) <= 3
+          ? 12
+          : -Math.abs(b.fret - prevFret) * 2;
+        const mechBonusA =
+          mechanics === 'pedalAssisted' && a.mechList.length > 0 ? 6 : -a.mechList.length * 10;
+        const mechBonusB =
+          mechanics === 'pedalAssisted' && b.mechList.length > 0 ? 6 : -b.mechList.length * 10;
+        const scoreA = sameFretBonusA + mechBonusA - Math.abs(a.sIdx - prevString) * 1.4;
+        const scoreB = sameFretBonusB + mechBonusB - Math.abs(b.sIdx - prevString) * 1.4;
+        return scoreB - scoreA || a.fret - b.fret;
+      });
+      const pickIdx = hits.length > 1 && (idx + seed) % 4 === 1 ? 1 : 0;
+      const chosen = hits[pickIdx] || hits[0];
+      prevFret = chosen.fret;
+      prevString = chosen.sIdx;
+      steps.push({
+        stepIdx: steps.length + 1,
+        ...chosen
+      });
+    });
+  }
+
+  const minStepFret = steps.length > 0 ? Math.min(...steps.map(s => s.fret)) : 0;
+  const maxStepFret = steps.length > 0 ? Math.max(...steps.map(s => s.fret)) : 12;
+  const startPitchLabel = steps[0]?.pitchWithOctave || activeOctaveSpec.rootPitch;
+  const mechBadge = mechanics === 'openOnly' ? 'Open Only' : '+ Pedals & Levers';
+  const titleMap: Record<Exclude<ScaleRunTopologyMode, 'off'>, string> = {
+    vertical: `↕ Vertical Box Run (${mechBadge})`,
+    horizontal: `↔ Horizontal Single-String Run (${mechBadge})`,
+    diagonal: `⟋ Diagonal Cross-String Run (${mechBadge})`,
+    hybrid: `🔀 Hybrid Run #${(hybridSeed % 12) + 1} (${mechBadge})`
+  };
+  const subtitleMap: Record<Exclude<ScaleRunTopologyMode, 'off'>, string> = {
+    vertical: 'Stays inside a compact single-position fret box while climbing vertically across strings',
+    horizontal: 'Climbs horizontally along a single melody string with expressive slides and pulls',
+    diagonal: 'Connects lower-fret bass registers to upper-fret melody strings diagonally across the neck',
+    hybrid: 'Combines stationary vertical pedal pockets with horizontal 2-fret bar slides'
+  };
+
+  return {
+    id: `run_${topology}_${mechanics}_${hybridSeed}`,
+    name: `${titleMap[topology]} [${startPitchLabel} · Fret ${minStepFret}→Fret ${maxStepFret}]`,
+    title: titleMap[topology],
+    subtitle: subtitleMap[topology],
+    startOctave,
+    startPitchLabel,
+    steps
+  };
+}
+
 
 
 

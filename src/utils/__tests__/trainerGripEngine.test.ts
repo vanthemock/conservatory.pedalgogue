@@ -1056,3 +1056,110 @@ test('15-Point Directive Verification: 27 Lap Steel Tunings, True Sounding-Pitch
   assert.ok(COPEDENT_PRESETS.lap_6_c6_std, 'COPEDENT_PRESETS must include lap_6_c6_std');
   assert.ok(lapPresets.every(([, p]) => p.data.openStrings.length >= 6), 'All Lap Steel presets must have >= 6 openStrings');
 });
+
+test('v2.7.1 Live Update Audit: Version Manifest, Grip Lab NNS Function Badges, Anti-Repeat Queue, Infinite Harmonized Scale Map, and 4-Mode Scale Run Topologies', async () => {
+  const { PG_VERSION_MANIFEST, bumpPedalgogueVersion } = await import('../../constants/versionManifest');
+  const { pickNonRepeatingQuestion } = await import('../trainerGripEngine');
+  const {
+    Chord,
+    Scale,
+    CHORD_TYPES,
+    chordSlotToNnsItem,
+    chordSlotToNashvilleNumber,
+    buildBarryHarris4NotePathway,
+    buildInfiniteHarmonizedScaleMap,
+    buildScaleRunTopologies
+  } = await import('../musicTheory');
+
+  // 1. Semantic Versioning Engine (bumpPedalgogueVersion)
+  assert.equal(PG_VERSION_MANIFEST.version, '2.7.1');
+  assert.equal(PG_VERSION_MANIFEST.releaseType, 'patch');
+  const patchBump = bumpPedalgogueVersion('2.7.0', {
+    tags: ['bugfix', 'ui-polish'],
+    title: 'Hotfix',
+    highlights: ['Fixed minor layout']
+  });
+  assert.equal(patchBump.version, '2.7.1');
+  assert.equal(patchBump.releaseType, 'patch');
+
+  // 1b. Verify Chord.type and chordSlotToNnsItem never emit "undefined" for any chord quality
+  for (const typeId of Object.keys(CHORD_TYPES)) {
+    const chord = new Chord('F', typeId);
+    assert.equal(chord.type, typeId, `Chord.type should match ${typeId}`);
+    assert.equal(chord.typeName, typeId, `Chord.typeName should match ${typeId}`);
+    const nns = chordSlotToNnsItem({ root: chord.rootName, type: chord.type, bass: 'any' }, 'C');
+    const badge = `${nns.degree}${nns.quality}`;
+    assert.ok(!badge.includes('undefined'), `NNS badge for F ${typeId} should not contain undefined, got "${badge}"`);
+    const fullNns = chordSlotToNashvilleNumber({ root: chord.rootName, type: chord.type, bass: 'any' }, 'C');
+    assert.ok(!fullNns.includes('undefined'), `Nashville string for F ${typeId} should not contain undefined, got "${fullNns}"`);
+  }
+
+  const minorBump = bumpPedalgogueVersion('2.7.1', {
+    hasNewFeatureOrModule: true,
+    title: 'New Feature',
+    highlights: ['Added new scale topology']
+  });
+  assert.equal(minorBump.version, '2.8.0');
+  assert.equal(minorBump.releaseType, 'minor');
+
+  const majorBump = bumpPedalgogueVersion('2.7.1', {
+    hasBreakingSchemaOrNewInstrument: true,
+    title: 'Major Overhaul',
+    highlights: ['Added new instrument family']
+  });
+  assert.equal(majorBump.version, '3.0.0');
+  assert.equal(majorBump.releaseType, 'major');
+
+  // 2. Anti-Repeat Question Selector (pickNonRepeatingQuestion)
+  const samplePool = [
+    { signatureKey: 'q1', prompt: 'P1', answer: 'A1' },
+    { signatureKey: 'q2', prompt: 'P2', answer: 'A2' },
+    { signatureKey: 'q3', prompt: 'P3', answer: 'A3' },
+    { signatureKey: 'q4', prompt: 'P4', answer: 'A4' },
+    { signatureKey: 'q5', prompt: 'P5', answer: 'A5' }
+  ];
+  const historyState = {
+    lastSignature: null,
+    recentSignatures: [],
+    maxCooldown: 3,
+    deck: []
+  };
+  let prevSig: string | null = null;
+  for (let i = 0; i < 60; i++) {
+    const picked = pickNonRepeatingQuestion(samplePool, historyState);
+    assert.ok(picked, 'Should always pick a question');
+    assert.notEqual(picked!.signatureKey, prevSig, `Draw #${i} repeated back-to-back signature ${prevSig}`);
+    prevSig = picked!.signatureKey;
+  }
+
+  // 3. Infinite Harmonized Scale Map & 4-Tier Opacity Hierarchy
+  const e9Psg = new PedalSteelGuitar(DEFAULT_E9_COPEDENT, E9_EXCLUSIVITY);
+  const cMajScale = new Scale('C', 'bhMajor6Dim');
+  const pathway = buildBarryHarris4NotePathway(cMajScale, e9Psg, '3,4,5,7');
+  assert.ok(pathway.steps.length > 0, 'Should generate harmonized steps');
+  const infMap = buildInfiniteHarmonizedScaleMap({
+    primaryOctaveSteps: pathway.steps,
+    activeStepIdx: 0,
+    maxFret: 24
+  });
+  assert.equal(infMap.tierOpacities.activeStep, 1.0);
+  assert.equal(infMap.tierOpacities.primaryTrack, 0.82);
+  assert.equal(infMap.tierOpacities.infiniteExtension, 0.52);
+  assert.equal(infMap.tierOpacities.backgroundScale, 0.16);
+  assert.ok(infMap.trackNodes.some(n => n.tier === 'tier-1-active' && n.opacity === 1.0), 'Must include Tier 1 active step (opacity 1.0)');
+  assert.ok(infMap.trackNodes.some(n => n.tier === 'tier-2-primary' && n.opacity === 0.82), 'Must include Tier 2 primary track (opacity 0.82)');
+  assert.ok(infMap.trackNodes.some(n => n.tier === 'tier-3-extension' && n.opacity === 0.52 && n.isExtension), 'Must include Tier 3 extended track (opacity 0.52)');
+
+  // 4. 4-Mode Scale Run Topologies (vertical, horizontal, diagonal, hybrid)
+  for (const mode of ['vertical', 'horizontal', 'diagonal', 'hybrid'] as const) {
+    const run = buildScaleRunTopologies(cMajScale, e9Psg, {
+      topology: mode,
+      mechanics: 'pedalAssisted',
+      anchorFret: 8,
+      startOctave: 'low',
+      hybridSeed: 2
+    });
+    assert.ok(run.steps.length >= 6, `Topology ${mode} should produce a playable multi-note scale run (got ${run.steps.length})`);
+  }
+});
+

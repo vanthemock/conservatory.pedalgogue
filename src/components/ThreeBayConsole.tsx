@@ -447,7 +447,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    🔍 Fret Lookup{isReverseLookup ? ` (F${highlightedFret})` : ''}
+                    🔍 Fret Lookup{isReverseLookup ? ` (Fret ${highlightedFret})` : ''}
                   </button>
                 </div>
               )}
@@ -569,7 +569,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 scaleView === 'pockets' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              📦 5F Pockets
+              📦 5-Fret Pockets
             </button>
             <button
               type="button"

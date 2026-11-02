@@ -93,41 +93,43 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
   onSelectChange,
   onSubmitNoteAnswer
 }) => {
-  const [selectedLetter, setSelectedLetter] = React.useState<TrainerNoteLetterId>('C');
-  const [selectedAccidental, setSelectedAccidental] = React.useState<TrainerAccidentalId>('nat');
-  const [textValue, setTextValue] = React.useState<string>(() =>
-    formatTrainerNoteSymbol('C', 'nat', false)
-  );
+  const [selectedLetter, setSelectedLetter] = React.useState<TrainerNoteLetterId | null>(null);
+  const [selectedAccidental, setSelectedAccidental] = React.useState<TrainerAccidentalId | null>(null);
+  const [textValue, setTextValue] = React.useState<string>('');
   const [parseError, setParseError] = React.useState<boolean>(false);
 
-  // Reset state when a new question arrives
+  // Reset state to blank when a new question arrives (P3.3)
   React.useEffect(() => {
     if (!isAnswered) {
-      setSelectedLetter('C');
-      setSelectedAccidental('nat');
-      setTextValue(formatTrainerNoteSymbol('C', 'nat', false));
+      setSelectedLetter(null);
+      setSelectedAccidental(null);
+      setTextValue('');
       setParseError(false);
     }
   }, [isAnswered, correctAnswerSymbol]);
 
   const handleSelectLetter = (letter: TrainerNoteLetterId) => {
     if (isAnswered) return;
+    const acc = selectedAccidental || 'nat';
     setSelectedLetter(letter);
-    const canonical = formatTrainerNoteSymbol(letter, selectedAccidental, false);
-    const pretty = formatTrainerNoteSymbol(letter, selectedAccidental, true);
+    if (!selectedAccidental) setSelectedAccidental('nat');
+    const canonical = formatTrainerNoteSymbol(letter, acc, false);
+    const pretty = formatTrainerNoteSymbol(letter, acc, true);
     setTextValue(canonical);
     setParseError(false);
-    onSelectChange?.(pretty, canonical, letter, selectedAccidental);
+    onSelectChange?.(pretty, canonical, letter, acc);
   };
 
   const handleSelectAccidental = (acc: TrainerAccidentalId) => {
     if (isAnswered) return;
     setSelectedAccidental(acc);
-    const canonical = formatTrainerNoteSymbol(selectedLetter, acc, false);
-    const pretty = formatTrainerNoteSymbol(selectedLetter, acc, true);
-    setTextValue(canonical);
-    setParseError(false);
-    onSelectChange?.(pretty, canonical, selectedLetter, acc);
+    if (selectedLetter) {
+      const canonical = formatTrainerNoteSymbol(selectedLetter, acc, false);
+      const pretty = formatTrainerNoteSymbol(selectedLetter, acc, true);
+      setTextValue(canonical);
+      setParseError(false);
+      onSelectChange?.(pretty, canonical, selectedLetter, acc);
+    }
   };
 
   const handleTextInputChange = (raw: string) => {
@@ -144,14 +146,19 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
     }
   };
 
+  const canSubmit = Boolean(
+    !isAnswered &&
+      ((selectedLetter && selectedAccidental) || parseTrainerNoteSymbol(textValue) !== null)
+  );
+
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (isAnswered) return;
+    if (isAnswered || !canSubmit) return;
     const parsed = parseTrainerNoteSymbol(textValue);
     if (parsed) {
       setParseError(false);
       onSubmitNoteAnswer(parsed.canonicalSymbol, parsed.letter, parsed.accidental);
-    } else {
+    } else if (selectedLetter && selectedAccidental) {
       const fallback = formatTrainerNoteSymbol(selectedLetter, selectedAccidental, false);
       onSubmitNoteAnswer(fallback, selectedLetter, selectedAccidental);
     }
@@ -169,13 +176,21 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
   const accCount = NOTE_ACCIDENTAL_WHEEL_ITEMS.length; // 5 accidental types
   const accSliceDeg = 360 / accCount;
 
-  const currentCanonical = formatTrainerNoteSymbol(selectedLetter, selectedAccidental, false);
-  const currentPretty = formatTrainerNoteSymbol(selectedLetter, selectedAccidental, true);
-  const formattedDisplay = formatPitchByNotationSystem(currentPretty, notationSystem);
+  const currentCanonical =
+    selectedLetter && selectedAccidental
+      ? formatTrainerNoteSymbol(selectedLetter, selectedAccidental, false)
+      : '';
+  const currentPretty =
+    selectedLetter && selectedAccidental
+      ? formatTrainerNoteSymbol(selectedLetter, selectedAccidental, true)
+      : '';
+  const formattedDisplay = currentPretty
+    ? formatPitchByNotationSystem(currentPretty, notationSystem)
+    : 'Select Note';
 
-  const selectedAccSpec =
-    NOTE_ACCIDENTAL_WHEEL_ITEMS.find(a => a.id === selectedAccidental) ||
-    NOTE_ACCIDENTAL_WHEEL_ITEMS[0];
+  const selectedAccSpec = selectedAccidental
+    ? NOTE_ACCIDENTAL_WHEEL_ITEMS.find(a => a.id === selectedAccidental)
+    : null;
 
   return (
     <div
@@ -206,7 +221,7 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
               value={textValue}
               disabled={isAnswered}
               onChange={e => handleTextInputChange(e.target.value)}
-              placeholder="Type note (e.g. F#, Db, C##, Ebb)..."
+              placeholder="Select Note below or type (e.g. F#, Db)..."
               aria-label="Note Symbol Input"
               className={`w-full px-3 py-1.5 rounded-lg bg-slate-950 border text-xs font-extrabold text-white focus:outline-none transition-colors ${
                 parseError
@@ -233,21 +248,23 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
             type="submit"
             id="trainerNoteSubmitBtn"
             data-testid="trainer-note-submit-btn"
-            disabled={isAnswered}
+            disabled={isAnswered || !canSubmit}
             data-tooltip="Submit selected note (Shortcut: Enter)"
-            className={`min-h-[42px] min-w-[42px] touch-manipulation px-4 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer shadow ${
+            className={`min-h-[42px] min-w-[42px] touch-manipulation px-4 py-1.5 rounded-lg text-xs font-extrabold transition-all shadow ${
               isAnswered
                 ? isCorrect
-                  ? 'bg-emerald-600 text-white border border-emerald-300'
-                  : 'bg-rose-700 text-white border border-rose-400'
-                : 'bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400/50'
+                  ? 'bg-emerald-600 text-white border border-emerald-300 cursor-default'
+                  : 'bg-rose-700 text-white border border-rose-400 cursor-default'
+                : canSubmit
+                ? 'bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400/50 cursor-pointer'
+                : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-60'
             }`}
           >
             {isAnswered
               ? isCorrect
                 ? `✓ Correct (${correctAnswerSymbol || currentPretty})`
                 : `✗ Answer: ${correctAnswerSymbol || ''}`
-              : submitButtonLabel || `Submit: ${formattedDisplay}`}
+              : submitButtonLabel || (canSubmit ? `Submit: ${formattedDisplay}` : 'Select Note')}
           </button>
         </div>
       </form>
@@ -261,7 +278,7 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
               1. Note Name Wheel
             </span>
             <span className="text-amber-300 font-bold">
-              Letter: {formatPitchByNotationSystem(selectedLetter, notationSystem)}
+              Letter: {selectedLetter ? formatPitchByNotationSystem(selectedLetter, notationSystem) : 'Select'}
             </span>
           </div>
 
@@ -340,7 +357,7 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
               fontSize="16"
               fontWeight="900"
             >
-              {formatPitchByNotationSystem(selectedLetter, notationSystem)}
+              {selectedLetter ? formatPitchByNotationSystem(selectedLetter, notationSystem) : '—'}
             </text>
           </svg>
         </div>
@@ -352,7 +369,7 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
               2. Accidental Wheel
             </span>
             <span className="text-emerald-300 font-bold">
-              {selectedAccSpec.fullName} ({selectedAccSpec.wheelLabel})
+              {selectedAccSpec ? `${selectedAccSpec.fullName} (${selectedAccSpec.wheelLabel})` : 'Select'}
             </span>
           </div>
 

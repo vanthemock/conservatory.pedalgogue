@@ -23,7 +23,7 @@ interface PickingDrillsViewProps {
   psg: PedalSteelGuitar;
   highlightedFret: number;
   theme: 'light' | 'dark';
-  onAuditionExercise: (ex: RightHandExercise) => void;
+  onAuditionExercise: (ex: RightHandExercise, bpm?: number, subdivision?: 'quarter' | 'eighth' | 'triplet') => void;
   onStampExerciseToTab: (ex: RightHandExercise) => void;
   onStampExerciseToChart?: (ex: RightHandExercise) => void;
   onPlayMetronomeTick: () => void;
@@ -160,7 +160,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
           setCurrentIdx(ci => {
             if (ci + step < activeList.length) {
               if (autoAudition && activeList[ci + step]) {
-                onAuditionExercise(activeList[ci + step]);
+                onAuditionExercise(activeList[ci + step], bpm, metronomeSubdivision);
               }
               return ci + step;
             } else {
@@ -233,7 +233,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
           const x = startX + (idx + 0.5) * colW;
           const y = startY + (sNum - 1) * lineGap;
           const cellD = notesAtFret[sNum - 1];
-          const noteName = cellD?.note ? cellD.note.getName() : `F${highlightedFret}`;
+          const noteName = cellD?.note ? cellD.note.getName() : `Fr ${highlightedFret}`;
           const finger = ex.fingering?.[idx] || '';
           const boxW = compact ? 24 : 31;
           const boxH = compact ? 13 : 16;
@@ -440,7 +440,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                         type="button"
                         onClick={e => {
                           e.stopPropagation();
-                          onAuditionExercise(ex);
+                          onAuditionExercise(ex, bpm, metronomeSubdivision);
                         }}
                         title="Audition this right-hand picking pattern at your active fret"
                         className="px-2 py-0.5 rounded-sm bg-slate-800 hover:bg-emerald-600 text-white font-bold cursor-pointer"
@@ -655,7 +655,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                     setIsRunning(true);
                     setIsPaused(false);
                     setIsMobileSetupOpen(false);
-                    if (autoAudition) onAuditionExercise(ex1);
+                    if (autoAudition) onAuditionExercise(ex1, bpm, metronomeSubdivision);
                   }}
                   title="Start the timed right-hand picking workout"
                   className="min-h-[38px] sm:min-h-0 px-3.5 py-1.5 rounded-sm bg-orange-600 hover:bg-orange-500 text-xs font-extrabold text-white shadow cursor-pointer"
@@ -699,7 +699,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onAuditionExercise(ex1)}
+                  onClick={() => onAuditionExercise(ex1, bpm, metronomeSubdivision)}
                   title="Audition the active picking permutation roll using the Pedal Steel Synthesizer"
                   className="min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-sm bg-emerald-600/90 hover:bg-emerald-500 text-xs font-bold text-white cursor-pointer"
                 >

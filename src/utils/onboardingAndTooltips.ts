@@ -117,10 +117,10 @@ export const PG_SPLASH_TUTORIALS: Record<CanonicalOnboardingModeId, ModeSplashTu
     tagline: 'Turn overwhelming full-neck scales into bite-sized 5-fret boxes and two-note harmony tracks.',
     steps: [
       'Choose a Root note and a Scale (Major, Minor Pentatonic, Mixolydian, Blues).',
-      'Switch between 🗂 5F Pockets (box shapes), 🎶 2 & 3-Str Tracks, or 🎹 4-Str Harmonized.',
+      'Switch between 📦 5-Fret Pockets (box shapes), 🎶 2 & 3-Str Tracks, or 🎹 4-Str Harmonized.',
       'Step through the scale degrees on the top neck or click [ ▶ Run ] to hear it played.',
     ],
-    proTip: 'In 5F Pockets, click [ 🎸 Show on Neck ] on any card to spotlight just that 5-fret box on the main fingerboard.',
+    proTip: 'In 5-Fret Pockets, click [ 🎸 Show on Neck ] on any card to spotlight just that 5-fret box on the main fingerboard.',
     manualChapterId: 'scales',
   },
   grips: {
@@ -213,7 +213,7 @@ export const PG_TOOLTIP_REGISTRY: Record<string, TooltipEntry> = {
   // 1. GLOBAL HEADER & NAVIGATION
   'neck-selector': {
     title: 'Guitar Neck & Copedent Selector',
-    body: 'Switch between 10-String E9 (Nashville country/pop), 10-String C6 (Western swing/jazz), 12-String Universal, or your own custom copedent.',
+    body: 'Switch between 10-String E9 (Nashville country/pop), 10-String C6 (Western swing/jazz), 12-String Universal, or Lap Steel & Dobro.',
   },
   'copedent-editor-btn': {
     title: 'Customize Copedent (Tuning & Pulls)',
@@ -226,7 +226,15 @@ export const PG_TOOLTIP_REGISTRY: Record<string, TooltipEntry> = {
   },
   'sound-settings-btn': {
     title: 'Studio Synth, Tone & Sweetened Tuning',
-    body: 'Shape your steel tone, reverb, vibrato, and toggle Newman/Emmons Sweetened Temperament vs. Equal Temperament.',
+    body: 'Shape your steel tone, timbre model, changer glissando, and toggle Newman/Emmons Sweetened Temperament vs. Equal Temperament.',
+  },
+  'tooltips-mute-toggle': {
+    title: 'Hover Tooltips ON / OFF',
+    body: 'Mute or unmute instant hover and long-press tooltips across the entire Pedalgogue studio.',
+  },
+  'version-badge-btn': {
+    title: "Pedalgogue Release & What's New",
+    body: 'View the current semantic version and release changelog highlights.',
   },
   'slim-neck-toggle': {
     title: 'Slim Neck View',
@@ -1024,6 +1032,12 @@ export function inferTooltipFromElement(
     if (testId === 'header-synth-toggle-btn') {
       return { entry: PG_TOOLTIP_REGISTRY['sound-settings-btn'] };
     }
+    if (testId === 'header-tooltips-toggle-btn') {
+      return { entry: PG_TOOLTIP_REGISTRY['tooltips-mute-toggle'] };
+    }
+    if (testId === 'pg-version-badge') {
+      return { entry: PG_TOOLTIP_REGISTRY['version-badge-btn'] };
+    }
     if (testId === 'header-manual-btn') {
       return { entry: PG_TOOLTIP_REGISTRY['help-handbook-btn'] };
     }
@@ -1072,7 +1086,9 @@ export function inferTooltipFromElement(
   const cleanText = text.replace(/\s+/g, ' ').toLowerCase();
   if (cleanText.includes('slim neck')) return { entry: PG_TOOLTIP_REGISTRY['slim-neck-toggle'] };
   if (cleanText.includes('fret lookup')) return { entry: PG_TOOLTIP_REGISTRY['chord-fret-lookup-toggle'] };
-  if (cleanText.includes('5f pockets')) return { entry: PG_TOOLTIP_REGISTRY['scale-topology-pockets'] };
+  if (cleanText.includes('5-fret pockets') || cleanText.includes('5f pockets')) {
+    return { entry: PG_TOOLTIP_REGISTRY['scale-topology-pockets'] };
+  }
   if (cleanText.includes('2 & 3-str tracks') || cleanText.includes('2 & 3-str')) {
     return { entry: PG_TOOLTIP_REGISTRY['scale-topology-tracks'] };
   }

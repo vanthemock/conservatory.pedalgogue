@@ -262,20 +262,42 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
       soundEngine.rotateTimbreIfNeeded(0, true);
 
       const easyFlag = activeSubMode === 'ear_easy';
-      const qList =
-        customQuestions && customQuestions.length > 0
-          ? customQuestions
-          : Array.from({ length: drill.questionCount }, (_, idx) =>
-              generateEarDrillQuestion({
-                engine: drill.engine,
-                poolIds: drill.poolIds,
-                directions: drill.directions,
-                psg,
-                neckType: currentNeck,
-                seedIndex: idx + Math.floor(Math.random() * 120),
-                easyMode: easyFlag
-              })
-            );
+      const qList: EarGeneratedQuestion[] = [];
+      if (customQuestions && customQuestions.length > 0) {
+        qList.push(...customQuestions);
+      } else {
+        let lastSig = '';
+        for (let idx = 0; idx < drill.questionCount; idx++) {
+          let cand = generateEarDrillQuestion({
+            engine: drill.engine,
+            poolIds: drill.poolIds,
+            directions: drill.directions,
+            psg,
+            neckType: currentNeck,
+            seedIndex: idx + Math.floor(Math.random() * 120),
+            easyMode: easyFlag
+          });
+          let attempts = 0;
+          while (
+            attempts < 8 &&
+            `${cand.correctAnswer}:${cand.promptBadge}` === lastSig &&
+            drill.poolIds.length > 1
+          ) {
+            cand = generateEarDrillQuestion({
+              engine: drill.engine,
+              poolIds: drill.poolIds,
+              directions: drill.directions,
+              psg,
+              neckType: currentNeck,
+              seedIndex: idx + attempts * 17 + Math.floor(Math.random() * 240),
+              easyMode: easyFlag
+            });
+            attempts++;
+          }
+          lastSig = `${cand.correctAnswer}:${cand.promptBadge}`;
+          qList.push(cand);
+        }
+      }
 
       setActiveDrill(drill);
       setIsArcadeSession(arcadeMode);
@@ -424,6 +446,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
       setIsAnswered(false);
       setSelectedAnswer(null);
       setIsCurrentCorrect(false);
+      setTheoryHintOpen(false);
       const nextQ = questionQueue[nextIdx];
       if (nextQ && nextQ.engine !== 'interval_spell') {
         setTimeout(() => playQuestionEvents(nextQ, false), 120);
@@ -740,15 +763,18 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                 <strong className="text-sm">
                   {isCurrentCorrect ? '✓ Correct!' : `✕ Missed · Target: ${currentQ.correctAnswer}`}
                 </strong>
-                {currentQ.explanationShort && (
-                  <span
+                {!isCurrentCorrect && currentQ.explanationShort && (
+                  <button
+                    type="button"
+                    data-action="explain-trainer-miss"
+                    data-testid="ear-why-btn"
+                    onClick={() => setTheoryHintOpen(prev => !prev)}
                     data-tooltip={currentQ.explanationShort}
-                    title={currentQ.explanationShort}
-                    className="inline-flex items-center gap-1 rounded bg-slate-900/80 border border-slate-700 px-2 py-0.5 text-[11px] font-bold text-sky-300 cursor-help"
+                    className="inline-flex items-center gap-1 rounded bg-slate-900/90 hover:bg-sky-950 border border-sky-500/60 px-2.5 py-0.5 text-[11px] font-bold text-sky-300 cursor-pointer"
                   >
                     Why? ⓘ
                     <span className="sr-only">{currentQ.explanationShort}</span>
-                  </span>
+                  </button>
                 )}
               </div>
               <button
@@ -768,6 +794,28 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
             </div>
           )}
         </div>
+
+        {/* Interactive Theory & Copedent Breakdown Card when Why? ⓘ is clicked on a miss */}
+        {isAnswered && !isCurrentCorrect && theoryHintOpen && currentQ.explanationShort && (
+          <div
+            data-testid="ear-why-explanation-card"
+            className="rounded-xl border border-sky-500/50 bg-slate-900/95 p-3 font-mono text-xs text-slate-200 space-y-1 shadow-lg"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">
+                📘 Ear &amp; Theory Breakdown
+              </span>
+              <button
+                type="button"
+                onClick={() => setTheoryHintOpen(false)}
+                className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] font-bold text-slate-400 hover:text-white cursor-pointer"
+              >
+                ✕ Close
+              </button>
+            </div>
+            <div className="text-slate-200 leading-relaxed">{currentQ.explanationShort}</div>
+          </div>
+        )}
 
         {/* Unified Answer Deck */}
         <TrainerEarArenaDeck

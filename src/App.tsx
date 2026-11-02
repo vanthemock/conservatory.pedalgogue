@@ -45,6 +45,7 @@ import {
   LAP_EXCLUSIVITY
 } from './constants/copedents';
 import { soundEngine } from './services/soundEngine';
+import { PG_VERSION_MANIFEST } from './constants/versionManifest';
 
 import { Header } from './components/Header';
 import { Fretboard } from './components/Fretboard';
@@ -687,6 +688,34 @@ export default function App() {
     const activeFret = targetFret !== undefined ? targetFret : highlightedFret;
     const gripToUse = overrideGrip !== undefined ? overrideGrip : (targetFret !== undefined ? null : activeGripOverride);
     const muted = mutedStringsMap[currentNeck];
+
+    // P4.2: In Trainer mode, Strum plays ONLY the highlighted query notes on the Fretboard
+    if (activeMode === 'quiz' && quizConfig?.cellBadges) {
+      const badgeKeys = Object.keys(quizConfig.cellBadges);
+      if (badgeKeys.length > 0) {
+        const queryCells = badgeKeys
+          .map(key => {
+            const [sRaw, fRaw] = key.split('-').map(Number);
+            if (Number.isNaN(sRaw) || Number.isNaN(fRaw)) return null;
+            const d = psg.getNoteAt(sRaw, fRaw);
+            return d?.note ? { sIdx: sRaw, fret: fRaw, cell: d, midi: d.note.num } : null;
+          })
+          .filter((x): x is NonNullable<typeof x> => x !== null)
+          .sort((a, b) => a.midi - b.midi);
+
+        queryCells.forEach((item, idx) => {
+          soundEngine.playNote(item.cell.note, {
+            startNote: item.cell.openFretNote,
+            delay: idx * 0.045,
+            duration: 1.25,
+            stringIdx: item.sIdx,
+            fret: item.fret
+          });
+        });
+        return;
+      }
+    }
+
     if (activeMode === 'gripanalyzer') {
       const sKeys = Object.keys(selectedGripStrings).map(Number);
       if (sKeys.length > 0) {
@@ -2709,20 +2738,34 @@ export default function App() {
                   psg={psg}
                   highlightedFret={highlightedFret}
                   theme={theme}
-                  onAuditionExercise={ex => {
+                  onAuditionExercise={(ex, drillBpm = 100, subdivision = 'quarter') => {
                     const notesAtFret = psg.getNotesAt(highlightedFret);
-                    ex.permutation.forEach((strNum, idx) => {
+                    const subMult = subdivision === 'triplet' ? 3 : subdivision === 'eighth' ? 2 : 1;
+                    const stepSec = 60 / (Math.max(30, drillBpm) * subMult);
+                    const events = ex.permutation.map((strNum, idx) => {
                       const sIdx = strNum - 1;
                       const d = notesAtFret[sIdx];
-                      if (d?.note) {
-                        soundEngine.playNote(d.note, {
-                          startNote: d.openFretNote,
-                          delay: idx * 0.16,
-                          duration: 0.35,
-                          stringIdx: sIdx,
-                          fret: highlightedFret
-                        });
-                      }
+                      return {
+                        stepIndex: idx,
+                        timeOffsetSec: idx * stepSec,
+                        durationSec: stepSec,
+                        onTriggerAudio: (audioDelaySec: number) => {
+                          if (d?.note) {
+                            soundEngine.playNote(d.note, {
+                              startNote: d.openFretNote,
+                              delay: audioDelaySec,
+                              duration: Math.max(0.18, stepSec * 1.15),
+                              stringIdx: sIdx,
+                              fret: highlightedFret
+                            });
+                          }
+                        }
+                      };
+                    });
+                    soundEngine.startSequenceScheduler({
+                      events,
+                      totalDurationSec: ex.permutation.length * stepSec,
+                      loop: false
                     });
                   }}
                   onStampExerciseToTab={ex => {
@@ -2811,9 +2854,9 @@ export default function App() {
             </span>
             <span
               className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700/80 font-mono font-bold text-amber-300 text-[11px]"
-              title="Pedalgogue Release Version v.1.0"
+              title={`Pedalgogue Release Version v${PG_VERSION_MANIFEST.version} — ${PG_VERSION_MANIFEST.releaseTitle}`}
             >
-              v.1.0
+              v{PG_VERSION_MANIFEST.version}
             </span>
             <span className="text-slate-600">•</span>
             <span>© 2026 Mick Holdsworth. All rights reserved.</span>

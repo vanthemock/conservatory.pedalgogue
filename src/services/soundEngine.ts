@@ -251,7 +251,7 @@ export class SoundEngine {
     }
   }
 
-  init() {
+  public getAudioContext(): AudioContext | null {
     if (!this.ctx && typeof window !== 'undefined') {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (AudioCtx) {
@@ -259,14 +259,25 @@ export class SoundEngine {
         this.setupPedalSteelChain();
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
+    return this.ctx;
+  }
+
+  init() {
+    this.getAudioContext();
+    if (
+      this.ctx &&
+      (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted')
+    ) {
       this.ctx.resume().catch(() => {});
     }
   }
 
   public async ensureRunning(): Promise<void> {
     this.init();
-    if (this.ctx && this.ctx.state === 'suspended') {
+    if (
+      this.ctx &&
+      (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted')
+    ) {
       try {
         await this.ctx.resume();
       } catch (e) {}
@@ -1414,5 +1425,207 @@ export class SoundEngine {
 }
 
 export const soundEngine = new SoundEngine();
+
+/**
+ * Unlocks WebAudio on iPadOS / iOS even when the hardware Ring/Silent switch
+ * is muted or after a background/tab-switch interruption.
+ */
+export function initIpadOsAudioSessionUnlock(getAudioContext: () => AudioContext | null) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  let isUnlocked = false;
+
+  // Silent 10ms mono PCM WAV data URI to wake the iOS Media Playback channel
+  const SILENT_WAV_URI =
+    'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+  const unlockAudio = () => {
+    try {
+      // 1. iOS 17+ / iPadOS 17+ explicit playback session override (bypasses mute switch)
+      if (typeof navigator !== 'undefined' && 'audioSession' in navigator && (navigator as any).audioSession) {
+        (navigator as any).audioSession.type = 'playback';
+      }
+
+      // 2. Resume or rebuild WebAudio context
+      const ctx = getAudioContext();
+      if (ctx && (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted')) {
+        ctx.resume().catch(() => {});
+      }
+
+      if (!isUnlocked && ctx) {
+        // 3. Play 1-sample silent WebAudio buffer
+        const buffer = ctx.createBuffer(1, 1, 22050);
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(ctx.destination);
+        source.start(0);
+
+        // 4. Play silent HTML5 <audio> tag to force iOS Media Volume routing
+        const htmlAudio = new Audio(SILENT_WAV_URI);
+        htmlAudio.volume = 0.01;
+        htmlAudio.play().then(() => {
+          htmlAudio.pause();
+          htmlAudio.remove();
+        }).catch(() => {});
+
+        if (ctx.state === 'running') {
+          isUnlocked = true;
+        }
+      }
+    } catch (_) {
+      // Ignore non-fatal audio unlock errors in headless or restricted contexts
+    }
+  };
+
+  ['pointerdown', 'touchstart', 'touchend', 'keydown', 'click'].forEach(evt => {
+    window.addEventListener(evt, unlockAudio, { passive: true, capture: true });
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') unlockAudio();
+  });
+  window.addEventListener('pageshow', unlockAudio);
+  window.addEventListener('focus', unlockAudio);
+}
+
+/**
+ * Hardware-clock WebAudio Lookahead Scheduler for Picking Drills, Scale Runs & Tab Writer.
+ * Schedules audio synthesis strictly on `audioCtx.currentTime` and drives DOM highlights via `requestAnimationFrame`.
+ */
+export class PgTransportScheduler {
+  private getAudioCtx: () => AudioContext | null;
+  private onScheduleAudioStep?: (stepIndex: number, stepTime: number, stepDurationSec: number) => void;
+  private onRenderPlayheadStep?: (stepIndex: number) => void;
+  private lookaheadMs = 25.0;
+  private scheduleAheadSec = 0.12;
+  private isPlaying = false;
+  private currentStep = 0;
+  private nextNoteTime = 0;
+  private timerId: ReturnType<typeof setInterval> | null = null;
+  private rafId: number | null = null;
+  private visualQueue: Array<{ stepIndex: number; time: number }> = [];
+  private lastRenderedStep = -1;
+  private getStepDurationSec: (stepIndex: number) => number = () => 0.25;
+  private totalSteps = 1;
+  private loop = true;
+  private onComplete?: () => void;
+
+  constructor({
+    getAudioCtx,
+    onScheduleAudioStep,
+    onRenderPlayheadStep
+  }: {
+    getAudioCtx: () => AudioContext | null;
+    onScheduleAudioStep?: (stepIndex: number, stepTime: number, stepDurationSec: number) => void;
+    onRenderPlayheadStep?: (stepIndex: number) => void;
+  }) {
+    this.getAudioCtx = getAudioCtx;
+    this.onScheduleAudioStep = onScheduleAudioStep;
+    this.onRenderPlayheadStep = onRenderPlayheadStep;
+  }
+
+  public start({
+    startStep = 0,
+    totalSteps,
+    getStepDurationSec,
+    loop = true,
+    onComplete
+  }: {
+    startStep?: number;
+    totalSteps: number;
+    getStepDurationSec: (stepIndex: number) => number;
+    loop?: boolean;
+    onComplete?: () => void;
+  }) {
+    this.stop();
+    const ctx = this.getAudioCtx();
+    if (!ctx) return;
+    if (ctx.state !== 'running') {
+      ctx.resume().catch(() => {});
+    }
+
+    this.isPlaying = true;
+    this.currentStep = startStep;
+    this.totalSteps = Math.max(1, totalSteps);
+    this.getStepDurationSec = getStepDurationSec;
+    this.loop = loop;
+    this.onComplete = onComplete;
+    this.visualQueue = [];
+    this.lastRenderedStep = -1;
+    this.nextNoteTime = ctx.currentTime + 0.04;
+
+    this.timerId = setInterval(() => this.schedulerTick(), this.lookaheadMs);
+    this.schedulerTick();
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      this.rafLoop();
+    }
+  }
+
+  private schedulerTick() {
+    if (!this.isPlaying) return;
+    const ctx = this.getAudioCtx();
+    if (!ctx) return;
+    while (this.nextNoteTime < ctx.currentTime + this.scheduleAheadSec) {
+      const stepIdx = this.currentStep;
+      const stepTime = this.nextNoteTime;
+      const durSec = Math.max(0.03, this.getStepDurationSec(stepIdx));
+
+      this.onScheduleAudioStep?.(stepIdx, stepTime, durSec);
+      this.visualQueue.push({ stepIndex: stepIdx, time: stepTime });
+
+      this.nextNoteTime += durSec;
+      this.currentStep += 1;
+      if (this.currentStep >= this.totalSteps) {
+        if (this.loop) {
+          this.currentStep = 0;
+        } else {
+          this.isPlaying = false;
+          if (this.timerId) {
+            clearInterval(this.timerId);
+            this.timerId = null;
+          }
+          const remainingMs = Math.max(20, (this.nextNoteTime - ctx.currentTime) * 1000);
+          setTimeout(() => {
+            this.onComplete?.();
+          }, remainingMs);
+          break;
+        }
+      }
+    }
+  }
+
+  private rafLoop() {
+    if (!this.isPlaying && this.visualQueue.length === 0) return;
+    const ctx = this.getAudioCtx();
+    const now = ctx ? ctx.currentTime : 0;
+    let latestStep = this.lastRenderedStep;
+
+    while (this.visualQueue.length > 0 && this.visualQueue[0].time <= now + 0.008) {
+      latestStep = this.visualQueue.shift()!.stepIndex;
+    }
+
+    if (latestStep !== this.lastRenderedStep && latestStep >= 0) {
+      this.lastRenderedStep = latestStep;
+      this.onRenderPlayheadStep?.(latestStep);
+    }
+
+    if (this.isPlaying || this.visualQueue.length > 0) {
+      this.rafId = window.requestAnimationFrame(() => this.rafLoop());
+    }
+  }
+
+  public stop() {
+    this.isPlaying = false;
+    if (this.timerId) clearInterval(this.timerId);
+    if (this.rafId && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(this.rafId);
+    }
+    this.timerId = null;
+    this.rafId = null;
+    this.visualQueue = [];
+  }
+}
+
+initIpadOsAudioSessionUnlock(() => soundEngine.getAudioContext());
+
 
 

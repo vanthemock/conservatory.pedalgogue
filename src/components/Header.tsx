@@ -25,6 +25,9 @@ import { MarkerStyle, NeckType, ThemePalette, WorkstationMode } from '../types/p
 import { WorkspaceDensityMode } from '../utils/workspaceUxEngine';
 import { CHROMATIC_SMART, SCALE_TYPES, CHORD_TYPES, getScaleDisplayName } from '../utils/musicTheory';
 import { PWAInstallButton } from './PWAInstallButton';
+import { PG_VERSION_MANIFEST, initPedalgogueVersionBadge } from '../constants/versionManifest';
+import { PG_SYNTH_PATCHES, soundEngine, TimbreProfileId } from '../services/soundEngine';
+import { showStudioToast } from '../utils/studioToast';
 
 const QUICK_CHORD_PILLS: { id: string; label: string }[] = [
   { id: 'M', label: 'Maj' },
@@ -235,15 +238,37 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleTooltips
 }) => {
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
+  const [isSynthPopoverOpen, setIsSynthPopoverOpen] = React.useState(false);
+  const [isChangelogOpen, setIsChangelogOpen] = React.useState(false);
+  const [activeTimbre, setActiveTimbre] = React.useState<TimbreProfileId>(soundEngine.timbreProfile);
   const [isQuickHarmonyOpen, setIsQuickHarmonyOpen] = React.useState(false);
   const settingsRef = React.useRef<HTMLDivElement | null>(null);
+  const synthPopoverRef = React.useRef<HTMLDivElement | null>(null);
   const quickHarmonyRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
-    if (!isSettingsOpen && !isQuickHarmonyOpen) return;
+    (window as any).openChangelogModal = () => setIsChangelogOpen(true);
+    initPedalgogueVersionBadge(
+      (msg, opts) => {
+        showStudioToast(msg, {
+          icon: '✨',
+          actionLabel: opts?.actionLabel,
+          onAction: opts?.onAction,
+          duration: 3600
+        });
+      },
+      () => setIsChangelogOpen(true)
+    );
+  }, []);
+
+  React.useEffect(() => {
+    if (!isSettingsOpen && !isQuickHarmonyOpen && !isSynthPopoverOpen) return;
     const handleOutside = (e: MouseEvent) => {
       if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
         setIsSettingsOpen(false);
+      }
+      if (synthPopoverRef.current && !synthPopoverRef.current.contains(e.target as Node)) {
+        setIsSynthPopoverOpen(false);
       }
       if (quickHarmonyRef.current && !quickHarmonyRef.current.contains(e.target as Node)) {
         setIsQuickHarmonyOpen(false);
@@ -251,7 +276,7 @@ export const Header: React.FC<HeaderProps> = ({
     };
     window.addEventListener('mousedown', handleOutside);
     return () => window.removeEventListener('mousedown', handleOutside);
-  }, [isSettingsOpen, isQuickHarmonyOpen]);
+  }, [isSettingsOpen, isQuickHarmonyOpen, isSynthPopoverOpen]);
 
   const shortTargetReadout = React.useMemo(() => {
     if (activeMode === 'scale') {
@@ -268,7 +293,7 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="max-w-[1640px] w-full mx-auto px-2 sm:px-5 min-h-[52px] py-1.5 sm:py-2 flex flex-col justify-center">
         {/* Adaptive Studio Header: Single-Row on Wide Desktop (>=1360px), 2-Tier Wrap on Tablet/Laptop (768px-1359px), Compact App Bar on Mobile (<768px) — Zero Horizontal Scrollbars */}
         <div className="flex flex-wrap items-center justify-between gap-x-1.5 sm:gap-x-2.5 gap-y-1.5 w-full min-w-0">
-          {/* Left: Suit-Crest / Brand + Compact Neck Segmented Pill + Copedent Studio (Desktop) */}
+          {/* Left: Suit-Crest / Brand + Version Pill + Compact Neck Segmented Pill + Copedent Studio (Desktop) */}
           <div className="order-1 flex items-center gap-1 sm:gap-2 shrink-0 min-w-0">
             <div
               className="flex items-center gap-1.5 shrink-0"
@@ -282,11 +307,23 @@ export const Header: React.FC<HeaderProps> = ({
                 ♥♠
               </span>
               <div className="hidden md:block w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24] shrink-0" />
-              <div className="hidden md:block shrink-0">
+              <div className="hidden md:flex items-center gap-1.5 shrink-0">
                 <h1 className="text-base lg:text-lg font-console font-bold tracking-tight text-white leading-none">
                   PEDAL<span className="text-amber-400">GOGUE</span>
                 </h1>
               </div>
+              <button
+                type="button"
+                id="pgVersionBadge"
+                data-testid="pg-version-badge"
+                data-tip-key="version-badge-btn"
+                onClick={() => setIsChangelogOpen(true)}
+                data-tip={`${PG_VERSION_MANIFEST.releaseTitle} (${PG_VERSION_MANIFEST.updatedAt}) — Click for What's New`}
+                title={`${PG_VERSION_MANIFEST.releaseTitle} (${PG_VERSION_MANIFEST.updatedAt}) — Click for What's New`}
+                className="px-1.5 py-0.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-[10px] font-mono font-extrabold text-amber-300 transition-colors cursor-pointer shrink-0"
+              >
+                v{PG_VERSION_MANIFEST.version}
+              </button>
             </div>
 
             {/* Neck Selector: C6 / E9 / U12 / Lap */}
@@ -373,7 +410,7 @@ export const Header: React.FC<HeaderProps> = ({
               className="inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[36px] max-w-full min-w-0 rounded-full bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-[11px] font-mono font-extrabold text-amber-300 truncate shadow-xs cursor-pointer"
             >
               <span className="truncate min-w-0">
-                <strong className="text-white">{shortTargetReadout}</strong> · F{highlightedFret}
+                <strong className="text-white">{shortTargetReadout}</strong> · Fret {highlightedFret}
               </span>
               {engagedMechsLabel && engagedMechsLabel !== 'Open' && (
                 <span className="hidden min-[380px]:inline-block px-1 py-0.2 rounded bg-amber-500 text-slate-950 text-[9.5px] font-black shrink-0 max-w-[64px] truncate">
@@ -599,52 +636,159 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {/* Audio Synth Toggle with Real-Time Visual Playback Indicator */}
-            <button
-              type="button"
-              onClick={onToggleAudio}
-              data-testid="header-synth-toggle-btn"
-              data-audio-playing={isAudioPlayingPulse ? 'true' : 'false'}
-              aria-label={audioEnabled ? 'Synth Enabled' : 'Synth Muted'}
-              title={
-                audioEnabled
-                  ? 'WebAudio Pedal Steel Synthesizer is ENABLED (Click any fret or string to hear notes; click here to mute)'
-                  : 'WebAudio Synthesizer is MUTED (Click to enable sound)'
-              }
-              className={`inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1 min-h-[36px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                !audioEnabled
-                  ? 'bg-slate-900 text-slate-500 border-slate-800'
-                  : isAudioPlayingPulse
-                  ? 'bg-emerald-500/30 text-emerald-200 border-emerald-400 ring-2 ring-emerald-400/50 shadow-[0_0_12px_rgba(16,185,129,0.35)]'
-                  : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25'
-              }`}
-            >
-              {audioEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-              <span className="hidden md:inline">Synth</span>
-              {audioEnabled && (
-                <span
-                  aria-hidden="true"
-                  className="hidden sm:inline-flex items-end gap-0.5 h-3 ml-0.5"
-                  title={isAudioPlayingPulse ? 'Audio voice active' : 'Audio synth ready'}
+            {/* Studio Synth, Tone & Sweetened Tuning Popover Button (#btnHeaderSynth) */}
+            <div className="relative" ref={synthPopoverRef}>
+              <button
+                type="button"
+                id="btnHeaderSynth"
+                onClick={() => setIsSynthPopoverOpen(prev => !prev)}
+                data-testid="header-synth-toggle-btn"
+                data-tip-key="sound-settings-btn"
+                data-audio-playing={isAudioPlayingPulse ? 'true' : 'false'}
+                aria-expanded={isSynthPopoverOpen}
+                aria-label={audioEnabled ? 'Studio Synth, Tone & Sweetened Tuning' : 'Studio Synth Muted'}
+                className={`inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1 min-h-[36px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  !audioEnabled
+                    ? 'bg-slate-900 text-slate-500 border-slate-800'
+                    : isAudioPlayingPulse
+                    ? 'bg-emerald-500/30 text-emerald-200 border-emerald-400 ring-2 ring-emerald-400/50 shadow-[0_0_12px_rgba(16,185,129,0.35)]'
+                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25'
+                }`}
+              >
+                {audioEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                <span className="hidden md:inline">Synth</span>
+                {audioEnabled && (
+                  <span
+                    aria-hidden="true"
+                    className="hidden sm:inline-flex items-end gap-0.5 h-3 ml-0.5"
+                    title={isAudioPlayingPulse ? 'Audio voice active' : 'Audio synth ready'}
+                  >
+                    <span
+                      className={`w-0.5 rounded-full transition-all duration-150 ${
+                        isAudioPlayingPulse ? 'h-3 bg-emerald-300 animate-bounce' : 'h-1.5 bg-emerald-500/60'
+                      }`}
+                    />
+                    <span
+                      className={`w-0.5 rounded-full transition-all duration-150 ${
+                        isAudioPlayingPulse ? 'h-2.5 bg-sky-300 animate-pulse' : 'h-2 bg-emerald-500/60'
+                      }`}
+                    />
+                    <span
+                      className={`w-0.5 rounded-full transition-all duration-150 ${
+                        isAudioPlayingPulse ? 'h-3 bg-amber-300 animate-bounce' : 'h-1 bg-emerald-500/60'
+                      }`}
+                    />
+                  </span>
+                )}
+              </button>
+
+              {isSynthPopoverOpen && (
+                <div
+                  data-testid="header-synth-popover"
+                  className="absolute right-0 mt-2 w-[min(92vw,340px)] rounded-xl bg-slate-950 border border-emerald-500/50 shadow-2xl p-3.5 z-50 space-y-3 font-mono text-xs"
                 >
-                  <span
-                    className={`w-0.5 rounded-full transition-all duration-150 ${
-                      isAudioPlayingPulse ? 'h-3 bg-emerald-300 animate-bounce' : 'h-1.5 bg-emerald-500/60'
-                    }`}
-                  />
-                  <span
-                    className={`w-0.5 rounded-full transition-all duration-150 ${
-                      isAudioPlayingPulse ? 'h-2.5 bg-sky-300 animate-pulse' : 'h-2 bg-emerald-500/60'
-                    }`}
-                  />
-                  <span
-                    className={`w-0.5 rounded-full transition-all duration-150 ${
-                      isAudioPlayingPulse ? 'h-3 bg-amber-300 animate-bounce' : 'h-1 bg-emerald-500/60'
-                    }`}
-                  />
-                </span>
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <span className="font-console font-bold text-white text-sm">
+                      Studio Synth &amp; Sweetened Tuning
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIsSynthPopoverOpen(false)}
+                      className="text-slate-400 hover:text-white px-2 py-0.5 rounded bg-slate-900 border border-slate-800 cursor-pointer"
+                    >
+                      Done
+                    </button>
+                  </div>
+
+                  {/* Audio Mute / Enable Switch */}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-300">Synthesizer Output</span>
+                    <button
+                      type="button"
+                      data-testid="synth-popover-mute-btn"
+                      onClick={onToggleAudio}
+                      className={`px-3 py-1 rounded-lg border font-extrabold cursor-pointer transition-colors ${
+                        audioEnabled
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                          : 'bg-rose-950/60 border-rose-500/50 text-rose-300'
+                      }`}
+                    >
+                      {audioEnabled ? '🔊 Enabled (Click to Mute)' : '🔇 Muted (Click to Enable)'}
+                    </button>
+                  </div>
+
+                  {/* 6-Timbre WebAudio Synthesizer Selector */}
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                      Instrument Timbre (6 WebAudio Models)
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {PG_SYNTH_PATCHES.map(patch => {
+                        const isCurrent = activeTimbre === patch.id;
+                        return (
+                          <button
+                            key={patch.id}
+                            type="button"
+                            data-testid={`header-synth-timbre-${patch.id}`}
+                            onClick={() => {
+                              soundEngine.timbreProfile = patch.id;
+                              setActiveTimbre(patch.id);
+                            }}
+                            title={patch.synthesisArchitecture}
+                            className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold text-left truncate cursor-pointer transition-colors ${
+                              isCurrent
+                                ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-xs'
+                                : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
+                            }`}
+                          >
+                            {patch.shortLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Changer Glissando & Newman/Emmons Sweetened Temperament */}
+                  <div className="space-y-1.5 pt-2 border-t border-slate-800">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                      Tone &amp; Sweetened Tuning
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {onToggleGlissando && (
+                        <button
+                          type="button"
+                          onClick={onToggleGlissando}
+                          data-testid="synth-popover-gliss-btn"
+                          className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                            bendGlissando
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                              : 'bg-slate-900 border-slate-800 text-slate-300'
+                          }`}
+                        >
+                          <span>Changer Gliss</span>
+                          <span>{bendGlissando ? 'ON' : 'OFF'}</span>
+                        </button>
+                      )}
+                      {onToggleJustIntonation && (
+                        <button
+                          type="button"
+                          onClick={onToggleJustIntonation}
+                          data-testid="synth-popover-ji-btn"
+                          className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                            useJustIntonation
+                              ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                              : 'bg-slate-900 border-slate-800 text-slate-300'
+                          }`}
+                        >
+                          <span>Temperament</span>
+                          <span>{useJustIntonation ? 'JI Sweet' : 'ET 440Hz'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
               )}
-            </button>
+            </div>
 
             {/* Item 15: Global Header MIDI Status & Converter Button (Desktop + Mobile) */}
             <button
@@ -722,8 +866,10 @@ export const Header: React.FC<HeaderProps> = ({
             {onToggleTooltips && (
               <button
                 type="button"
+                id="btnHeaderTipsToggle"
                 onClick={onToggleTooltips}
                 data-testid="header-tooltips-toggle-btn"
+                data-tip-key="tooltips-mute-toggle"
                 aria-pressed={tooltipsEnabled}
                 aria-label={tooltipsEnabled ? 'Hover Tooltips ON (Click to mute)' : 'Hover Tooltips OFF (Click to enable)'}
                 title={
@@ -787,10 +933,23 @@ export const Header: React.FC<HeaderProps> = ({
                     shadow-2xl p-3.5 z-50 space-y-3.5 font-mono text-xs max-h-[82dvh] overflow-y-auto
                   "
                 >
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                    <span className="font-console font-bold text-white text-sm">
-                      Studio Options &amp; Appearance
-                    </span>
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2 gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-console font-bold text-white text-sm">
+                        Studio Options &amp; Appearance
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="studio-options-version-badge"
+                        onClick={() => {
+                          setIsSettingsOpen(false);
+                          setIsChangelogOpen(true);
+                        }}
+                        className="px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-[10px] font-extrabold text-amber-300 cursor-pointer"
+                      >
+                        v{PG_VERSION_MANIFEST.version}
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setIsSettingsOpen(false)}
@@ -1041,6 +1200,67 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
       </div>
+
+      {/* What's New / Semantic Version Changelog Modal */}
+      {isChangelogOpen && (
+        <div
+          id="pgChangelogModal"
+          data-testid="pg-changelog-modal"
+          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={e => {
+            if (e.target === e.currentTarget) setIsChangelogOpen(false);
+          }}
+        >
+          <div className="bg-slate-950 border border-amber-500/40 rounded-2xl max-w-2xl w-full shadow-2xl p-5 space-y-4 font-mono text-xs max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h2 className="text-base font-console font-bold text-white flex items-center gap-2">
+                  <span>What&apos;s New in Pedalgogue</span>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-extrabold">
+                    v{PG_VERSION_MANIFEST.version}
+                  </span>
+                </h2>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  {PG_VERSION_MANIFEST.releaseTitle} · Updated {PG_VERSION_MANIFEST.updatedAt}
+                </p>
+              </div>
+              <button
+                type="button"
+                data-testid="close-changelog-modal-btn"
+                onClick={() => setIsChangelogOpen(false)}
+                className="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {PG_VERSION_MANIFEST.changelog.map(entry => (
+                <div
+                  key={entry.version}
+                  className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-extrabold">
+                        v{entry.version}
+                      </span>
+                      <span className="font-bold text-white text-sm">{entry.title}</span>
+                    </div>
+                    <span className="text-[10px] text-slate-400">{entry.date}</span>
+                  </div>
+                  <ul className="space-y-1 text-slate-300 list-disc pl-4">
+                    {entry.highlights.map((h, i) => (
+                      <li key={i}>{h}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 };
+

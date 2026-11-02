@@ -280,7 +280,7 @@ export const VerticalGripSlice: React.FC<VerticalGripSliceProps> = ({
                     }`}
                     title={`Fret ${f}${fSuit ? ` (${fSuit.name} Inlay)` : ''}`}
                   >
-                    F{f}
+                    Fr {f}
                     {fSuit ? (
                       <span className={`ml-0.5 ${paperMode ? 'text-slate-800' : fSuit.color}`}>
                         {markerStyle === 'dots' ? fSuit.dotSymbol : fSuit.symbol}
@@ -391,7 +391,7 @@ export const VerticalGripSlice: React.FC<VerticalGripSliceProps> = ({
                                 isBass ? 'bass-anchor-ring' : ''
                               }`}
                             >
-                              {nName || `F${colFret}`}·{roleClass}
+                              {nName || `Fr ${colFret}`}·{roleClass}
                             </span>
                           </div>
                         );

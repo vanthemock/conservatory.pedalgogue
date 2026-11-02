@@ -60,7 +60,9 @@ import {
   validateChordInputSubmission,
   validateTrainerSingleNoteAnswer,
   validateStaffSightreadSubmission,
-  findAllFretboardPositionsForMidi
+  findAllFretboardPositionsForMidi,
+  pickNonRepeatingQuestion,
+  QuestionHistoryState
 } from '../../utils/trainerGripEngine';
 import { TrainerChordWheelsDeck } from '../TrainerChordWheelsDeck';
 import { TrainerIntervalWheelsDeck } from '../TrainerIntervalWheelsDeck';
@@ -1337,7 +1339,7 @@ export function buildSessionQuestionQueue(
               boardType: 'interval-wheels',
               category: 'harmony',
               type: 'grip-diagram',
-              prompt: `Role of '?' (S${targetS + 1} · F${g.fret}) in ${chord.name}?`,
+              prompt: `Role of '?' (S${targetS + 1} · Fret ${g.fret}) in ${chord.name}?`,
               grip: g,
               targetStringIdx: targetS,
               targetFret: g.fret,
@@ -1617,14 +1619,17 @@ export function buildSessionQuestionQueue(
   }
 
   const result: QuizQuestion[] = [];
-  let cycleIndex = 0;
+  const historyState: QuestionHistoryState = {
+    lastSignature: null,
+    recentSignatures: [],
+    maxCooldown: Math.min(4, Math.max(0, interleaved.length - 1)),
+    deck: []
+  };
+
   while (result.length < count && interleaved.length > 0) {
-    const cycleSlice = cycleIndex === 0 ? interleaved : shuffleArray(interleaved);
-    for (const item of cycleSlice) {
-      if (result.length >= count) break;
-      result.push(item);
-    }
-    cycleIndex++;
+    const nextItem = pickNonRepeatingQuestion(interleaved, historyState);
+    if (!nextItem) break;
+    result.push(nextItem);
   }
 
   return result;
@@ -1753,6 +1758,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     userChoice: string;
     explanation: string;
   } | null>(null);
+  const [whyExplanationOpen, setWhyExplanationOpen] = React.useState<boolean>(false);
   const [userEngagedMechs, setUserEngagedMechs] = React.useState<Record<string, boolean>>({});
   const [userClickedCell, setUserClickedCell] = React.useState<{ stringIdx: number; fret: number } | null>(null);
   const [userConstructedStrings, setUserConstructedStrings] = React.useState<Record<number, number>>({});
@@ -2098,6 +2104,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
   React.useEffect(() => {
     setUserEngagedMechs({});
+    setWhyExplanationOpen(false);
     setUserClickedCell(null);
     setUserConstructedStrings({});
   }, [currentIdx, sessionActive]);
@@ -2586,7 +2593,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           highlightedStringIdx: sIdx,
           instructionBanner: answeredCurrent
             ? `✓ String ${sIdx + 1} · Fret ${f} = ${currentQ.answer}`
-            : `📍 Note Radar: S${sIdx + 1} · F${f}`,
+            : `📍 Note Radar: S${sIdx + 1} · Fret ${f}`,
           revealMusicalObject: answeredCurrent
             ? createPitchRevealMusicalObject({
                 targetPitchClass: radarPc,
@@ -2631,7 +2638,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           badges.push({
             stringIdx: sIdx,
             fret: f,
-            label: `F${f}`,
+            label: `Fr ${f}`,
             variant: 'quiz-clickable'
           });
         }
@@ -2639,14 +2646,14 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         badges.push({
           stringIdx: sIdx,
           fret: targetFret,
-          label: `✓ ${currentQ.targetNoteName} (F${targetFret})`,
+          label: `✓ ${currentQ.targetNoteName} (Fr ${targetFret})`,
           variant: 'quiz-correct'
         });
         if (!isCorrect && userClickedCell && userClickedCell.fret !== targetFret) {
           badges.push({
             stringIdx: userClickedCell.stringIdx,
             fret: userClickedCell.fret,
-            label: `✗ F${userClickedCell.fret}`,
+            label: `✗ Fr ${userClickedCell.fret}`,
             variant: 'quiz-wrong'
           });
         }
@@ -3032,8 +3039,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           instructionBanner: answeredCurrent
             ? `✓ Interval = ${currentQ.answer} (${nodeA.noteName} ↔ ${nodeB.noteName})`
             : isBandContext
-            ? `📐 Band Playing [ ${currentQ.bandChordSymbol} ] — ID Interval: S${nodeA.stringIdx + 1}@F${nodeA.fret} ↔ S${nodeB.stringIdx + 1}@F${nodeB.fret}`
-            : `📐 Name That Interval: S${nodeA.stringIdx + 1}@F${nodeA.fret} ↔ S${nodeB.stringIdx + 1}@F${nodeB.fret}`,
+            ? `📐 Band Playing [ ${currentQ.bandChordSymbol} ] — ID Interval: S${nodeA.stringIdx + 1}@Fr ${nodeA.fret} ↔ S${nodeB.stringIdx + 1}@Fr ${nodeB.fret}`
+            : `📐 Name That Interval: S${nodeA.stringIdx + 1}@Fr ${nodeA.fret} ↔ S${nodeB.stringIdx + 1}@Fr ${nodeB.fret}`,
           revealMusicalObject: answeredCurrent
             ? createIntervalRevealMusicalObject({
                 nodeAPitchClass: nodeA.midi % 12,
@@ -3508,12 +3515,17 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       );
     }
 
-    // 0B. Dual-Input Interval Type + Quality Wheels Deck for Name That Interval
+    // 0B. Dual-Input Interval Type + Quality Wheels Deck for Name That Interval & Grip Anatomy
     if (q.type === 'name-that-interval' || boardType === 'interval-wheels') {
       return (
         <TrainerIntervalWheelsDeck
           difficulty={(q.intervalDifficulty || gripDifficulty) as TrainerIntervalDifficultyLevel}
           bandChordSymbol={q.bandChordSymbol}
+          isChordRoleContext={
+            q.moduleId === 'grip-anatomy' ||
+            q.moduleId === 'ear-melody-over-chord' ||
+            Boolean(q.bandChordSymbol)
+          }
           nodeA={q.intervalNodeA}
           nodeB={q.intervalNodeB}
           isAnswered={answeredCurrent}
@@ -3671,7 +3683,80 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       );
     }
 
-    // 5. Generic Contextual Answer Board
+    // 5. Direct Fretboard Sight-Reading Input for Staff-to-Tab (No Multiple-Choice Text Pills)
+    if (q.moduleId === 'staff-sightread' || boardType === 'staff-position') {
+      const engagedRaw = Object.keys(userEngagedMechs).filter(k => userEngagedMechs[k]);
+      return (
+        <div
+          data-testid="full-palette-answer-board"
+          data-board-type="staff-direct-neck"
+          className="p-3 rounded-xl bg-sky-950/35 border border-sky-500/40 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-sky-200"
+        >
+          <span>
+            🎼 Sight-read the engraved staff note above: toggle any needed Pedal/Lever (
+            <strong className="text-amber-300">
+              {engagedRaw.length > 0 ? engagedRaw.join(' + ') : 'Open'}
+            </strong>
+            ), then <strong className="text-white">click the matching String &amp; Fret cell</strong> directly on the Fingerboard above.
+          </span>
+          <span className="px-2 py-0.5 rounded bg-slate-900 border border-sky-500/40 text-[10px] font-extrabold text-sky-300 uppercase">
+            Direct Neck Sight-Read
+          </span>
+        </div>
+      );
+    }
+
+    // 6. Interactive Pedal & Knee Lever Bay Entry for Copedent Pulls & Same-Fret Pivots (No Multiple-Choice Text Pills)
+    if (
+      (boardType === 'copedent-mech' ||
+        boardType === 'pedal-pivot' ||
+        q.moduleId === 'copedent-mech' ||
+        q.moduleId === 'pedal-pivot') &&
+      psg.allMechanisms.length > 0
+    ) {
+      const activeUserMechsList = Object.keys(userEngagedMechs)
+        .filter(k => userEngagedMechs[k])
+        .sort();
+      return (
+        <div
+          data-testid="full-palette-answer-board"
+          data-board-type="pedal-bay-direct"
+          className="space-y-2"
+        >
+          <div
+            data-testid="quiz-card-pedal-bay-control"
+            data-tooltip="Click the pedals and knee levers directly in the Pedal & Knee Lever Bay above, then click Submit Pedals & Levers"
+            className="p-3 rounded-xl bg-amber-950/35 border border-amber-500/50 flex flex-wrap items-center justify-between gap-3 text-xs font-mono"
+          >
+            <div className="space-y-0.5">
+              <div className="text-slate-200 font-bold">
+                🦿 Toggle the required Pedals / Knee Levers directly in the <strong className="text-amber-300">Pedal Bay above</strong>:
+              </div>
+              <div className="text-[11px] text-slate-400">
+                Currently Engaged:{' '}
+                <strong className="text-amber-300">
+                  {activeUserMechsList.length > 0
+                    ? activeUserMechsList.map(m => m.replace('_Half', ' ½').replace('_Full', ' Full')).join(' + ')
+                    : 'Open (Pedals Up)'}
+                </strong>
+              </div>
+            </div>
+            {!answeredCurrent && (
+              <button
+                type="button"
+                data-testid="quiz-card-confirm-pedals-btn"
+                onClick={() => evaluatePedalBaySelection(userEngagedMechs, q)}
+                className="min-h-[42px] touch-manipulation px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shadow cursor-pointer shrink-0"
+              >
+                ✓ Submit Pedals &amp; Levers ({activeUserMechsList.length > 0 ? activeUserMechsList.join('+') : 'Open'})
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // 7. Generic Contextual Answer Board
     const boardOptions = q.options || [];
     const gridColsClass =
       boardOptions.length >= 9
@@ -3680,72 +3765,22 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
         : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
 
-    const activeUserMechsList = Object.keys(userEngagedMechs)
-      .filter(k => userEngagedMechs[k])
-      .sort();
-
     return (
       <div
         data-testid="full-palette-answer-board"
         data-board-type={boardType || 'contextual-palette'}
         className="space-y-2"
       >
-        {(boardType === 'copedent-mech' || boardType === 'pedal-pivot') && (
-          <div
-            data-testid="quiz-card-pedal-bay-control"
-            data-tooltip="Toggle pedals/levers in the Pedal Bay above and click Confirm, or choose an option card below"
-            className="p-2.5 rounded-xl bg-amber-950/35 border border-amber-500/50 flex flex-wrap items-center justify-between gap-2 text-xs font-mono"
-          >
-            <span className="text-slate-200">
-              🦿 Engaged:{' '}
-              <strong className="text-amber-300">
-                {activeUserMechsList.length > 0 ? activeUserMechsList.join(' + ') : 'Open'}
-              </strong>
-            </span>
-            {!answeredCurrent && (
-              <button
-                type="button"
-                data-testid="quiz-card-confirm-pedals-btn"
-                onClick={() => evaluatePedalBaySelection(userEngagedMechs, q)}
-                className="min-h-[42px] touch-manipulation px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shadow cursor-pointer shrink-0"
-              >
-                ✓ Confirm ({activeUserMechsList.length > 0 ? activeUserMechsList.join('+') : 'Open'})
-              </button>
-            )}
-          </div>
-        )}
-
         <div className={`grid ${gridColsClass} gap-2`}>
           {boardOptions.map((opt, optIdx) => {
             const isSelected = answeredCurrent && lastFeedback?.userChoice === opt;
-            const isOptionValidForStaff =
-              q.moduleId === 'staff-sightread' && q.targetMidi !== undefined
-                ? validateStaffSightreadSubmission({
-                    psg,
-                    targetMidi: q.targetMidi,
-                    selectedOptionLabel: opt,
-                    canonicalAnswerLabel: q.answer
-                  }).isCorrect
-                : opt === q.answer;
-            const isCorrectAns = answeredCurrent && isOptionValidForStaff;
+            const isCorrectAns = answeredCurrent && opt === q.answer;
             return (
               <button
                 key={opt}
                 type="button"
                 data-testid={`quiz-option-${optIdx}`}
-                onClick={() => {
-                  if (q.moduleId === 'staff-sightread' && q.targetMidi !== undefined) {
-                    const check = validateStaffSightreadSubmission({
-                      psg,
-                      targetMidi: q.targetMidi,
-                      selectedOptionLabel: opt,
-                      canonicalAnswerLabel: q.answer
-                    });
-                    handleAnswer(check.isCorrect, opt, q);
-                  } else {
-                    handleAnswer(opt === q.answer, opt, q);
-                  }
-                }}
+                onClick={() => handleAnswer(opt === q.answer, opt, q)}
                 className={`min-h-[48px] p-2.5 rounded-xl border text-xs font-bold text-left font-mono transition-colors flex items-center cursor-pointer ${
                   isCorrectAns
                     ? 'bg-emerald-600 border-emerald-300 text-white shadow'
@@ -4885,167 +4920,218 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           </div>
         ) : (
           /* ================================================================= */
-          /* STATE 3: ZERO-CLUTTER ACTIVE QUESTION ARENA                       */
+          /* STATE 3: ZERO-CLUTTER ACTIVE QUESTION ARENA (PINNED DECK)         */
           /* ================================================================= */
-          <div className="space-y-3">
+          <div id="trainerPinnedDeck" className="space-y-3 min-h-[340px]">
             {currentQ ? (
               <div
                 data-testid="active-quiz-card"
                 className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-3"
               >
-                {/* Streamlined High-Contrast Question Prompt Row */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2 flex-wrap flex-1 min-w-[220px]">
-                    <span
-                      data-testid="quiz-module-badge"
-                      className="px-2 py-0.5 rounded bg-sky-950 border border-sky-700 text-sky-300 text-[11px] font-mono font-bold"
-                    >
-                      {currentQ.module}
-                    </span>
-                    <div
-                      data-testid="quiz-question-prompt"
-                      className="text-sm sm:text-base font-extrabold text-white"
-                    >
-                      {currentQ.prompt}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0 flex-wrap font-mono">
-                    {currentQ.tonicMidi && (
-                      <>
-                        <button
-                          type="button"
-                          data-testid="replay-cadence-btn"
-                          onClick={() => playCadentialAnchorOnly(currentQ.tonicMidi!)}
-                          className="px-2.5 py-1 rounded-lg bg-sky-600/30 hover:bg-sky-600/50 border border-sky-400/50 text-[11px] font-bold text-sky-200 cursor-pointer"
-                        >
-                          🎹 Cadence
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="play-tonic-reference-btn"
-                          onClick={() => {
-                            soundEngine.init();
-                            soundEngine.playNote(new Note(currentQ.tonicMidi!), {
-                              duration: 0.85
-                            });
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-amber-600/30 hover:bg-amber-600/50 border border-amber-500/50 text-[11px] font-bold text-amber-200 cursor-pointer"
-                        >
-                          🔔 {currentQ.tonicLabel || 'Tonic'}
-                        </button>
-                      </>
-                    )}
-                    {(currentQ.type === 'ear' ||
-                      currentQ.strumNotesData ||
-                      currentQ.earSequenceNotes ||
-                      currentQ.earProgressionChords ||
-                      currentQ.previewNote) && (
-                      <button
-                        type="button"
-                        data-testid="replay-question-audio-btn"
-                        onClick={() => playQuestionAudio(currentQ)}
-                        className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow cursor-pointer"
+                <div id="trainerPromptAndFeedbackBar" className="space-y-2.5">
+                  {/* Streamlined High-Contrast Question Prompt Row */}
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 flex-wrap flex-1 min-w-[220px]">
+                      <span
+                        data-testid="quiz-module-badge"
+                        className="px-2 py-0.5 rounded bg-sky-950 border border-sky-700 text-sky-300 text-[11px] font-mono font-bold"
                       >
-                        🔊 Replay
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Standard Staff Sight-Reading or Melodic Reveal */}
-                {currentQ.staffSteps &&
-                  (currentQ.type === 'staff-sightread' || answeredCurrent) && (
-                    <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
-                      <StandardStaffEngraver
-                        beats={
-                          convertTabStepsToEngravedBeats(
-                            currentQ.staffSteps,
-                            psg.notes.length
-                          ).beats
-                        }
-                        psg={psg}
-                        clefMode={currentQ.staffClef || 'grand'}
-                        timeSig="4/4"
-                        activeBeatIdx={0}
-                        compact={true}
-                      />
+                        {currentQ.module}
+                      </span>
+                      <div
+                        data-testid="quiz-question-prompt"
+                        className="text-sm sm:text-base font-extrabold text-white"
+                      >
+                        {currentQ.prompt}
+                      </div>
                     </div>
-                  )}
 
-                {/* Fixed-Height Answer Evaluation Bar (Zero Vertical Layout Shift Between Prompts) */}
-                <div
-                  data-testid={answeredCurrent && lastFeedback ? 'quiz-feedback-banner' : 'quiz-feedback-slot'}
-                  className={`w-full min-h-[46px] px-3 py-1.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 font-mono text-xs transition-colors ${
-                    !answeredCurrent || !lastFeedback
-                      ? 'bg-slate-900/60 border-slate-800/90 text-slate-400'
-                      : lastFeedback.isCorrect
-                      ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
-                      : 'bg-red-950/60 border-red-500 text-red-200'
-                  }`}
-                >
-                  {answeredCurrent && lastFeedback ? (
-                    <>
-                      <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
-                        <div className="font-extrabold text-sm inline-flex items-center gap-1.5">
-                          {lastFeedback.isCorrect ? (
-                            <>
-                              <Check className="w-4 h-4 text-emerald-400" />
-                              <span>Correct!</span>
-                            </>
-                          ) : (
-                            <>
-                              <X className="w-4 h-4 text-rose-400" />
-                              <span>
-                                Missed ({lastFeedback.userChoice}) · Target: {currentQ.answer}
-                              </span>
-                            </>
+                    <div className="flex items-center gap-1.5 shrink-0 flex-wrap font-mono">
+                      {currentQ.tonicMidi && (
+                        <>
+                          <button
+                            type="button"
+                            data-testid="replay-cadence-btn"
+                            onClick={() => playCadentialAnchorOnly(currentQ.tonicMidi!)}
+                            className="px-2.5 py-1 rounded-lg bg-sky-600/30 hover:bg-sky-600/50 border border-sky-400/50 text-[11px] font-bold text-sky-200 cursor-pointer"
+                          >
+                            🎹 Cadence
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="play-tonic-reference-btn"
+                            onClick={() => {
+                              soundEngine.init();
+                              soundEngine.playNote(new Note(currentQ.tonicMidi!), {
+                                duration: 0.85
+                              });
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-amber-600/30 hover:bg-amber-600/50 border border-amber-500/50 text-[11px] font-bold text-amber-200 cursor-pointer"
+                          >
+                            🔔 {currentQ.tonicLabel || 'Tonic'}
+                          </button>
+                        </>
+                      )}
+                      {(currentQ.type === 'ear' ||
+                        currentQ.strumNotesData ||
+                        currentQ.earSequenceNotes ||
+                        currentQ.earProgressionChords ||
+                        currentQ.previewNote) && (
+                        <button
+                          type="button"
+                          data-testid="replay-question-audio-btn"
+                          onClick={() => playQuestionAudio(currentQ)}
+                          className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow cursor-pointer"
+                        >
+                          🔊 Replay
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Standard Staff Sight-Reading or Melodic Reveal */}
+                  {currentQ.staffSteps &&
+                    (currentQ.type === 'staff-sightread' || answeredCurrent) && (
+                      <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+                        <StandardStaffEngraver
+                          beats={
+                            convertTabStepsToEngravedBeats(
+                              currentQ.staffSteps,
+                              psg.notes.length
+                            ).beats
+                          }
+                          psg={psg}
+                          clefMode={currentQ.staffClef || 'grand'}
+                          timeSig="4/4"
+                          activeBeatIdx={0}
+                          compact={true}
+                        />
+                      </div>
+                    )}
+
+                  {/* Fixed-Height Answer Evaluation Bar (Zero Vertical Layout Shift Between Prompts) */}
+                  <div
+                    data-testid={answeredCurrent && lastFeedback ? 'quiz-feedback-banner' : 'quiz-feedback-slot'}
+                    className={`w-full min-h-[46px] px-3 py-1.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 font-mono text-xs transition-colors ${
+                      !answeredCurrent || !lastFeedback
+                        ? 'bg-slate-900/60 border-slate-800/90 text-slate-400'
+                        : lastFeedback.isCorrect
+                        ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
+                        : 'bg-red-950/60 border-red-500 text-red-200'
+                    }`}
+                  >
+                    {answeredCurrent && lastFeedback ? (
+                      <>
+                        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
+                          <div className="font-extrabold text-sm inline-flex items-center gap-1.5">
+                            {lastFeedback.isCorrect ? (
+                              <>
+                                <Check className="w-4 h-4 text-emerald-400" />
+                                <span>Correct!</span>
+                              </>
+                            ) : (
+                              <>
+                                <X className="w-4 h-4 text-rose-400" />
+                                <span>
+                                  Missed ({lastFeedback.userChoice}) · Target: {currentQ.answer}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          {!lastFeedback.isCorrect && lastFeedback.explanation && (
+                            <button
+                              type="button"
+                              data-action="explain-trainer-miss"
+                              data-testid="trainer-why-btn"
+                              onClick={() => setWhyExplanationOpen(prev => !prev)}
+                              data-tooltip={lastFeedback.explanation}
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-slate-900/90 hover:bg-sky-950 border border-sky-500/60 text-[11px] font-bold text-sky-300 cursor-pointer"
+                            >
+                              Why? ⓘ
+                              <span className="sr-only">{lastFeedback.explanation}</span>
+                            </button>
                           )}
                         </div>
-                        {lastFeedback.explanation && (
-                          <span
-                            data-tooltip={lastFeedback.explanation}
-                            title={lastFeedback.explanation}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900/90 border border-slate-700 text-[11px] font-bold text-sky-300 cursor-help"
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            data-testid="next-question-btn"
+                            onClick={() => {
+                              soundEngine.init();
+                              soundEngine.stopAllVoices();
+                              setAnsweredCurrent(false);
+                              setLastFeedback(null);
+                              setWhyExplanationOpen(false);
+                              if (currentIdx + 1 >= questions.length) {
+                                handleFinishSession();
+                              } else {
+                                setCurrentIdx(ci => ci + 1);
+                              }
+                            }}
+                            className="min-h-[34px] touch-manipulation px-3.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-extrabold text-white shadow cursor-pointer"
                           >
-                            Why? ⓘ
-                            <span className="sr-only">{lastFeedback.explanation}</span>
-                          </span>
-                        )}
+                            {currentIdx + 1 >= questions.length ? 'Summary ➔' : 'Next ➔'}
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex items-center justify-between w-full text-[11px] text-slate-400">
+                        <span>🎯 Submit your answer below or on the Fretboard Cabinet</span>
+                        <span className="text-slate-500">
+                          {currentNeck.toUpperCase()} · Q {currentIdx + 1}/{questions.length || questionCount}
+                        </span>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                    )}
+                  </div>
+
+                  {/* Interactive Theory & Copedent Breakdown Card (When Why? ⓘ is clicked on a miss) */}
+                  {answeredCurrent && lastFeedback && !lastFeedback.isCorrect && whyExplanationOpen && (
+                    <div
+                      id="trainerWhyExplanationCard"
+                      data-testid="trainer-why-explanation-card"
+                      className="p-3 rounded-xl bg-slate-900/95 border border-sky-500/50 text-xs font-mono space-y-1.5 shadow-lg"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sky-300 font-extrabold uppercase tracking-wider text-[11px]">
+                          📘 Theory &amp; Copedent Breakdown
+                        </span>
                         <button
                           type="button"
-                          data-testid="next-question-btn"
-                          onClick={() => {
-                            soundEngine.init();
-                            soundEngine.stopAllVoices();
-                            setAnsweredCurrent(false);
-                            setLastFeedback(null);
-                            if (currentIdx + 1 >= questions.length) {
-                              handleFinishSession();
-                            } else {
-                              setCurrentIdx(ci => ci + 1);
-                            }
-                          }}
-                          className="min-h-[34px] touch-manipulation px-3.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-extrabold text-white shadow cursor-pointer"
+                          onClick={() => setWhyExplanationOpen(false)}
+                          className="text-slate-400 hover:text-white text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-800 cursor-pointer"
                         >
-                          {currentIdx + 1 >= questions.length ? 'Summary ➔' : 'Next ➔'}
+                          ✕ Close
                         </button>
                       </div>
-                    </>
-                  ) : (
-                    <div className="flex items-center justify-between w-full text-[11px] text-slate-400">
-                      <span>🎯 Submit your answer below or on the Fretboard Cabinet</span>
-                      <span className="text-slate-500">
-                        {currentNeck.toUpperCase()} · Q {currentIdx + 1}/{questions.length || questionCount}
-                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] pt-1">
+                        <div className="p-2 rounded bg-slate-950/90 border border-rose-500/30">
+                          <span className="text-slate-400 block text-[10px]">Your Answer</span>
+                          <strong className="text-rose-300">{lastFeedback.userChoice}</strong>
+                        </div>
+                        <div className="p-2 rounded bg-slate-950/90 border border-emerald-500/30">
+                          <span className="text-slate-400 block text-[10px]">Target Answer</span>
+                          <strong className="text-emerald-300">{currentQ.answer}</strong>
+                        </div>
+                        <div className="p-2 rounded bg-slate-950/90 border border-amber-500/30">
+                          <span className="text-slate-400 block text-[10px]">Active Copedent Pulls</span>
+                          <strong className="text-amber-300">
+                            {currentQ.requiredMechs && currentQ.requiredMechs.length > 0
+                              ? currentQ.requiredMechs.map(m => m.replace('_Half', ' ½').replace('_Full', ' Full')).join(' + ')
+                              : 'Open (Pedals Up)'}
+                          </strong>
+                        </div>
+                      </div>
+                      <div className="text-slate-200 leading-relaxed pt-1">
+                        {lastFeedback.explanation}
+                      </div>
                     </div>
                   )}
                 </div>
 
-                {/* Answer Board */}
-                {renderFullPaletteAnswerBoard(currentQ)}
+                {/* Pinned Answer Board */}
+                <div id="trainerPinnedAnswerDeck">
+                  {renderFullPaletteAnswerBoard(currentQ)}
+                </div>
               </div>
             ) : null}
           </div>

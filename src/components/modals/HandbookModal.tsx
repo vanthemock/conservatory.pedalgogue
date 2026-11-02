@@ -4,6 +4,7 @@ import {
   PG_PLAIN_ENGLISH_GLOSSARY,
   PG_USER_MANUAL_CHAPTERS,
 } from '../../utils/onboardingAndTooltips';
+import { PG_VERSION_MANIFEST } from '../../constants/versionManifest';
 
 interface HandbookModalProps {
   isOpen?: boolean;
@@ -100,8 +101,15 @@ export const HandbookModal: React.FC<HandbookModalProps> = ({
               ?
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-black text-white tracking-tight flex items-center gap-2">
-                Pedalgogue Player&apos;s Guide
+              <h2 className="text-base sm:text-lg font-black text-white tracking-tight flex items-center gap-2 flex-wrap">
+                <span>Pedalgogue Player&apos;s Guide</span>
+                <span
+                  data-testid="handbook-version-badge"
+                  className="text-[10px] font-mono font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                  title={`${PG_VERSION_MANIFEST.releaseTitle} (${PG_VERSION_MANIFEST.updatedAt})`}
+                >
+                  v{PG_VERSION_MANIFEST.version}
+                </span>
                 <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
                   10 Plain-English Chapters
                 </span>
