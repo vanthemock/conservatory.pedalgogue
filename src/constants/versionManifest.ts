@@ -23,11 +23,22 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '2.7.1',
+  version: '2.8.0',
   updatedAt: '2026-11-02',
-  releaseType: 'patch',
-  releaseTitle: 'Grip Lab Chord Function Badge Fix',
+  releaseType: 'minor',
+  releaseTitle: 'Universal Right-Click Studio OS Context Menu Across All 10 Regions',
   changelog: [
+    {
+      version: '2.8.0',
+      date: '2026-11-02',
+      type: 'minor',
+      title: 'Universal Right-Click Studio OS Context Menu Across All 10 Regions',
+      highlights: [
+        'Implemented 4-Zone Universal Right-Click & Two-Finger-Tap Studio OS Context Menu (#pgContextMenu) across all 10 UI regions and 49 interactive elements',
+        'Added Vertical (intra-mode deep operations) and Horizontal (inter-mode routing & background stamping) workflows plus Universal Musical Clipboard (Copy/Paste & Adapt Payload)',
+        'Relocated interactive version badge (#pgVersionBadge) from top header to page footer to launch the What\'s New in Pedalgogue changelog modal'
+      ]
+    },
     {
       version: '2.7.1',
       date: '2026-11-02',

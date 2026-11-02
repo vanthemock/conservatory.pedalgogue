@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import {
   Volume2,
   VolumeX,
@@ -312,18 +313,6 @@ export const Header: React.FC<HeaderProps> = ({
                   PEDAL<span className="text-amber-400">GOGUE</span>
                 </h1>
               </div>
-              <button
-                type="button"
-                id="pgVersionBadge"
-                data-testid="pg-version-badge"
-                data-tip-key="version-badge-btn"
-                onClick={() => setIsChangelogOpen(true)}
-                data-tip={`${PG_VERSION_MANIFEST.releaseTitle} (${PG_VERSION_MANIFEST.updatedAt}) — Click for What's New`}
-                title={`${PG_VERSION_MANIFEST.releaseTitle} (${PG_VERSION_MANIFEST.updatedAt}) — Click for What's New`}
-                className="px-1.5 py-0.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-[10px] font-mono font-extrabold text-amber-300 transition-colors cursor-pointer shrink-0"
-              >
-                v{PG_VERSION_MANIFEST.version}
-              </button>
             </div>
 
             {/* Neck Selector: C6 / E9 / U12 / Lap */}
@@ -1202,11 +1191,11 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* What's New / Semantic Version Changelog Modal */}
-      {isChangelogOpen && (
+      {isChangelogOpen && typeof document !== 'undefined' && createPortal(
         <div
           id="pgChangelogModal"
           data-testid="pg-changelog-modal"
-          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[9990] flex items-center justify-center p-4"
           onClick={e => {
             if (e.target === e.currentTarget) setIsChangelogOpen(false);
           }}
@@ -1258,7 +1247,8 @@ export const Header: React.FC<HeaderProps> = ({
               ))}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </header>
   );
