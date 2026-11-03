@@ -996,6 +996,22 @@ export const Fretboard: React.FC<FretboardProps> = ({
     return { role, isBassAnchor, isDimmedByGripSpotlight, isActiveGripSpotlight, directHit };
   };
 
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    (window as any).computeActiveStringPitchAtFret = (stringNum: number, fretNum: number) => {
+      const sIdx = Math.max(0, Math.min(psg.notes.length - 1, Number(stringNum) - 1));
+      const fIdx = Math.max(0, Math.min(24, Number(fretNum) || 0));
+      const cellD = psg.getNoteAt(sIdx, fIdx);
+      const { role } = resolveCellRoleAndBass(sIdx, fIdx, cellD);
+      return {
+        noteName: cellD.note ? cellD.note.getNameWithOctave() : 'C4',
+        shortNoteName: cellD.note ? cellD.note.getName() : 'C',
+        midi: cellD.note ? cellD.note.num : 60,
+        role: role ? String(role) : 'Tone'
+      };
+    };
+  }, [psg, musicalObject, effectiveGripOverride, activeMode, isQuizMode, quizConfig]);
+
   // Determine Fret Window (Pocket vs Full)
   const quizBadgeFrets = (quizConfig?.cellBadges || []).map(b => b.fret);
   const quizBadgeMinFret = quizBadgeFrets.length > 0 ? Math.min(...quizBadgeFrets) : null;
@@ -2290,11 +2306,16 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             <button
                               type="button"
                               data-testid={`fb-harm-step-pill-${idx}`}
+                              data-degree-num={idx + 1}
+                              data-degree-roman={st.degreeRoman || ''}
+                              data-chord-symbol={`${st.degreeNoteName || ''}`}
+                              data-fret={st.fret}
+                              data-mech-label={st.mechLabel || 'Open'}
                               onClick={() => {
                                 setSelectedScalePathStepIdx(idx);
                                 onSelectGrip?.(buildGripFromHarmStep(st));
                               }}
-                              className="px-2 py-0.5 cursor-pointer hover:opacity-90 flex items-center gap-1"
+                              className="scale-degree-card px-2 py-0.5 cursor-pointer hover:opacity-90 flex items-center gap-1"
                               title={`Step ${idx + 1} (${st.degreeRoman}): ${noteNames} @ Fret ${st.fret} (${st.mechLabel || 'Open'})${
                                 isSameFretPivot ? ' · Stationary Same-Fret Pivot (⚓)' : ''
                               }`}
@@ -2557,6 +2578,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             key={st.stepNum || idx}
                             type="button"
                             data-testid={`fb-bh-step-pill-${idx}`}
+                            data-degree-num={idx + 1}
+                            data-degree-roman={st.scaleDegreeLabel || ''}
+                            data-chord-symbol={shortChord}
+                            data-fret={st.fret}
+                            data-mech-label={st.mechLabel || 'Open'}
                             onClick={() => {
                               setSelectedScalePathStepIdx(idx);
                               onSelectGrip?.(st.gripCandidate || buildGripFromHarmStep(st));
@@ -2564,7 +2590,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             title={`Step ${st.stepNum}: ${st.chordSymbol} (${st.inversionLabel}) @ Fret ${st.fret} (${st.mechLabel})${
                               isSameFretPivot ? ' · Stationary Same-Fret Pivot (⚓)' : ''
                             }`}
-                            className={`px-2 py-0.5 rounded border text-[10px] font-bold cursor-pointer transition-colors ${
+                            className={`scale-degree-card px-2 py-0.5 rounded border text-[10px] font-bold cursor-pointer transition-colors ${
                               isSel
                                 ? 'bg-amber-500 border-amber-300 text-slate-950 font-extrabold shadow-xs'
                                 : isDim
@@ -2835,7 +2861,18 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           key={s}
                           onClick={() => handleVisualCellClick(s, f, cellD)}
                           data-testid={`fret-cell-s${s + 1}-f${f}`}
-                          className={`v-string-col ${s >= 5 ? 'wound-string' : ''} py-2 px-0.5 text-center font-mono cursor-pointer border-r border-slate-800/50 ${
+                          data-pg-context-type="fret-cell"
+                          data-string={s + 1}
+                          data-s={s + 1}
+                          data-fret={f}
+                          data-f={f}
+                          data-note-name={cellD.note ? cellD.note.getNameWithOctave() : nName}
+                          data-midi={cellD.note?.num ?? 60}
+                          data-role={role ? String(role) : ''}
+                          data-pg-string-idx={s}
+                          data-pg-fret={f}
+                          data-pg-note={cellD.note ? cellD.note.getNameWithOctave() : nName}
+                          className={`fret-cell v-string-col ${s >= 5 ? 'wound-string' : ''} py-2 px-0.5 text-center font-mono cursor-pointer border-r border-slate-800/50 ${
                             isMuted ? 'opacity-30' : isDimmedByGripSpotlight ? 'opacity-20' : ''
                           }`}
                           style={{ '--wire-w': `${(1.1 + s * 0.14).toFixed(2)}px` } as any}
@@ -3206,11 +3243,20 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           title={cellTooltip}
                           data-testid={`fret-cell-s${s + 1}-f${f}`}
                           data-string-idx={s}
+                          data-string={s + 1}
+                          data-s={s + 1}
                           data-fret={f}
+                          data-f={f}
+                          data-note-name={fullPitch || nName}
+                          data-midi={cellD.note?.num ?? 60}
+                          data-role={role ? String(role) : ''}
                           data-pg-context-type="fretboard-cell"
                           data-pg-string-idx={s}
                           data-pg-fret={f}
-                          data-pg-note={nName}
+                          data-pg-note={fullPitch || nName}
+                          data-pg-note-name={fullPitch || nName}
+                          data-pg-midi={cellD.note?.num ?? 60}
+                          data-pg-role={role ? String(role) : ''}
                           data-active-voice={role ? String(role) : undefined}
                           data-grip-spotlight={isActiveGripSpotlight ? 'true' : isDimmedByGripSpotlight ? 'dimmed' : undefined}
                            data-scale-layer={

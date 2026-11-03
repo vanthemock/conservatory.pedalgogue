@@ -2263,6 +2263,106 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
   const currentQ = questions[currentIdx];
 
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    (window as any).pgTrainerState = {
+      sessionActive: Boolean(sessionActive || earDrillActive),
+      isQuestionGraded: Boolean(sessionActive ? answeredCurrent : false),
+      currentQuestion: currentQ || null,
+      difficultyTier: gripDifficulty
+    };
+    (window as any).pgTrainerActions = {
+      startQuick10: (moduleId: string = 'grip-chord-id') => {
+        (window as any).pgTrainerActions.startModuleQuiz(moduleId, 'standard', 10);
+      },
+      startModuleQuiz: (moduleId: string, format: 'standard' | 'blitz', countOrSec: number) => {
+        setMode('levels');
+        if (format === 'blitz') {
+          setSessionFormat('blitz');
+          setBlitzSec(countOrSec || 60);
+        } else {
+          setSessionFormat('questions');
+          setQuestionCount(countOrSec || 10);
+        }
+        if (moduleId.startsWith('tier-')) {
+          const tLvl = parseInt(moduleId.replace('tier-', ''), 10) || 1;
+          setAppliedCategoryFilter('tier');
+          setLevel(tLvl);
+          handleStartSession(undefined, undefined);
+        } else if (moduleId === 'all_applied') {
+          setAppliedCategoryFilter('all_applied');
+          handleStartSession(undefined, APPLIED_STUDIES_MODULE_IDS);
+        } else {
+          setAppliedCategoryFilter(moduleId);
+          handleStartSession(undefined, [moduleId]);
+        }
+      },
+      setDifficultyTier: (tierLabel: string) => {
+        if (tierLabel.includes('Easy')) setGripDifficulty(1);
+        else if (tierLabel.includes('Medium')) setGripDifficulty(2);
+        else setGripDifficulty(3);
+      },
+      resetModuleStats: (moduleId: string) => {
+        setModuleStats(prev => {
+          const next = { ...prev };
+          delete next[moduleId];
+          try {
+            localStorage.setItem('psg_trainer_module_stats_v2', JSON.stringify(next));
+            localStorage.setItem('pg_trainer_lifetime_v1', JSON.stringify(next));
+          } catch (e) {}
+          return next;
+        });
+      },
+      strumTargetPrompt: () => {
+        if (currentQ) playQuestionAudioRef.current(currentQ);
+      },
+      hearSlowArpeggio: () => {
+        if (!currentQ) return;
+        soundEngine.init();
+        soundEngine.stopAllVoices();
+        if (currentQ.strumNotesData && currentQ.strumMask) {
+          const activeNotes: Note[] = [];
+          currentQ.strumMask.forEach((role, sIdx) => {
+            const n = currentQ.strumNotesData?.[sIdx]?.note;
+            if (role && n) activeNotes.push(n);
+          });
+          activeNotes
+            .sort((a, b) => a.num - b.num)
+            .forEach((n, idx) => {
+              soundEngine.playNote(n, { delay: idx * 0.24, duration: 0.75 });
+            });
+        } else {
+          playQuestionAudioRef.current(currentQ);
+        }
+      },
+      revealHint: (): string => {
+        if (!currentQ) return 'No active question.';
+        const f = currentQ.targetFret ?? currentQ.grip?.fret;
+        if (typeof f === 'number') {
+          const low = Math.max(0, f - 1);
+          const high = Math.min(24, f + 1);
+          return `Hint: Target is in Fret Zone ${low}–${high}`;
+        }
+        if (currentQ.requiredMechs && currentQ.requiredMechs.length > 0) {
+          return `Hint: Uses ${currentQ.requiredMechs.length} pedal/lever pull(s)`;
+        }
+        return 'Hint: Listen carefully to the bass and top voice interval';
+      },
+      skipQuestion: () => {
+        soundEngine.init();
+        soundEngine.stopAllVoices();
+        setAnsweredCurrent(false);
+        setLastFeedback(null);
+        setWhyExplanationOpen(false);
+        if (currentIdx + 1 >= questions.length) {
+          handleFinishSession();
+        } else {
+          setCurrentIdx(ci => ci + 1);
+        }
+      }
+    };
+  }, [sessionActive, earDrillActive, answeredCurrent, currentQ, gripDifficulty, currentIdx, questions.length]);
+
   const evaluatePedalBaySelection = React.useCallback(
     (engagedMap: Record<string, boolean>, q: QuizQuestion) => {
       const engagedRaw = Object.keys(engagedMap).filter(k => engagedMap[k]);
@@ -4523,8 +4623,11 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   <button
                     type="button"
                     data-testid="applied-category-all_applied"
+                    data-module-id="all_applied"
+                    data-module-title={`All ${APPLIED_STUDIES_MODULE_IDS.length} Applied Steel Drills Mix`}
+                    data-module-accuracy={overallProficiencySummary.pct}
                     onClick={() => setAppliedCategoryFilter('all_applied')}
-                    className={`min-h-[42px] touch-manipulation px-2.5 py-1 rounded-lg text-[11px] font-mono font-extrabold cursor-pointer transition-colors ${
+                    className={`trainer-module-card drill-launch-card min-h-[42px] touch-manipulation px-2.5 py-1 rounded-lg text-[11px] font-mono font-extrabold cursor-pointer transition-colors ${
                       appliedCategoryFilter === 'all_applied'
                         ? 'bg-amber-500 text-slate-950 shadow'
                         : 'bg-slate-950 text-amber-300 border border-slate-700 hover:border-amber-500/50'
@@ -4547,13 +4650,16 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       <div
                         key={tier.lvl}
                         data-testid={`applied-tier-btn-${tier.lvl}`}
+                        data-module-id={`tier-${tier.lvl}`}
+                        data-module-title={`${tier.tag}: ${tier.title}`}
+                        data-module-accuracy={overallProficiencySummary.pct}
                         data-tooltip={tier.desc}
                         title={tier.desc}
                         onClick={() => {
                           setAppliedCategoryFilter('tier');
                           setLevel(tier.lvl);
                         }}
-                        className={`p-3.5 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
+                        className={`trainer-module-card drill-launch-card p-3.5 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
                           isTierSelected
                             ? `${tier.color} bg-sky-950/25 shadow-md`
                             : 'border-slate-800 bg-slate-950 hover:border-slate-700'
@@ -4593,7 +4699,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                             return (
                               <div
                                 key={modItem.id}
-                                className={`inline-flex items-center rounded-lg border text-[11px] font-mono transition-colors ${
+                                data-module-id={modItem.id}
+                                data-module-title={modItem.label}
+                                data-module-accuracy={pctVal ?? 0}
+                                className={`trainer-module-card drill-launch-card inline-flex items-center rounded-lg border text-[11px] font-mono transition-colors ${
                                   isFocused
                                     ? 'bg-amber-500 text-slate-950 border-amber-300 font-extrabold shadow'
                                     : 'bg-slate-900 text-slate-200 border-slate-700 hover:border-sky-400'
@@ -4602,6 +4711,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                                 <button
                                   type="button"
                                   data-testid={`applied-category-${modItem.id}`}
+                                  data-module-id={modItem.id}
+                                  data-module-title={modItem.label}
+                                  data-module-accuracy={pctVal ?? 0}
                                   onClick={e => {
                                     e.stopPropagation();
                                     setAppliedCategoryFilter(modItem.id);
@@ -4925,6 +5037,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           <div id="trainerPinnedDeck" className="space-y-3 min-h-[340px]">
             {currentQ ? (
               <div
+                id="quizPromptCard"
                 data-testid="active-quiz-card"
                 className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-3"
               >

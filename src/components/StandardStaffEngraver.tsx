@@ -708,15 +708,32 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
         {(clefMode === 'treble' || clefMode === 'grand') && renderStaffLines('treble')}
         {(clefMode === 'bass' || clefMode === 'grand') && renderStaffLines('bass')}
 
-        {/* Header Divider Barline */}
-        <line
-          x1={effectiveHeaderWidth}
-          y1={topPadding}
-          x2={effectiveHeaderWidth}
-          y2={sysBottomY}
-          stroke={barlineColor}
-          strokeWidth={1.4}
-        />
+        {/* Header Divider Barline (Measure #1 Barline Header) */}
+        <g
+          className="tab-measure-header barline-col cursor-pointer"
+          data-testid="staff-measure-header-1"
+          data-measure-num={1}
+          data-measure-idx={0}
+          data-step-idx={0}
+          data-time-sig={timeSig}
+          data-pg-context-type="tab-measure"
+        >
+          <rect
+            x={effectiveHeaderWidth - 6}
+            y={topPadding - 10}
+            width={12}
+            height={sysBottomY - topPadding + 14}
+            fill="transparent"
+          />
+          <line
+            x1={effectiveHeaderWidth}
+            y1={topPadding}
+            x2={effectiveHeaderWidth}
+            y2={sysBottomY}
+            stroke={barlineColor}
+            strokeWidth={1.4}
+          />
+        </g>
 
         {/* Selected Section Range Banner above the Staff */}
         {selectedBeatRange &&
@@ -853,8 +870,11 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
 
               {/* Beat Index & Chord Symbol Header (Click to select beat, Shift+Click or Range Mode to select section) */}
               <g
-                className="cursor-pointer"
+                className="cursor-pointer tab-beat-header"
                 data-testid={`staff-beat-header-${bIdx}`}
+                data-beat-idx={bIdx}
+                data-beat-num={startBeatNumberOffset + bIdx + 1}
+                data-chord-label={layout?.beat.chordLabel || ''}
                 onClick={e =>
                   onSelectBeat && onSelectBeat(bIdx, Boolean(e.shiftKey || rangeSelectMode))
                 }
@@ -1223,7 +1243,16 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
                 return (
                   <g
                     key={`note-${nIdx}`}
-                    className="cursor-pointer"
+                    className="cursor-pointer staff-notehead"
+                    data-testid={`staff-notehead-${bIdx}-${n.stringIdx}`}
+                    data-note-id={`staff-note-${bIdx}-${n.stringIdx}-${n.midi}`}
+                    data-beat-idx={bIdx}
+                    data-beat-num={startBeatNumberOffset + bIdx + 1}
+                    data-string-idx={n.stringIdx}
+                    data-string-num={n.stringIdx + 1}
+                    data-fret-num={n.fret}
+                    data-pitch-name={n.pitchName}
+                    data-midi={n.midi}
                     data-voice-index={n.voiceIndex ?? 0}
                     onClick={e => {
                       e.stopPropagation();
@@ -1482,7 +1511,21 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
         {/* Synchronized 1:1 Measure Barlines aligned to Tablature Bar Step Columns */}
         {customBarXPositions &&
           customBarXPositions.map((barX, barIdx) => (
-            <g key={`sync-bar-${barIdx}`} pointerEvents="none" data-testid={`staff-sync-barline-${barIdx}`}>
+            <g
+              key={`sync-bar-${barIdx}`}
+              className="tab-measure-header cursor-pointer"
+              data-testid={`staff-sync-barline-${barIdx}`}
+              data-measure-idx={barIdx}
+              data-measure-num={barIdx + 1}
+              data-time-sig={timeSig}
+            >
+              <rect
+                x={barX - 5}
+                y={sysTopY}
+                width={10}
+                height={sysBottomY - sysTopY}
+                fill="transparent"
+              />
               <line
                 x1={barX}
                 y1={sysTopY}

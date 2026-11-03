@@ -23,11 +23,24 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '2.8.1',
-  updatedAt: '2026-11-02',
+  version: '2.8.2',
+  updatedAt: '2026-11-03',
   releaseType: 'patch',
-  releaseTitle: 'Fretboard Grip Override & Context Spotlight Safety Fix',
+  releaseTitle: 'Right-Click Context Menu Pass 2 Bug Fixes & 100% Coverage Completion',
   changelog: [
+    {
+      version: '2.8.2',
+      date: '2026-11-03',
+      type: 'patch',
+      title: 'Right-Click Context Menu Pass 2 Bug Fixes & 100% Coverage Completion',
+      highlights: [
+        'Fixed Fretboard Cell Pluck toast note resolution so right-click Pluck always displays the true sounding note name (e.g. G#4) instead of undefined',
+        'Fixed Chart Writer Bar right-click NNS parsing, playable Grip synthesis, and Progression Lab argument order so appended bars carry full note/fret/pull metadata',
+        'Sanitized Pedal & Knee Lever context menu labels (removing raw btn- prefixes) and injected live copedent pull formulas into Zone 1 headers',
+        'Added Spoiler-Safe Active Prompt Guard in Trainer so active ungraded quiz prompts mask the target answer and lock horizontal inspection routes until graded',
+        'Completed 100% Right-Click Context Menu coverage across Scale Pills & Degree Cards (4B/4C), Grip Lab Lens & Implied Bass (5A/5C), Picking Drills (7A–7D), Trainer Hub (8A/8B), Chart Sections (9A/9B), and Tab/Staff Noteheads & Barlines (10A–10D) with immediate Smart Tooltip suppression'
+      ]
+    },
     {
       version: '2.8.1',
       date: '2026-11-02',

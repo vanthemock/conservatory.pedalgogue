@@ -1215,6 +1215,291 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
     return true;
   };
 
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    (window as any).pgTabWriterActions = {
+      setCellFret: (stepIdx: number, stringIdx: number, fret: number) => {
+        handleInCellSetFret(stepIdx, stringIdx, fret);
+      },
+      playBeat: (stepIdx: number) => {
+        onStepClick(stepIdx);
+      },
+      playFromBeat: (stepIdx: number) => {
+        onStepClick(stepIdx);
+        if (!isPlaying) onTogglePlay();
+      },
+      setCellArticulation: (stepIdx: number, stringIdx: number, artLabel: string) => {
+        const targetStep = tabState.steps[stepIdx];
+        if (!targetStep || targetStep.type !== 'note') return;
+        const existing = targetStep.notes?.[stringIdx];
+        if (!existing) {
+          handleInCellSetFret(stepIdx, stringIdx, highlightedFret);
+        }
+        if (artLabel.includes('Slide') || artLabel.includes('/')) {
+          handleInCellToggleArticulation(stepIdx, stringIdx, 'slide');
+        } else if (artLabel.includes('Bend') || artLabel.includes('⤻')) {
+          handleInCellToggleArticulation(stepIdx, stringIdx, 'bend');
+        } else if (artLabel.includes('Rel') || artLabel.includes('⤺')) {
+          handleInCellToggleArticulation(stepIdx, stringIdx, 'release');
+        } else if (artLabel.includes('Tie') || artLabel.includes('⁀')) {
+          handleInCellToggleArticulation(stepIdx, stringIdx, 'tie');
+        } else {
+          // Pluck (clear articulation)
+          const st = tabState.steps[stepIdx];
+          const cur = st?.notes?.[stringIdx];
+          if (st && cur) {
+            pushSnapshot();
+            const nextSteps = [...tabState.steps];
+            nextSteps[stepIdx] = {
+              ...st,
+              notes: {
+                ...st.notes,
+                [stringIdx]: { ...cur, art: 'pluck', tie: false }
+              }
+            };
+            onTabStateChange({ ...tabState, steps: nextSteps, cursorIdx: stepIdx });
+          }
+        }
+      },
+      setCellPull: (stepIdx: number, stringIdx: number, pullLabel: string) => {
+        const targetStep = tabState.steps[stepIdx];
+        if (!targetStep || targetStep.type !== 'note') return;
+        const rawEntry = targetStep.notes?.[stringIdx];
+        const fret = rawEntry ? rawEntry.fret : highlightedFret;
+        pushSnapshot();
+        let nextMechs: string[] = [];
+        if (pullLabel !== 'Open') {
+          const cleanMech = pullLabel.split(' ')[0].trim();
+          const curMechs = Array.isArray(rawEntry?.mechs) ? rawEntry.mechs : [];
+          nextMechs = curMechs.includes(cleanMech)
+            ? curMechs.filter((m: string) => m !== cleanMech)
+            : [...curMechs, cleanMech];
+        }
+        const soundingMidi = getTabNoteSoundingMidi(psg, stringIdx, fret, nextMechs);
+        const nextSteps = [...tabState.steps];
+        nextSteps[stepIdx] = {
+          ...targetStep,
+          notes: {
+            ...(targetStep.notes || {}),
+            [stringIdx]: {
+              ...(rawEntry || { fret, art: 'pluck', tie: false }),
+              fret,
+              mechs: nextMechs,
+              midi: soundingMidi
+            }
+          }
+        };
+        soundEngine.init();
+        soundEngine.playNote(new Note(soundingMidi), { stringIdx, fret, duration: 0.45 });
+        onTabStateChange({ ...tabState, steps: nextSteps, cursorIdx: stepIdx });
+      },
+      morphBeat: (stepIdx: number) => {
+        onStepClick(stepIdx);
+        setTimeout(() => handleMorphPedals(), 10);
+      },
+      stampFretboardGripToBeat: (stepIdx: number) => {
+        pushSnapshot();
+        const activeMechs = Object.keys(psg.actuated || {}).filter(m => psg.actuated[m]);
+        const notesAtFret = psg.getNotesAt(highlightedFret);
+        const nextNotes: Record<number, any> = {};
+        [3, 4, 5, 7].forEach(sIdx => {
+          if (sIdx < psg.notes.length && notesAtFret[sIdx]?.note) {
+            const strMechs = activeMechs.filter(m => psg.pedals[m]?.[sIdx]);
+            nextNotes[sIdx] = {
+              fret: highlightedFret,
+              mechs: strMechs,
+              art: 'pluck',
+              tie: false,
+              midi: notesAtFret[sIdx].note.num
+            };
+          }
+        });
+        const nextSteps = [...tabState.steps];
+        const curStep = nextSteps[stepIdx] || { type: 'note', duration: stickyDuration, notes: {} };
+        nextSteps[stepIdx] = {
+          ...curStep,
+          type: 'note',
+          notes: nextNotes
+        };
+        onTabStateChange({ ...tabState, steps: nextSteps, cursorIdx: stepIdx });
+      },
+      setBeatDuration: (stepIdx: number, durLabel: string) => {
+        pushSnapshot();
+        const nextSteps = [...tabState.steps];
+        const cur = nextSteps[stepIdx];
+        if (!cur) return;
+        if (durLabel.includes('Dot') || durLabel.includes('•')) {
+          nextSteps[stepIdx] = { ...cur, dotted: !cur.dotted };
+        } else if (durLabel.includes('Trip') || durLabel.includes('3')) {
+          nextSteps[stepIdx] = { ...cur, triplet: !cur.triplet };
+        } else {
+          const mapDur: Record<string, 'w' | 'h' | 'q' | '8' | '16'> = {
+            '1/1': 'w',
+            '1/2': 'h',
+            '1/4': 'q',
+            '1/8': '8',
+            '1/16': '16'
+          };
+          const code = mapDur[durLabel.trim()] || 'q';
+          nextSteps[stepIdx] = { ...cur, duration: code };
+        }
+        onTabStateChange({ ...tabState, steps: nextSteps, cursorIdx: stepIdx });
+      },
+      insertBeatBefore: (stepIdx: number) => {
+        pushSnapshot();
+        const nextSteps = [...tabState.steps];
+        nextSteps.splice(stepIdx, 0, {
+          type: 'note',
+          duration: stickyDuration,
+          notes: {}
+        });
+        onTabStateChange({ ...tabState, steps: nextSteps, cursorIdx: stepIdx });
+      },
+      duplicateBeat: (stepIdx: number) => {
+        pushSnapshot();
+        const nextSteps = [...tabState.steps];
+        const source = nextSteps[stepIdx];
+        if (!source) return;
+        nextSteps.splice(stepIdx + 1, 0, JSON.parse(JSON.stringify(source)));
+        onTabStateChange({ ...tabState, steps: nextSteps, cursorIdx: stepIdx + 1 });
+      },
+      clearCell: (stepIdx: number, stringIdx: number) => {
+        handleInCellClearNote(stepIdx, stringIdx);
+      },
+      clearBeatNotes: (stepIdx: number) => {
+        pushSnapshot();
+        const nextSteps = [...tabState.steps];
+        const cur = nextSteps[stepIdx];
+        if (!cur) return;
+        nextSteps[stepIdx] = { ...cur, notes: {} };
+        onTabStateChange({ ...tabState, steps: nextSteps, cursorIdx: stepIdx });
+      },
+      nudgeMidiBar1: (deltaBeats: number) => {
+        handleAdjustMidiPickupOrMeter(midiPickupBeats + deltaBeats);
+      },
+      setBeatAsBar1Downbeat: (stepIdx: number) => {
+        onStepClick(stepIdx);
+        setTimeout(() => handleSetCursorBeatAsMeasure1Downbeat(), 10);
+      },
+      insertEmptyMeasureBefore: (measureIdx: number) => {
+        pushSnapshot();
+        const nextSteps = [...tabState.steps];
+        let barCount = 0;
+        let insertAt = 0;
+        for (let i = 0; i < nextSteps.length; i++) {
+          if (barCount === measureIdx) {
+            insertAt = i;
+            break;
+          }
+          if (nextSteps[i].type === 'bar') barCount++;
+        }
+        const emptyMeasureSteps: TabStep[] = [
+          { type: 'note', duration: 'q', notes: {} },
+          { type: 'note', duration: 'q', notes: {} },
+          { type: 'note', duration: 'q', notes: {} },
+          { type: 'note', duration: 'q', notes: {} },
+          { type: 'bar' }
+        ];
+        nextSteps.splice(insertAt, 0, ...emptyMeasureSteps);
+        onTabStateChange({ ...tabState, steps: nextSteps, cursorIdx: insertAt });
+      },
+      duplicateMeasure: (measureIdx: number) => {
+        pushSnapshot();
+        const nextSteps = [...tabState.steps];
+        let barCount = 0;
+        let startIdx = 0;
+        let endIdx = nextSteps.length;
+        for (let i = 0; i < nextSteps.length; i++) {
+          if (nextSteps[i].type === 'bar') {
+            if (barCount === measureIdx) {
+              endIdx = i + 1;
+              break;
+            }
+            barCount++;
+            if (barCount === measureIdx) {
+              startIdx = i + 1;
+            }
+          }
+        }
+        const slice = JSON.parse(JSON.stringify(nextSteps.slice(startIdx, endIdx)));
+        nextSteps.splice(endIdx, 0, ...slice);
+        onTabStateChange({ ...tabState, steps: nextSteps });
+      },
+      deleteMeasure: (measureIdx: number) => {
+        if (tabState.steps.length <= 2) return;
+        pushSnapshot();
+        const nextSteps = [...tabState.steps];
+        let barCount = 0;
+        let startIdx = 0;
+        let endIdx = nextSteps.length;
+        for (let i = 0; i < nextSteps.length; i++) {
+          if (nextSteps[i].type === 'bar') {
+            if (barCount === measureIdx) {
+              endIdx = i + 1;
+              break;
+            }
+            barCount++;
+            if (barCount === measureIdx) {
+              startIdx = i + 1;
+            }
+          }
+        }
+        nextSteps.splice(startIdx, Math.max(1, endIdx - startIdx));
+        onTabStateChange({
+          ...tabState,
+          steps: nextSteps.length > 0 ? nextSteps : [{ type: 'note', duration: 'q', notes: {} }],
+          cursorIdx: 0
+        });
+      },
+      stampMeasureToChart: () => {
+        handleStampSelectionToChart();
+      },
+      pluckStaffNote: (stepIdx: number, stringIdx: number, midi: number) => {
+        soundEngine.init();
+        soundEngine.playNote(new Note(midi || 60), { stringIdx, duration: 0.7 });
+      },
+      setStaffNoteVoiceOrSpelling: (stepIdx: number, stringIdx: number, pillLabel: string) => {
+        if (pillLabel.includes('♭')) {
+          setPreferFlats(true);
+          Note.setGlobalPreferFlats(true);
+        } else if (pillLabel.includes('♯')) {
+          setPreferFlats(false);
+          Note.setGlobalPreferFlats(false);
+        } else if (pillLabel.startsWith('V')) {
+          const vIdx = Math.max(0, (parseInt(pillLabel.replace(/\D+/g, ''), 10) || 1) - 1);
+          const st = tabState.steps[stepIdx];
+          const cur = st?.notes?.[stringIdx];
+          if (st && cur) {
+            pushSnapshot();
+            const nextSteps = [...tabState.steps];
+            nextSteps[stepIdx] = {
+              ...st,
+              notes: {
+                ...st.notes,
+                [stringIdx]: { ...cur, voiceIndex: vIdx }
+              }
+            };
+            onTabStateChange({ ...tabState, steps: nextSteps, cursorIdx: stepIdx });
+          }
+        }
+      },
+      cycleStaffNotePosition: (stepIdx: number, stringIdx: number) => {
+        onStepClick(stepIdx);
+        setTimeout(() => handleCycleVoicePosition(stringIdx), 10);
+      },
+      transposeStaffNoteOctave: (stepIdx: number, stringIdx: number, deltaSemitones: number) => {
+        const st = tabState.steps[stepIdx];
+        const cur = st?.notes?.[stringIdx];
+        if (!st || !cur) return;
+        const nextFret = Math.max(0, Math.min(24, (cur.fret ?? 0) + deltaSemitones));
+        handleInCellSetFret(stepIdx, stringIdx, nextFret);
+      },
+      deleteStaffNote: (stepIdx: number, stringIdx: number) => {
+        handleInCellClearNote(stepIdx, stringIdx);
+      }
+    };
+  });
+
   // Intuitive Tab Writer Keyboard Shortcuts + Direct In-Cell Tablature Entry
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -2039,16 +2324,26 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
 
     const colWidthClass =
       step.type === 'bar'
-        ? 'w-[24px] min-w-[24px] max-w-[24px] px-0 barline-col'
+        ? 'w-[24px] min-w-[24px] max-w-[24px] px-0 barline-col tab-measure-header'
         : 'w-[64px] min-w-[64px] max-w-[64px] px-1';
+    const measureNum =
+      1 + tabState.steps.slice(0, idx).filter(st => st.type === 'bar').length;
+    const beatNum = (engravedConversion.stepToBeatIdx[idx] ?? idx) + 1;
 
     return (
       <div
         key={idx}
         data-testid={`tab-step-col-${idx}`}
-        data-pg-context-type="tab-beat"
+        data-step-idx={idx}
+        data-measure-num={measureNum}
+        data-measure-idx={measureNum - 1}
+        data-beat-num={beatNum}
+        data-time-sig={tabState.timeSig || '4/4'}
+        data-pg-context-type={step.type === 'bar' ? 'tab-measure' : 'tab-beat'}
         data-pg-context-payload={JSON.stringify({
           stepIndex: idx,
+          measureNum,
+          beatNum,
           chordName: step.chordLabel || '',
           fret: (Object.values(sourceStepNotes || {})[0] as any)?.fret ?? 0
         })}
@@ -2085,7 +2380,26 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           />
         )}
         {/* Functional Scale-Degree, Chord Label & Ergonomic Warning Header */}
-        <div className="h-6 flex items-center justify-center gap-0.5 truncate">
+        <div
+          data-step-idx={idx}
+          data-measure-num={measureNum}
+          data-beat-num={beatNum}
+          className="tab-beat-header h-6 flex items-center justify-center gap-0.5 truncate"
+        >
+          {(idx === 0 || tabState.steps[idx - 1]?.type === 'bar') && step.type !== 'bar' && (
+            <span
+              data-testid={`tab-measure-badge-${measureNum}`}
+              data-measure-num={measureNum}
+              data-measure-idx={measureNum - 1}
+              data-step-idx={idx}
+              data-time-sig={tabState.timeSig || '4/4'}
+              data-pg-context-type="tab-measure"
+              className="tab-measure-header px-1 py-0.2 rounded bg-slate-800/90 border border-slate-700 text-[8px] font-mono font-bold text-sky-300 leading-tight mr-0.5"
+              title={`Measure #${measureNum} (${tabState.timeSig || '4/4'}) — Right-click for Measure Actions`}
+            >
+              M{measureNum}
+            </span>
+          )}
           {isInSelectedRange && step.type !== 'bar' && (
             <span className="text-[8px] font-extrabold text-emerald-400">●</span>
           )}
@@ -2165,10 +2479,24 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           const isMicroPadOpen =
             openCellMicroPad?.stepIdx === idx && openCellMicroPad?.stringIdx === s;
 
+          const availMechsOnString = Object.keys(psg.pedals || {}).filter(
+            mId => typeof psg.pedals[mId]?.[s] === 'number' && psg.pedals[mId][s] !== 0
+          );
+          const cellTokenLabel = n ? formatTabNoteCell(n) : 'Empty';
           return (
             <div
               key={s}
               data-testid={`tab-cell-s${s + 1}-step-${idx}`}
+              data-step-idx={idx}
+              data-measure-num={measureNum}
+              data-beat-num={beatNum}
+              data-string-idx={s}
+              data-string-num={s + 1}
+              data-cell-token={cellTokenLabel}
+              data-fret={n?.fret ?? ''}
+              data-art={n?.tie ? 'tie' : n?.art || 'pluck'}
+              data-mechs={(n?.mechs || []).join(',')}
+              data-available-mechs={availMechsOnString.join(',')}
               onClick={e => {
                 if (step.type === 'bar') return;
                 const mappedBeat = engravedConversion.stepToBeatIdx[idx];

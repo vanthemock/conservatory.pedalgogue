@@ -230,12 +230,19 @@ export const ModeSplashAndTooltipHost: React.FC<ModeSplashAndTooltipHostProps> =
       hideTooltip();
     };
 
+    const onContextMenuCapture = () => {
+      hideTooltip();
+    };
+
+    (window as any).hideSmartTooltipImmediately = hideTooltip;
+
     document.addEventListener('pointerover', onPointerOver, { passive: true });
     document.addEventListener('pointerout', onPointerOut, { passive: true });
     document.addEventListener('pointerdown', onPointerDown, { passive: true });
     document.addEventListener('pointerup', onPointerUpOrCancel, { passive: true });
     document.addEventListener('pointercancel', onPointerUpOrCancel, { passive: true });
     document.addEventListener('click', onClickCapture, true);
+    document.addEventListener('contextmenu', onContextMenuCapture, true);
     window.addEventListener('scroll', onScroll, { passive: true, capture: true });
 
     return () => {
@@ -247,6 +254,7 @@ export const ModeSplashAndTooltipHost: React.FC<ModeSplashAndTooltipHostProps> =
       document.removeEventListener('pointerup', onPointerUpOrCancel);
       document.removeEventListener('pointercancel', onPointerUpOrCancel);
       document.removeEventListener('click', onClickCapture, true);
+      document.removeEventListener('contextmenu', onContextMenuCapture, true);
       window.removeEventListener('scroll', onScroll, true);
     };
   }, [psg, tipLensActive]);

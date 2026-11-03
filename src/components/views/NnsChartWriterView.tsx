@@ -1964,6 +1964,366 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
     updateDoc({ ...doc, rows: updatedRows });
   };
 
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const resolveBarEntry = (barNumber: number) => {
+      let counter = 0;
+      for (let rIdx = 0; rIdx < doc.rows.length; rIdx++) {
+        const row = doc.rows[rIdx];
+        for (let mIdx = 0; mIdx < row.measures.length; mIdx++) {
+          counter++;
+          if (counter === barNumber) {
+            return { row, rIdx, meas: row.measures[mIdx], mIdx, flatIdx: counter - 1 };
+          }
+        }
+      }
+      const fallbackRow = doc.rows[0];
+      const fallbackMeas = fallbackRow?.measures[0];
+      return fallbackMeas
+        ? { row: fallbackRow, rIdx: 0, meas: fallbackMeas, mIdx: 0, flatIdx: 0 }
+        : null;
+    };
+
+    const synthesizePlayableGrip = (entry: NonNullable<ReturnType<typeof resolveBarEntry>>): GripCandidate => {
+      const existingStep = chartFretboardSteps[entry.flatIdx];
+      if (existingStep && Array.isArray(existingStep.strings) && existingStep.strings.some(Boolean)) {
+        return existingStep;
+      }
+      const ch0 = entry.meas.chords[0] || { id: 'c_def', degree: '1', quality: '' };
+      const solved = solveBestGripForChordItem(ch0, highlightedFret);
+      if (solved && Array.isArray(solved.strings) && solved.strings.some(Boolean)) {
+        return solved;
+      }
+      const slot = nnsChordItemToChordSlot(ch0, doc.keyRoot);
+      const chordObj = new Chord(slot.root, slot.type || 'maj', 'any');
+      const candidates = findErgonomicGripping(psg, chordObj, false, { maxResults: 6 });
+      if (candidates.length > 0) return candidates[0];
+      const notesAtFret = psg.getNotesAt(highlightedFret);
+      return {
+        fret: highlightedFret,
+        mechList: [],
+        mechLabel: 'Open',
+        strings: notesAtFret.map((d, idx) => (idx >= 3 && idx <= 5 && d?.note ? 'R' : 0)),
+        notesData: notesAtFret,
+        chord: chordObj
+      };
+    };
+
+    (window as any).pgChartWriterActions = {
+      getBarPayload: (barNumber: number) => {
+        const entry = resolveBarEntry(barNumber);
+        if (!entry) return null;
+        const ch0 = entry.meas.chords[0] || { id: 'c_def', degree: '1', quality: '' };
+        const nnsToken = entry.meas.repeatPrevBar
+          ? '%'
+          : entry.meas.chords
+              .map(c => `${c.push ? '^' : ''}${c.diamond ? `<${c.degree}${c.quality || ''}>` : `${c.degree}${c.quality || ''}`}${c.bassDegree ? `/${c.bassDegree}` : ''}`)
+              .join(' ');
+        const slot0 = nnsChordItemToChordSlot(ch0, doc.keyRoot);
+        const chordSymbol = formatConcertChordSlot(slot0);
+        const grip = synthesizePlayableGrip(entry);
+        return {
+          barNumber,
+          measureId: entry.meas.id,
+          nnsToken,
+          chordSymbol,
+          root: slot0.root,
+          quality: slot0.type || 'maj',
+          keyRoot: doc.keyRoot,
+          grip
+        };
+      },
+      strumBar: (barNumber: number) => {
+        const entry = resolveBarEntry(barNumber);
+        if (!entry) return null;
+        setSelectedMeasureId(entry.meas.id);
+        setSelectedChordId(entry.meas.chords[0]?.id || null);
+        const grip = synthesizePlayableGrip(entry);
+        soundEngine.init();
+        soundEngine.strumGrip(grip.notesData || psg.getNotesAt(grip.fret), grip.strings);
+        if (onSelectGripOnNeck) onSelectGripOnNeck(grip);
+        return grip;
+      },
+      playFromBar: (barNumber: number) => {
+        const entry = resolveBarEntry(barNumber);
+        if (entry) {
+          setSelectedMeasureId(entry.meas.id);
+          setSelectedChordId(entry.meas.chords[0]?.id || null);
+        }
+        setIsPlayingChart(true);
+      },
+      setBarSplitOrArticulation: (barNumber: number, modeLabel: string) => {
+        const entry = resolveBarEntry(barNumber);
+        if (!entry) return;
+        setSelectedMeasureId(entry.meas.id);
+        const updatedRows = doc.rows.map((r, rI) => {
+          if (rI !== entry.rIdx) return r;
+          return {
+            ...r,
+            measures: r.measures.map((m, mI) => {
+              if (mI !== entry.mIdx) return m;
+              const baseCh = m.chords[0] || { id: `c_${Date.now()}_0`, degree: '1', quality: '' };
+              if (modeLabel.includes('Repeat') || modeLabel.includes('%')) {
+                return { ...m, repeatPrevBar: !m.repeatPrevBar };
+              }
+              if (modeLabel.includes('Hold') || modeLabel.includes('♦')) {
+                return {
+                  ...m,
+                  repeatPrevBar: false,
+                  chords: m.chords.map((c, idx) => (idx === 0 ? { ...c, diamond: !c.diamond } : c))
+                };
+              }
+              if (modeLabel.includes('Push') || modeLabel.includes('^')) {
+                return {
+                  ...m,
+                  repeatPrevBar: false,
+                  chords: m.chords.map((c, idx) => (idx === 0 ? { ...c, push: !c.push } : c))
+                };
+              }
+              if (modeLabel.includes('Split 4')) {
+                const nextChords = [0, 1, 2, 3].map(idx =>
+                  m.chords[idx] || {
+                    id: `c_${Date.now()}_${idx}`,
+                    degree: idx % 2 === 0 ? baseCh.degree : '5',
+                    quality: idx % 2 === 0 ? baseCh.quality : ''
+                  }
+                );
+                return { ...m, repeatPrevBar: false, chords: nextChords };
+              }
+              if (modeLabel.includes('Split 2')) {
+                const nextChords = [
+                  baseCh,
+                  m.chords[1] || { id: `c_${Date.now()}_1`, degree: '5', quality: '' }
+                ];
+                return { ...m, repeatPrevBar: false, chords: nextChords };
+              }
+              // Default: 1 Chord
+              return { ...m, repeatPrevBar: false, chords: [baseCh] };
+            })
+          };
+        });
+        updateDoc({ ...doc, rows: updatedRows });
+      },
+      stampCurrentGripToBar: (barNumber: number) => {
+        const entry = resolveBarEntry(barNumber);
+        if (!entry) return null;
+        setSelectedMeasureId(entry.meas.id);
+        const gripToStamp = synthesizePlayableGrip(entry);
+        const ch0 = entry.meas.chords[0] || { id: 'c_0', degree: '1', quality: '' };
+        const slot = nnsChordItemToChordSlot(ch0, doc.keyRoot);
+        const label = `${ch0.degree}${ch0.quality} (${formatConcertChordSlot(slot)})`;
+        const stamped = buildStampedGrip(gripToStamp, label);
+        const updatedRows = doc.rows.map((r, rI) =>
+          rI !== entry.rIdx
+            ? r
+            : {
+                ...r,
+                measures: r.measures.map((m, mI) =>
+                  mI !== entry.mIdx ? m : { ...m, stampedGrip: stamped }
+                )
+              }
+        );
+        updateDoc({ ...doc, rows: updatedRows });
+        if (onSelectGripOnNeck) onSelectGripOnNeck(gripToStamp);
+        return stamped;
+      },
+      cycleClosestGripForBar: (barNumber: number) => {
+        const entry = resolveBarEntry(barNumber);
+        if (!entry) return null;
+        setSelectedMeasureId(entry.meas.id);
+        const ch0 = entry.meas.chords[0] || { id: 'c_0', degree: '1', quality: '' };
+        const slot = nnsChordItemToChordSlot(ch0, doc.keyRoot);
+        const chordObj = new Chord(slot.root, slot.type || 'maj', 'any');
+        const allGrips = findErgonomicGripping(psg, chordObj, false, { maxResults: 12 });
+        if (allGrips.length === 0) return null;
+        const currFret = entry.meas.stampedGrip?.fret ?? highlightedFret;
+        const currIdx = allGrips.findIndex(
+          g => g.fret === currFret && (g.mechLabel || 'Open') === (entry.meas.stampedGrip?.mechLabel || 'Open')
+        );
+        const nextGrip = allGrips[(currIdx + 1) % allGrips.length];
+        const label = `${ch0.degree}${ch0.quality} (${formatConcertChordSlot(slot)})`;
+        const stamped = buildStampedGrip(nextGrip, label);
+        const updatedRows = doc.rows.map((r, rI) =>
+          rI !== entry.rIdx
+            ? r
+            : {
+                ...r,
+                measures: r.measures.map((m, mI) =>
+                  mI !== entry.mIdx ? m : { ...m, stampedGrip: stamped }
+                )
+              }
+        );
+        updateDoc({ ...doc, rows: updatedRows });
+        soundEngine.init();
+        soundEngine.strumGrip(nextGrip.notesData || psg.getNotesAt(nextGrip.fret), nextGrip.strings);
+        if (onSelectGripOnNeck) onSelectGripOnNeck(nextGrip);
+        return nextGrip;
+      },
+      suggestTurnaroundIntoNextBar: (barNumber: number) => {
+        const entry = resolveBarEntry(barNumber);
+        if (!entry) return;
+        setSelectedMeasureId(entry.meas.id);
+        const baseCh = entry.meas.chords[0] || { id: `c_${Date.now()}_0`, degree: '1', quality: '' };
+        const turnaroundChord: NnsChordItem = {
+          id: `c_${Date.now()}_turn`,
+          degree: '5',
+          quality: '7',
+          push: false
+        };
+        const updatedRows = doc.rows.map((r, rI) =>
+          rI !== entry.rIdx
+            ? r
+            : {
+                ...r,
+                measures: r.measures.map((m, mI) =>
+                  mI !== entry.mIdx
+                    ? m
+                    : { ...m, repeatPrevBar: false, chords: [baseCh, turnaroundChord] }
+                )
+              }
+        );
+        updateDoc({ ...doc, rows: updatedRows });
+      },
+      insertEmptyBarBefore: (barNumber: number) => {
+        const entry = resolveBarEntry(barNumber);
+        if (!entry) return;
+        const newMeas: NnsMeasure = {
+          id: `m_${Date.now()}_ins`,
+          chords: [{ id: `c_${Date.now()}_ins`, degree: '1', quality: '' }]
+        };
+        const updatedRows = doc.rows.map((r, rI) => {
+          if (rI !== entry.rIdx) return r;
+          const nextMeasures = [...r.measures];
+          nextMeasures.splice(entry.mIdx, 0, newMeas);
+          return { ...r, measures: nextMeasures };
+        });
+        updateDoc({ ...doc, rows: updatedRows });
+        setSelectedMeasureId(newMeas.id);
+      },
+      duplicateBar: (barNumber: number) => {
+        const entry = resolveBarEntry(barNumber);
+        if (!entry) return;
+        const cloned: NnsMeasure = {
+          ...JSON.parse(JSON.stringify(entry.meas)),
+          id: `m_${Date.now()}_dup`,
+          chords: entry.meas.chords.map((c, idx) => ({
+            ...c,
+            id: `c_${Date.now()}_dup_${idx}`
+          }))
+        };
+        const updatedRows = doc.rows.map((r, rI) => {
+          if (rI !== entry.rIdx) return r;
+          const nextMeasures = [...r.measures];
+          nextMeasures.splice(entry.mIdx + 1, 0, cloned);
+          return { ...r, measures: nextMeasures };
+        });
+        updateDoc({ ...doc, rows: updatedRows });
+        setSelectedMeasureId(cloned.id);
+      },
+      deleteBar: (barNumber: number) => {
+        const entry = resolveBarEntry(barNumber);
+        if (!entry) return;
+        handleDeleteMeasureFromRow(entry.row.id, entry.meas.id);
+      },
+      playSection: (sectionIdx: number) => {
+        const row = doc.rows[sectionIdx] || doc.rows[0];
+        if (row?.measures[0]) {
+          setSelectedMeasureId(row.measures[0].id);
+          setSelectedChordId(row.measures[0].chords[0]?.id || null);
+        }
+        setIsPlayingChart(true);
+      },
+      renameSection: (sectionIdx: number, badgeLabel: string) => {
+        const mapBadge: Record<string, string> = {
+          Intro: 'I',
+          Verse: 'V',
+          Chorus: 'C',
+          Bridge: 'B',
+          Solo: 'S',
+          Tag: 'Tag',
+          Outro: 'Outro'
+        };
+        const nextBadge = mapBadge[badgeLabel] || badgeLabel;
+        const updatedRows = doc.rows.map((r, rI) =>
+          rI === sectionIdx ? { ...r, sectionBadge: nextBadge } : r
+        );
+        updateDoc({ ...doc, rows: updatedRows });
+      },
+      insert4BarRowBelow: (sectionIdx: number) => {
+        const newRowId = `row_${Date.now()}`;
+        const newMeasures: NnsMeasure[] = Array.from({ length: 4 }, (_, i) => ({
+          id: `m_${newRowId}_${i + 1}`,
+          chords: [{ id: `c_${newRowId}_${i + 1}`, degree: '1', quality: '' }]
+        }));
+        const newRow: NnsChartRow = {
+          id: newRowId,
+          sectionBadge: 'V',
+          sectionUnderline: true,
+          measures: newMeasures
+        };
+        const nextRows = [...doc.rows];
+        nextRows.splice(sectionIdx + 1, 0, newRow);
+        updateDoc({ ...doc, rows: nextRows });
+      },
+      duplicateSectionRow: (sectionIdx: number) => {
+        const sourceRow = doc.rows[sectionIdx] || doc.rows[0];
+        if (!sourceRow) return;
+        const dupId = `row_${Date.now()}_dup`;
+        const dupRow: NnsChartRow = {
+          ...JSON.parse(JSON.stringify(sourceRow)),
+          id: dupId,
+          measures: sourceRow.measures.map((m, mI) => ({
+            ...JSON.parse(JSON.stringify(m)),
+            id: `m_${dupId}_${mI}`,
+            chords: m.chords.map((c, cI) => ({ ...c, id: `c_${dupId}_${mI}_${cI}` }))
+          }))
+        };
+        const nextRows = [...doc.rows];
+        nextRows.splice(sectionIdx + 1, 0, dupRow);
+        updateDoc({ ...doc, rows: nextRows });
+      },
+      autoStampGripsForSection: (sectionIdx: number) => {
+        let currentAnchor = highlightedFret;
+        const updatedRows = doc.rows.map((r, rI) => {
+          if (rI !== sectionIdx) return r;
+          return {
+            ...r,
+            measures: r.measures.map(m => {
+              const primaryChord = m.chords[0];
+              if (!primaryChord) return m;
+              const solved = solveBestGripForChordItem(primaryChord, currentAnchor);
+              if (!solved) return m;
+              currentAnchor = solved.fret;
+              const slot = nnsChordItemToChordSlot(primaryChord, doc.keyRoot);
+              const label = `${primaryChord.degree}${primaryChord.quality} (${formatConcertChordSlot(slot)})`;
+              return { ...m, stampedGrip: buildStampedGrip(solved, label) };
+            })
+          };
+        });
+        updateDoc({ ...doc, rows: updatedRows });
+      },
+      deleteSectionRow: (sectionIdx: number) => {
+        const row = doc.rows[sectionIdx];
+        if (row) handleDeleteRow(row.id);
+      },
+      exportSectionToProgressionLab: (sectionIdx: number) => {
+        if (!onSendToProgressionLab) return;
+        const row = doc.rows[sectionIdx] || doc.rows[0];
+        if (!row) return;
+        const slots: ChordSlot[] = [];
+        row.measures.forEach(m => {
+          m.chords.forEach(ch => {
+            slots.push(nnsChordItemToChordSlot(ch, doc.keyRoot));
+          });
+        });
+        if (slots.length > 0) onSendToProgressionLab(slots, doc.keyRoot, doc.bpm);
+      },
+      exportSectionToTabWriter: () => {
+        handleExportChartToTabWriter();
+      }
+    };
+  });
+
   // Stamp current Tab Writer steps directly onto the selected Measure Frame
   const handleStampTabToMeasureFrame = () => {
     if (!selMeasure) return;
@@ -3600,17 +3960,29 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
         {/* Chart Phrase Rows (Supports 1-Column or Chronological 2-Column Split) */}
         {(() => {
           const renderPhraseRow = (row: NnsChartRow, rIdx: number) => {
+            const priorBarsCount = doc.rows
+              .slice(0, rIdx)
+              .reduce((acc, r) => acc + r.measures.length, 0);
+            const sectionLabelClean = row.sectionBadge || `Row ${rIdx + 1}`;
             return (
               <div
                 key={row.id}
-                className={`nns-row space-y-2 p-2.5 rounded-lg border transition-colors ${
+                data-section-idx={rIdx}
+                data-section-label={sectionLabelClean}
+                data-bar-count={row.measures.length}
+                className={`nns-row chart-section-row space-y-2 p-2.5 rounded-lg border transition-colors ${
                   isPaperPreview
                     ? 'bg-transparent border-transparent border-b border-dotted border-b-slate-300 rounded-none px-0'
                     : 'bg-slate-900/50 border-slate-800/80'
                 }`}
               >
                 {/* Row Top Toolbar (Hidden in print) */}
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-400 no-print">
+                <div
+                  data-section-idx={rIdx}
+                  data-section-label={sectionLabelClean}
+                  data-bar-count={row.measures.length}
+                  className="chart-section-header flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-400 no-print"
+                >
                   <div className="flex items-center gap-2">
                     <select
                       value={row.sectionBadge || ''}
@@ -3690,7 +4062,12 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                 {/* Authentic Row Body: Left Section Badge + 4/5 Measure Frames + Right Margin Cue */}
                 <div className="flex items-stretch gap-2">
                   {/* Left Margin Section Badge (I, V, C, B, etc.) */}
-                  <div className="nns-left-badge-col w-10 shrink-0 flex flex-col items-center justify-center">
+                  <div
+                    data-section-idx={rIdx}
+                    data-section-label={sectionLabelClean}
+                    data-bar-count={row.measures.length}
+                    className="nns-left-badge-col chart-section-header w-10 shrink-0 flex flex-col items-center justify-center cursor-pointer"
+                  >
                     {row.sectionBadge ? (
                       <span
                         className={`nns-section-badge px-2 py-0.5 font-console font-black text-xl leading-none tracking-tight border-b-[3px] ${
@@ -3737,6 +4114,17 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                       const isPlayingThis = meas.id === activePlayMeasureId;
                       const isSplit = meas.chords.length > 1;
                       const isDenseSplit = meas.chords.length >= 3;
+                      const globalFlatIdx = priorBarsCount + mIdx;
+                      const barNum = globalFlatIdx + 1;
+                      const ch0 = meas.chords[0] || { id: 'c_def', degree: '1', quality: '' };
+                      const cleanNnsToken = meas.repeatPrevBar
+                        ? '%'
+                        : meas.chords
+                            .map(c => `${c.push ? '^' : ''}${c.diamond ? `<${c.degree}${c.quality || ''}>` : `${c.degree}${c.quality || ''}`}${c.bassDegree ? `/${c.bassDegree}` : ''}`)
+                            .join(' ');
+                      const slot0 = nnsChordItemToChordSlot(ch0, doc.keyRoot);
+                      const concertChordSymbol = formatConcertChordSlot(slot0);
+                      const stepGrip = chartFretboardSteps[globalFlatIdx];
 
                       return (
                         <div key={meas.id} className="flex items-stretch gap-1 min-w-0">
@@ -3753,14 +4141,26 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                           )}
 
                           <div
-                            data-testid={`nns-measure-cell-${rIdx * 4 + mIdx + 1}`}
+                            data-testid={`nns-measure-cell-${barNum}`}
+                            data-bar-index={barNum}
+                            data-nns={cleanNnsToken}
+                            data-chord-symbol={concertChordSymbol}
+                            data-chord-root={slot0.root}
+                            data-chord-quality={slot0.type || 'maj'}
                             data-pg-context-type="chart-bar"
                             data-pg-context-payload={JSON.stringify({
-                              measureIdx: rIdx * 4 + mIdx,
+                              measureIdx: globalFlatIdx,
+                              barNumber: barNum,
                               measureId: meas.id,
-                              chordName: meas.chords[0]
-                                ? `${meas.chords[0].degree}${meas.chords[0].quality || ''}`
-                                : '1'
+                              nnsToken: cleanNnsToken,
+                              chordName: concertChordSymbol,
+                              chordSymbol: concertChordSymbol,
+                              root: slot0.root,
+                              quality: slot0.type || 'maj',
+                              keyRoot: doc.keyRoot,
+                              fret: meas.stampedGrip?.fret ?? stepGrip?.fret ?? highlightedFret,
+                              pullLabel: meas.stampedGrip?.mechLabel ?? stepGrip?.mechLabel ?? 'Open',
+                              strings: meas.stampedGrip?.strings ?? stepGrip?.strings ?? [0, 0, 0, 'R', '3', '5', 0, 0, 0, 0]
                             })}
                             onClick={() => {
                               setSelectedMeasureId(meas.id);

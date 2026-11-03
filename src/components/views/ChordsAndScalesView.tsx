@@ -993,7 +993,14 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                     return (
                       <div
                         key={tr.degreeIdx}
-                        className="p-2 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1.5 flex flex-col w-full sm:w-auto"
+                        data-testid={`scale-degree-card-${tr.degreeIdx + 1}`}
+                        data-degree-num={tr.degreeIdx + 1}
+                        data-degree-roman={tr.degreeRoman}
+                        data-chord-symbol={tr.degreeNoteName}
+                        data-chord-root={tr.degreeNoteName}
+                        data-fret={degreeGrip.fret}
+                        data-mech-label={degreeGrip.mechLabel}
+                        className="scale-degree-card diatonic-degree-pill p-2 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1.5 flex flex-col w-full sm:w-auto"
                       >
                         <div className="flex items-center justify-between gap-2 font-mono text-[11px] px-1 tabular-nums">
                           <span className={`px-1.5 py-0.5 rounded font-bold ${degRoleCss}`}>
@@ -1072,6 +1079,11 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                 <div
                   key={item.degreeNumber}
                   data-testid={`diatonic-family-card-${item.degreeNumber}`}
+                  data-degree-num={item.degreeNumber}
+                  data-degree-roman={item.romanLabel}
+                  data-chord-symbol={item.chordSymbol}
+                  data-chord-root={item.rootName}
+                  data-chord-type={item.chordType}
                   onClick={() => {
                     const ch = new Chord(item.rootName, item.chordType, 'any');
                     const foundGrips = findChordPositions(ch, psg, false, 'all', false, 1, mutedStrings);
@@ -1079,7 +1091,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                       onSelectGrip(foundGrips[0]);
                     }
                   }}
-                  className="p-2.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 hover:border-sky-500/60 cursor-pointer flex flex-col justify-between gap-2 transition-colors"
+                  className="scale-degree-card diatonic-degree-pill p-2.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 hover:border-sky-500/60 cursor-pointer flex flex-col justify-between gap-2 transition-colors"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-1">
@@ -1305,6 +1317,28 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                 (of {allPockets.length})
               </span>
             )}
+            <div className="inline-flex items-center gap-1 flex-wrap ml-1" role="group" aria-label="Scale Degrees">
+              {buildScaleDiatonicChordFamily(scale).map(item => (
+                <button
+                  key={`${item.rootName}-${item.degreeNumber}`}
+                  type="button"
+                  data-testid={`scale-header-degree-pill-${item.degreeNumber}`}
+                  data-degree-num={item.degreeNumber}
+                  data-degree-roman={item.romanLabel}
+                  data-chord-symbol={item.chordSymbol}
+                  data-chord-root={item.rootName}
+                  data-chord-type={item.chordType}
+                  onClick={() => {
+                    soundEngine.init();
+                    soundEngine.playNote(new Note(`${item.rootName}4`), { duration: 0.65 });
+                  }}
+                  title={`Scale Degree ${item.degreeNumber} (${item.romanLabel}) · ${item.chordSymbol} — Click to audition, Right-click for Scale Degree Actions`}
+                  className="scale-degree-card diatonic-degree-pill px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-[10px] font-mono font-bold text-sky-300 cursor-pointer transition-colors"
+                >
+                  {item.romanLabel}:{item.chordSymbol}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap font-mono text-xs">

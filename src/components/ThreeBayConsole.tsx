@@ -474,10 +474,13 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                       onTouchEnd={handleTouchFormulaEnd}
                       onTouchCancel={handleTouchFormulaEnd}
                       data-testid={`quick-scale-btn-${sp.id}`}
+                      data-scale-type={sp.id}
+                      data-scale-label={sp.label}
+                      data-scale-formula={sp.formula}
                       data-formula-tooltip={`${sp.label} · ${sp.formula}`}
                       data-tooltip={`${sp.tip}`}
                       title={sp.tip}
-                      className={`min-h-[42px] min-w-[42px] sm:min-h-0 sm:min-w-0 px-2 py-1 rounded text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center touch-manipulation ${
+                      className={`scale-quick-pill min-h-[42px] min-w-[42px] sm:min-h-0 sm:min-w-0 px-2 py-1 rounded text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center touch-manipulation ${
                         isActiveQuick
                           ? 'bg-amber-500 text-slate-950 shadow-xs'
                           : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800'
@@ -673,6 +676,12 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                   <button
                     key={step.nns}
                     type="button"
+                    data-testid={`diatonic-ribbon-btn-${step.nns}`}
+                    data-degree-num={step.nns}
+                    data-degree-roman={step.roman}
+                    data-chord-symbol={`${degRoot}${step.shortQuality === 'Maj' ? '' : step.shortQuality}`}
+                    data-chord-root={degRoot}
+                    data-chord-type={step.chordType}
                     onClick={() => {
                       if (!isSongKeyLocked) {
                         setIsSongKeyLocked(true);
@@ -681,7 +690,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                       onRootNoteChange(degRoot);
                       onChordTypeChange(step.chordType);
                     }}
-                    className={`p-1.5 rounded-lg border text-left transition-all cursor-pointer flex items-center justify-between ${
+                    className={`diatonic-degree-pill scale-degree-card p-1.5 rounded-lg border text-left transition-all cursor-pointer flex items-center justify-between ${
                       isActiveDeg
                         ? 'bg-amber-500/20 border-amber-400 text-white shadow-xs'
                         : 'bg-slate-950/90 hover:bg-slate-900 border-slate-800 text-slate-300'

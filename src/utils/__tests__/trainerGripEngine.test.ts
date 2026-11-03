@@ -1072,7 +1072,7 @@ test('v2.7.1 Live Update Audit: Version Manifest, Grip Lab NNS Function Badges, 
   } = await import('../musicTheory');
 
   // 1. Semantic Versioning Engine (bumpPedalgogueVersion)
-  assert.equal(PG_VERSION_MANIFEST.version, '2.8.1');
+  assert.equal(PG_VERSION_MANIFEST.version, '2.8.2');
   assert.equal(PG_VERSION_MANIFEST.releaseType, 'patch');
   const patchBump = bumpPedalgogueVersion('2.7.0', {
     tags: ['bugfix', 'ui-polish'],
@@ -1163,44 +1163,106 @@ test('v2.7.1 Live Update Audit: Version Manifest, Grip Lab NNS Function Badges, 
   }
 });
 
-test('v2.8.0 10-Region Right-Click Studio OS Context Menu Schema Engine & Universal Musical Clipboard', async () => {
+test('v2.8.2 Right-Click Studio OS Context Menu Pass 2: Sanitization, Payload Resolution, Spoiler-Protection & 100% Element Coverage', async () => {
   const {
     buildContextSchemaForTarget,
     setMusicalClipboard,
-    getMusicalClipboard
+    getMusicalClipboard,
+    sanitizeContextLabel
   } = await import('../../components/StudioContextMenu');
 
-  const sampleRegions = [
-    { region: 'R1_FRETBOARD' as const, elementCode: '1A' as const, title: 'S5 · Fret 3 (D4)', stringIdx: 4, fret: 3, noteName: 'D4' },
-    { region: 'R2_PEDAL_BAY' as const, elementCode: '2A' as const, title: 'Floor Pedal · P1', mechId: 'P1' },
-    { region: 'R3_CHORD_EXPLORER' as const, elementCode: '3C' as const, title: 'CMaj7 · Fret 3', chordName: 'CMaj7', fret: 3 },
-    { region: 'R4_SCALE_EXPLORER' as const, elementCode: '4B' as const, title: '5F Scale Pocket (Fret 3)', fret: 3 },
-    { region: 'R5_GRIP_LAB' as const, elementCode: '5B' as const, title: 'Grip Lab Match · FMaj7', chordName: 'FMaj7', fret: 1 },
-    { region: 'R6_PROGRESSION_LAB' as const, elementCode: '6A' as const, title: 'Prog Step #1 · CMaj7', stepIndex: 0, chordName: 'CMaj7', fret: 3 },
-    { region: 'R7_PICKING_DRILLS' as const, elementCode: '7A' as const, title: 'Active Picking Permutation Workout' },
-    { region: 'R8_TRAINER' as const, elementCode: '8A' as const, title: 'Trainer Module · Note Radar', moduleId: 'note_radar' },
-    { region: 'R9_CHART_WRITER' as const, elementCode: '9B' as const, title: 'Chart Bar #1 · 1Maj7', barIndex: 0, chordName: 'CMaj7' },
-    { region: 'R10_TAB_WRITER' as const, elementCode: '10A' as const, title: 'Tab Beat 1 · S5 · Fret 3', beatIndex: 0, stringIdx: 4, fret: 3 }
+  // 1. Verify sanitizeContextLabel strips raw DOM prefixes and object replacement chars
+  assert.equal(sanitizeContextLabel('btn-RKL'), 'RKL');
+  assert.equal(sanitizeContextLabel('btn-P5'), 'P5');
+  assert.equal(sanitizeContextLabel('pedal-P1'), 'P1');
+  assert.equal(sanitizeContextLabel('IV4bM24C\uFFFC'), 'IV4bM24C');
+
+  // 2. Verify all 21 element codes across the 10 regions generate valid 4-Zone schemas
+  const allElementTargets = [
+    { region: 'R1_FRETBOARD' as const, elementCode: '1A' as const, title: 'S1 · Fret 2 · G#4', stringIdx: 0, fret: 2, noteName: 'G#4', roleLabel: 'M3' },
+    { region: 'R1_FRETBOARD' as const, elementCode: '1B' as const, title: 'Fret #3 Column · Eb Major', fret: 3 },
+    { region: 'R2_PEDAL_BAY' as const, elementCode: '2A' as const, title: 'KNEE LEVER · RKL · S4 F#→G', mechId: 'btn-RKL' },
+    { region: 'R3_CHORD_EXPLORER' as const, elementCode: '3A' as const, title: 'FMaj7 · Fret 1 · Open', chordName: 'FMaj7', fret: 1, mechLabel: 'Open' },
+    { region: 'R4_SCALE_EXPLORER' as const, elementCode: '4B' as const, title: 'SCALE PILL · Major (Ionian)', scaleType: 'major', scaleName: 'C Major' },
+    { region: 'R4_SCALE_EXPLORER' as const, elementCode: '4C' as const, title: 'DEGREE II · Dm7', degreeRoman: 'II', chordName: 'Dm7', rootNote: 'D', chordQuality: 'm7' },
+    { region: 'R5_GRIP_LAB' as const, elementCode: '5A' as const, title: 'ACTIVE GRIP LENS · S3·4·5·8 · Fret 3', fret: 3, mechLabel: 'P1+P2' },
+    { region: 'R5_GRIP_LAB' as const, elementCode: '5B' as const, title: 'FMaj7 · 1st Inv · 96% Match', chordName: 'FMaj7', fret: 1, matchScore: 96 },
+    { region: 'R5_GRIP_LAB' as const, elementCode: '5C' as const, title: 'IMPLIED BASS · Root C', bassNote: 'C' },
+    { region: 'R6_PROGRESSION_LAB' as const, elementCode: '6A' as const, title: 'STEP #1 · CMaj7 · Fret 3', stepIndex: 0, chordName: 'CMaj7', fret: 3 },
+    { region: 'R7_PICKING_DRILLS' as const, elementCode: '7A' as const, title: 'DRILL · Alternating Rolls · T-I-M-I', patternId: 'alt-rolls', fingering: 'T-I-M-I' },
+    { region: 'R7_PICKING_DRILLS' as const, elementCode: '7B' as const, title: 'DRILL TEMPO · 92 BPM', bpm: 92 },
+    { region: 'R7_PICKING_DRILLS' as const, elementCode: '7C' as const, title: 'PRACTICE TIMER · 3:00', timerSeconds: 180 },
+    { region: 'R7_PICKING_DRILLS' as const, elementCode: '7D' as const, title: 'PLUCK STEP #1 · S8 · Thumb (T)', pluckStepIndex: 0, stringIdx: 7, fingerCode: 'T' },
+    { region: 'R8_TRAINER' as const, elementCode: '8A' as const, title: 'TRAINER MODULE · Note Radar · 94%', moduleId: 'note_radar', moduleAccuracy: '94%' },
+    { region: 'R8_TRAINER' as const, elementCode: '8B' as const, title: 'ACTIVE QUIZ TARGET · [Hidden Until Answered]', isQuestionGraded: false, chordName: 'FMaj7' },
+    { region: 'R9_CHART_WRITER' as const, elementCode: '9A' as const, title: 'BAR #2 · NNS: 4 · Key of C -> F Major', barIndex: 1, nnsNumber: '4', chordName: 'F', rootNote: 'F', chordQuality: 'M' },
+    { region: 'R9_CHART_WRITER' as const, elementCode: '9B' as const, title: 'SECTION · VERSE 1 · 8 Bars', sectionIndex: 0, sectionLabel: 'VERSE 1', barCount: 8 },
+    { region: 'R10_TAB_WRITER' as const, elementCode: '10A' as const, title: 'TAB CELL · Beat 1 · S5 · Fret 3', beatIndex: 0, stringIdx: 4, fret: 3, noteName: 'C#4' },
+    { region: 'R10_TAB_WRITER' as const, elementCode: '10B' as const, title: 'TAB BEAT #1 · 3 Notes', beatIndex: 0 },
+    { region: 'R10_TAB_WRITER' as const, elementCode: '10C' as const, title: 'MEASURE #1 · 4/4', measureIndex: 0 },
+    { region: 'R10_TAB_WRITER' as const, elementCode: '10D' as const, title: 'STAFF NOTEHEAD · C#4 · S5 @ Fret 3', beatIndex: 0, stringIdx: 4, fret: 3, noteName: 'C#4' }
   ];
 
   const dispatched: string[] = [];
-  for (const target of sampleRegions) {
+  for (const target of allElementTargets) {
     const schema = buildContextSchemaForTarget(
       { ...target, element: null },
       actionId => dispatched.push(actionId)
     );
-    assert.ok(schema.title.length > 0, `Region ${target.region} must produce a non-empty Zone 1 title`);
+    assert.ok(schema.title.length > 0, `Element ${target.elementCode} must produce a non-empty Zone 1 title`);
+    assert.ok(!schema.title.includes('btn-'), `Element ${target.elementCode} title must not contain raw btn- prefix: ${schema.title}`);
     assert.ok(
       Array.isArray(schema.verticalActions) && schema.verticalActions.length > 0,
-      `Region ${target.region} must produce Zone 3 verticalActions`
+      `Element ${target.elementCode} must produce Zone 3 verticalActions`
     );
     assert.ok(
       Array.isArray(schema.horizontalActions) && schema.horizontalActions.length > 0,
-      `Region ${target.region} must produce Zone 4 horizontalActions`
+      `Element ${target.elementCode} must produce Zone 4 horizontalActions`
     );
   }
 
-  // Verify Universal Musical Clipboard copy & paste item injection
+  // 3. Verify Trainer 8B Spoiler-Protection Guard masks ungraded questions and reveals graded questions
+  const ungradedQuizSchema = buildContextSchemaForTarget(
+    {
+      region: 'R8_TRAINER',
+      elementCode: '8B',
+      element: null,
+      title: 'FMaj7',
+      chordName: 'FMaj7',
+      isQuestionGraded: false
+    },
+    () => {}
+  );
+  assert.ok(
+    ungradedQuizSchema.title.includes('[Hidden Until Answered]'),
+    `Ungraded 8B quiz target must mask title, got: ${ungradedQuizSchema.title}`
+  );
+  assert.ok(
+    ungradedQuizSchema.horizontalActions.every(a => a.disabled),
+    'Ungraded 8B quiz target must disable horizontal inspection routes until answered'
+  );
+
+  const gradedQuizSchema = buildContextSchemaForTarget(
+    {
+      region: 'R8_TRAINER',
+      elementCode: '8B',
+      element: null,
+      title: 'FMaj7',
+      chordName: 'FMaj7',
+      isQuestionGraded: true
+    },
+    () => {}
+  );
+  assert.ok(
+    gradedQuizSchema.title.includes('FMaj7') && !gradedQuizSchema.title.includes('[Hidden Until Answered]'),
+    `Graded 8B quiz target must reveal answer in title, got: ${gradedQuizSchema.title}`
+  );
+  assert.ok(
+    gradedQuizSchema.horizontalActions.some(a => !a.disabled),
+    'Graded 8B quiz target must unlock horizontal inspection routes'
+  );
+
+  // 4. Verify Universal Musical Clipboard copy & paste item injection
   setMusicalClipboard({
     kind: 'chord',
     label: 'CMaj7 · Fret 3',
@@ -1215,7 +1277,7 @@ test('v2.8.0 10-Region Right-Click Studio OS Context Menu Schema Engine & Univer
   const schemaWithPaste = buildContextSchemaForTarget(
     {
       region: 'R3_CHORD_EXPLORER',
-      elementCode: '3C',
+      elementCode: '3A',
       element: null,
       title: 'FMaj7 · Fret 8',
       chordName: 'FMaj7',
@@ -1228,3 +1290,4 @@ test('v2.8.0 10-Region Right-Click Studio OS Context Menu Schema Engine & Univer
     'When musical clipboard is populated, context menu must expose Paste & Adapt action'
   );
 });
+

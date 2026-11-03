@@ -125,6 +125,9 @@ const FloorPedalUnit: React.FC<{
         })${hideFunctions ? '' : ` — ${item.pullSummary}`}`}
         aria-pressed={!isOff}
         data-testid={`rack-pedal-btn-${item.baseId}`}
+        data-mech-id={item.baseId}
+        data-pedal-id={item.baseId}
+        data-pull-summary={hideFunctions ? '' : item.pullSummary || item.fullPullSummary || ''}
         className="relative w-[56px] h-[68px] flex flex-col items-center justify-start rounded-lg hover:bg-slate-900/50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
       >
         <svg
@@ -357,6 +360,9 @@ const KneeLeverUnit: React.FC<{
         })${hideFunctions ? '' : ` — ${item.pullSummary}`}`}
         aria-pressed={!isOff}
         data-testid={`rack-lever-btn-${item.baseId}`}
+        data-mech-id={item.baseId}
+        data-lever-id={item.baseId}
+        data-pull-summary={hideFunctions ? '' : item.pullSummary || item.fullPullSummary || ''}
         className="relative w-[72px] h-[64px] rounded-lg hover:bg-slate-900/50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 flex items-center justify-center"
       >
         {isHorizontalUpward ? (

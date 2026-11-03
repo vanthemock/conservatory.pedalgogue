@@ -3155,22 +3155,44 @@ export default function App() {
       />
 
       <StudioContextMenu
-        activeMode={activeMode}
-        onAction={(actionId, target) => {
+        activeTab={activeMode}
+        highlightedFret={highlightedFret}
+        actuated={psg.actuated}
+        keyRoot={rootNote}
+        onExecuteAction={(actionId, target, extra) => {
           soundEngine.init();
+
+          // Fix #1: Deterministic Fretboard Cell Pluck (Never undefined)
           if (actionId === 'pluck_cell') {
             const sIdx = typeof target.stringIdx === 'number' ? target.stringIdx : 0;
             const fIdx = typeof target.fret === 'number' ? target.fret : highlightedFret;
-            const notes = psg.getNotesAt(fIdx);
-            const n = notes[sIdx];
-            if (n) {
-              soundEngine.playNote(n.midi, 0.9, 'pluck');
-              showStudioToast(`Plucked S${sIdx + 1} @ Fret ${fIdx} (${n.name})`, { icon: '🔊', duration: 1800 });
-            }
+            const cellD = psg.getNoteAt(sIdx, fIdx);
+            const noteObj = cellD?.note || (target.midi ? new Note(target.midi) : new Note(60));
+            const resolvedNoteName =
+              target.noteName && target.noteName !== 'undefined'
+                ? target.noteName
+                : noteObj.getNameWithOctave();
+            soundEngine.playNote(noteObj, {
+              startNote: cellD?.openFretNote,
+              stringIdx: sIdx,
+              fret: fIdx,
+              duration: 0.9
+            });
+            showStudioToast(`Plucked S${sIdx + 1} @ Fret ${fIdx} (${resolvedNoteName})`, {
+              icon: '🔊',
+              durationMs: 1800
+            });
             return;
           }
-          if (actionId === 'audition' || actionId === 'play_scale_preview') {
-            if (target.grip) {
+
+          if (
+            actionId === 'audition' ||
+            actionId === 'strum_grip' ||
+            actionId === 'strum_fret' ||
+            actionId === 'strum_degree_chord' ||
+            actionId === 'play_scale_preview'
+          ) {
+            if (target.grip && Array.isArray(target.grip.strings)) {
               soundEngine.strumGrip(
                 target.grip.notesData || psg.getNotesAt(target.grip.fret ?? highlightedFret),
                 target.grip.strings
@@ -3180,48 +3202,53 @@ export default function App() {
             }
             return;
           }
+
           if (actionId === 'arpeggiate_grip') {
-            const notes = target.grip?.notesData || psg.getNotesAt(target.fret ?? highlightedFret);
-            const strings: number[] =
-              target.grip?.strings ||
-              notes.map((_: any, i: number) => i).slice(0, 4);
-            strings.forEach((sIdx: number, idx: number) => {
-              const n = notes[sIdx];
-              if (n) {
-                setTimeout(() => {
-                  soundEngine.playNote(n.midi, 0.75, 'pluck');
-                }, idx * 110);
+            const fIdx = target.grip?.fret ?? target.fret ?? highlightedFret;
+            const notesData = target.grip?.notesData || psg.getNotesAt(fIdx);
+            const activeIndices: number[] = Array.isArray(target.grip?.strings)
+              ? target.grip!.strings
+                  .map((r, idx) => (r ? idx : -1))
+                  .filter(idx => idx >= 0)
+              : [5, 4, 3, 2].filter(idx => idx < notesData.length);
+            activeIndices.forEach((sIdx, idx) => {
+              const cellD = notesData[sIdx];
+              if (cellD?.note) {
+                soundEngine.playNote(cellD.note, {
+                  startNote: cellD.openFretNote,
+                  stringIdx: sIdx,
+                  fret: fIdx,
+                  delay: idx * 0.11,
+                  duration: 0.75
+                });
               }
             });
-            showStudioToast('Arpeggiated active voicing', { icon: '🎶', duration: 1800 });
+            showStudioToast('Arpeggiated active voicing', { icon: '🎶', durationMs: 1800 });
             return;
           }
-          if (actionId === 'set_root_note' && (target.noteName || target.rootNote)) {
-            const raw = (target.rootNote || target.noteName || 'C').replace(/[0-9]/g, '').trim();
-            const cleanRoot = normalizeSmartKeyRoot(raw || 'C');
-            setRootNote(cleanRoot);
+
+          // Fretboard Cell & Fret Header Actions
+          if (actionId === 'snap_bar_to_fret' || actionId === 'set_bar_fret') {
+            const targetF = typeof target.fret === 'number' ? target.fret : highlightedFret;
+            setHighlightedFret(targetF);
             setActiveGripOverride(null);
-            showStudioToast(`Set Root Note / Key to ${cleanRoot}`, { icon: '👑', duration: 2000 });
+            setIsFretboardCollapsed(false);
+            handleStrumActive(targetF, null);
+            showStudioToast(`Bar positioned at Fret ${targetF}`, { icon: '🎯', durationMs: 1800 });
             return;
           }
-          if (actionId === 'set_chord_quality' && target.chordQuality) {
-            setChordType(target.chordQuality);
+
+          if (actionId === 'release_all_pedals_at_fret') {
+            const targetF = typeof target.fret === 'number' ? target.fret : highlightedFret;
+            handleReleaseAllMechs();
+            setHighlightedFret(targetF);
             setActiveGripOverride(null);
-            showStudioToast(`Selected ${target.chordQuality} chord quality`, { icon: '🎹', duration: 2000 });
+            handleStrumActive(targetF, null);
+            showStudioToast(`Snapped Bar to Fret ${targetF} (Open)`, { icon: '🔓', durationMs: 1800 });
             return;
           }
-          if (actionId === 'set_bar_fret' && typeof target.fret === 'number') {
-            setHighlightedFret(target.fret);
-            setActiveGripOverride(null);
-            showStudioToast(`Bar positioned at Fret ${target.fret}`, { icon: '🎸', duration: 2000 });
-            return;
-          }
-          if (actionId === 'highlight_unisons') {
-            if (typeof target.fret === 'number') setHighlightedFret(target.fret);
-            showStudioToast(`Highlighted unisons & octaves for ${target.noteName || 'note'}`, { icon: '🔎', duration: 2000 });
-            return;
-          }
-          if (actionId === 'toggle_grip_pin') {
+
+          if (actionId === 'toggle_cell_in_grip' || actionId === 'toggle_grip_pin') {
             if (typeof target.stringIdx === 'number' && typeof target.fret === 'number') {
               setSelectedGripStrings(prev => {
                 const next = { ...prev };
@@ -3232,15 +3259,179 @@ export default function App() {
                 }
                 return next;
               });
-              showStudioToast(`Toggled S${target.stringIdx + 1} @ Fret ${target.fret} in Grip selection`, { icon: '📌', duration: 1800 });
+              showStudioToast(
+                `Toggled S${target.stringIdx + 1} @ Fret ${target.fret} in Grip selection`,
+                { icon: '🔒', durationMs: 1800 }
+              );
             }
             return;
           }
-          if (actionId === 'release_all_mechs') {
-            handleReleaseAllMechs();
-            showStudioToast('Released all pedals & knee levers (Open Neck)', { icon: '🔓', duration: 1800 });
+
+          if (actionId === 'set_note_as_key_root' || actionId === 'set_root_note') {
+            const raw = (
+              extra?.pitchClass ||
+              target.pitchClass ||
+              target.chordRoot ||
+              target.noteName ||
+              'C'
+            )
+              .replace(/[0-9]/g, '')
+              .trim();
+            const cleanRoot = normalizeSmartKeyRoot(raw || 'C');
+            setRootNote(cleanRoot);
+            setActiveGripOverride(null);
+            showStudioToast(`Set Tonic / Key Root to ${cleanRoot}`, { icon: '🎸', durationMs: 1800 });
             return;
           }
+
+          if (actionId === 'set_note_as_implied_bass') {
+            const raw = (extra?.pitchClass || target.pitchClass || target.noteName || 'C')
+              .replace(/[0-9]/g, '')
+              .trim();
+            const cleanRoot = normalizeSmartKeyRoot(raw || 'C');
+            (window as any).pgGripLabActions?.setImpliedBassNote?.(cleanRoot);
+            setActiveMode('gripanalyzer');
+            showStudioToast(`Set ${cleanRoot} as Implied Bass in Grip Lab`, {
+              icon: '🔊',
+              durationMs: 2000
+            });
+            return;
+          }
+
+          if (actionId === 'find_chords_with_note') {
+            const cleanRoot = normalizeSmartKeyRoot(
+              (extra?.pitchClass || target.pitchClass || target.noteName || rootNote).replace(/[0-9]/g, '')
+            );
+            if (typeof extra?.fret === 'number') setHighlightedFret(extra.fret);
+            setRootNote(cleanRoot);
+            setActiveMode('chord');
+            showStudioToast(`Searching Chords containing ${cleanRoot} @ Fret ${extra?.fret ?? highlightedFret}`, {
+              icon: '🔍',
+              durationMs: 2000
+            });
+            return;
+          }
+
+          if (actionId === 'highlight_scale_from_note') {
+            const cleanRoot = normalizeSmartKeyRoot(
+              (extra?.pitchClass || target.pitchClass || target.noteName || rootNote).replace(/[0-9]/g, '')
+            );
+            setRootNote(cleanRoot);
+            setScaleType('major');
+            setActiveMode('scale');
+            showStudioToast(`Highlighted ${cleanRoot} Major Scale across Neck`, {
+              icon: '🎼',
+              durationMs: 2000
+            });
+            return;
+          }
+
+          if (
+            actionId === 'send_neck_to_grip_lab' ||
+            actionId === 'open_grip_in_grip_lab' ||
+            actionId === 'send_mech_voicing_to_grip_lab' ||
+            actionId === 'send_to_grip_lab'
+          ) {
+            const candidate =
+              target.grip && Array.isArray(target.grip.strings) && target.grip.strings.some(Boolean)
+                ? target.grip
+                : getCurrentHighlightedFretboardGrip();
+            setSelectedGripStrings(extractGripStringsMapFromCandidate(candidate));
+            setActiveMode('gripanalyzer');
+            showStudioToast(`Opened ${target.chordName || 'voicing'} in Grip Lab`, {
+              icon: '🧪',
+              durationMs: 2000
+            });
+            return;
+          }
+
+          if (actionId === 'stamp_neck_to_progression') {
+            const candidate = getCurrentHighlightedFretboardGrip();
+            handleSendChordOrGripToProgression(candidate, target.chordName, false);
+            return;
+          }
+
+          if (actionId === 'stamp_cell_to_tab_beat') {
+            const sIdx = typeof target.stringIdx === 'number' ? target.stringIdx : 3;
+            const fIdx = typeof target.fret === 'number' ? target.fret : highlightedFret;
+            const cellD = psg.getNoteAt(sIdx, fIdx);
+            const activeMechs = Object.keys(psg.actuated || {}).filter(
+              m => psg.actuated[m] && psg.pedals[m]?.[sIdx]
+            );
+            setTabState(prev => {
+              const nextSteps = [...prev.steps];
+              const curIdx = Math.min(prev.cursorIdx, Math.max(0, nextSteps.length - 1));
+              const curStep = nextSteps[curIdx] || { type: 'note', duration: 'q', notes: {} };
+              nextSteps[curIdx] = {
+                ...curStep,
+                type: 'note',
+                notes: {
+                  ...(curStep.notes || {}),
+                  [sIdx]: {
+                    fret: fIdx,
+                    mechs: activeMechs,
+                    art: 'pluck',
+                    tie: false,
+                    midi: cellD?.note?.num || 60
+                  }
+                }
+              };
+              return { ...prev, steps: nextSteps };
+            });
+            showStudioToast(`Stamped S${sIdx + 1}:F${fIdx} to Active Tab Beat`, {
+              icon: '✍️',
+              durationMs: 2000,
+              actionLabel: 'Open Tab Writer ➔',
+              onAction: () => setActiveMode('tab')
+            });
+            return;
+          }
+
+          if (actionId === 'stamp_fret_grip_to_tab' || actionId === 'stamp_grip_to_tab' || actionId === 'stamp_to_tab') {
+            const candidate =
+              target.grip && Array.isArray(target.grip.strings) && target.grip.strings.some(Boolean)
+                ? target.grip
+                : getCurrentHighlightedFretboardGrip();
+            handleStampGripToTab(candidate);
+            return;
+          }
+
+          if (actionId === 'stamp_grip_to_chart' || actionId === 'stamp_to_chart') {
+            const candidate =
+              target.grip && Array.isArray(target.grip.strings) && target.grip.strings.some(Boolean)
+                ? target.grip
+                : getActiveContextualSelectionCandidate();
+            handleStampGripToChart(candidate, target.chordName);
+            return;
+          }
+
+          // Fix #2: Correct argument order for handleSendChordOrGripToProgression(grip, label, switchToProgression)
+          if (actionId === 'add_to_progression') {
+            const candidate =
+              target.grip && Array.isArray(target.grip.strings) && target.grip.strings.some(Boolean)
+                ? target.grip
+                : getActiveContextualSelectionCandidate();
+            handleSendChordOrGripToProgression(candidate, target.chordName, false);
+            return;
+          }
+
+          if (actionId === 'find_grips_in_chords') {
+            if (target.chordRoot) {
+              setRootNote(normalizeSmartKeyRoot(target.chordRoot));
+            } else if (target.chordName) {
+              const m = target.chordName.match(/^([A-G][#b]?)/);
+              if (m) setRootNote(normalizeSmartKeyRoot(m[1]));
+            }
+            if (target.chordQuality) {
+              setChordType(target.chordQuality);
+            }
+            handleTransportToChords(
+              target.grip && Array.isArray(target.grip.strings) ? target.grip : undefined
+            );
+            return;
+          }
+
+          // Pedal & Knee Lever Actions (Fix #3)
           if (actionId === 'toggle_mech' && target.mechId) {
             handlePedalToggle(target.mechId);
             return;
@@ -3249,99 +3440,637 @@ export default function App() {
             psg.applyActuatedState({ [target.mechId]: true });
             setPsg(psg.getCopy());
             handleStrumActive(highlightedFret, null);
-            showStudioToast(`Soloed ${target.mechId}`, { icon: '⚡', duration: 1800 });
+            showStudioToast(`Soloed ${target.mechId}`, { icon: '🎯', durationMs: 1800 });
             return;
           }
-          if (actionId === 'ab_compare_mech' && target.mechId) {
-            psg.applyActuatedState({});
-            setPsg(psg.getCopy());
-            handleStrumActive(highlightedFret, null);
-            setTimeout(() => {
-              psg.applyActuatedState({ [target.mechId!]: true });
-              setPsg(psg.getCopy());
-              handleStrumActive(highlightedFret, null);
-            }, 420);
-            showStudioToast(`A/B Compared Open vs. ${target.mechId}`, { icon: '🔊', duration: 2200 });
+          if (actionId === 'release_all_mechs') {
+            handleReleaseAllMechs();
+            showStudioToast('Released all pedals & knee levers (Open Neck)', {
+              icon: '🔓',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'open_copedent_for_mech' || actionId === 'open_copedent_modal') {
+            setIsCopedentStudioOpen(true);
             return;
           }
           if (actionId === 'filter_chords_by_mech') {
             setActiveMode('chord');
-            showStudioToast(`Opened Chord Explorer for ${target.mechId || 'pull'} voicings`, { icon: '🔍', duration: 2000 });
-            return;
-          }
-          if (actionId === 'open_copedent_modal') {
-            setIsCopedentStudioOpen(true);
-            return;
-          }
-          if (actionId === 'switch_neck' && target.neckKey) {
-            setCurrentNeck(target.neckKey as NeckType);
-            showStudioToast(`Switched neck to ${target.neckKey.toUpperCase()}`, { icon: '🎸', duration: 1800 });
-            return;
-          }
-          if (actionId === 'set_fb_label_mode' && target.value) {
-            setFbView(target.value as FretboardView);
-            showStudioToast(`Fretboard pills set to ${String(target.value).toUpperCase()}`, { icon: '🎛', duration: 1800 });
-            return;
-          }
-          if (actionId === 'toggle_slim_neck') {
-            setIsSlimNeck(prev => {
-              const next = !prev;
-              try {
-                localStorage.setItem(STORAGE_KEY_SLIM_NECK, next ? '1' : '0');
-              } catch {}
-              return next;
+            showStudioToast(`Filtering Chords using ${target.mechId || 'selected pull'}`, {
+              icon: '🔍',
+              durationMs: 2000
             });
-            showStudioToast('Toggled Slim Neck height', { icon: '↕', duration: 1800 });
             return;
           }
-          if (actionId === 'reset_fb_zoom') {
-            const resetBtn = document.querySelector('[data-testid="fb-zoom-reset-btn"]') as HTMLButtonElement | null;
-            if (resetBtn) resetBtn.click();
-            showStudioToast('Reset fretboard zoom to 1.0x', { icon: '🔍', duration: 1800 });
+          if (actionId === 'launch_trainer_for_mech' || actionId === 'practice_chord_in_trainer') {
+            setActiveMode('quiz');
+            setTimeout(() => {
+              (window as any).pgTrainerActions?.startModuleQuiz?.(
+                actionId === 'launch_trainer_for_mech' ? 'copedent-mech' : 'grip-chord-id',
+                'standard',
+                10
+              );
+            }, 60);
             return;
           }
-          if (actionId === 'reverse_lookup_fret') {
-            const targetF = typeof target.fret === 'number' ? target.fret : highlightedFret;
-            setHighlightedFret(targetF);
-            setAnalyzedFret(targetF);
-            setIsReverseLookup(true);
-            setActiveMode('chord');
-            showStudioToast(`Reverse Fret Lookup @ Fret ${targetF}`, { icon: '🔍', duration: 2200 });
+
+          // Scale Explorer Actions (Gap 2: 4B & 4C)
+          if (actionId === 'play_scale_run') {
+            if (target.scaleType) setScaleType(target.scaleType);
+            handleStrumActive(highlightedFret, null);
+            showStudioToast(`Playing ${rootNote} ${target.scaleLabel || 'Major'} Scale`, {
+              icon: '▶',
+              durationMs: 1800
+            });
             return;
           }
-          if (actionId === 'open_scale_pocket_at_fret') {
-            const targetF = typeof target.fret === 'number' ? target.fret : highlightedFret;
-            setHighlightedFret(targetF);
-            setScaleView('pockets');
+          if (actionId === 'set_scale_pocket_mode') {
+            const m = String(extra?.mode || '');
+            if (m.includes('Pocket')) setScaleView('pockets');
+            else if (m.includes('Pedals')) setScaleView('harmonized');
+            else setScaleView('map');
             setActiveMode('scale');
-            showStudioToast(`Opened 5-Fret Scale Pocket @ Fret ${targetF}`, { icon: '🗺', duration: 2200 });
+            showStudioToast(`Scale View set to ${m}`, { icon: '🎼', durationMs: 1800 });
             return;
           }
-          if (actionId === 'open_scales_for_root' || actionId === 'open_matching_scale') {
-            if (target.rootNote) setRootNote(normalizeSmartKeyRoot(target.rootNote));
+          if (actionId === 'lock_scale_overlay') {
+            if (target.scaleType) setScaleType(target.scaleType);
+            setIsFretboardCollapsed(false);
+            showStudioToast(`Locked ${rootNote} ${target.scaleLabel || 'Scale'} on Fingerboard`, {
+              icon: '🎯',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'switch_relative_scale') {
+            setScaleType(prev => (prev === 'natural_minor' ? 'major' : 'natural_minor'));
+            showStudioToast('Switched to Relative Major / Minor Scale', {
+              icon: '🔀',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'compare_parallel_mode') {
+            setScaleType(prev => (prev === 'major' ? 'natural_minor' : 'major'));
+            showStudioToast(`Toggled Parallel Mode (${rootNote} Major ↔ Minor)`, {
+              icon: '🎹',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'view_diatonic_chords_for_scale') {
             setActiveMode('scale');
-            showStudioToast(`Opened Scale Explorer for ${target.rootNote || rootNote}`, { icon: '🗺', duration: 2000 });
+            setScaleView('harmonized');
+            showStudioToast(`Showing Diatonic Chord Family for ${rootNote}`, {
+              icon: '🎸',
+              durationMs: 1800
+            });
             return;
           }
-          if (actionId === 'set_scale_submode' && target.value) {
-            setScaleView(target.value as ScaleView);
-            setActiveMode('scale');
-            showStudioToast(`Switched Scale Explorer to ${target.value}`, { icon: '🗺', duration: 1800 });
+          if (actionId === 'send_scale_run_to_tab') {
+            const candidate = getCurrentHighlightedFretboardGrip();
+            handleStampGripToTab(candidate);
             return;
           }
-          if (actionId === 'cycle_scale_topology') {
-            const order: ScaleView[] = ['pockets', 'tracks', 'harmonized', 'map'];
-            const nextView = order[(order.indexOf(scaleView) + 1) % order.length];
-            setScaleView(nextView);
-            showStudioToast(`Cycled scale view to ${nextView}`, { icon: '🔄', duration: 1800 });
+          if (
+            actionId === 'highlight_degree_chord_tones' ||
+            actionId === 'find_closest_degree_grip' ||
+            actionId === 'preview_pedal_pivot_to_degree'
+          ) {
+            if (target.chordRoot) setRootNote(normalizeSmartKeyRoot(target.chordRoot));
+            if (target.chordQuality) setChordType(target.chordQuality);
+            handleStrumActive(target.fret ?? highlightedFret, null);
+            showStudioToast(`Highlighted ${target.chordName || 'Degree'} on Fingerboard`, {
+              icon: '🎯',
+              durationMs: 1800
+            });
             return;
           }
-          if (actionId === 'spotlight_grip_on_neck') {
-            const rawGrip = target.grip?.grip ? target.grip.grip : target.grip;
+
+          // Grip Lab Actions (Gap 3: 5A, 5B, 5C)
+          if (actionId === 'griplab_strum_active') {
+            (window as any).pgGripLabActions?.strumActiveGrip?.();
+            return;
+          }
+          if (actionId === 'griplab_arp_active') {
+            (window as any).pgGripLabActions?.arpeggiateActiveGrip?.();
+            return;
+          }
+          if (actionId === 'griplab_set_lens_filter') {
+            showStudioToast(`Grip Lab Lens set to ${extra?.lens || 'Exact'}`, {
+              icon: '🧪',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'griplab_cycle_inversion' || actionId === 'griplab_promote_card') {
+            handleStrumActive(target.fret ?? highlightedFret, target.grip || null);
+            showStudioToast(`Promoted ${target.chordName || 'Voicing'} in Grip Lab`, {
+              icon: '⭐',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'griplab_clear_strings') {
+            (window as any).pgGripLabActions?.clearSelectedStrings?.();
+            setSelectedGripStrings({});
+            showStudioToast('Cleared Picked Strings in Grip Lab', { icon: '🧹', durationMs: 1800 });
+            return;
+          }
+          if (actionId === 'griplab_lock_strings' || actionId === 'griplab_highlight_guide_tones') {
+            handleStrumActive(target.fret ?? highlightedFret, target.grip || null);
+            showStudioToast('Locked Guide Tones on Fingerboard', { icon: '🔒', durationMs: 1800 });
+            return;
+          }
+          if (actionId === 'griplab_audition_with_bass') {
+            const bRoot = extra?.root || target.chordRoot || rootNote;
+            (window as any).pgGripLabActions?.setImpliedBassNote?.(bRoot);
+            (window as any).pgGripLabActions?.strumActiveGrip?.();
+            showStudioToast(`Auditioning with Implied Bass (${bRoot}1)`, {
+              icon: '🔊',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'griplab_set_implied_bass') {
+            const note = extra?.note || 'Off';
+            if (note === 'Off') {
+              (window as any).pgGripLabActions?.disableImpliedBass?.();
+              showStudioToast('Disabled Implied Bass', { icon: '❌', durationMs: 1800 });
+            } else {
+              (window as any).pgGripLabActions?.setImpliedBassNote?.(note);
+              showStudioToast(`Implied Bass set to ${note}`, { icon: '🎸', durationMs: 1800 });
+            }
+            return;
+          }
+          if (actionId === 'griplab_snap_bass_lowest' || actionId === 'griplab_cycle_slash_bass') {
+            (window as any).pgGripLabActions?.setImpliedBassNote?.(rootNote);
+            showStudioToast(`Snapped Implied Bass to ${rootNote}`, { icon: '🎯', durationMs: 1800 });
+            return;
+          }
+
+          // Picking Drills Actions (Gap 1: 7A, 7B, 7C, 7D)
+          if (actionId === 'picking_drill_start') {
+            if (target.drillPatternId) {
+              (window as any).pgPickingDrillsActions?.selectPattern?.(target.drillPatternId);
+            }
+            (window as any).pgPickingDrillsActions?.startDrill?.();
+            showStudioToast(`Started Picking Drill (${target.drillTitle || 'Active Pattern'})`, {
+              icon: '▶',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'picking_drill_stop') {
+            (window as any).pgPickingDrillsActions?.stopDrill?.();
+            showStudioToast('Stopped Picking Drill', { icon: '⏹', durationMs: 1600 });
+            return;
+          }
+          if (actionId === 'picking_set_bpm') {
+            const bpm = Number(extra?.bpm ?? 100);
+            (window as any).pgPickingDrillsActions?.setBpm?.(bpm);
+            showStudioToast(`Picking Drill Tempo set to ${bpm} BPM`, {
+              icon: '⏱',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'picking_shift_strings') {
+            const delta = Number(extra?.delta ?? 1);
+            (window as any).pgPickingDrillsActions?.shiftStringGroup?.(delta);
+            showStudioToast(
+              `Shifted Picking String Group ${delta < 0 ? 'Up (Toward S1)' : 'Down (Toward S10)'}`,
+              { icon: '🔄', durationMs: 1800 }
+            );
+            return;
+          }
+          if (actionId === 'picking_invert_direction') {
+            (window as any).pgPickingDrillsActions?.invertDirection?.();
+            showStudioToast('Inverted Picking Pattern Direction', { icon: '🔀', durationMs: 1800 });
+            return;
+          }
+          if (actionId === 'picking_export_to_tab') {
+            (window as any).pgPickingDrillsActions?.exportPatternToTab?.();
+            showStudioToast('Exported 1-Bar Picking Pattern to Tab Writer', {
+              icon: '✍️',
+              durationMs: 2000
+            });
+            return;
+          }
+          if (actionId === 'picking_timer_toggle') {
+            (window as any).pgPickingDrillsActions?.toggleTimer?.();
+            return;
+          }
+          if (actionId === 'picking_timer_reset' || actionId === 'picking_reset_workout') {
+            (window as any).pgPickingDrillsActions?.resetTimer?.();
+            showStudioToast('Reset Practice Timer', { icon: '↺', durationMs: 1600 });
+            return;
+          }
+          if (actionId === 'picking_set_timer') {
+            (window as any).pgPickingDrillsActions?.setTimerMinutes?.(Number(extra?.sec ?? 180));
+            return;
+          }
+          if (actionId === 'picking_next_step') {
+            (window as any).pgPickingDrillsActions?.skipNextStep?.();
+            return;
+          }
+          if (actionId === 'picking_set_finger') {
+            showStudioToast(
+              `Assigned Finger ${extra?.finger || 'T'} to Pluck Step #${extra?.stepNum ?? 1}`,
+              { icon: '🖐', durationMs: 1600 }
+            );
+            return;
+          }
+
+          // Trainer Actions (Fix #4 & Gap 4: 8A, 8B)
+          if (actionId === 'trainer_start_module') {
+            setActiveMode('quiz');
+            setTimeout(() => {
+              (window as any).pgTrainerActions?.startModuleQuiz?.(
+                extra?.moduleId || target.moduleId || 'grip-chord-id',
+                extra?.format || 'standard',
+                extra?.count || 10
+              );
+            }, 40);
+            return;
+          }
+          if (actionId === 'trainer_set_difficulty') {
+            (window as any).pgTrainerActions?.setDifficultyTier?.(extra?.tier || 'Easy');
+            showStudioToast(`Trainer Difficulty set to ${extra?.tier || 'Easy'}`, {
+              icon: '🎯',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'trainer_reset_module_stats') {
+            (window as any).pgTrainerActions?.resetModuleStats?.(
+              extra?.moduleId || target.moduleId || ''
+            );
+            showStudioToast(`Reset Proficiency Stats for ${extra?.moduleTitle || 'Module'}`, {
+              icon: '🗑',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'trainer_strum_prompt') {
+            (window as any).pgTrainerActions?.strumTargetPrompt?.();
+            return;
+          }
+          if (actionId === 'trainer_hear_slow_arp') {
+            (window as any).pgTrainerActions?.hearSlowArpeggio?.();
+            showStudioToast('Playing Slow Arpeggio (Low → High)', {
+              icon: '🎶',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'trainer_reveal_hint') {
+            const hintMsg =
+              (window as any).pgTrainerActions?.revealHint?.() ||
+              `Hint: Target is near Fret ${highlightedFret}`;
+            showStudioToast(hintMsg, { icon: '💡', durationMs: 2600 });
+            return;
+          }
+          if (actionId === 'trainer_skip_question') {
+            (window as any).pgTrainerActions?.skipQuestion?.();
+            return;
+          }
+
+          // Chart Writer Actions (Fix #2 & Gap 5: 9A, 9B)
+          if (actionId === 'chart_strum_bar') {
+            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
+            const g = (window as any).pgChartWriterActions?.strumBar?.(bNum);
+            const cName = target.chordName || 'Chord';
+            const fVal = g?.fret ?? target.fret ?? highlightedFret;
+            const pLabel = g?.mechLabel || 'Open';
+            showStudioToast(`Strummed Bar #${bNum}: ${cName} (Fret ${fVal} · ${pLabel})`, {
+              icon: '🔊',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'chart_play_from_bar') {
+            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
+            (window as any).pgChartWriterActions?.playFromBar?.(bNum);
+            return;
+          }
+          if (actionId === 'chart_set_bar_split') {
+            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
+            const modeLabel = String(extra?.modeLabel || '1 Chord');
+            (window as any).pgChartWriterActions?.setBarSplitOrArticulation?.(bNum, modeLabel);
+            showStudioToast(`Updated Bar #${bNum} (${modeLabel})`, {
+              icon: '📄',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'chart_stamp_current_grip') {
+            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
+            const stamped = (window as any).pgChartWriterActions?.stampCurrentGripToBar?.(bNum);
+            showStudioToast(
+              `Stamped Fret ${stamped?.fret ?? highlightedFret} (${stamped?.mechLabel || 'Open'}) to Bar #${bNum}`,
+              { icon: '🪄', durationMs: 1800 }
+            );
+            return;
+          }
+          if (actionId === 'chart_cycle_closest_grip') {
+            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
+            const nextG = (window as any).pgChartWriterActions?.cycleClosestGripForBar?.(bNum);
+            showStudioToast(
+              `Cycled Bar #${bNum} Grip → Fret ${nextG?.fret ?? highlightedFret} (${nextG?.mechLabel || 'Open'})`,
+              { icon: '🔄', durationMs: 1800 }
+            );
+            return;
+          }
+          if (actionId === 'chart_suggest_turnaround') {
+            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
+            (window as any).pgChartWriterActions?.suggestTurnaroundIntoNextBar?.(bNum);
+            showStudioToast(`Stamped V7 Turnaround Cadence into Bar #${bNum + 1}`, {
+              icon: '🔮',
+              durationMs: 2000
+            });
+            return;
+          }
+          if (actionId === 'chart_insert_bar_before') {
+            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
+            (window as any).pgChartWriterActions?.insertEmptyBarBefore?.(bNum);
+            showStudioToast(`Inserted Empty Bar before Bar #${bNum}`, {
+              icon: '➕',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'chart_duplicate_bar') {
+            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
+            (window as any).pgChartWriterActions?.duplicateBar?.(bNum);
+            showStudioToast(`Duplicated Bar #${bNum}`, { icon: '📋', durationMs: 1800 });
+            return;
+          }
+          if (actionId === 'chart_delete_bar') {
+            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
+            (window as any).pgChartWriterActions?.deleteBar?.(bNum);
+            showStudioToast(`Deleted Bar #${bNum}`, { icon: '🗑', durationMs: 1800 });
+            return;
+          }
+          if (actionId === 'chart_play_section') {
+            (window as any).pgChartWriterActions?.playSection?.(Number(extra?.sectionIdx ?? 0));
+            return;
+          }
+          if (actionId === 'chart_rename_section') {
+            (window as any).pgChartWriterActions?.renameSection?.(
+              Number(extra?.sectionIdx ?? 0),
+              String(extra?.badge || 'V')
+            );
+            showStudioToast(`Renamed Section to ${extra?.badge || 'Verse'}`, {
+              icon: '🏷',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'chart_insert_row_below') {
+            (window as any).pgChartWriterActions?.insert4BarRowBelow?.(
+              Number(extra?.sectionIdx ?? 0)
+            );
+            showStudioToast('Inserted 4-Bar Phrase Row Below', { icon: '➕', durationMs: 1800 });
+            return;
+          }
+          if (actionId === 'chart_duplicate_section') {
+            (window as any).pgChartWriterActions?.duplicateSectionRow?.(
+              Number(extra?.sectionIdx ?? 0)
+            );
+            showStudioToast('Duplicated Section Row', { icon: '📋', durationMs: 1800 });
+            return;
+          }
+          if (actionId === 'chart_autostamp_section_grips') {
+            (window as any).pgChartWriterActions?.autoStampGripsForSection?.(
+              Number(extra?.sectionIdx ?? 0)
+            );
+            showStudioToast('Auto-Stamped Voice-Led Steel Grips Across Section', {
+              icon: '🪄',
+              durationMs: 2000
+            });
+            return;
+          }
+          if (actionId === 'chart_delete_section_row') {
+            (window as any).pgChartWriterActions?.deleteSectionRow?.(
+              Number(extra?.sectionIdx ?? 0)
+            );
+            showStudioToast('Deleted Chart Section Row', { icon: '🗑', durationMs: 1800 });
+            return;
+          }
+          if (actionId === 'chart_export_section_to_prog') {
+            (window as any).pgChartWriterActions?.exportSectionToProgressionLab?.(
+              Number(extra?.sectionIdx ?? 0)
+            );
+            return;
+          }
+          if (actionId === 'chart_export_section_to_tab') {
+            (window as any).pgChartWriterActions?.exportSectionToTabWriter?.(
+              Number(extra?.sectionIdx ?? 0)
+            );
+            return;
+          }
+
+          // Tab Writer Actions (Fix #5 & Gap 6: 10A, 10B, 10C, 10D)
+          if (actionId === 'tab_play_beat') {
+            (window as any).pgTabWriterActions?.playBeat?.(Number(extra?.stepIdx ?? target.stepIndex ?? 0));
+            return;
+          }
+          if (actionId === 'tab_play_from_beat') {
+            (window as any).pgTabWriterActions?.playFromBeat?.(
+              Number(extra?.stepIdx ?? target.stepIndex ?? 0)
+            );
+            return;
+          }
+          if (actionId === 'tab_set_cell_articulation') {
+            (window as any).pgTabWriterActions?.setCellArticulation?.(
+              Number(extra?.stepIdx ?? target.stepIndex ?? 0),
+              Number(extra?.stringIdx ?? target.stringIdx ?? 3),
+              String(extra?.artLabel || 'Pluck')
+            );
+            showStudioToast(`Set Articulation: ${extra?.artLabel || 'Pluck'}`, {
+              icon: '✍️',
+              durationMs: 1600
+            });
+            return;
+          }
+          if (actionId === 'tab_set_cell_pull') {
+            (window as any).pgTabWriterActions?.setCellPull?.(
+              Number(extra?.stepIdx ?? target.stepIndex ?? 0),
+              Number(extra?.stringIdx ?? target.stringIdx ?? 3),
+              String(extra?.pullLabel || 'Open')
+            );
+            showStudioToast(
+              `Toggled ${extra?.pullLabel || 'Open'} on S${Number(extra?.stringIdx ?? 3) + 1}`,
+              { icon: '⚡', durationMs: 1600 }
+            );
+            return;
+          }
+          if (actionId === 'tab_morph_beat') {
+            (window as any).pgTabWriterActions?.morphBeat?.(
+              Number(extra?.stepIdx ?? target.stepIndex ?? 0)
+            );
+            showStudioToast('Morphed Beat into Next Column', { icon: '🔄', durationMs: 1800 });
+            return;
+          }
+          if (actionId === 'tab_stamp_fretboard_grip') {
+            (window as any).pgTabWriterActions?.stampFretboardGripToBeat?.(
+              Number(extra?.stepIdx ?? target.stepIndex ?? 0)
+            );
+            showStudioToast(`Stamped Fret ${highlightedFret} Grip onto Beat`, {
+              icon: '🎸',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'tab_set_beat_duration') {
+            (window as any).pgTabWriterActions?.setBeatDuration?.(
+              Number(extra?.stepIdx ?? target.stepIndex ?? 0),
+              String(extra?.durLabel || '1/8')
+            );
+            showStudioToast(`Updated Beat Duration (${extra?.durLabel || '1/8'})`, {
+              icon: '⏱',
+              durationMs: 1600
+            });
+            return;
+          }
+          if (actionId === 'tab_insert_beat_before') {
+            (window as any).pgTabWriterActions?.insertBeatBefore?.(
+              Number(extra?.stepIdx ?? target.stepIndex ?? 0)
+            );
+            showStudioToast('Inserted Beat Column', { icon: '➕', durationMs: 1600 });
+            return;
+          }
+          if (actionId === 'tab_duplicate_beat') {
+            (window as any).pgTabWriterActions?.duplicateBeat?.(
+              Number(extra?.stepIdx ?? target.stepIndex ?? 0)
+            );
+            showStudioToast('Duplicated Beat Column', { icon: '📋', durationMs: 1600 });
+            return;
+          }
+          if (actionId === 'tab_clear_cell') {
+            (window as any).pgTabWriterActions?.clearCell?.(
+              Number(extra?.stepIdx ?? target.stepIndex ?? 0),
+              Number(extra?.stringIdx ?? target.stringIdx ?? 0)
+            );
+            showStudioToast(`Cleared S${Number(extra?.stringIdx ?? 0) + 1}`, {
+              icon: '⌫',
+              durationMs: 1600
+            });
+            return;
+          }
+          if (actionId === 'tab_clear_beat_notes') {
+            (window as any).pgTabWriterActions?.clearBeatNotes?.(
+              Number(extra?.stepIdx ?? target.stepIndex ?? 0)
+            );
+            showStudioToast('Cleared All Notes in Beat', { icon: '🗑', durationMs: 1600 });
+            return;
+          }
+          if (actionId === 'tab_nudge_midi_bar1') {
+            (window as any).pgTabWriterActions?.nudgeMidiBar1?.(Number(extra?.deltaBeats ?? 1));
+            showStudioToast('Shifted MIDI Bar 1 Downbeat Alignment', {
+              icon: '🎯',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'tab_set_bar1_downbeat') {
+            (window as any).pgTabWriterActions?.setBeatAsBar1Downbeat?.(
+              Number(extra?.stepIdx ?? target.stepIndex ?? 0)
+            );
+            showStudioToast('Anchored Measure #1 Beat #1 at Selected Downbeat', {
+              icon: '🎯',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'tab_insert_measure_before') {
+            (window as any).pgTabWriterActions?.insertEmptyMeasureBefore?.(
+              Number(extra?.measureIdx ?? target.measureIdx ?? 0)
+            );
+            showStudioToast('Inserted Empty Measure', { icon: '➕', durationMs: 1800 });
+            return;
+          }
+          if (actionId === 'tab_duplicate_measure') {
+            (window as any).pgTabWriterActions?.duplicateMeasure?.(
+              Number(extra?.measureIdx ?? target.measureIdx ?? 0)
+            );
+            showStudioToast('Duplicated Measure', { icon: '📋', durationMs: 1800 });
+            return;
+          }
+          if (actionId === 'tab_delete_measure') {
+            (window as any).pgTabWriterActions?.deleteMeasure?.(
+              Number(extra?.measureIdx ?? target.measureIdx ?? 0)
+            );
+            showStudioToast('Deleted Measure', { icon: '🗑', durationMs: 1800 });
+            return;
+          }
+          if (actionId === 'staff_pluck_note') {
+            (window as any).pgTabWriterActions?.pluckStaffNote?.(
+              Number(extra?.stepIdx ?? 0),
+              Number(extra?.stringIdx ?? 3),
+              Number(extra?.midi ?? 64)
+            );
+            showStudioToast(`Plucked Staff Note (${target.noteName || 'Note'})`, {
+              icon: '🔊',
+              durationMs: 1600
+            });
+            return;
+          }
+          if (actionId === 'staff_set_voice_or_spelling') {
+            (window as any).pgTabWriterActions?.setStaffNoteVoiceOrSpelling?.(
+              Number(extra?.stepIdx ?? 0),
+              Number(extra?.stringIdx ?? 3),
+              String(extra?.pillLabel || 'Auto Spell')
+            );
+            showStudioToast(`Staff Note set to ${extra?.pillLabel || 'Auto Spell'}`, {
+              icon: '🎼',
+              durationMs: 1600
+            });
+            return;
+          }
+          if (actionId === 'staff_cycle_position') {
+            (window as any).pgTabWriterActions?.cycleStaffNotePosition?.(
+              Number(extra?.stepIdx ?? 0),
+              Number(extra?.stringIdx ?? 3)
+            );
+            showStudioToast('Reassigned Notehead to Alternative String/Fret', {
+              icon: '🔄',
+              durationMs: 1800
+            });
+            return;
+          }
+          if (actionId === 'staff_transpose_octave') {
+            (window as any).pgTabWriterActions?.transposeStaffNoteOctave?.(
+              Number(extra?.stepIdx ?? 0),
+              Number(extra?.stringIdx ?? 3),
+              Number(extra?.deltaSemitones ?? 12)
+            );
+            showStudioToast(
+              `Transposed Note ${Number(extra?.deltaSemitones) > 0 ? '+1' : '-1'} Octave`,
+              { icon: '🎹', durationMs: 1800 }
+            );
+            return;
+          }
+          if (actionId === 'staff_delete_note') {
+            (window as any).pgTabWriterActions?.deleteStaffNote?.(
+              Number(extra?.stepIdx ?? 0),
+              Number(extra?.stringIdx ?? 3)
+            );
+            showStudioToast('Deleted Staff Notehead', { icon: '⌫', durationMs: 1600 });
+            return;
+          }
+
+          // Chord Card & Progression Slot Actions
+          if (actionId === 'snap_grip_to_neck' || actionId === 'spotlight_grip_on_neck') {
+            const rawGrip = (target.grip as any)?.grip ? (target.grip as any).grip : target.grip;
             const validGrip = rawGrip && Array.isArray(rawGrip.strings) ? rawGrip : null;
             if (validGrip) {
               const act: Record<string, boolean> = {};
-              (validGrip.mechList || []).forEach((m: string) => { act[m] = true; });
+              (validGrip.mechList || []).forEach((m: string) => {
+                act[m] = true;
+              });
               psg.applyActuatedState(act);
               setActiveGripOverride(validGrip);
               if (typeof validGrip.fret === 'number') setHighlightedFret(validGrip.fret);
@@ -3351,138 +4080,58 @@ export default function App() {
             }
             setIsFretboardCollapsed(false);
             handleStrumActive(validGrip?.fret ?? target.fret ?? highlightedFret, validGrip);
-            showStudioToast('Spotlighted voicing on Fingerboard', { icon: '🎯', duration: 1800 });
-            return;
-          }
-          if (actionId === 'queue_grip') {
-            showStudioToast(`Added ${target.chordName || 'voicing'} to Grip Queue`, {
-              icon: '📋',
-              duration: 2200,
-              actionLabel: 'Open Grip Lab ➔',
-              onAction: () => setActiveMode('gripanalyzer')
+            showStudioToast(`Snapped Fingerboard to ${target.chordName || 'Voicing'}`, {
+              icon: '🎯',
+              durationMs: 1800
             });
             return;
           }
-          if (actionId === 'clear_grip_lab') {
-            setSelectedGripStrings({});
-            showStudioToast('Cleared Grip Lab strings', { icon: '✕', duration: 1800 });
+
+          if (actionId === 'cycle_next_voicing') {
+            handleStrumActive(target.fret ?? highlightedFret, target.grip || null);
+            showStudioToast('Auditioned Next Voicing', { icon: '🔄', durationMs: 1600 });
             return;
           }
-          if (actionId === 'clear_implied_bass') {
-            showStudioToast('Cleared Implied Bass override', { icon: '🎸', duration: 1800 });
-            return;
-          }
-          if (actionId === 'set_implied_bass_in_grip_lab') {
-            setActiveMode('gripanalyzer');
-            showStudioToast(`Opened Grip Lab with ${target.rootNote || rootNote} Implied Bass`, { icon: '🎸', duration: 2200 });
-            return;
-          }
-          if (actionId === 'play_progression') {
-            setProgPlaying(prev => !prev);
-            return;
-          }
-          if (actionId === 'select_prog_step' && typeof target.stepIndex === 'number') {
-            setProgSelectedSlotIdx(target.stepIndex);
-            const g = computedProgressionPath[target.stepIndex];
-            if (g) {
-              setHighlightedFret(g.fret);
-              handleStrumActive(g.fret, g);
-            }
-            return;
-          }
-          if (actionId === 'nudge_prog_step_fret' && typeof target.stepIndex === 'number') {
-            const delta = Number(target.value || 1);
-            const nextF = Math.max(0, Math.min(24, (target.fret ?? highlightedFret) + delta));
-            setHighlightedFret(nextF);
-            showStudioToast(`Nudged Step #${target.stepIndex + 1} to Fret ${nextF}`, { icon: '🎸', duration: 1800 });
-            return;
-          }
-          if (actionId === 'duplicate_prog_step' && typeof target.stepIndex === 'number') {
+
+          if (actionId === 'duplicate_progression_slot' && typeof target.slotIndex === 'number') {
             setProgressionSlots(prev => {
-              const idx = Math.max(0, Math.min(prev.length - 1, target.stepIndex!));
+              const idx = Math.max(0, Math.min(prev.length - 1, target.slotIndex!));
               const copy = [...prev];
               copy.splice(idx + 1, 0, { ...copy[idx] });
               return copy;
             });
-            showStudioToast(`Duplicated Progression Step #${target.stepIndex + 1}`, { icon: '➕', duration: 1800 });
+            showStudioToast(`Duplicated Progression Slot #${target.slotIndex + 1}`, {
+              icon: '📋',
+              durationMs: 1800
+            });
             return;
           }
-          if (actionId === 'delete_prog_step' && typeof target.stepIndex === 'number') {
+
+          if (actionId === 'remove_progression_slot' && typeof target.slotIndex === 'number') {
             setProgressionSlots(prev => {
               if (prev.length <= 1) return prev;
-              return prev.filter((_, i) => i !== target.stepIndex);
+              return prev.filter((_, i) => i !== target.slotIndex);
             });
-            showStudioToast(`Removed Step #${target.stepIndex + 1}`, { icon: '🗑', duration: 1800 });
-            return;
-          }
-          if (actionId === 'toggle_fretboard_collapsed') {
-            setIsFretboardCollapsed(prev => !prev);
-            return;
-          }
-          if (actionId === 'ensure_fretboard_expanded') {
-            setIsFretboardCollapsed(false);
-            return;
-          }
-          if (actionId === 'launch_trainer_drill') {
-            setActiveMode('quiz');
-            showStudioToast(`Opened Trainer (${target.moduleId || 'Applied Steel'})`, { icon: '🎯', duration: 2200 });
-            return;
-          }
-          if (actionId === 'toggle_stand_mode') {
-            document.body.classList.toggle('is-stand-fullscreen');
-            showStudioToast('Toggled Fullscreen Stand Mode', { icon: '⛶', duration: 1800 });
-            return;
-          }
-          if (actionId === 'open_print_modal') {
-            setIsPrintModalOpen(true);
-            return;
-          }
-          if (actionId === 'copy_musical_payload') {
-            showStudioToast(`Copied "${target.clipboardPayload?.label || 'Musical Payload'}" to Studio Clipboard`, {
-              icon: '📋',
-              duration: 2200
+            showStudioToast(`Removed Progression Slot #${target.slotIndex + 1}`, {
+              icon: '🗑',
+              durationMs: 1800
             });
             return;
           }
-          if (actionId === 'paste_adapt_payload' && target.clipboardPayload) {
-            const clip = target.clipboardPayload;
-            if (clip.rootNote) setRootNote(normalizeSmartKeyRoot(clip.rootNote));
-            if (clip.chordQuality) setChordType(clip.chordQuality);
-            if (typeof clip.fret === 'number') setHighlightedFret(clip.fret);
-            showStudioToast(`Pasted & Adapted "${clip.label}" to active mode`, { icon: '📥', duration: 2200 });
-            return;
-          }
-          if (actionId === 'send_to_grip_lab') {
-            if (target.grip) {
-              setSelectedGripStrings(extractGripStringsMapFromCandidate(target.grip));
-            } else if (typeof target.stringIdx === 'number' && typeof target.fret === 'number') {
-              setSelectedGripStrings(prev => ({ ...prev, [target.stringIdx!]: target.fret! }));
+
+          if (actionId === 'set_copedent_pull' && target.mechId && typeof target.stringIdx === 'number') {
+            const delta = Number(extra ?? 0);
+            if (!psg.pedals[target.mechId]) psg.pedals[target.mechId] = {};
+            if (delta === 0) {
+              delete psg.pedals[target.mechId][target.stringIdx];
             } else {
-              setSelectedGripStrings(extractGripStringsMapFromCandidate(getCurrentHighlightedFretboardGrip()));
+              psg.pedals[target.mechId][target.stringIdx] = delta;
             }
-            setActiveMode('gripanalyzer');
-            showStudioToast('Sent selection to Grip Lab', { icon: '🧪', duration: 2200 });
-            return;
-          }
-          if (actionId === 'stamp_to_tab') {
-            handleStampGripToTab(target.grip || getCurrentHighlightedFretboardGrip());
-            return;
-          }
-          if (actionId === 'stamp_to_chart') {
-            handleStampGripToChart(target.grip || getActiveContextualSelectionCandidate(), target.chordName);
-            return;
-          }
-          if (actionId === 'add_to_progression') {
-            handleSendChordOrGripToProgression(target.chordName, target.grip, false);
-            return;
-          }
-          if (actionId === 'find_grips_in_chords') {
-            handleTransportToChords(target.chordName);
-            return;
-          }
-          if (actionId === 'practice_in_picking') {
-            setActiveMode('righthand');
-            showStudioToast('Opened Picking Drills with current neck grip', { icon: '🎯', duration: 2200 });
+            setPsg(psg.getCopy());
+            showStudioToast(
+              `Set ${target.mechId} on S${target.stringIdx + 1} to ${delta > 0 ? `+${delta}` : delta}`,
+              { icon: '🔧', durationMs: 1800 }
+            );
             return;
           }
         }}

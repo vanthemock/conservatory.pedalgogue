@@ -414,13 +414,54 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
     return null;
   };
 
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    (window as any).pgGripLabActions = {
+      slideGrip: (delta: number) => handleSlideGrip(delta),
+      queueCurrentGrip: () => handleQueueCurrentGrip(),
+      clearGrip: () => onSelectStrings({}),
+      setImpliedBassRoot: (root: string | null) => {
+        setBassContextRoot(root);
+        if (root) setShowBassPopover(true);
+      },
+      setBassToLowestSelected: () => {
+        if (activeEntries.length === 0) return;
+        const lowest = [...activeEntries].sort((a, b) => (a.note?.num ?? 0) - (b.note?.num ?? 0))[0];
+        const rName = lowest?.note?.getName() || 'C';
+        setBassContextRoot(rName);
+        setShowBassPopover(true);
+      },
+      setBassMajor3rdBelow: () => {
+        if (activeEntries.length === 0) return;
+        const lowest = [...activeEntries].sort((a, b) => (a.note?.num ?? 0) - (b.note?.num ?? 0))[0];
+        const targetPc = ((lowest?.note?.getPitchClass() ?? 0) - 4 + 12) % 12;
+        const rName = CHROMATIC_SMART[targetPc] || 'C';
+        setBassContextRoot(rName);
+        setShowBassPopover(true);
+      },
+      auditionWithImpliedBass: () => {
+        if (activeGripCandidate) {
+          auditionGripWithOptionalBass(activeGripCandidate);
+        }
+      },
+      getState: () => ({
+        lensName: effectiveLens?.name || 'No notes selected',
+        bassContextRoot,
+        activeGripCandidate,
+        selectedCount: activeEntries.length
+      })
+    };
+  }, [activeEntries, activeGripCandidate, bassContextRoot, effectiveLens]);
+
   return (
     <div className="space-y-3">
       {/* Header & Quick Grabs Control Console */}
       <div className="console-unit p-4 space-y-3">
         <div
+          id="gripLabLensBanner"
           data-testid="grip-lab-sticky-header"
-          className="sticky top-[52px] z-20 -mx-2 px-2 py-1.5 rounded-lg bg-slate-950/95 backdrop-blur-md border border-slate-800/80 flex flex-wrap items-center justify-between gap-3"
+          data-lens-name={effectiveLens?.name || 'Custom Grip'}
+          className="griplab-lens-box sticky top-[52px] z-20 -mx-2 px-2 py-1.5 rounded-lg bg-slate-950/95 backdrop-blur-md border border-slate-800/80 flex flex-wrap items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2">
             <h2 className="text-base font-console font-bold text-white">
@@ -481,9 +522,11 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
             </button>
             <button
               type="button"
+              id="impliedBassSelect"
               data-testid="grip-lab-implied-bass-toggle"
+              data-implied-bass={bassContextRoot || 'None'}
               onClick={() => setShowBassPopover(prev => !prev)}
-              className={`px-2.5 py-1 rounded-md border text-xs font-bold cursor-pointer transition-colors ${
+              className={`implied-bass-wrapper px-2.5 py-1 rounded-md border text-xs font-bold cursor-pointer transition-colors ${
                 bassContextRoot || showBassPopover
                   ? 'bg-indigo-600 text-white border-indigo-400'
                   : 'bg-slate-900 hover:bg-slate-800 border-indigo-500/40 text-indigo-300'
@@ -557,7 +600,8 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
         {activeEntries.length > 0 && (
           <div
             data-testid="grip-lab-mobile-summary-chip"
-            className="px-3 py-1.5 rounded-lg bg-slate-950/90 border border-emerald-500/30 flex items-center justify-between gap-2 font-mono text-xs overflow-x-auto studio-scroll"
+            data-lens-name={effectiveLens?.name || 'Custom Grip'}
+            className="griplab-lens-box px-3 py-1.5 rounded-lg bg-slate-950/90 border border-emerald-500/30 flex items-center justify-between gap-2 font-mono text-xs overflow-x-auto studio-scroll"
           >
             <div className="flex items-center gap-1.5 whitespace-nowrap">
               <span className="text-[10px] font-extrabold uppercase text-slate-400">Selected:</span>
@@ -581,7 +625,8 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
         {(showBassPopover || bassContextRoot) && (
           <div
             data-testid="grip-lab-bass-context-bar"
-            className="pt-2.5 border-t border-slate-800/80 space-y-2.5 text-xs font-mono"
+            data-implied-bass={bassContextRoot || 'None'}
+            className="implied-bass-wrapper pt-2.5 border-t border-slate-800/80 space-y-2.5 text-xs font-mono"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 flex-wrap">

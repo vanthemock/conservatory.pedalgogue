@@ -1,1765 +1,2765 @@
-import React, { useEffect, useRef } from 'react';
-import { showStudioToast } from '../utils/studioToast';
+import React, { useEffect, useRef, useState } from 'react';
+import { GripCandidate } from '../types/pedalSteel';
 
-export type StudioContextRegionId =
-  | 'R1_FRETBOARD'
-  | 'R2_PEDAL_BAY'
-  | 'R3_CHORD_EXPLORER'
-  | 'R4_SCALE_EXPLORER'
-  | 'R5_GRIP_LAB'
-  | 'R6_PROGRESSION_LAB'
-  | 'R7_PICKING_DRILLS'
-  | 'R8_TRAINER'
-  | 'R9_CHART_WRITER'
-  | 'R10_TAB_WRITER';
+export type ContextTargetCategory =
+  | 'fretboard-cell'
+  | 'fretboard-fret-header'
+  | 'fretboard-string-header'
+  | 'pedal-lever'
+  | 'chord-card'
+  | 'scale-quick-pill'
+  | 'scale-degree-card'
+  | 'griplab-lens'
+  | 'griplab-card'
+  | 'griplab-bass'
+  | 'progression-slot'
+  | 'picking-drill-card'
+  | 'picking-bpm-badge'
+  | 'picking-timer-badge'
+  | 'picking-pluck-node'
+  | 'trainer-module-card'
+  | 'trainer-active-prompt'
+  | 'chart-bar'
+  | 'chart-section-row'
+  | 'tab-cell'
+  | 'tab-beat'
+  | 'tab-measure'
+  | 'staff-notehead'
+  | 'copedent-cell';
 
-export type StudioContextElementCode =
-  | '1A' | '1B' | '1C' | '1D' | '1E' | '1F'
-  | '2A' | '2B' | '2C' | '2D'
-  | '3A' | '3B' | '3C' | '3D' | '3E'
-  | '4A' | '4B' | '4C' | '4D' | '4E' | '4F'
-  | '5A' | '5B' | '5C' | '5D' | '5E'
-  | '6A' | '6B' | '6C' | '6D' | '6E'
-  | '7A' | '7B' | '7C' | '7D'
-  | '8A' | '8B' | '8C' | '8D'
-  | '9A' | '9B' | '9C' | '9D' | '9E'
-  | '10A' | '10B' | '10C' | '10D' | '10E';
-
-export interface ResolvedContextTarget {
-  region: StudioContextRegionId;
-  elementCode: StudioContextElementCode;
-  element: HTMLElement | null;
+export interface StudioContextTarget {
+  category: ContextTargetCategory;
   title: string;
-  stringIdx?: number;
+  subtitle?: string;
+  stringIdx?: number; // 0-indexed
+  stringNum?: number; // 1-indexed
   fret?: number;
   noteName?: string;
+  pitchClass?: string;
   midi?: number;
-  chordName?: string;
-  rootNote?: string;
-  chordQuality?: string;
-  scaleType?: string;
+  intervalRole?: string;
   mechId?: string;
-  mechLabel?: string;
-  neckKey?: string;
+  pullFormula?: string;
+  chordName?: string;
+  chordRoot?: string;
+  chordQuality?: string;
+  grip?: GripCandidate;
+  slotIndex?: number;
+  measureIdx?: number;
+  barNumber?: number;
+  nnsToken?: string;
   stepIndex?: number;
-  barIndex?: number;
-  beatIndex?: number;
+  beatNum?: number;
+  sectionIdx?: number;
   sectionLabel?: string;
+  barCount?: number;
+  scaleType?: string;
+  scaleLabel?: string;
+  scaleFormula?: string;
+  degreeNum?: string;
+  degreeRoman?: string;
   moduleId?: string;
-  strings?: number[];
-  mechs?: string[];
-  gripPayload?: any;
+  moduleTitle?: string;
+  moduleAccuracy?: number;
+  drillPatternId?: string;
+  drillTitle?: string;
+  drillFingering?: string;
+  pluckStepNum?: number;
+  pluckFinger?: string;
+  cellToken?: string;
+  cellArt?: string;
+  cellMechs?: string[];
+  availableMechs?: string[];
+  timeSig?: string;
 }
 
-export interface PgContextHeaderAction {
+export interface StudioContextActionItem {
+  id: string;
+  icon: string;
   label: string;
-  keepOpen?: boolean;
-  onClick: () => void;
+  badge?: string;
+  shortcut?: string;
+  disabled?: boolean;
+  danger?: boolean;
+  onSelect: () => void;
 }
 
-export interface PgContextSegmentedPill {
+export interface StudioContextPillItem {
+  id: string;
   label: string;
   active?: boolean;
-  keepOpen?: boolean;
-  onClick: () => void;
+  onSelect: () => void;
 }
 
-export interface PgContextMenuItem {
-  divider?: boolean;
-  label?: string;
-  kbd?: string;
-  danger?: boolean;
-  keepOpen?: boolean;
-  onClick?: () => void;
+/**
+ * Fix #3: Universal Context Menu Label Sanitizer
+ * Strips internal DOM ID prefixes (btn-, pedal-, lever-, pill-, tab-, card-, rack-pedal-btn-, etc.)
+ * and Unicode Object Replacement Characters (\uFFFD).
+ */
+export function sanitizeContextLabel(rawStr: unknown): string {
+  return String(rawStr ?? '')
+    .replace(
+      /^(btn|pedal|lever|pill|tab|card|rack[-_]?pedal[-_]?btn|rack[-_]?lever[-_]?btn|rack[-_]?pedal|rack[-_]?lever)[-_]+/i,
+      ''
+    )
+    .replace(/[\uFFFC\uFFFD]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-export interface PgContextSchema {
-  title: string;
-  headerActions?: PgContextHeaderAction[];
-  segmentedPills?: PgContextSegmentedPill[];
-  verticalActions?: PgContextMenuItem[];
-  horizontalActions?: PgContextMenuItem[];
+/**
+ * Fix #6: Suppress Smart Tooltip immediately on right-click capture phase
+ */
+export function hideSmartTooltipImmediately(): void {
+  if (typeof window !== 'undefined' && typeof (window as any).hideSmartTooltipImmediately === 'function') {
+    try {
+      (window as any).hideSmartTooltipImmediately();
+    } catch {}
+  }
+  if (typeof document !== 'undefined') {
+    document
+      .querySelectorAll('#pgSmartTooltip, .smart-tooltip, [role="tooltip"]')
+      .forEach(el => {
+        const htmlEl = el as HTMLElement;
+        htmlEl.style.opacity = '0';
+        htmlEl.style.pointerEvents = 'none';
+        htmlEl.style.display = 'none';
+      });
+  }
+}
+
+/**
+ * Fix #1: Deterministic Fretboard Cell Pitch & Role Resolver
+ * Guarantees noteName and midiPitch are never undefined.
+ */
+export function resolveFretboardCellPayload(cellEl: HTMLElement | null): {
+  s: number;
+  f: number;
+  noteName: string;
+  pitchClass: string;
+  midiPitch: number;
+  intervalRole: string;
+} {
+  if (!cellEl) {
+    return { s: 1, f: 0, noteName: 'F#4', pitchClass: 'F#', midiPitch: 66, intervalRole: '' };
+  }
+
+  let rawPayload: any = {};
+  const payloadAttr = cellEl.getAttribute('data-pg-context-payload');
+  if (payloadAttr) {
+    try {
+      rawPayload = JSON.parse(payloadAttr);
+    } catch {}
+  }
+
+  const testId = cellEl.getAttribute('data-testid') || '';
+  const m = testId.match(/fretboard-cell-s(\d+)-f(\d+)/i);
+
+  const s = Number(
+    cellEl.dataset.string ??
+      cellEl.dataset.s ??
+      (rawPayload.stringIdx !== undefined ? Number(rawPayload.stringIdx) + 1 : undefined) ??
+      (m ? m[1] : 1)
+  );
+  const f = Number(
+    cellEl.dataset.fret ??
+      cellEl.dataset.f ??
+      rawPayload.fret ??
+      (m ? m[2] : 0)
+  );
+
+  const computed =
+    typeof window !== 'undefined' && typeof (window as any).computeActiveStringPitchAtFret === 'function'
+      ? (window as any).computeActiveStringPitchAtFret(s, f)
+      : null;
+
+  const badgeEl = cellEl.querySelector('.note-pill, .cell-note, [data-note]');
+  const badgeText = badgeEl?.textContent?.trim() || '';
+
+  const rawNote =
+    cellEl.dataset.noteName ||
+    rawPayload.noteName ||
+    computed?.noteName ||
+    badgeText ||
+    'C4';
+  const cleanNote = sanitizeContextLabel(rawNote) || 'C4';
+  const pitchClassMatch = cleanNote.match(/^([A-G][#b♯♭]?)/i);
+  const pitchClass = pitchClassMatch
+    ? pitchClassMatch[1].replace('♯', '#').replace('♭', 'b')
+    : cleanNote.replace(/[0-9-]/g, '') || 'C';
+
+  const midiPitch = Number(
+    cellEl.dataset.midi ??
+      rawPayload.midi ??
+      computed?.midiPitch ??
+      60
+  );
+
+  const intervalRole =
+    cellEl.dataset.role ||
+    rawPayload.intervalRole ||
+    computed?.intervalRole ||
+    '';
+
+  return {
+    s: Number.isFinite(s) && s >= 1 ? s : 1,
+    f: Number.isFinite(f) && f >= 0 ? f : 0,
+    noteName: cleanNote,
+    pitchClass,
+    midiPitch: Number.isFinite(midiPitch) ? midiPitch : 60,
+    intervalRole: sanitizeContextLabel(intervalRole)
+  };
+}
+
+/**
+ * Fix #2: Clean Nashville Chart Bar & Playable Grip Resolver
+ * Never scrapes raw measureEl.textContent (which mangles split badges and U+FFFD).
+ */
+export function resolveChartMeasurePayload(measureEl: HTMLElement | null): {
+  barNumber: number;
+  measureIdx: number;
+  nnsToken: string;
+  chordSymbol: string;
+  root: string;
+  quality: string;
+  grip: GripCandidate & { notes: Array<{ s: number; f: number; noteName?: string }>; pullLabel: string };
+} {
+  let rawPayload: any = {};
+  if (measureEl) {
+    const payloadAttr = measureEl.getAttribute('data-pg-context-payload');
+    if (payloadAttr) {
+      try {
+        rawPayload = JSON.parse(payloadAttr);
+      } catch {}
+    }
+  }
+
+  const testId = measureEl?.getAttribute('data-testid') || '';
+  const m = testId.match(/nns-measure-cell-(\d+)/i);
+  const barNumber = Number(
+    measureEl?.dataset.barIndex ??
+      rawPayload.barNumber ??
+      (rawPayload.measureIdx !== undefined ? Number(rawPayload.measureIdx) + 1 : undefined) ??
+      (m ? m[1] : 1)
+  );
+  const measureIdx = Math.max(0, barNumber - 1);
+
+  const liveBarData =
+    typeof window !== 'undefined' && (window as any).pgChartWriterActions?.getBarPayload
+      ? (window as any).pgChartWriterActions.getBarPayload(barNumber)
+      : null;
+
+  const nnsToken = sanitizeContextLabel(
+    measureEl?.dataset.nns ||
+      liveBarData?.nnsToken ||
+      rawPayload.nnsToken ||
+      measureEl?.querySelector('.nns-chord-token')?.textContent ||
+      '1'
+  );
+
+  const chordSymbol = sanitizeContextLabel(
+    measureEl?.dataset.chordSymbol ||
+      liveBarData?.chordSymbol ||
+      rawPayload.chordSymbol ||
+      rawPayload.chordName ||
+      'C'
+  );
+
+  const root = sanitizeContextLabel(
+    measureEl?.dataset.chordRoot ||
+      liveBarData?.root ||
+      rawPayload.root ||
+      chordSymbol.match(/^([A-G][#b]?)/)?.[1] ||
+      'C'
+  );
+
+  const quality = sanitizeContextLabel(
+    measureEl?.dataset.chordQuality ||
+      liveBarData?.quality ||
+      rawPayload.quality ||
+      'maj'
+  );
+
+  const baseGrip: GripCandidate = liveBarData?.grip || {
+    fret: Number(rawPayload.fret ?? 3),
+    mechList: [],
+    mechLabel: sanitizeContextLabel(rawPayload.pullLabel || 'Open') || 'Open',
+    strings: Array.isArray(rawPayload.strings)
+      ? rawPayload.strings
+      : [0, 0, 0, 'R', '3', '5', 0, 0, 0, 0]
+  };
+
+  const stringsArr =
+    Array.isArray(baseGrip.strings) && baseGrip.strings.some(Boolean)
+      ? baseGrip.strings
+      : [0, 0, 0, 'R', '3', '5', 0, 0, 0, 0];
+
+  const fretVal = Number.isFinite(baseGrip.fret) ? baseGrip.fret : 3;
+  const pullLabel = sanitizeContextLabel(baseGrip.mechLabel || 'Open') || 'Open';
+
+  const notesList: Array<{ s: number; f: number; noteName?: string }> = [];
+  stringsArr.forEach((role, idx) => {
+    if (!role) return;
+    const strNum = idx + 1;
+    const strFret =
+      Array.isArray(baseGrip.stringFrets) && typeof baseGrip.stringFrets[idx] === 'number'
+        ? (baseGrip.stringFrets[idx] as number)
+        : fretVal;
+    const cellNote = baseGrip.notesData?.[idx]?.note?.getNameWithOctave?.() || undefined;
+    notesList.push({ s: strNum, f: strFret, noteName: cellNote });
+  });
+
+  return {
+    barNumber,
+    measureIdx,
+    nnsToken: nnsToken || '1',
+    chordSymbol: chordSymbol || 'C',
+    root: root || 'C',
+    quality: quality || 'maj',
+    grip: {
+      ...baseGrip,
+      fret: fretVal,
+      mechLabel: pullLabel,
+      strings: stringsArr,
+      notes: notesList,
+      pullLabel
+    }
+  };
 }
 
 export interface PgMusicalClipboardPayload {
-  kind: 'note' | 'grip' | 'chord' | 'scale' | 'progression-step' | 'chart-bar' | 'tab-beat';
+  kind: 'chord' | 'grip' | 'scale' | 'note' | 'bar' | 'tab-cell';
   label: string;
   rootNote?: string;
   chordQuality?: string;
   chordName?: string;
-  scaleType?: string;
   fret?: number;
-  stringIdx?: number;
-  strings?: number[];
-  mechs?: string[];
-  grip?: any;
+  grip?: GripCandidate;
   copiedAt: number;
 }
 
-let pgMusicalClipboard: PgMusicalClipboardPayload | null = null;
-
-export function getMusicalClipboard(): PgMusicalClipboardPayload | null {
-  return pgMusicalClipboard;
-}
+let activeMusicalClipboard: PgMusicalClipboardPayload | null = null;
 
 export function setMusicalClipboard(payload: PgMusicalClipboardPayload | null): void {
-  pgMusicalClipboard = payload;
+  activeMusicalClipboard = payload;
   if (typeof window !== 'undefined') {
-    (window as any).PG_MUSICAL_CLIPBOARD = payload;
+    (window as any).pgMusicalClipboard = payload;
   }
 }
 
-export interface StudioContextActionTarget {
-  type?: string;
-  region?: StudioContextRegionId;
-  elementCode?: StudioContextElementCode;
-  stringIdx?: number;
-  fret?: number;
-  noteName?: string;
-  midi?: number;
-  chordName?: string;
-  rootNote?: string;
-  chordQuality?: string;
-  scaleType?: string;
-  mechId?: string;
-  neckKey?: string;
-  stepIndex?: number;
-  barIndex?: number;
-  beatIndex?: number;
-  moduleId?: string;
-  strings?: number[];
-  mechs?: string[];
-  grip?: any;
-  clipboardPayload?: PgMusicalClipboardPayload | null;
-  value?: any;
+export function getMusicalClipboard(): PgMusicalClipboardPayload | null {
+  if (typeof window !== 'undefined' && (window as any).pgMusicalClipboard) {
+    return (window as any).pgMusicalClipboard;
+  }
+  return activeMusicalClipboard;
 }
 
-export interface StudioContextMenuProps {
-  activeMode?: string;
-  onAction?: (actionId: string, target: StudioContextActionTarget) => void;
-}
+const ELEMENT_CODE_TO_CATEGORY: Record<string, StudioContextCategory> = {
+  '1A': 'fretboard-cell',
+  '1B': 'fret-header',
+  '2A': 'pedal-lever',
+  '3A': 'chord-card',
+  '3C': 'chord-card',
+  '4A': 'scale-pocket',
+  '4B': 'scale-pill',
+  '4C': 'scale-degree-card',
+  '5A': 'griplab-lens',
+  '5B': 'griplab-card',
+  '5C': 'griplab-bass',
+  '6A': 'progression-step',
+  '7A': 'picking-drill-card',
+  '7B': 'picking-bpm-badge',
+  '7C': 'picking-timer-badge',
+  '7D': 'picking-pluck-node',
+  '8A': 'trainer-module-card',
+  '8B': 'trainer-active-prompt',
+  '9A': 'nns-measure',
+  '9B': 'chart-section-row',
+  '10A': 'tab-cell',
+  '10B': 'tab-beat-header',
+  '10C': 'tab-measure-header',
+  '10D': 'staff-notehead',
+  '11': 'copedent-cell'
+};
 
-/**
- * Pure helper that inspects a DOM element (and its ancestors) and resolves which
- * of the 10 Regions and 49 Elements was right-clicked or two-finger tapped.
- */
-export function resolveStudioContextTarget(
-  rawTarget: Element | null,
-  activeMode: string = 'chords'
-): ResolvedContextTarget | null {
-  if (!rawTarget || typeof rawTarget.closest !== 'function') return null;
-
-  const parseContextPayload = (el: Element | null): any => {
-    if (!el) return null;
-    const host =
-      el.hasAttribute('data-pg-context-payload') ||
-      el.hasAttribute('data-pg-grip-json') ||
-      el.hasAttribute('data-grip-json')
-        ? el
-        : el.closest('[data-pg-context-payload], [data-pg-grip-json], [data-grip-json]');
-    if (!host) return null;
-    const raw =
-      host.getAttribute('data-pg-context-payload') ||
-      host.getAttribute('data-pg-grip-json') ||
-      host.getAttribute('data-grip-json');
-    if (!raw) return null;
-    try {
-      return JSON.parse(raw);
-    } catch {
-      return null;
-    }
-  };
-
-  const parseGripAttr = (el: Element | null): any => {
-    const parsed = parseContextPayload(el);
-    if (!parsed) return null;
-    const candidate = parsed.grip && typeof parsed.grip === 'object' ? parsed.grip : parsed;
-    return Array.isArray(candidate?.strings) ? candidate : null;
-  };
-
-  // =========================================================================
-  // REGION 10: TAB WRITER & GRAND STAFF ENGRAVER (10A - 10E)
-  // =========================================================================
-  const tabCellEl = rawTarget.closest('[data-testid^="tab-cell-"], .tab-cell') as HTMLElement | null;
-  if (tabCellEl) {
-    const tid = tabCellEl.getAttribute('data-testid') || '';
-    const m = tid.match(/tab-cell-b(\d+)-s(\d+)/);
-    const beatIndex = m ? parseInt(m[1], 10) : Number(tabCellEl.getAttribute('data-beat-idx') || 0);
-    const stringIdx = m ? parseInt(m[2], 10) : Number(tabCellEl.getAttribute('data-string-idx') || 0);
-    const cellText = (tabCellEl.textContent || '').trim();
-    const fretMatch = cellText.match(/\d+/);
-    const fret = fretMatch ? parseInt(fretMatch[0], 10) : undefined;
-    return {
-      region: 'R10_TAB_WRITER',
-      elementCode: '10A',
-      element: tabCellEl,
-      title: `Tab Beat ${beatIndex + 1} · S${stringIdx + 1}${fret !== undefined ? ` · Fret ${fret}` : ' (Empty)'}`,
-      beatIndex,
-      stringIdx,
-      fret
-    };
-  }
-
-  const staffNoteEl = rawTarget.closest(
-    '.staff-notehead, svg circle[data-note-midi], [data-testid="standard-staff-engraver"] svg'
-  ) as HTMLElement | null;
-  if (staffNoteEl) {
-    const midi = Number(staffNoteEl.getAttribute('data-note-midi') || 60);
-    const beatIndex = Number(staffNoteEl.getAttribute('data-beat-idx') || 0);
-    return {
-      region: 'R10_TAB_WRITER',
-      elementCode: '10D',
-      element: staffNoteEl,
-      title: `Grand Staff Notehead · Beat ${beatIndex + 1}`,
-      midi,
-      beatIndex
-    };
-  }
-
-  const voicePillEl = rawTarget.closest('.tab-voice-pill, [data-testid^="voice-filter-"]') as HTMLElement | null;
-  if (voicePillEl) {
-    const label = (voicePillEl.textContent || 'Voice').trim();
-    return {
-      region: 'R10_TAB_WRITER',
-      elementCode: '10E',
-      element: voicePillEl,
-      title: `Tab Voice Filter · ${label}`
-    };
-  }
-
-  const tabMeasureEl = rawTarget.closest('.tab-measure-header, [data-tab-barline], .barline-col') as HTMLElement | null;
-  if (tabMeasureEl) {
-    const barIndex = Number(tabMeasureEl.getAttribute('data-bar-idx') || 0);
-    return {
-      region: 'R10_TAB_WRITER',
-      elementCode: '10C',
-      element: tabMeasureEl,
-      title: `Tab Measure #${barIndex + 1} Barline`,
-      barIndex
-    };
-  }
-
-  const tabBeatHeaderEl = rawTarget.closest(
-    '.tab-beat-header, [data-testid^="tab-step-col-"], [data-pg-context-type="tab-beat"]'
-  ) as HTMLElement | null;
-  if (tabBeatHeaderEl) {
-    const tid = tabBeatHeaderEl.getAttribute('data-testid') || '';
-    const m = tid.match(/tab-step-col-(\d+)/);
-    const beatIndex = m
-      ? parseInt(m[1], 10)
-      : Number(tabBeatHeaderEl.getAttribute('data-pg-beat-idx') || 0);
-    const chordName = tabBeatHeaderEl.getAttribute('data-pg-chord-name') || undefined;
-    return {
-      region: 'R10_TAB_WRITER',
-      elementCode: '10B',
-      element: tabBeatHeaderEl,
-      title: `Beat #${beatIndex + 1}${chordName ? ` · ${chordName}` : ''}`,
-      beatIndex,
-      chordName,
-      gripPayload: parseGripAttr(tabBeatHeaderEl)
-    };
-  }
-
-  // =========================================================================
-  // REGION 9: CHART WRITER (NNS STUDIO SHEET) (9A - 9E)
-  // =========================================================================
-  const chartStampedGripEl = rawTarget.closest(
-    '.chart-stamped-grip-badge, [data-testid^="stamped-grip-"]'
-  ) as HTMLElement | null;
-  if (chartStampedGripEl) {
-    const chordName = chartStampedGripEl.getAttribute('data-chord-name') || (chartStampedGripEl.textContent || 'Stamped Grip').trim();
-    return {
-      region: 'R9_CHART_WRITER',
-      elementCode: '9C',
-      element: chartStampedGripEl,
-      title: `Stamped Grip · ${chordName.slice(0, 28)}`,
-      chordName,
-      gripPayload: parseGripAttr(chartStampedGripEl)
-    };
-  }
-
-  const chartStampedTabEl = rawTarget.closest(
-    '.chart-stamped-tab-row, [data-testid^="stamped-tab-"], .engraved-rhythm-svg'
-  ) as HTMLElement | null;
-  if (chartStampedTabEl && rawTarget.closest('.nns-chart-canvas')) {
-    return {
-      region: 'R9_CHART_WRITER',
-      elementCode: '9D',
-      element: chartStampedTabEl,
-      title: 'Stamped Tab / Engraved Measure Notation'
-    };
-  }
-
-  const nnsSectionEl = rawTarget.closest(
-    '.nns-section-badge, .chart-section-header, .nns-left-badge-col select'
-  ) as HTMLElement | null;
-  if (nnsSectionEl) {
-    const label =
-      (nnsSectionEl as HTMLSelectElement).value ||
-      (nnsSectionEl.textContent || 'Section').trim();
-    return {
-      region: 'R9_CHART_WRITER',
-      elementCode: '9A',
-      element: nnsSectionEl,
-      title: `Chart Section · ${label}`,
-      sectionLabel: label
-    };
-  }
-
-  const nnsKeyHeaderEl = rawTarget.closest('.nns-key-circle, .nns-sheet-header') as HTMLElement | null;
-  if (nnsKeyHeaderEl && !rawTarget.closest('.nns-measure-cell')) {
-    return {
-      region: 'R9_CHART_WRITER',
-      elementCode: '9E',
-      element: nnsKeyHeaderEl,
-      title: 'Song Key & Tempo Header'
-    };
-  }
-
-  const nnsMeasureCellEl = rawTarget.closest(
-    '[data-testid^="nns-measure-cell-"], .nns-measure-cell, [data-pg-context-type="chart-bar"]'
-  ) as HTMLElement | null;
-  if (nnsMeasureCellEl) {
-    const tid = nnsMeasureCellEl.getAttribute('data-testid') || '';
-    const m = tid.match(/nns-measure-cell-(\d+)-(\d+)/);
-    const barIndex = m
-      ? parseInt(m[1], 10) * 4 + parseInt(m[2], 10)
-      : Number(nnsMeasureCellEl.getAttribute('data-pg-bar-idx') || 0);
-    const chordName =
-      nnsMeasureCellEl.getAttribute('data-pg-chord-name') ||
-      (nnsMeasureCellEl.textContent || 'Bar').trim().split(/\s+/)[0];
-    return {
-      region: 'R9_CHART_WRITER',
-      elementCode: '9B',
-      element: nnsMeasureCellEl,
-      title: `Chart Bar #${barIndex + 1} · ${chordName}`,
-      barIndex,
-      chordName,
-      gripPayload: parseGripAttr(nnsMeasureCellEl)
-    };
-  }
-
-  // =========================================================================
-  // REGION 8: TRAINER (APPLIED STEEL, EAR & ARCADE BLITZ) (8A - 8D)
-  // =========================================================================
-  const trainerWheelEl = rawTarget.closest('.wheel-wedge, [data-testid^="wheel-"]') as HTMLElement | null;
-  if (trainerWheelEl) {
-    const label = (trainerWheelEl.textContent || 'Wedge').trim();
-    return {
-      region: 'R8_TRAINER',
-      elementCode: '8C',
-      element: trainerWheelEl,
-      title: `Trainer Answer Wedge · ${label}`,
-      chordName: label
-    };
-  }
-
-  const trainerProfEl = rawTarget.closest(
-    '.proficiency-badge, #trainerHeaderStats, [data-testid="clear-lifetime-records-btn"]'
-  ) as HTMLElement | null;
-  if (trainerProfEl) {
-    return {
-      region: 'R8_TRAINER',
-      elementCode: '8D',
-      element: trainerProfEl,
-      title: 'Lifetime Trainer Proficiency & Ledger'
-    };
-  }
-
-  const trainerPromptEl = rawTarget.closest(
-    '#trainerPromptAndFeedbackBar, [data-testid^="quiz-badge-"], #trainerPinnedAnswerDeck'
-  ) as HTMLElement | null;
-  if (trainerPromptEl) {
-    return {
-      region: 'R8_TRAINER',
-      elementCode: '8B',
-      element: trainerPromptEl,
-      title: 'Active Trainer Prompt & Target'
-    };
-  }
-
-  const trainerModuleEl = rawTarget.closest(
-    '.trainer-module-card, [data-testid^="trainer-module-card-"], [data-trainer-module]'
-  ) as HTMLElement | null;
-  if (trainerModuleEl) {
-    const moduleId =
-      trainerModuleEl.getAttribute('data-trainer-module') ||
-      (trainerModuleEl.getAttribute('data-testid') || '').replace('trainer-module-card-', '');
-    const label = (trainerModuleEl.querySelector('h3, h4, .font-bold')?.textContent || moduleId || 'Drill Module').trim();
-    return {
-      region: 'R8_TRAINER',
-      elementCode: '8A',
-      element: trainerModuleEl,
-      title: `Trainer Module · ${label}`,
-      moduleId
-    };
-  }
-
-  // =========================================================================
-  // REGION 7: PICKING DRILLS (RIGHT-HAND WORKOUTS) (7A - 7D)
-  // =========================================================================
-  const drillPluckNodeEl = rawTarget.closest('.drill-pluck-node, [data-drill-pluck-step]') as HTMLElement | null;
-  if (drillPluckNodeEl) {
-    const stepIdx = Number(drillPluckNodeEl.getAttribute('data-drill-pluck-step') || 0);
-    return {
-      region: 'R7_PICKING_DRILLS',
-      elementCode: '7B',
-      element: drillPluckNodeEl,
-      title: `Picking Pluck Node · Step ${stepIdx + 1}`,
-      stepIndex: stepIdx
-    };
-  }
-
-  const drillBpmEl = rawTarget.closest('#drillBpmBadge, #drillTimerBadge, [data-testid="drill-bpm-badge"]') as HTMLElement | null;
-  if (drillBpmEl) {
-    return {
-      region: 'R7_PICKING_DRILLS',
-      elementCode: '7D',
-      element: drillBpmEl,
-      title: 'Workout Metronome BPM & Timer'
-    };
-  }
-
-  const drillGalleryEl = rawTarget.closest('.drill-gallery-card, [data-drill-gallery-num]') as HTMLElement | null;
-  if (drillGalleryEl) {
-    const num = drillGalleryEl.getAttribute('data-drill-gallery-num') || '1';
-    return {
-      region: 'R7_PICKING_DRILLS',
-      elementCode: '7C',
-      element: drillGalleryEl,
-      title: `Picking Pattern Card #${num}`
-    };
-  }
-
-  const activeDrillCardEl = rawTarget.closest(
-    '#activePickingDrillCard, [data-testid="active-picking-drill-card"], [data-module-id="picking_workout"]'
-  ) as HTMLElement | null;
-  if (activeDrillCardEl && activeMode === 'righthand') {
-    return {
-      region: 'R7_PICKING_DRILLS',
-      elementCode: '7A',
-      element: activeDrillCardEl,
-      title: 'Active Picking Permutation Workout'
-    };
-  }
-
-  // =========================================================================
-  // REGION 6: PROGRESSION LAB (VOICE-LEADING SEQUENCER) (6A - 6E)
-  // =========================================================================
-  const progConnectorEl = rawTarget.closest('.prog-connector-badge, [data-prog-connector]') as HTMLElement | null;
-  if (progConnectorEl) {
-    const stepIndex = Number(progConnectorEl.getAttribute('data-prog-connector') || 0);
-    return {
-      region: 'R6_PROGRESSION_LAB',
-      elementCode: '6B',
-      element: progConnectorEl,
-      title: `Voice-Leading Transition · Step ${stepIndex + 1} → ${stepIndex + 2}`,
-      stepIndex
-    };
-  }
-
-  const progStatsEl = rawTarget.closest('#progStatsBanner, [data-testid="prog-stats-banner"]') as HTMLElement | null;
-  if (progStatsEl) {
-    return {
-      region: 'R6_PROGRESSION_LAB',
-      elementCode: '6C',
-      element: progStatsEl,
-      title: 'Progression Summary & Travel Stats'
-    };
-  }
-
-  const progParserEl = rawTarget.closest('[data-testid="prog-setup-parser"], .prog-quick-parser') as HTMLElement | null;
-  if (progParserEl) {
-    return {
-      region: 'R6_PROGRESSION_LAB',
-      elementCode: '6D',
-      element: progParserEl,
-      title: 'Progression Quick Chart Input & Presets'
-    };
-  }
-
-  const progAddStepEl = rawTarget.closest('[data-testid="prog-add-step-btn"], .prog-empty-slot') as HTMLElement | null;
-  if (progAddStepEl) {
-    return {
-      region: 'R6_PROGRESSION_LAB',
-      elementCode: '6E',
-      element: progAddStepEl,
-      title: 'Append Progression Step (+ Step)'
-    };
-  }
-
-  const progStepCardEl = rawTarget.closest(
-    '[data-slot-card], .prog-step-card, [data-pg-context-type="prog-step"]'
-  ) as HTMLElement | null;
-  if (progStepCardEl) {
-    const stepIndex = Number(
-      progStepCardEl.getAttribute('data-slot-card') ??
-        progStepCardEl.getAttribute('data-pg-step-idx') ??
-        0
-    );
-    const chordName =
-      progStepCardEl.getAttribute('data-pg-chord-name') ||
-      (progStepCardEl.querySelector('.font-extrabold, .text-amber-300')?.textContent || `Step ${stepIndex + 1}`).trim();
-    const fret = Number(progStepCardEl.getAttribute('data-pg-fret') || 0);
-    return {
-      region: 'R6_PROGRESSION_LAB',
-      elementCode: '6A',
-      element: progStepCardEl,
-      title: `Prog Step #${stepIndex + 1} · ${chordName} (Fret ${fret})`,
-      stepIndex,
-      chordName,
-      fret,
-      gripPayload: parseGripAttr(progStepCardEl)
-    };
-  }
-
-  // =========================================================================
-  // REGION 5: GRIP LAB (REVERSE CHORD & DYAD ANALYZER) (5A - 5E)
-  // =========================================================================
-  const gripQueueCardEl = rawTarget.closest('.grip-queue-item, [data-testid^="grip-queue-card-"]') as HTMLElement | null;
-  if (gripQueueCardEl) {
-    const chordName = gripQueueCardEl.getAttribute('data-chord-name') || (gripQueueCardEl.textContent || 'Queued Grip').trim().slice(0, 24);
-    return {
-      region: 'R5_GRIP_LAB',
-      elementCode: '5D',
-      element: gripQueueCardEl,
-      title: `Grip Queue Item · ${chordName}`,
-      chordName,
-      gripPayload: parseGripAttr(gripQueueCardEl)
-    };
-  }
-
-  const impliedBassEl = rawTarget.closest(
-    '#impliedBassSelect, [data-testid^="implied-bass-"], [data-tip-key="implied-bass-btn"]'
-  ) as HTMLElement | null;
-  if (impliedBassEl) {
-    return {
-      region: 'R5_GRIP_LAB',
-      elementCode: '5C',
-      element: impliedBassEl,
-      title: 'Implied Rhythm Bass Pitch Selector'
-    };
-  }
-
-  const gripLabLensEl = rawTarget.closest(
-    '#gripLabLensBanner, [data-testid="grip-lab-lens-banner"]'
-  ) as HTMLElement | null;
-  if (gripLabLensEl) {
-    return {
-      region: 'R5_GRIP_LAB',
-      elementCode: '5A',
-      element: gripLabLensEl,
-      title: 'Grip Lab Active Interval & Pitch-Set Lens'
-    };
-  }
-
-  const gripLabMatchCardEl = rawTarget.closest(
-    '[data-testid^="grip-lab-match-card-"], [data-testid^="grip-lab-bass-card-"], .griplab-match-card'
-  ) as HTMLElement | null;
-  if (gripLabMatchCardEl) {
-    const chordName =
-      gripLabMatchCardEl.getAttribute('data-pg-chord-name') ||
-      (gripLabMatchCardEl.querySelector('h4, .font-extrabold')?.textContent || 'Matched Grip').trim();
-    const fret = Number(gripLabMatchCardEl.getAttribute('data-pg-fret') || 0);
-    return {
-      region: 'R5_GRIP_LAB',
-      elementCode: '5B',
-      element: gripLabMatchCardEl,
-      title: `Grip Lab Match · ${chordName} (Fret ${fret})`,
-      chordName,
-      fret,
-      gripPayload: parseGripAttr(gripLabMatchCardEl)
-    };
-  }
-
-  // =========================================================================
-  // REGION 4: SCALE EXPLORER (5F POCKETS, TRACKS, HARMONIZED & MAP) (4A - 4F)
-  // =========================================================================
-  const scalePocketCardEl = rawTarget.closest(
-    '.scale-pocket-card, [data-testid^="scale-pocket-card-"], .pocket-fretboard-chunk'
-  ) as HTMLElement | null;
-  if (scalePocketCardEl) {
-    const cardRoot = (scalePocketCardEl.closest('[data-testid^="scale-pocket-card-"]') as HTMLElement) || scalePocketCardEl;
-    const fret = Number(cardRoot.getAttribute('data-start-fret') || 0);
-    const label = (cardRoot.querySelector('h4, .font-bold')?.textContent || `5F Scale Pocket (Fret ${fret})`).trim();
-    return {
-      region: 'R4_SCALE_EXPLORER',
-      elementCode: '4B',
-      element: cardRoot,
-      title: label.slice(0, 34),
-      fret
-    };
-  }
-
-  const scaleTrackStepEl = rawTarget.closest(
-    '[data-testid^="fb-harm-step-"], .scale-track-step'
-  ) as HTMLElement | null;
-  if (scaleTrackStepEl) {
-    const stepIndex = Number(
-      (scaleTrackStepEl.getAttribute('data-testid') || '').replace('fb-harm-step-', '') || 1
-    ) - 1;
-    return {
-      region: 'R4_SCALE_EXPLORER',
-      elementCode: '4C',
-      element: scaleTrackStepEl,
-      title: `Harmonized Track Step #${stepIndex + 1}`,
-      stepIndex
-    };
-  }
-
-  const bhVoicingCardEl = rawTarget.closest(
-    '[data-testid^="fb-bh-step-pill-"], .harmonized-voicing-card'
-  ) as HTMLElement | null;
-  if (bhVoicingCardEl) {
-    const stepIndex = Number(
-      (bhVoicingCardEl.getAttribute('data-testid') || '').replace('fb-bh-step-pill-', '') || 1
-    ) - 1;
-    const label = (bhVoicingCardEl.textContent || `Step ${stepIndex + 1}`).trim();
-    return {
-      region: 'R4_SCALE_EXPLORER',
-      elementCode: '4D',
-      element: bhVoicingCardEl,
-      title: `4-Str Harmonized · ${label}`,
-      stepIndex,
-      chordName: label
-    };
-  }
-
-  const scaleRunNodeEl = rawTarget.closest(
-    '[data-testid^="fb-diag-step-pill-"], [data-testid^="fb-run-topology-"], .scale-run-node'
-  ) as HTMLElement | null;
-  if (scaleRunNodeEl) {
-    const label = (scaleRunNodeEl.textContent || 'Scale Run Node').trim();
-    return {
-      region: 'R4_SCALE_EXPLORER',
-      elementCode: '4E',
-      element: scaleRunNodeEl,
-      title: `Scale Run Topology · ${label}`
-    };
-  }
-
-  const stringSetPillEl = rawTarget.closest(
-    '[data-testid^="fb-harm-quick-pill-"], .string-set-pill'
-  ) as HTMLElement | null;
-  if (stringSetPillEl) {
-    const label = (stringSetPillEl.textContent || 'String Track').trim();
-    return {
-      region: 'R4_SCALE_EXPLORER',
-      elementCode: '4F',
-      element: stringSetPillEl,
-      title: `String-Group Track · ${label}`
-    };
-  }
-
-  const scaleTypePillEl = rawTarget.closest(
-    '[data-testid^="quick-scale-pill-"], [aria-label="Scale Type"], .scale-type-pill'
-  ) as HTMLElement | null;
-  if (scaleTypePillEl) {
-    const scaleType =
-      (scaleTypePillEl.getAttribute('data-testid') || '').replace('quick-scale-pill-', '') ||
-      (scaleTypePillEl as HTMLSelectElement).value ||
-      (scaleTypePillEl.textContent || 'major').trim();
-    return {
-      region: 'R4_SCALE_EXPLORER',
-      elementCode: '4A',
-      element: scaleTypePillEl,
-      title: `Scale Topology · ${(scaleTypePillEl.textContent || scaleType).trim().slice(0, 28)}`,
-      scaleType
-    };
-  }
-
-  // =========================================================================
-  // REGION 3: CHORD EXPLORER & REVERSE FRET LOOKUP (3A - 3E)
-  // =========================================================================
-  const gripStringRowEl = rawTarget.closest(
-    '.grip-slice-string-row, .grip-card-row, [data-grip-string-row]'
-  ) as HTMLElement | null;
-  if (gripStringRowEl) {
-    const parentCard = gripStringRowEl.closest('[data-pg-context-type="grip-card"], .grip-card, .vertical-steel-slice') as HTMLElement | null;
-    const ctxPayload = parseContextPayload(parentCard);
-    const gripObj = parseGripAttr(parentCard);
-    const rowText = (gripStringRowEl.textContent || '').trim();
-    const sMatch = rowText.match(/S(\d+)/);
-    const stringIdx = sMatch ? parseInt(sMatch[1], 10) - 1 : 0;
-    const chordName =
-      parentCard?.getAttribute('data-pg-chord-name') ||
-      ctxPayload?.chordName ||
-      gripObj?.chord?.name ||
-      'Grip Voicing';
-    const rawFretAttr = parentCard?.getAttribute('data-pg-fret');
-    const fret =
-      rawFretAttr !== null && rawFretAttr !== undefined
-        ? Number(rawFretAttr)
-        : typeof ctxPayload?.fret === 'number'
-        ? ctxPayload.fret
-        : typeof gripObj?.fret === 'number'
-        ? gripObj.fret
-        : 0;
-    return {
-      region: 'R3_CHORD_EXPLORER',
-      elementCode: '3D',
-      element: gripStringRowEl,
-      title: `${chordName} · String S${stringIdx + 1} (Fret ${fret})`,
-      stringIdx,
-      fret,
-      chordName,
-      mechLabel: ctxPayload?.mechLabel || gripObj?.mechLabel,
-      gripPayload: gripObj
-    };
-  }
-
-  const reverseLookupCardEl = rawTarget.closest(
-    '.reverse-lookup-card, [data-testid^="reverse-chord-card-"]'
-  ) as HTMLElement | null;
-  if (reverseLookupCardEl) {
-    const chordName =
-      reverseLookupCardEl.getAttribute('data-pg-chord-name') ||
-      (reverseLookupCardEl.querySelector('h4, .font-extrabold')?.textContent || 'Fret Lookup Voicing').trim();
-    const fret = Number(reverseLookupCardEl.getAttribute('data-pg-fret') || 0);
-    return {
-      region: 'R3_CHORD_EXPLORER',
-      elementCode: '3E',
-      element: reverseLookupCardEl,
-      title: `Fret Lookup · ${chordName} (Fret ${fret})`,
-      chordName,
-      fret,
-      gripPayload: parseGripAttr(reverseLookupCardEl)
-    };
-  }
-
-  const gripCardEl = rawTarget.closest(
-    '[data-pg-context-type="grip-card"], .grip-card, .vertical-steel-slice'
-  ) as HTMLElement | null;
-  if (gripCardEl) {
-    const ctxPayload = parseContextPayload(gripCardEl);
-    const gripObj = parseGripAttr(gripCardEl);
-    const chordName =
-      gripCardEl.getAttribute('data-pg-chord-name') ||
-      ctxPayload?.chordName ||
-      gripObj?.chord?.name ||
-      (gripCardEl.querySelector('h4, .font-extrabold')?.textContent || 'Chord Voicing').trim();
-    const rawFretAttr = gripCardEl.getAttribute('data-pg-fret');
-    const fret =
-      rawFretAttr !== null
-        ? Number(rawFretAttr)
-        : typeof ctxPayload?.fret === 'number'
-        ? ctxPayload.fret
-        : typeof gripObj?.fret === 'number'
-        ? gripObj.fret
-        : 0;
-    return {
-      region: activeMode === 'gripanalyzer' ? 'R5_GRIP_LAB' : 'R3_CHORD_EXPLORER',
-      elementCode: activeMode === 'gripanalyzer' ? '5B' : '3C',
-      element: gripCardEl,
-      title: `${chordName} · Fret ${fret}`,
-      chordName,
-      fret,
-      mechLabel: ctxPayload?.mechLabel || gripObj?.mechLabel,
-      gripPayload: gripObj
-    };
-  }
-
-  const rootNotePillEl = rawTarget.closest(
-    '#rootNoteGrid button, [aria-label="Key Signature and Root Pitch Selector"] button, .chord-root-pill'
-  ) as HTMLElement | null;
-  if (rootNotePillEl) {
-    const rootNote = (rootNotePillEl.textContent || 'C').trim().split(/\s+/)[0];
-    return {
-      region: 'R3_CHORD_EXPLORER',
-      elementCode: '3A',
-      element: rootNotePillEl,
-      title: `Root Pitch / Key Center · ${rootNote}`,
-      rootNote,
-      noteName: rootNote
-    };
-  }
-
-  const chordQualityPillEl = rawTarget.closest(
-    '#quickChordPills button, [aria-label="Quick Chord Quality Selector"] button, [aria-label="All 31 Chord Types"], .chord-quality-pill'
-  ) as HTMLElement | null;
-  if (chordQualityPillEl) {
-    const label =
-      (chordQualityPillEl as HTMLSelectElement).value ||
-      (chordQualityPillEl.textContent || 'Maj7').trim();
-    return {
-      region: 'R3_CHORD_EXPLORER',
-      elementCode: '3B',
-      element: chordQualityPillEl,
-      title: `Chord Quality · ${label.slice(0, 24)}`,
-      chordQuality: label
-    };
-  }
-
-  // =========================================================================
-  // REGION 2: PEDAL & KNEE LEVER BAY + LAP STEEL SLANT STRIP (2A - 2D)
-  // =========================================================================
-  const lapSlantEl = rawTarget.closest(
-    '[data-testid^="lap-slant-btn-"], [data-testid^="lap-pull-btn-"], .lap-slant-pill, #lapSteelSlantStrip button'
-  ) as HTMLElement | null;
-  if (lapSlantEl) {
-    const label = (lapSlantEl.textContent || 'Bar Slant').trim();
-    return {
-      region: 'R2_PEDAL_BAY',
-      elementCode: '2D',
-      element: lapSlantEl,
-      title: `Lap Steel Bar Technique · ${label}`
-    };
-  }
-
-  const copedentPresetEl = rawTarget.closest(
-    '[data-testid="pedal-bay-preset-select"], #copedentPresetSelect, [data-testid="open-copedent-editor-btn"]'
-  ) as HTMLElement | null;
-  if (copedentPresetEl) {
-    return {
-      region: 'R2_PEDAL_BAY',
-      elementCode: '2C',
-      element: copedentPresetEl,
-      title: 'Copedent / Artist Tuning Preset'
-    };
-  }
-
-  const pedalBtnEl = rawTarget.closest('[data-testid^="rack-pedal-"], .pedal-btn') as HTMLElement | null;
-  if (pedalBtnEl) {
-    const tid = pedalBtnEl.getAttribute('data-testid') || '';
-    const mechId = tid.replace('rack-pedal-', '') || pedalBtnEl.getAttribute('data-mech-id') || 'P1';
-    const label = (pedalBtnEl.textContent || mechId).trim().replace(/\s+/g, ' ');
-    return {
-      region: 'R2_PEDAL_BAY',
-      elementCode: '2A',
-      element: pedalBtnEl,
-      title: `Floor Pedal · ${mechId} (${label.slice(0, 22)})`,
-      mechId,
-      mechLabel: label
-    };
-  }
-
-  const leverBtnEl = rawTarget.closest(
-    '[data-testid^="rack-lever-"], [data-testid^="rack-left-knee-"] button, [data-testid^="rack-right-knee-"] button, .lever-btn'
-  ) as HTMLElement | null;
-  if (leverBtnEl) {
-    const tid = leverBtnEl.getAttribute('data-testid') || '';
-    const mechId = tid.replace('rack-lever-', '') || leverBtnEl.getAttribute('data-mech-id') || 'LKL';
-    const label = (leverBtnEl.textContent || mechId).trim().replace(/\s+/g, ' ');
-    return {
-      region: 'R2_PEDAL_BAY',
-      elementCode: '2B',
-      element: leverBtnEl,
-      title: `Knee Lever · ${mechId} (${label.slice(0, 22)})`,
-      mechId,
-      mechLabel: label
-    };
-  }
-
-  // =========================================================================
-  // REGION 1: GLOBAL FINGERBOARD CABINET (1A - 1F)
-  // =========================================================================
-  const neckSelectorBtnEl = rawTarget.closest(
-    '[aria-label="Pedal Steel & Lap Steel Neck Tuning Selector"] button, .neck-selector-pill'
-  ) as HTMLElement | null;
-  if (neckSelectorBtnEl) {
-    const label = (neckSelectorBtnEl.textContent || 'E9').trim();
-    const neckKey = label.toLowerCase().includes('lap')
-      ? 'lap'
-      : label.toLowerCase().includes('u12')
-      ? 'u12'
-      : label.toLowerCase().includes('c6')
-      ? 'c6'
-      : 'e9';
-    return {
-      region: 'R1_FRETBOARD',
-      elementCode: '1E',
-      element: neckSelectorBtnEl,
-      title: `Instrument Neck · ${label.toUpperCase()}`,
-      neckKey
-    };
-  }
-
-  const fretCellEl = rawTarget.closest(
-    '[data-pg-context-type="fret-cell"], td[data-fret], .fret-cell, .fb-cell'
-  ) as HTMLElement | null;
-  if (fretCellEl) {
-    const fret = Number(
-      fretCellEl.getAttribute('data-pg-fret') ??
-        fretCellEl.getAttribute('data-fret') ??
-        0
-    );
-    const rowEl = fretCellEl.closest('tr[data-testid^="fretboard-row-s"]');
-    const rowTid = rowEl?.getAttribute('data-testid') || '';
-    const rowMatch = rowTid.match(/fretboard-row-s(\d+)/);
-    const stringIdx = Number(
-      fretCellEl.getAttribute('data-pg-string-idx') ??
-        (rowMatch ? parseInt(rowMatch[1], 10) - 1 : 0)
-    );
-    const noteName =
-      fretCellEl.getAttribute('data-pg-note-name') ||
-      (fretCellEl.querySelector('.note-pill')?.textContent || '').trim() ||
-      `S${stringIdx + 1}@F${fret}`;
-    const isGripLabPin =
-      activeMode === 'gripanalyzer' &&
-      (fretCellEl.hasAttribute('data-active-voice') ||
-        fretCellEl.classList.contains('is-griplab-selected'));
-
-    return {
-      region: isGripLabPin ? 'R5_GRIP_LAB' : 'R1_FRETBOARD',
-      elementCode: isGripLabPin ? '5E' : '1A',
-      element: fretCellEl,
-      title: `S${stringIdx + 1} · Fret ${fret} (${noteName})`,
-      stringIdx,
-      fret,
-      noteName
-    };
-  }
-
-  const fretHeaderEl = rawTarget.closest(
-    '[data-testid^="fret-header-f"], .fb-fret-header'
-  ) as HTMLElement | null;
-  if (fretHeaderEl) {
-    const tid = fretHeaderEl.getAttribute('data-testid') || '';
-    const m = tid.match(/fret-header-f(\d+)/);
-    const fret = m ? parseInt(m[1], 10) : Number(fretHeaderEl.getAttribute('data-fret') || 0);
-    return {
-      region: 'R1_FRETBOARD',
-      elementCode: '1B',
-      element: fretHeaderEl,
-      title: `Fret ${fret} Column Header`,
-      fret
-    };
-  }
-
-  const stringHeaderEl = rawTarget.closest(
-    'tr[data-testid^="fretboard-row-s"] > th, .fb-string-header'
-  ) as HTMLElement | null;
-  if (stringHeaderEl) {
-    const rowEl = stringHeaderEl.closest('tr[data-testid^="fretboard-row-s"]');
-    const m = (rowEl?.getAttribute('data-testid') || '').match(/fretboard-row-s(\d+)/);
-    const stringIdx = m ? parseInt(m[1], 10) - 1 : 0;
-    const label = (stringHeaderEl.textContent || `S${stringIdx + 1}`).trim().replace(/\s+/g, ' ');
-    return {
-      region: 'R1_FRETBOARD',
-      elementCode: '1C',
-      element: stringHeaderEl,
-      title: `String Header · ${label}`,
-      stringIdx
-    };
-  }
-
-  const barReadoutOrInlayEl = rawTarget.closest(
-    '#barPosControl, .fb-jump-pill, [data-tip-key="inlay-jump-pill"]'
-  ) as HTMLElement | null;
-  if (barReadoutOrInlayEl) {
-    const text = (barReadoutOrInlayEl.textContent || '').trim();
-    const fMatch = text.match(/\d+/);
-    const fret = fMatch ? parseInt(fMatch[0], 10) : 0;
-    return {
-      region: 'R1_FRETBOARD',
-      elementCode: '1D',
-      element: barReadoutOrInlayEl,
-      title: `Bar Position & Inlay Jump · Fret ${fret}`,
-      fret
-    };
-  }
-
-  const fbContainerEl = rawTarget.closest(
-    '[aria-label="Pedal Steel Fretboard"], #fretboardScrollContainer, .neck-cabinet-frame'
-  ) as HTMLElement | null;
-  if (fbContainerEl) {
-    return {
-      region: 'R1_FRETBOARD',
-      elementCode: '1F',
-      element: fbContainerEl,
-      title: 'Fingerboard Cabinet & Display Options'
-    };
-  }
-
-  return null;
-}
-
-/**
- * Builds the 4-Zone Context Schema for any resolved target across all 10 Regions and 49 Elements.
- */
 export function buildContextSchemaForTarget(
-  target: ResolvedContextTarget,
-  dispatch: (actionId: string, payload?: Partial<StudioContextActionTarget>) => void
-): PgContextSchema {
-  const basePayload: StudioContextActionTarget = {
-    type: target.elementCode,
-    region: target.region,
-    elementCode: target.elementCode,
-    stringIdx: target.stringIdx,
-    fret: target.fret,
-    noteName: target.noteName,
-    midi: target.midi,
-    chordName: target.chordName,
-    rootNote: target.rootNote,
-    chordQuality: target.chordQuality,
-    scaleType: target.scaleType,
-    mechId: target.mechId,
-    neckKey: target.neckKey,
-    stepIndex: target.stepIndex,
-    barIndex: target.barIndex,
-    beatIndex: target.beatIndex,
-    moduleId: target.moduleId,
-    strings: target.strings,
-    mechs: target.mechs,
-    grip: target.gripPayload
-  };
+  rawTarget: Partial<StudioContextTarget> & {
+    region?: string;
+    elementCode?: string;
+    element?: HTMLElement | null;
+    isQuestionGraded?: boolean;
+  },
+  onRunAction: (actionId: string, extra?: any) => void = () => {}
+): {
+  title: string;
+  subtitle?: string;
+  category: StudioContextCategory;
+  headerAudioButtons: Array<{ id: string; label: string; onClick: () => void }>;
+  segmentedPills: StudioContextPillItem[];
+  segmentedPills2: StudioContextPillItem[];
+  verticalActions: StudioContextActionItem[];
+  horizontalActions: StudioContextActionItem[];
+} {
+  const category: StudioContextCategory =
+    rawTarget.category ||
+    (rawTarget.elementCode ? ELEMENT_CODE_TO_CATEGORY[rawTarget.elementCode] : undefined) ||
+    'chord-card';
 
-  const clipboardItems: PgContextMenuItem[] = [
-    { divider: true },
+  const isTrainerMasked =
+    rawTarget.isTrainerMasked !== undefined
+      ? rawTarget.isTrainerMasked
+      : category === 'trainer-active-prompt' && rawTarget.isQuestionGraded === false;
+
+  const cleanMechId = rawTarget.mechId ? sanitizeContextLabel(rawTarget.mechId) : undefined;
+  const rawTitle = sanitizeContextLabel(rawTarget.title || '');
+  const title =
+    category === 'trainer-active-prompt' && isTrainerMasked
+      ? 'ACTIVE QUIZ TARGET · [Hidden Until Answered]'
+      : category === 'trainer-active-prompt' && !isTrainerMasked && rawTarget.chordName
+        ? `GRADED TARGET · ${sanitizeContextLabel(rawTarget.chordName)}`
+        : rawTitle || 'STUDIO OBJECT';
+
+  const f = rawTarget.fret ?? 3;
+  const sNum = rawTarget.stringNum ?? (rawTarget.stringIdx ?? 0) + 1;
+  const clip = getMusicalClipboard();
+
+  const verticalActions: StudioContextActionItem[] = [
     {
-      label: '📋 Copy Musical Payload',
-      kbd: '⌘C',
-      onClick: () => {
-        const clip: PgMusicalClipboardPayload = {
-          kind: target.gripPayload
-            ? 'grip'
-            : target.chordName
-            ? 'chord'
-            : target.scaleType
-            ? 'scale'
-            : 'note',
-          label: target.title,
-          rootNote: target.rootNote || target.noteName?.replace(/[^A-G#b♯♭]/g, ''),
-          chordQuality: target.chordQuality,
-          chordName: target.chordName,
-          scaleType: target.scaleType,
-          fret: target.fret,
-          stringIdx: target.stringIdx,
-          strings: target.strings,
-          mechs: target.mechs,
-          grip: target.gripPayload,
-          copiedAt: Date.now()
-        };
-        setMusicalClipboard(clip);
-        dispatch('copy_musical_payload', { ...basePayload, clipboardPayload: clip });
-      }
-    },
-    ...(getMusicalClipboard()
-      ? [
-          {
-            label: `📥 Paste & Adapt (${getMusicalClipboard()!.label.slice(0, 18)})`,
-            kbd: '⌘V',
-            onClick: () =>
-              dispatch('paste_adapt_payload', {
-                ...basePayload,
-                clipboardPayload: getMusicalClipboard()
-              })
-          }
-        ]
-      : [])
+      id: 'primary_vertical_action',
+      icon: '🎯',
+      label:
+        category === 'fretboard-cell'
+          ? `Lock Bar @ Fret ${f}`
+          : category === 'pedal-lever'
+            ? `Toggle ${cleanMechId || 'Pedal'}`
+            : `Inspect ${title}`,
+      onSelect: () => onRunAction('primary_vertical_action')
+    }
   ];
 
-  // Region 1: Fingerboard Cabinet (1A - 1F)
-  if (target.region === 'R1_FRETBOARD') {
-    if (target.elementCode === '1A') {
-      return {
-        title: target.title,
-        headerActions: [
-          { label: '🔊 Pluck', keepOpen: true, onClick: () => dispatch('pluck_cell', basePayload) },
-          { label: '🎶 Strum Fret', keepOpen: true, onClick: () => dispatch('audition', basePayload) }
-        ],
-        segmentedPills: [
-          { label: 'Set Bar Here', onClick: () => dispatch('set_bar_fret', basePayload) },
-          { label: 'Set Key Root', onClick: () => dispatch('set_root_note', basePayload) }
-        ],
-        verticalActions: [
-          { label: `🎯 Lock Bar @ Fret ${target.fret ?? 0}`, kbd: 'Click', onClick: () => dispatch('set_bar_fret', basePayload) },
-          { label: `👑 Set Global Key / Root to ${target.noteName || 'Pitch'}`, onClick: () => dispatch('set_root_note', basePayload) },
-          { label: '🔎 Highlight Unisons & Octaves Across Neck', onClick: () => dispatch('highlight_unisons', basePayload) },
-          { label: '➕ Toggle Note in Grip Selection', onClick: () => dispatch('toggle_grip_pin', basePayload) },
-          ...clipboardItems
-        ],
-        horizontalActions: [
-          { label: '🧪 Send Note to Grip Lab', onClick: () => dispatch('send_to_grip_lab', basePayload) },
-          { label: `🔍 Reverse Fret Lookup @ Fret ${target.fret ?? 0}`, onClick: () => dispatch('reverse_lookup_fret', basePayload) },
-          { label: '✍️ Stamp Note to Active Tab Beat', onClick: () => dispatch('stamp_to_tab', basePayload) },
-          { label: '🎯 Launch Note Radar Drill on This String', onClick: () => dispatch('launch_trainer_drill', { ...basePayload, moduleId: 'note_radar' }) }
-        ]
-      };
-    }
-
-    if (target.elementCode === '1B' || target.elementCode === '1D') {
-      return {
-        title: target.title,
-        headerActions: [
-          { label: '🔊 Strum Fret', keepOpen: true, onClick: () => dispatch('audition', basePayload) }
-        ],
-        segmentedPills: [
-          { label: 'Fret 0', onClick: () => dispatch('set_bar_fret', { ...basePayload, fret: 0 }) },
-          { label: 'Fret 3♦', onClick: () => dispatch('set_bar_fret', { ...basePayload, fret: 3 }) },
-          { label: 'Fret 7♣', onClick: () => dispatch('set_bar_fret', { ...basePayload, fret: 7 }) },
-          { label: 'Fret 12♠♠', onClick: () => dispatch('set_bar_fret', { ...basePayload, fret: 12 }) }
-        ],
-        verticalActions: [
-          { label: `🎸 Position Steel Bar @ Fret ${target.fret ?? 0}`, onClick: () => dispatch('set_bar_fret', basePayload) },
-          { label: '🔓 Release All Pedals & Knee Levers', kbd: '0', onClick: () => dispatch('release_all_mechs', basePayload) },
-          ...clipboardItems
-        ],
-        horizontalActions: [
-          { label: `🔍 Reverse Fret Lookup @ Fret ${target.fret ?? 0}`, onClick: () => dispatch('reverse_lookup_fret', basePayload) },
-          { label: `🗺 Open 5-Fret Scale Pocket @ Fret ${target.fret ?? 0}`, onClick: () => dispatch('open_scale_pocket_at_fret', basePayload) },
-          { label: '🧪 Send Full Fret Slice to Grip Lab', onClick: () => dispatch('send_to_grip_lab', basePayload) },
-          { label: '✍️ Stamp Active Fret Grip to Tab Beat', onClick: () => dispatch('stamp_to_tab', basePayload) }
-        ]
-      };
-    }
-
-    if (target.elementCode === '1C') {
-      return {
-        title: target.title,
-        headerActions: [
-          { label: '🔊 Open String', keepOpen: true, onClick: () => dispatch('pluck_cell', { ...basePayload, fret: 0 }) }
-        ],
-        verticalActions: [
-          { label: `🔊 Pluck Open String S${(target.stringIdx ?? 0) + 1}`, onClick: () => dispatch('pluck_cell', { ...basePayload, fret: 0 }) },
-          { label: '⚙ Inspect String Pulls in Copedent Editor', onClick: () => dispatch('open_copedent_modal', basePayload) },
-          ...clipboardItems
-        ],
-        horizontalActions: [
-          { label: `🎯 Practice String Target on S${(target.stringIdx ?? 0) + 1}`, onClick: () => dispatch('launch_trainer_drill', { ...basePayload, moduleId: 'string_target' }) },
-          { label: '🧪 Add Open String to Grip Lab', onClick: () => dispatch('send_to_grip_lab', { ...basePayload, fret: 0 }) }
-        ]
-      };
-    }
-
-    if (target.elementCode === '1E') {
-      return {
-        title: target.title,
-        segmentedPills: [
-          { label: 'E9', active: target.neckKey === 'e9', onClick: () => dispatch('switch_neck', { ...basePayload, neckKey: 'e9' }) },
-          { label: 'C6', active: target.neckKey === 'c6', onClick: () => dispatch('switch_neck', { ...basePayload, neckKey: 'c6' }) },
-          { label: 'U12', active: target.neckKey === 'u12', onClick: () => dispatch('switch_neck', { ...basePayload, neckKey: 'u12' }) },
-          { label: 'Lap', active: target.neckKey === 'lap', onClick: () => dispatch('switch_neck', { ...basePayload, neckKey: 'lap' }) }
-        ],
-        verticalActions: [
-          { label: '⚙ Open Copedent / Tuning Editor', onClick: () => dispatch('open_copedent_modal', basePayload) },
-          { label: '🔓 Release All Pedals & Levers (Open)', onClick: () => dispatch('release_all_mechs', basePayload) }
-        ],
-        horizontalActions: [
-          { label: '🎯 Launch Copedent Pulls Drill', onClick: () => dispatch('launch_trainer_drill', { ...basePayload, moduleId: 'copedent_pulls' }) }
-        ]
-      };
-    }
-
-    // 1F: Fretboard Background / Empty Margin
-    return {
-      title: target.title,
-      headerActions: [
-        { label: '🔊 Strum Bar', keepOpen: true, onClick: () => dispatch('audition', basePayload) }
-      ],
-      segmentedPills: [
-        { label: 'BOTH', onClick: () => dispatch('set_fb_label_mode', { ...basePayload, value: 'both' }) },
-        { label: 'NOTES', onClick: () => dispatch('set_fb_label_mode', { ...basePayload, value: 'notes' }) },
-        { label: 'ROLES', onClick: () => dispatch('set_fb_label_mode', { ...basePayload, value: 'roles' }) },
-        { label: '↕ Slim', onClick: () => dispatch('toggle_slim_neck', basePayload) }
-      ],
-      verticalActions: [
-        { label: '↕ Toggle Slim Neck Height', onClick: () => dispatch('toggle_slim_neck', basePayload) },
-        { label: '🔍 Reset Fretboard Zoom (1.0x)', onClick: () => dispatch('reset_fb_zoom', basePayload) },
-        { label: '🔓 Release All Pedals & Levers', onClick: () => dispatch('release_all_mechs', basePayload) }
-      ],
-      horizontalActions: [
-        { label: '🧪 Send Active Neck State to Grip Lab', onClick: () => dispatch('send_to_grip_lab', basePayload) },
-        { label: '✍️ Stamp Active Neck Grip to Tab Writer', onClick: () => dispatch('stamp_to_tab', basePayload) }
-      ]
-    };
-  }
-
-  // Region 2: Pedal & Knee Lever Bay + Lap Steel Slant Strip (2A - 2D)
-  if (target.region === 'R2_PEDAL_BAY') {
-    return {
-      title: target.title,
-      headerActions: [
-        { label: '🔊 A/B Compare', keepOpen: true, onClick: () => dispatch('ab_compare_mech', basePayload) },
-        { label: '🎶 Strum', keepOpen: true, onClick: () => dispatch('audition', basePayload) }
-      ],
-      segmentedPills: [
-        { label: 'Toggle Pull', onClick: () => dispatch('toggle_mech', basePayload) },
-        { label: 'Solo Pull', onClick: () => dispatch('solo_mech', basePayload) },
-        { label: 'Open All', onClick: () => dispatch('release_all_mechs', basePayload) }
-      ],
-      verticalActions: [
-        { label: `⚡ Solo ${target.mechId || 'Mechanism'} (Release Others)`, onClick: () => dispatch('solo_mech', basePayload) },
-        { label: '🔓 Release All Pedals & Levers (Open Neck)', onClick: () => dispatch('release_all_mechs', basePayload) },
-        { label: '⚙ Edit Pulls in Copedent / Tuning Studio', onClick: () => dispatch('open_copedent_modal', basePayload) }
-      ],
-      horizontalActions: [
-        { label: `🔍 Filter Chords Using ${target.mechId || 'This Pull'}`, onClick: () => dispatch('filter_chords_by_mech', basePayload) },
-        { label: '🎯 Practice Same-Fret Pivots in Trainer', onClick: () => dispatch('launch_trainer_drill', { ...basePayload, moduleId: 'same_fret_pivots' }) },
-        { label: '🎯 Practice Copedent Pulls in Trainer', onClick: () => dispatch('launch_trainer_drill', { ...basePayload, moduleId: 'copedent_pulls' }) }
-      ]
-    };
-  }
-
-  // Region 3: Chord Explorer & Reverse Fret Lookup (3A - 3E)
-  if (target.region === 'R3_CHORD_EXPLORER') {
-    if (target.elementCode === '3A') {
-      return {
-        title: target.title,
-        headerActions: [
-          { label: '🔊 Strum Root', keepOpen: true, onClick: () => dispatch('audition', basePayload) }
-        ],
-        segmentedPills: [
-          { label: 'Maj', onClick: () => dispatch('set_chord_quality', { ...basePayload, chordQuality: 'M' }) },
-          { label: 'Min', onClick: () => dispatch('set_chord_quality', { ...basePayload, chordQuality: 'm' }) },
-          { label: '7', onClick: () => dispatch('set_chord_quality', { ...basePayload, chordQuality: 'dom7' }) },
-          { label: 'Maj7', onClick: () => dispatch('set_chord_quality', { ...basePayload, chordQuality: 'M7' }) }
-        ],
-        verticalActions: [
-          { label: `👑 Set Active Key Center to ${target.rootNote || 'Root'}`, onClick: () => dispatch('set_root_note', basePayload) },
-          { label: '♯/♭ Toggle Enharmonic Spelling', onClick: () => dispatch('toggle_enharmonic', basePayload) },
-          ...clipboardItems
-        ],
-        horizontalActions: [
-          { label: `🗺 Explore ${target.rootNote || ''} Scales`, onClick: () => dispatch('open_scales_for_root', basePayload) },
-          { label: `➕ Append ${target.rootNote || 'Root'} Chord to Progression`, onClick: () => dispatch('add_to_progression', basePayload) },
-          { label: `🎸 Set as Implied Bass in Grip Lab`, onClick: () => dispatch('set_implied_bass_in_grip_lab', basePayload) }
-        ]
-      };
-    }
-
-    if (target.elementCode === '3B') {
-      return {
-        title: target.title,
-        headerActions: [
-          { label: '🔊 Strum', keepOpen: true, onClick: () => dispatch('audition', basePayload) }
-        ],
-        verticalActions: [
-          { label: `🎹 Select ${target.chordQuality} Quality`, onClick: () => dispatch('set_chord_quality', basePayload) },
-          { label: '🔓 Show Open-Neck Voicings Only', onClick: () => dispatch('filter_open_voicings', basePayload) },
-          ...clipboardItems
-        ],
-        horizontalActions: [
-          { label: '🗺 Open Matching Parent Scale in Scales', onClick: () => dispatch('open_matching_scale', basePayload) },
-          { label: '➕ Append Chord to Progression Lab', onClick: () => dispatch('add_to_progression', basePayload) },
-          { label: '🎯 Drill This Quality in Grip Chord ID', onClick: () => dispatch('launch_trainer_drill', { ...basePayload, moduleId: 'grip_chord_id' }) }
-        ]
-      };
-    }
-
-    // 3C, 3D, 3E: Chord Voicing Card, Grip Card Row, Reverse Fret Lookup Card
-    return {
-      title: target.title,
-      headerActions: [
-        { label: '🔊 Strum', keepOpen: true, onClick: () => dispatch('audition', basePayload) },
-        { label: '🎶 Arpeggio', keepOpen: true, onClick: () => dispatch('arpeggiate_grip', basePayload) }
-      ],
-      segmentedPills: [
-        { label: 'Spotlight Neck', onClick: () => dispatch('spotlight_grip_on_neck', basePayload) },
-        { label: '+ Queue', onClick: () => dispatch('queue_grip', basePayload) },
-        { label: '+ Prog', onClick: () => dispatch('add_to_progression', basePayload) },
-        { label: '+ Tab', onClick: () => dispatch('stamp_to_tab', basePayload) }
-      ],
-      verticalActions: [
-        { label: '🎯 Spotlight Voicing on Fingerboard', onClick: () => dispatch('spotlight_grip_on_neck', basePayload) },
-        { label: `🔍 Reverse Fret Lookup @ Fret ${target.fret ?? 0}`, onClick: () => dispatch('reverse_lookup_fret', basePayload) },
-        { label: '📋 Save Voicing to Grip Queue', onClick: () => dispatch('queue_grip', basePayload) },
-        ...clipboardItems
-      ],
-      horizontalActions: [
-        { label: '🧪 Send Voicing to Grip Lab (Inspect)', onClick: () => dispatch('send_to_grip_lab', basePayload) },
-        { label: '➕ Append to Progression Lab (Background)', onClick: () => dispatch('add_to_progression', basePayload) },
-        { label: '✍️ Stamp to Active Tab Beat (Background)', onClick: () => dispatch('stamp_to_tab', basePayload) },
-        { label: '📄 Stamp to Chart Writer Bar', onClick: () => dispatch('stamp_to_chart', basePayload) },
-        { label: '🎯 Practice Right-Hand Picking on Grip', onClick: () => dispatch('practice_in_picking', basePayload) }
-      ]
-    };
-  }
-
-  // Region 4: Scale Explorer (4A - 4F)
-  if (target.region === 'R4_SCALE_EXPLORER') {
-    return {
-      title: target.title,
-      headerActions: [
-        { label: '🔊 Play Scale', keepOpen: true, onClick: () => dispatch('play_scale_preview', basePayload) },
-        { label: '🎶 Strum Fret', keepOpen: true, onClick: () => dispatch('audition', basePayload) }
-      ],
-      segmentedPills: [
-        { label: '5F Pockets', onClick: () => dispatch('set_scale_submode', { ...basePayload, value: 'pockets' }) },
-        { label: '2&3-Str Tracks', onClick: () => dispatch('set_scale_submode', { ...basePayload, value: 'tracks' }) },
-        { label: '4-Str Harm', onClick: () => dispatch('set_scale_submode', { ...basePayload, value: 'harmonized' }) },
-        { label: 'Full Map', onClick: () => dispatch('set_scale_submode', { ...basePayload, value: 'map' }) }
-      ],
-      verticalActions: [
-        ...(typeof target.fret === 'number'
-          ? [{ label: `🎸 Lock Bar @ Pocket Fret ${target.fret}`, onClick: () => dispatch('set_bar_fret', basePayload) }]
-          : []),
-        { label: '🔄 Cycle Scale Run Topology (Vert / Horiz / Diag / Hybrid)', onClick: () => dispatch('cycle_scale_topology', basePayload) },
-        ...clipboardItems
-      ],
-      horizontalActions: [
-        { label: '🔍 View Parent Chord Voicings in Chords', onClick: () => dispatch('find_grips_in_chords', basePayload) },
-        { label: '🧪 Send Active Step / Pocket to Grip Lab', onClick: () => dispatch('send_to_grip_lab', basePayload) },
-        { label: '➕ Send Harmonized Step to Progression Lab', onClick: () => dispatch('add_to_progression', basePayload) },
-        { label: '✍️ Stamp Scale Run / Step to Tab Writer', onClick: () => dispatch('stamp_to_tab', basePayload) }
-      ]
-    };
-  }
-
-  // Region 5: Grip Lab (5A - 5E)
-  if (target.region === 'R5_GRIP_LAB') {
-    return {
-      title: target.title,
-      headerActions: [
-        { label: '🔊 Strum Grip', keepOpen: true, onClick: () => dispatch('audition', basePayload) },
-        { label: '🎶 Arpeggio', keepOpen: true, onClick: () => dispatch('arpeggiate_grip', basePayload) }
-      ],
-      segmentedPills: [
-        { label: '+ Queue', onClick: () => dispatch('queue_grip', basePayload) },
-        { label: '+ Prog', onClick: () => dispatch('add_to_progression', basePayload) },
-        { label: '+ Tab', onClick: () => dispatch('stamp_to_tab', basePayload) },
-        { label: '✕ Clear Grip', onClick: () => dispatch('clear_grip_lab', basePayload) }
-      ],
-      verticalActions: [
-        { label: '📋 Add Custom Grip to Grip Queue', onClick: () => dispatch('queue_grip', basePayload) },
-        { label: '🎸 Clear Implied Bass Override', onClick: () => dispatch('clear_implied_bass', basePayload) },
-        { label: '✕ Clear All Selected Grip Lab Strings', danger: true, onClick: () => dispatch('clear_grip_lab', basePayload) },
-        ...clipboardItems
-      ],
-      horizontalActions: [
-        { label: '🔍 Find All Neck Voicings in Chord Explorer', onClick: () => dispatch('find_grips_in_chords', basePayload) },
-        { label: '➕ Append Grip to Progression Lab', onClick: () => dispatch('add_to_progression', basePayload) },
-        { label: '✍️ Stamp Custom Grip to Tab Writer', onClick: () => dispatch('stamp_to_tab', basePayload) },
-        { label: '📄 Stamp Custom Grip to Chart Writer', onClick: () => dispatch('stamp_to_chart', basePayload) },
-        { label: '🎯 Drill This Grip in Picking Drills', onClick: () => dispatch('practice_in_picking', basePayload) }
-      ]
-    };
-  }
-
-  // Region 6: Progression Lab (6A - 6E)
-  if (target.region === 'R6_PROGRESSION_LAB') {
-    return {
-      title: target.title,
-      headerActions: [
-        { label: '🔊 Strum Step', keepOpen: true, onClick: () => dispatch('audition', basePayload) },
-        { label: '▶ Play Prog', keepOpen: true, onClick: () => dispatch('play_progression', basePayload) }
-      ],
-      segmentedPills: [
-        { label: 'Fret -1', onClick: () => dispatch('nudge_prog_step_fret', { ...basePayload, value: -1 }) },
-        { label: 'Fret +1', onClick: () => dispatch('nudge_prog_step_fret', { ...basePayload, value: 1 }) },
-        { label: 'Duplicate', onClick: () => dispatch('duplicate_prog_step', basePayload) },
-        { label: 'Delete', onClick: () => dispatch('delete_prog_step', basePayload) }
-      ],
-      verticalActions: [
-        { label: '🎯 Select & Audition Progression Step', onClick: () => dispatch('select_prog_step', basePayload) },
-        { label: '➕ Duplicate Step Card', onClick: () => dispatch('duplicate_prog_step', basePayload) },
-        { label: '🗑 Remove Step from Progression', danger: true, onClick: () => dispatch('delete_prog_step', basePayload) },
-        ...clipboardItems
-      ],
-      horizontalActions: [
-        { label: `🔍 Find All ${target.chordName || 'Chord'} Grips in Chords`, onClick: () => dispatch('find_grips_in_chords', basePayload) },
-        { label: '🧪 Send Step Grip to Grip Lab', onClick: () => dispatch('send_to_grip_lab', basePayload) },
-        { label: '✍️ Stamp Step Voicing to Tab Writer', onClick: () => dispatch('stamp_to_tab', basePayload) },
-        { label: '📄 Stamp Progression Step to Chart Writer', onClick: () => dispatch('stamp_to_chart', basePayload) }
-      ]
-    };
-  }
-
-  // Region 7: Picking Drills (7A - 7D)
-  if (target.region === 'R7_PICKING_DRILLS') {
-    return {
-      title: target.title,
-      headerActions: [
-        { label: '🔊 Strum Grip', keepOpen: true, onClick: () => dispatch('audition', basePayload) }
-      ],
-      segmentedPills: [
-        { label: '-10 BPM', onClick: () => dispatch('nudge_drill_bpm', { ...basePayload, value: -10 }) },
-        { label: '+10 BPM', onClick: () => dispatch('nudge_drill_bpm', { ...basePayload, value: 10 }) },
-        { label: '▼ Show Neck', onClick: () => dispatch('toggle_fretboard_collapsed', basePayload) }
-      ],
-      verticalActions: [
-        { label: '🎸 Toggle Neck Reference Cabinet', onClick: () => dispatch('toggle_fretboard_collapsed', basePayload) },
-        { label: '🔊 Strum Current Anchor Grip on Neck', onClick: () => dispatch('audition', basePayload) },
-        ...clipboardItems
-      ],
-      horizontalActions: [
-        { label: '✍️ Stamp Picking Pattern to Tab Writer', onClick: () => dispatch('stamp_to_tab', basePayload) },
-        { label: '🧪 Inspect Anchor Strings in Grip Lab', onClick: () => dispatch('send_to_grip_lab', basePayload) },
-        { label: '🔍 Choose New Anchor Voicing in Chords', onClick: () => dispatch('find_grips_in_chords', basePayload) }
-      ]
-    };
-  }
-
-  // Region 8: Trainer (8A - 8D)
-  if (target.region === 'R8_TRAINER') {
-    return {
-      title: target.title,
-      headerActions: [
-        { label: '🔊 Replay Prompt', keepOpen: true, onClick: () => dispatch('audition', basePayload) }
-      ],
-      segmentedPills: [
-        { label: '↕ Slim Neck', onClick: () => dispatch('toggle_slim_neck', basePayload) },
-        { label: 'Show Neck', onClick: () => dispatch('ensure_fretboard_expanded', basePayload) }
-      ],
-      verticalActions: [
-        ...(target.moduleId
-          ? [{ label: `🚀 Quick-Launch ${target.title.replace('Trainer Module · ', '')}`, onClick: () => dispatch('launch_trainer_drill', basePayload) }]
-          : []),
-        { label: '🔊 Audition Active Neck Target', onClick: () => dispatch('audition', basePayload) },
-        ...clipboardItems
-      ],
-      horizontalActions: [
-        { label: '🧪 Inspect Active Target in Grip Lab', onClick: () => dispatch('send_to_grip_lab', basePayload) },
-        { label: '🔍 Open Target Harmony in Chord Explorer', onClick: () => dispatch('find_grips_in_chords', basePayload) },
-        { label: '✍️ Stamp Target Grip to Tab Writer', onClick: () => dispatch('stamp_to_tab', basePayload) }
-      ]
-    };
-  }
-
-  // Region 9: Chart Writer (9A - 9E)
-  if (target.region === 'R9_CHART_WRITER') {
-    return {
-      title: target.title,
-      headerActions: [
-        { label: '🔊 Strum Bar', keepOpen: true, onClick: () => dispatch('audition', basePayload) }
-      ],
-      segmentedPills: [
-        { label: '⛶ Stand Mode', onClick: () => dispatch('toggle_stand_mode', basePayload) },
-        { label: '🖨 Print PDF', onClick: () => dispatch('open_print_modal', basePayload) }
-      ],
-      verticalActions: [
-        { label: '🎯 Stamp Current Neck Grip to This Bar', onClick: () => dispatch('stamp_to_chart', basePayload) },
-        { label: '⛶ Toggle Fullscreen Stand Mode (F)', kbd: 'F', onClick: () => dispatch('toggle_stand_mode', basePayload) },
-        ...clipboardItems
-      ],
-      horizontalActions: [
-        { label: `🔍 Find ${target.chordName || 'Bar'} Voicings in Chords`, onClick: () => dispatch('find_grips_in_chords', basePayload) },
-        { label: '🧪 Send Stamped Bar Grip to Grip Lab', onClick: () => dispatch('send_to_grip_lab', basePayload) },
-        { label: '➕ Append Bar Chord to Progression Lab', onClick: () => dispatch('add_to_progression', basePayload) },
-        { label: '✍️ Send Stamped Grip to Tab Writer', onClick: () => dispatch('stamp_to_tab', basePayload) }
-      ]
-    };
-  }
-
-  // Region 10: Tab Writer (10A - 10E)
-  return {
-    title: target.title,
-    headerActions: [
-      { label: '🔊 Play Beat', keepOpen: true, onClick: () => dispatch('audition', basePayload) }
-    ],
-    segmentedPills: [
-      { label: 'Stamp Neck Grip', onClick: () => dispatch('stamp_to_tab', basePayload) },
-      { label: '⛶ Stand Mode', onClick: () => dispatch('toggle_stand_mode', basePayload) },
-      { label: '🖨 Print Score', onClick: () => dispatch('open_print_modal', basePayload) }
-    ],
-    verticalActions: [
-      { label: '🎸 Stamp Current Highlighted Neck Grip Here', onClick: () => dispatch('stamp_to_tab', basePayload) },
-      { label: '⛶ Toggle Fullscreen Stand Mode (F)', kbd: 'F', onClick: () => dispatch('toggle_stand_mode', basePayload) },
-      { label: '🖨 Open Paginated Score Print Preview', onClick: () => dispatch('open_print_modal', basePayload) },
-      ...clipboardItems
-    ],
-    horizontalActions: [
-      { label: '🧪 Send Beat Notes to Grip Lab (Analyze)', onClick: () => dispatch('send_to_grip_lab', basePayload) },
-      { label: '🔍 Find Matching Voicings in Chords', onClick: () => dispatch('find_grips_in_chords', basePayload) },
-      { label: '➕ Append Beat Chord to Progression Lab', onClick: () => dispatch('add_to_progression', basePayload) },
-      { label: '📄 Stamp Beat Grip to Chart Writer', onClick: () => dispatch('stamp_to_chart', basePayload) }
-    ]
-  };
-}
-
-/**
- * Canonical Imperative DOM Engine for #pgContextMenu (from Directive Section 3B)
- */
-export class PgContextMenuEngine {
-  menuEl: HTMLElement | null = null;
-  activeTarget: Element | null = null;
-  focusIndex: number = -1;
-  private activeModeGetter: () => string;
-  private onActionDispatcher: (actionId: string, target: StudioContextActionTarget) => void;
-
-  constructor(
-    activeModeGetter: () => string = () => 'chords',
-    onActionDispatcher: (actionId: string, target: StudioContextActionTarget) => void = () => {}
-  ) {
-    this.activeModeGetter = activeModeGetter;
-    this.onActionDispatcher = onActionDispatcher;
-  }
-
-  updateHandlers(
-    activeModeGetter: () => string,
-    onActionDispatcher: (actionId: string, target: StudioContextActionTarget) => void
-  ) {
-    this.activeModeGetter = activeModeGetter;
-    this.onActionDispatcher = onActionDispatcher;
-  }
-
-  mount(existingEl?: HTMLElement | null) {
-    if (existingEl) {
-      this.menuEl = existingEl;
-    } else if (!this.menuEl && typeof document !== 'undefined') {
-      let domEl = document.getElementById('pgContextMenu');
-      if (!domEl) {
-        domEl = document.createElement('div');
-        domEl.id = 'pgContextMenu';
-        domEl.setAttribute('role', 'menu');
-        domEl.setAttribute('aria-hidden', 'true');
-        document.body.appendChild(domEl);
-      }
-      this.menuEl = domEl;
-    }
-  }
-
-  resolveContextSchema(rawTarget: Element | null): PgContextSchema | null {
-    const resolved = resolveStudioContextTarget(rawTarget, this.activeModeGetter());
-    if (!resolved) return null;
-    return buildContextSchemaForTarget(resolved, (actionId, payload) => {
-      this.onActionDispatcher(actionId, payload || {});
+  if (clip && (category === 'chord-card' || category === 'progression-step' || category === 'nns-measure')) {
+    verticalActions.push({
+      id: 'paste_adapt_musical_clipboard',
+      icon: '📋',
+      label: `Paste & Adapt (${clip.label})`,
+      onSelect: () => onRunAction('paste_adapt_musical_clipboard', clip)
     });
   }
 
-  renderAndOpen(schema: PgContextSchema, clientX: number, clientY: number) {
-    if (!this.menuEl) this.mount();
-    const menuEl = this.menuEl;
-    if (!menuEl) return;
-
-    menuEl.innerHTML = '';
-    this.focusIndex = -1;
-
-    // Zone 1: Header + Quick Audition Mini-Buttons
-    if (schema.title) {
-      const hdr = document.createElement('div');
-      hdr.className = 'pg-ctx-header';
-
-      const titleSpan = document.createElement('span');
-      titleSpan.className = 'pg-ctx-title';
-      titleSpan.textContent = schema.title;
-      hdr.appendChild(titleSpan);
-
-      if (Array.isArray(schema.headerActions) && schema.headerActions.length > 0) {
-        const btnWrap = document.createElement('div');
-        btnWrap.className = 'pg-ctx-header-actions';
-        schema.headerActions.forEach(ha => {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'pg-ctx-mini-btn';
-          b.textContent = ha.label;
-          b.addEventListener('click', ev => {
-            ev.stopPropagation();
-            ha.onClick();
-            if (!ha.keepOpen) this.close();
-          });
-          btnWrap.appendChild(b);
-        });
-        hdr.appendChild(btnWrap);
-      }
-      menuEl.appendChild(hdr);
-    }
-
-    // Zone 2: Inline Segmented Pill Bar
-    if (Array.isArray(schema.segmentedPills) && schema.segmentedPills.length > 0) {
-      const seg = document.createElement('div');
-      seg.className = 'pg-ctx-segmented';
-      schema.segmentedPills.forEach(pill => {
-        const p = document.createElement('button');
-        p.type = 'button';
-        p.className = `pg-ctx-seg-pill ${pill.active ? 'is-active' : ''}`;
-        p.textContent = pill.label;
-        p.addEventListener('click', ev => {
-          ev.stopPropagation();
-          pill.onClick();
-          if (!pill.keepOpen) this.close();
-        });
-        seg.appendChild(p);
-      });
-      menuEl.appendChild(seg);
-    }
-
-    const appendActionItems = (items: PgContextMenuItem[] | undefined, groupLabel: string, isHorizontal: boolean) => {
-      if (!Array.isArray(items) || items.length === 0) return;
-      if (groupLabel) {
-        const gl = document.createElement('div');
-        gl.className = 'pg-ctx-group-label';
-        gl.textContent = groupLabel;
-        menuEl.appendChild(gl);
-      }
-      items.forEach(item => {
-        if (item.divider) {
-          const div = document.createElement('div');
-          div.className = 'pg-ctx-divider';
-          menuEl.appendChild(div);
-          return;
-        }
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.setAttribute('role', 'menuitem');
-        btn.className = [
-          'pg-ctx-item',
-          isHorizontal ? 'is-horizontal-route' : 'is-vertical-action',
-          item.danger ? 'is-danger' : ''
+  const horizontalActions: StudioContextActionItem[] =
+    category === 'trainer-active-prompt' && isTrainerMasked
+      ? [
+          {
+            id: 'locked_until_answered_grips',
+            icon: '🔒',
+            label: 'Answer first to inspect in Grip Lab',
+            badge: 'Locked',
+            disabled: true,
+            onSelect: () => {}
+          },
+          {
+            id: 'locked_until_answered_chords',
+            icon: '🔒',
+            label: 'Answer first to inspect in Chords',
+            badge: 'Locked',
+            disabled: true,
+            onSelect: () => {}
+          }
         ]
-          .filter(Boolean)
-          .join(' ');
+      : [
+          {
+            id: 'send_to_grip_lab',
+            icon: '🔬',
+            label: `Inspect in Grip Lab (S${sNum} @ Fret ${f})`,
+            badge: 'Grip Lab',
+            onSelect: () => onRunAction('send_grip_to_lab')
+          },
+          {
+            id: 'send_to_chord_explorer',
+            icon: '🎸',
+            label: `Find Voicings in Chord Explorer`,
+            badge: 'Chords',
+            onSelect: () => onRunAction('find_grips_in_chords')
+          }
+        ];
 
-        const labelSpan = document.createElement('span');
-        labelSpan.textContent = item.label || '';
-        btn.appendChild(labelSpan);
+  return {
+    title,
+    subtitle: rawTarget.subtitle,
+    category,
+    headerAudioButtons: [
+      {
+        id: 'audition-primary',
+        label: '🔊 Audition',
+        onClick: () => onRunAction('audition_primary')
+      }
+    ],
+    segmentedPills: [],
+    segmentedPills2: [],
+    verticalActions,
+    horizontalActions
+  };
+}
 
-        if (item.kbd) {
-          const kbdSpan = document.createElement('span');
-          kbdSpan.className = 'pg-ctx-kbd';
-          kbdSpan.textContent = item.kbd;
-          btn.appendChild(kbdSpan);
-        }
+if (typeof window !== 'undefined') {
+  (window as any).sanitizeContextLabel = sanitizeContextLabel;
+  (window as any).resolveFretboardCellPayload = resolveFretboardCellPayload;
+  (window as any).resolveChartMeasurePayload = resolveChartMeasurePayload;
+  (window as any).setMusicalClipboard = setMusicalClipboard;
+  (window as any).getMusicalClipboard = getMusicalClipboard;
+  (window as any).buildContextSchemaForTarget = buildContextSchemaForTarget;
+}
 
-        btn.addEventListener('click', ev => {
-          ev.stopPropagation();
-          if (!item.keepOpen) this.close();
-          if (typeof item.onClick === 'function') item.onClick();
-        });
-        menuEl.appendChild(btn);
-      });
-    };
-
-    // Zone 3: Vertical Intra-Modal Actions
-    appendActionItems(schema.verticalActions, '↕ In This Mode (Vertical)', false);
-
-    // Zone 4: Horizontal Inter-Modal Routing
-    if (schema.verticalActions?.length && schema.horizontalActions?.length) {
-      const div = document.createElement('div');
-      div.className = 'pg-ctx-divider';
-      menuEl.appendChild(div);
-    }
-    appendActionItems(schema.horizontalActions, '↔ Send To Mode (Horizontal)', true);
-
-    menuEl.classList.add('is-open');
-    menuEl.setAttribute('aria-hidden', 'false');
-
-    // Viewport-Safe Collision Clamping (12px margin from all edges)
-    const rect = menuEl.getBoundingClientRect();
-    const pad = 12;
-    let left = clientX;
-    let top = clientY;
-    if (left + rect.width + pad > window.innerWidth) {
-      left = Math.max(pad, window.innerWidth - rect.width - pad);
-    }
-    if (top + rect.height + pad > window.innerHeight) {
-      top = Math.max(pad, window.innerHeight - rect.height - pad);
-    }
-    menuEl.style.left = `${left}px`;
-    menuEl.style.top = `${top}px`;
-  }
-
-  navigateFocus(delta: number) {
-    if (!this.menuEl) return;
-    const items = Array.from(this.menuEl.querySelectorAll('.pg-ctx-item')) as HTMLElement[];
-    if (!items.length) return;
-    this.focusIndex = (this.focusIndex + delta + items.length) % items.length;
-    items[this.focusIndex].focus();
-  }
-
-  close() {
-    if (!this.menuEl) return;
-    this.menuEl.classList.remove('is-open');
-    this.menuEl.setAttribute('aria-hidden', 'true');
-  }
+interface StudioContextMenuProps {
+  activeTab: string;
+  highlightedFret: number;
+  actuated: Record<string, boolean>;
+  keyRoot: string;
+  onExecuteAction: (actionId: string, target: StudioContextTarget, extra?: any) => void;
 }
 
 export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
-  activeMode = 'chords',
-  onAction
+  activeTab,
+  highlightedFret,
+  actuated,
+  keyRoot,
+  onExecuteAction
 }) => {
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  const engineRef = useRef<PgContextMenuEngine | null>(null);
-  const activeModeRef = useRef(activeMode);
-  const onActionRef = useRef(onAction);
+  const [menuState, setMenuState] = useState<{
+    visible: boolean;
+    x: number;
+    y: number;
+    target: StudioContextTarget | null;
+  }>({
+    visible: false,
+    x: 0,
+    y: 0,
+    target: null
+  });
 
-  activeModeRef.current = activeMode;
-  onActionRef.current = onAction;
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
+
+  const closeMenu = () => {
+    setMenuState(prev => (prev.visible ? { ...prev, visible: false, target: null } : prev));
+  };
+
+  /**
+   * Inspect DOM hierarchy from clicked element to identify a Pedalgogue musical object.
+   * Covers all 10 Context Menu Categories (including all 6 previously missing gaps).
+   */
+  const resolveContextTarget = (el: HTMLElement | null): StudioContextTarget | null => {
+    if (!el) return null;
+
+    // Ignore clicks inside the context menu itself
+    if (el.closest('#pgContextMenu')) return null;
+
+    const trainerState = typeof window !== 'undefined' ? (window as any).pgTrainerState : null;
+    const isTrainerUngradedActive =
+      activeTab === 'quiz' &&
+      Boolean(trainerState?.sessionActive) &&
+      trainerState?.isQuestionGraded !== true;
+
+    // -------------------------------------------------------------------------
+    // 10D. Grand Staff SVG Notehead (.staff-notehead, [data-note-id])
+    // -------------------------------------------------------------------------
+    const staffNoteEl = el.closest('.staff-notehead, [data-note-id]') as HTMLElement | null;
+    if (staffNoteEl) {
+      const beatIdx = Number(staffNoteEl.dataset.beatIdx ?? 0);
+      const stringIdx = Number(staffNoteEl.dataset.stringIdx ?? 3);
+      const stringNum = Number(staffNoteEl.dataset.stringNum ?? stringIdx + 1);
+      const fretNum = Number(staffNoteEl.dataset.fretNum ?? highlightedFret);
+      const pitchName = sanitizeContextLabel(staffNoteEl.dataset.pitchName || 'E4');
+      const midi = Number(staffNoteEl.dataset.midi ?? 64);
+      return {
+        category: 'staff-notehead',
+        title: `STAFF NOTE · ${pitchName} (String S${stringNum} · Fret ${fretNum})`,
+        stepIndex: beatIdx,
+        beatNum: beatIdx + 1,
+        stringIdx,
+        stringNum,
+        fret: fretNum,
+        noteName: pitchName,
+        midi
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 10C. Tab / Staff Measure Barline Header (.tab-measure-header, .barline-col)
+    // -------------------------------------------------------------------------
+    const tabMeasureEl = el.closest(
+      '.tab-measure-header, .barline-col, [data-pg-context-type="tab-measure"]'
+    ) as HTMLElement | null;
+    if (tabMeasureEl) {
+      const measureNum = Number(tabMeasureEl.dataset.measureNum ?? 1);
+      const measureIdx = Number(tabMeasureEl.dataset.measureIdx ?? Math.max(0, measureNum - 1));
+      const stepIndex = Number(tabMeasureEl.dataset.stepIdx ?? 0);
+      const timeSig = sanitizeContextLabel(tabMeasureEl.dataset.timeSig || '4/4');
+      return {
+        category: 'tab-measure',
+        title: `MEASURE #${measureNum} (${timeSig})`,
+        measureIdx,
+        barNumber: measureNum,
+        stepIndex,
+        timeSig
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 10A. Individual Tab Cell ([data-testid^="tab-cell-s"])
+    // -------------------------------------------------------------------------
+    const tabCellEl = el.closest('[data-testid^="tab-cell-s"]') as HTMLElement | null;
+    if (tabCellEl) {
+      const stepIndex = Number(tabCellEl.dataset.stepIdx ?? 0);
+      const measureNum = Number(tabCellEl.dataset.measureNum ?? 1);
+      const beatNum = Number(tabCellEl.dataset.beatNum ?? stepIndex + 1);
+      const stringIdx = Number(tabCellEl.dataset.stringIdx ?? 0);
+      const stringNum = Number(tabCellEl.dataset.stringNum ?? stringIdx + 1);
+      const cellToken = sanitizeContextLabel(tabCellEl.dataset.cellToken || 'Empty');
+      const cellArt = sanitizeContextLabel(tabCellEl.dataset.art || 'pluck');
+      const cellMechs = (tabCellEl.dataset.mechs || '').split(',').filter(Boolean);
+      const availableMechs = (tabCellEl.dataset.availableMechs || '').split(',').filter(Boolean);
+      const fretVal =
+        tabCellEl.dataset.fret !== undefined && tabCellEl.dataset.fret !== ''
+          ? Number(tabCellEl.dataset.fret)
+          : highlightedFret;
+      return {
+        category: 'tab-cell',
+        title: `BAR #${measureNum} · BEAT #${beatNum} · S${stringNum} (${cellToken})`,
+        stepIndex,
+        barNumber: measureNum,
+        measureIdx: Math.max(0, measureNum - 1),
+        beatNum,
+        stringIdx,
+        stringNum,
+        fret: fretVal,
+        cellToken,
+        cellArt,
+        cellMechs,
+        availableMechs
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 10B. Tab Beat Column / Staff Beat Header ([data-testid^="tab-step-col-"], .tab-beat-header)
+    // -------------------------------------------------------------------------
+    const tabBeatEl = el.closest(
+      '[data-testid^="tab-step-col-"], .tab-beat-header, [data-testid^="staff-beat-header-"]'
+    ) as HTMLElement | null;
+    if (tabBeatEl) {
+      const stepIndex = Number(
+        tabBeatEl.dataset.stepIdx ??
+          tabBeatEl.dataset.beatIdx ??
+          tabBeatEl.getAttribute('data-testid')?.match(/(\d+)$/)?.[1] ??
+          0
+      );
+      const measureNum = Number(tabBeatEl.dataset.measureNum ?? 1);
+      const beatNum = Number(tabBeatEl.dataset.beatNum ?? stepIndex + 1);
+      const chordName = sanitizeContextLabel(tabBeatEl.dataset.chordLabel || '');
+      return {
+        category: 'tab-beat',
+        title: `BAR #${measureNum} · BEAT #${beatNum}${chordName ? ` · ${chordName}` : ''}`,
+        stepIndex,
+        barNumber: measureNum,
+        measureIdx: Math.max(0, measureNum - 1),
+        beatNum,
+        stringIdx: 3,
+        stringNum: 4,
+        fret: highlightedFret,
+        chordName,
+        cellToken: chordName || 'Beat',
+        availableMechs: ['P1', 'P2', 'P3', 'LKL', 'LKR', 'RKL', 'RKR']
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 8A. Trainer Module Launch Card (.trainer-module-card, .drill-launch-card)
+    // -------------------------------------------------------------------------
+    const trainerModEl = el.closest(
+      '.trainer-module-card, .drill-launch-card, [data-testid^="applied-category-"], [data-testid^="applied-tier-btn-"]'
+    ) as HTMLElement | null;
+    if (trainerModEl) {
+      const moduleId = sanitizeContextLabel(
+        trainerModEl.dataset.moduleId ||
+          trainerModEl.getAttribute('data-testid')?.replace(/^applied-category-/, '') ||
+          'grip-chord-id'
+      );
+      const moduleTitle = sanitizeContextLabel(
+        trainerModEl.dataset.moduleTitle || trainerModEl.textContent || moduleId
+      );
+      const moduleAccuracy = Number(trainerModEl.dataset.moduleAccuracy ?? 0);
+      return {
+        category: 'trainer-module-card',
+        title: `TRAINER MODULE · ${moduleTitle} (${moduleAccuracy}%)`,
+        moduleId,
+        moduleTitle,
+        moduleAccuracy
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 8B. Trainer Active Quiz Prompt Card (#quizPromptCard, [data-testid="active-quiz-card"])
+    // -------------------------------------------------------------------------
+    const quizCardEl = el.closest(
+      '#quizPromptCard, [data-testid="active-quiz-card"], [data-testid="ear-active-gameplay-arena"]'
+    ) as HTMLElement | null;
+    if (quizCardEl) {
+      const q = trainerState?.currentQuestion;
+      const graded = Boolean(trainerState?.isQuestionGraded);
+      const revealedName = graded
+        ? sanitizeContextLabel(q?.answer || q?.chordSymbol || 'C Major')
+        : '[Hidden Until Answered]';
+      return {
+        category: 'trainer-active-prompt',
+        title: graded
+          ? `GRADED TARGET · ${revealedName}`
+          : 'ACTIVE QUIZ TARGET · [Hidden Until Answered]',
+        chordName: graded ? revealedName : undefined,
+        fret: graded ? (q?.targetFret ?? q?.grip?.fret ?? highlightedFret) : highlightedFret,
+        grip: graded ? q?.grip : undefined
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 7D. Picking Drills Individual Pluck Node (.drill-pluck-node, [data-drill-pluck-step])
+    // -------------------------------------------------------------------------
+    const pluckNodeEl = el.closest(
+      '.drill-pluck-node, [data-drill-pluck-step]'
+    ) as HTMLElement | null;
+    if (pluckNodeEl) {
+      const stepNum = Number(pluckNodeEl.dataset.drillPluckStep ?? 1);
+      const stringNum = Number(pluckNodeEl.dataset.stringNum ?? 5);
+      const finger = sanitizeContextLabel(pluckNodeEl.dataset.finger || 'T');
+      return {
+        category: 'picking-pluck-node',
+        title: `PLUCK STEP #${stepNum} · S${stringNum} · Finger: ${finger}`,
+        pluckStepNum: stepNum,
+        stringNum,
+        stringIdx: Math.max(0, stringNum - 1),
+        pluckFinger: finger
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 7B. Picking Drills BPM / Metronome Control (#drillBpmBadge)
+    // -------------------------------------------------------------------------
+    const bpmBadgeEl = el.closest('#drillBpmBadge') as HTMLElement | null;
+    if (bpmBadgeEl) {
+      const bpmVal = Number(bpmBadgeEl.dataset.bpm ?? 92);
+      return {
+        category: 'picking-bpm-badge',
+        title: `METRONOME · ${bpmVal} BPM`,
+        subtitle: 'Picking Drills Tempo & Accent Control'
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 7C. Picking Drills Timer Pill (#drillTimerBadge)
+    // -------------------------------------------------------------------------
+    const timerBadgeEl = el.closest('#drillTimerBadge') as HTMLElement | null;
+    if (timerBadgeEl) {
+      const timerText = sanitizeContextLabel(timerBadgeEl.textContent || '3:00');
+      return {
+        category: 'picking-timer-badge',
+        title: `PRACTICE TIMER · ${timerText}`,
+        subtitle: 'Guided Workout Countdown'
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 7A. Picking Drills Pattern Card (.picking-drill-card, .drill-gallery-card, #activePickingDrillCard)
+    // -------------------------------------------------------------------------
+    const drillCardEl = el.closest(
+      '.picking-drill-card, .drill-gallery-card, #activePickingDrillCard, [data-pattern-id]'
+    ) as HTMLElement | null;
+    if (drillCardEl) {
+      const patternId = sanitizeContextLabel(drillCardEl.dataset.patternId || '');
+      const drillTitle = sanitizeContextLabel(
+        drillCardEl.dataset.patternTitle || drillCardEl.querySelector('h3, h4')?.textContent || 'Picking Pattern'
+      );
+      const drillFingering = sanitizeContextLabel(drillCardEl.dataset.fingering || 'T-I-M');
+      const strGroup = sanitizeContextLabel(drillCardEl.dataset.stringGroup || 'S8·S6·S5');
+      return {
+        category: 'picking-drill-card',
+        title: `PICKING DRILL · ${drillTitle} (${drillFingering} · ${strGroup})`,
+        drillPatternId: patternId,
+        drillTitle,
+        drillFingering
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 5C. Grip Lab Implied Bass Selector (#impliedBassSelect, .implied-bass-wrapper)
+    // -------------------------------------------------------------------------
+    const bassEl = el.closest(
+      '#impliedBassSelect, .implied-bass-wrapper, [data-testid="grip-lab-implied-bass-toggle"], [data-testid="grip-lab-bass-context-bar"]'
+    ) as HTMLElement | null;
+    if (bassEl) {
+      const bassNote = sanitizeContextLabel(bassEl.dataset.bassNote || keyRoot || 'C');
+      const primaryChord = sanitizeContextLabel(bassEl.dataset.primaryChord || `${keyRoot}maj7`);
+      return {
+        category: 'griplab-bass',
+        title: `IMPLIED BASS · ${bassNote} (Rhythm Section Root)`,
+        noteName: bassNote,
+        chordName: primaryChord
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 5B. Grip Lab Candidate Interpretation Card (.griplab-candidate-card, [data-testid^="grip-lab-card-"])
+    // -------------------------------------------------------------------------
+    const gripLabCardEl = el.closest(
+      '.griplab-candidate-card, .interpretation-card, [data-testid^="grip-lab-card-"]'
+    ) as HTMLElement | null;
+    if (gripLabCardEl) {
+      let parsedPayload: any = {};
+      const payloadAttr = gripLabCardEl.getAttribute('data-pg-context-payload');
+      if (payloadAttr) {
+        try {
+          parsedPayload = JSON.parse(payloadAttr);
+        } catch {}
+      }
+      const chordSymbol = sanitizeContextLabel(
+        gripLabCardEl.dataset.chordSymbol || parsedPayload.chordName || 'Cmaj7'
+      );
+      const chordRoot = sanitizeContextLabel(
+        gripLabCardEl.dataset.chordRoot || parsedPayload.chordRoot || chordSymbol.match(/^([A-G][#b]?)/)?.[1] || keyRoot
+      );
+      const chordQuality = sanitizeContextLabel(
+        gripLabCardEl.dataset.chordType || parsedPayload.chordQuality || 'maj7'
+      );
+      return {
+        category: 'griplab-card',
+        title: `INTERPRETATION · ${chordSymbol}`,
+        subtitle: parsedPayload.grip?.mechLabel
+          ? `Fret ${parsedPayload.grip.fret} · ${parsedPayload.grip.mechLabel}`
+          : undefined,
+        chordName: chordSymbol,
+        chordRoot,
+        chordQuality,
+        fret: parsedPayload.grip?.fret ?? highlightedFret,
+        grip: parsedPayload.grip
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 5A. Grip Lab Detected Voicing / Lens Banner (#gripLabLensBanner, .griplab-lens-box)
+    // -------------------------------------------------------------------------
+    const gripLensEl = el.closest(
+      '#gripLabLensBanner, .griplab-lens-box, [data-testid="grip-lab-sticky-header"], [data-testid="mobile-grip-lab-summary-chip"]'
+    ) as HTMLElement | null;
+    if (gripLensEl) {
+      const detectedName = sanitizeContextLabel(gripLensEl.dataset.detectedChord || `${keyRoot}maj7`);
+      const notesSummary = sanitizeContextLabel(
+        gripLensEl.dataset.pickedNotes || `Fret ${highlightedFret}`
+      );
+      return {
+        category: 'griplab-lens',
+        title: `ACTIVE GRIP · ${detectedName} (${notesSummary})`,
+        chordName: detectedName,
+        chordRoot: detectedName.match(/^([A-G][#b]?)/)?.[1] || keyRoot,
+        fret: highlightedFret
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 4B. Scale Quick-Pill (.scale-quick-pill, [data-scale-type])
+    // -------------------------------------------------------------------------
+    const scalePillEl = el.closest('.scale-quick-pill, [data-scale-type]') as HTMLElement | null;
+    if (scalePillEl) {
+      const scaleType = sanitizeContextLabel(scalePillEl.dataset.scaleType || 'major');
+      const scaleLabel = sanitizeContextLabel(
+        scalePillEl.dataset.scaleLabel || scalePillEl.textContent || 'Major'
+      );
+      const scaleFormula = sanitizeContextLabel(
+        scalePillEl.dataset.scaleFormula || '1-2-3-4-5-6-7'
+      );
+      return {
+        category: 'scale-quick-pill',
+        title: `SCALE LENS · ${keyRoot} ${scaleLabel} (${scaleFormula})`,
+        scaleType,
+        scaleLabel,
+        scaleFormula,
+        chordRoot: keyRoot
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 4C. Scale Degree Breakdown Card / Diatonic Chord Ribbon Pill (.scale-degree-card, .diatonic-degree-pill)
+    // -------------------------------------------------------------------------
+    const scaleDegEl = el.closest(
+      '.scale-degree-card, .diatonic-degree-pill, [data-testid^="fb-harm-step-pill-"], [data-testid^="fb-bh-step-pill-"]'
+    ) as HTMLElement | null;
+    if (scaleDegEl) {
+      const degreeNum = sanitizeContextLabel(scaleDegEl.dataset.degreeNum || '1');
+      const degreeRoman = sanitizeContextLabel(scaleDegEl.dataset.degreeRoman || degreeNum);
+      const chordSymbol = sanitizeContextLabel(
+        scaleDegEl.dataset.chordSymbol || scaleDegEl.textContent || keyRoot
+      );
+      const chordRoot = sanitizeContextLabel(
+        scaleDegEl.dataset.chordRoot || chordSymbol.match(/^([A-G][#b]?)/)?.[1] || keyRoot
+      );
+      const chordQuality = sanitizeContextLabel(scaleDegEl.dataset.chordType || 'maj');
+      return {
+        category: 'scale-degree-card',
+        title: `DEGREE ${degreeRoman} (${degreeNum}) · ${chordSymbol}`,
+        degreeNum,
+        degreeRoman,
+        chordName: chordSymbol,
+        chordRoot,
+        chordQuality,
+        fret: Number(scaleDegEl.dataset.fret ?? highlightedFret)
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 9A. Chart Writer Bar Cell ([data-testid^="nns-measure-cell-"])
+    // -------------------------------------------------------------------------
+    const chartBarEl = el.closest(
+      '[data-testid^="nns-measure-cell-"], [data-pg-context-type="chart-bar"]'
+    ) as HTMLElement | null;
+    if (chartBarEl) {
+      const resolved = resolveChartMeasurePayload(chartBarEl);
+      return {
+        category: 'chart-bar',
+        title: `BAR #${resolved.barNumber} · NNS: ${resolved.nnsToken} (${resolved.chordSymbol})`,
+        subtitle: `Fret ${resolved.grip.fret} · ${resolved.grip.pullLabel}`,
+        barNumber: resolved.barNumber,
+        measureIdx: resolved.measureIdx,
+        nnsToken: resolved.nnsToken,
+        chordName: resolved.chordSymbol,
+        chordRoot: resolved.root,
+        chordQuality: resolved.quality,
+        fret: resolved.grip.fret,
+        grip: resolved.grip
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 9B. Chart Writer Section Row Header (.chart-section-header, .chart-section-row)
+    // -------------------------------------------------------------------------
+    const chartSecEl = el.closest(
+      '.chart-section-header, .chart-section-row'
+    ) as HTMLElement | null;
+    if (chartSecEl) {
+      const sectionIdx = Number(chartSecEl.dataset.sectionIdx ?? 0);
+      const sectionLabel = sanitizeContextLabel(chartSecEl.dataset.sectionLabel || 'Verse');
+      const barCount = Number(chartSecEl.dataset.barCount ?? 4);
+      return {
+        category: 'chart-section-row',
+        title: `CHART SECTION · ${sectionLabel} (${barCount} Bars)`,
+        sectionIdx,
+        sectionLabel,
+        barCount
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // Explicit data-pg-context-type attribute (Chord Card, Progression Slot, etc.)
+    // -------------------------------------------------------------------------
+    const explicitEl = el.closest('[data-pg-context-type]') as HTMLElement | null;
+    if (explicitEl) {
+      const cat = explicitEl.getAttribute('data-pg-context-type') as ContextTargetCategory;
+      const rawPayload = explicitEl.getAttribute('data-pg-context-payload');
+      let parsed: Partial<StudioContextTarget> = {};
+      if (rawPayload) {
+        try {
+          parsed = JSON.parse(rawPayload);
+        } catch {}
+      }
+
+      if (cat === 'fretboard-cell') {
+        if (isTrainerUngradedActive) {
+          return {
+            category: 'trainer-active-prompt',
+            title: 'ACTIVE QUIZ TARGET · [Hidden Until Answered]',
+            fret: highlightedFret
+          };
+        }
+        const resolvedCell = resolveFretboardCellPayload(explicitEl);
+        return {
+          category: 'fretboard-cell',
+          title: `S${resolvedCell.s} · FRET ${resolvedCell.f} · ${resolvedCell.noteName}${
+            resolvedCell.intervalRole ? ` (${resolvedCell.intervalRole})` : ''
+          }`,
+          stringIdx: resolvedCell.s - 1,
+          stringNum: resolvedCell.s,
+          fret: resolvedCell.f,
+          noteName: resolvedCell.noteName,
+          pitchClass: resolvedCell.pitchClass,
+          midi: resolvedCell.midiPitch,
+          intervalRole: resolvedCell.intervalRole
+        };
+      }
+
+      return {
+        category: cat,
+        title: sanitizeContextLabel(parsed.title || cat.toUpperCase()),
+        ...parsed
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 1A. Fretboard Cell (data-testid="fretboard-cell-sX-fY")
+    // -------------------------------------------------------------------------
+    const cellEl = el.closest('[data-testid^="fretboard-cell-s"]') as HTMLElement | null;
+    if (cellEl) {
+      if (isTrainerUngradedActive) {
+        return {
+          category: 'trainer-active-prompt',
+          title: 'ACTIVE QUIZ TARGET · [Hidden Until Answered]',
+          fret: highlightedFret
+        };
+      }
+      const resolvedCell = resolveFretboardCellPayload(cellEl);
+      return {
+        category: 'fretboard-cell',
+        title: `S${resolvedCell.s} · FRET ${resolvedCell.f} · ${resolvedCell.noteName}${
+          resolvedCell.intervalRole ? ` (${resolvedCell.intervalRole})` : ''
+        }`,
+        stringIdx: resolvedCell.s - 1,
+        stringNum: resolvedCell.s,
+        fret: resolvedCell.f,
+        noteName: resolvedCell.noteName,
+        pitchClass: resolvedCell.pitchClass,
+        midi: resolvedCell.midiPitch,
+        intervalRole: resolvedCell.intervalRole
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 1B. Fretboard Fret Number Header
+    // -------------------------------------------------------------------------
+    const fretHeaderEl = el.closest(
+      '[data-testid^="fret-header-"], [data-testid^="vertical-fret-header-"]'
+    ) as HTMLElement | null;
+    if (fretHeaderEl) {
+      const fMatch = (fretHeaderEl.getAttribute('data-testid') || '').match(/fret-header-(\d+)/);
+      if (fMatch) {
+        const f = parseInt(fMatch[1], 10);
+        return {
+          category: 'fretboard-fret-header',
+          title: `FRET ${f} · BAR POSITION`,
+          subtitle: f === highlightedFret ? 'Current Active Bar Position' : `Jump Bar from Fret ${highlightedFret}`,
+          fret: f
+        };
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 2A. Pedal & Knee Lever Pill (Fix #3: Clean Sanitized Label + Pull Formula)
+    // -------------------------------------------------------------------------
+    const mechEl = el.closest(
+      '[data-mech-id], [data-pedal-id], [data-lever-id], [data-testid^="rack-pedal-btn-"], [data-testid^="rack-lever-btn-"], [data-testid^="sticky-mini-mech-"], [data-testid^="on-neck-mech-"], [data-testid^="copedent-mech-pill-"]'
+    ) as HTMLElement | null;
+    if (mechEl) {
+      const rawId =
+        mechEl.dataset.mechId ||
+        mechEl.dataset.pedalId ||
+        mechEl.dataset.leverId ||
+        mechEl.getAttribute('data-testid') ||
+        mechEl.id ||
+        mechEl.textContent ||
+        'P1';
+      const cleanId = sanitizeContextLabel(rawId).split(' ')[0] || 'P1';
+      const pullSummary = sanitizeContextLabel(mechEl.dataset.pullSummary || '');
+      const isKnee = /^(LKL|LKR|VL|RKL|RKR|LKV|RKV)/i.test(cleanId);
+      const isOn = Boolean(actuated[cleanId]);
+      return {
+        category: 'pedal-lever',
+        title: `${isKnee ? 'KNEE LEVER' : 'FLOOR PEDAL'} · ${cleanId}${
+          pullSummary ? ` · ${pullSummary}` : ''
+        }`,
+        subtitle: isOn ? 'Currently Engaged (ON)' : 'Currently Released (OFF)',
+        mechId: cleanId,
+        pullFormula: pullSummary
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. Copedent Matrix Cell
+    // -------------------------------------------------------------------------
+    const copedentInputEl = el.closest('[data-testid^="copedent-cell-"]') as HTMLElement | null;
+    if (copedentInputEl) {
+      const tid = copedentInputEl.getAttribute('data-testid') || '';
+      const m = tid.match(/copedent-cell-([^-]+)-s(\d+)/);
+      if (m) {
+        const mechId = sanitizeContextLabel(m[1]);
+        const sNum = parseInt(m[2], 10);
+        return {
+          category: 'copedent-cell',
+          title: `COPEDENT PULL · ${mechId} on String S${sNum}`,
+          mechId,
+          stringIdx: sNum - 1,
+          stringNum: sNum
+        };
+      }
+    }
+
+    return null;
+  };
 
   useEffect(() => {
-    const engine = new PgContextMenuEngine(
-      () => activeModeRef.current || 'chords',
-      (actionId, target) => {
-        if (onActionRef.current) {
-          onActionRef.current(actionId, target);
-        }
-      }
-    );
-    engine.mount(menuRef.current);
-    engineRef.current = engine;
-    (window as any).pgContextMenuEngine = engine;
+    const handleContextMenuCapture = (e: MouseEvent) => {
+      // Fix #6: Immediately hide any smart tooltip on right-click capture phase
+      hideSmartTooltipImmediately();
+      const targetEl = e.target as HTMLElement | null;
+      const resolved = resolveContextTarget(targetEl);
+      if (!resolved) return;
 
-    let lastOpenTimestamp = 0;
-
-    const handleContextMenu = (e: MouseEvent) => {
-      // Shift + Right-Click preserves native browser DevTools Inspect Element
-      if (e.shiftKey) return;
-      const schema = engine.resolveContextSchema(e.target as Element | null);
-      if (!schema) return;
       e.preventDefault();
       e.stopPropagation();
-      lastOpenTimestamp = Date.now();
-      engine.renderAndOpen(schema, e.clientX, e.clientY);
+
+      const menuW = 330;
+      const menuH = 440;
+      const clampedX = Math.max(8, Math.min(e.clientX, window.innerWidth - menuW - 8));
+      const clampedY = Math.max(8, Math.min(e.clientY, window.innerHeight - menuH - 8));
+
+      setMenuState({
+        visible: true,
+        x: clampedX,
+        y: clampedY,
+        target: resolved
+      });
     };
 
     const handleTouchStart = (e: TouchEvent) => {
-      if (e.touches && e.touches.length === 2) {
-        const t = e.touches[0];
-        const targetEl = document.elementFromPoint(t.clientX, t.clientY);
-        const schema = engine.resolveContextSchema(targetEl);
-        if (schema) {
-          e.preventDefault();
-          lastOpenTimestamp = Date.now();
-          engine.renderAndOpen(schema, t.clientX, t.clientY);
+      if (e.touches.length !== 1) return;
+      const touch = e.touches[0];
+      const targetEl = e.target as HTMLElement | null;
+      const resolved = resolveContextTarget(targetEl);
+      if (!resolved) return;
+
+      touchStartPosRef.current = { x: touch.clientX, y: touch.clientY };
+      if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+
+      longPressTimerRef.current = window.setTimeout(() => {
+        hideSmartTooltipImmediately();
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+          try {
+            navigator.vibrate(12);
+          } catch {}
+        }
+        const menuW = 330;
+        const menuH = 440;
+        const clampedX = Math.max(8, Math.min(touch.clientX, window.innerWidth - menuW - 8));
+        const clampedY = Math.max(8, Math.min(touch.clientY, window.innerHeight - menuH - 8));
+        setMenuState({
+          visible: true,
+          x: clampedX,
+          y: clampedY,
+          target: resolved
+        });
+      }, 420);
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (!touchStartPosRef.current || e.touches.length !== 1) return;
+      const dx = Math.abs(e.touches[0].clientX - touchStartPosRef.current.x);
+      const dy = Math.abs(e.touches[0].clientY - touchStartPosRef.current.y);
+      if (dx > 10 || dy > 10) {
+        if (longPressTimerRef.current) {
+          window.clearTimeout(longPressTimerRef.current);
+          longPressTimerRef.current = null;
         }
       }
     };
 
-    const handlePointerDown = (e: PointerEvent) => {
-      if (e.button === 2) return;
-      if (
-        menuRef.current &&
-        menuRef.current.classList.contains('is-open') &&
-        !menuRef.current.contains(e.target as Node)
-      ) {
-        engine.close();
+    const handleTouchEnd = () => {
+      if (longPressTimerRef.current) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
       }
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!menuRef.current || !menuRef.current.classList.contains('is-open')) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        engine.close();
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        engine.navigateFocus(1);
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        engine.navigateFocus(-1);
+      if (e.key === 'Escape') closeMenu();
+    };
+
+    const handlePointerDownOutside = (e: MouseEvent) => {
+      if (!menuRef.current) return;
+      if (!menuRef.current.contains(e.target as Node)) {
+        closeMenu();
       }
     };
 
-    const handleScrollOrResize = (e: Event) => {
-      if (Date.now() - lastOpenTimestamp < 250) return;
-      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) return;
-      engine.close();
-    };
-
-    document.addEventListener('contextmenu', handleContextMenu, { capture: true });
-    document.addEventListener('touchstart', handleTouchStart, { passive: false });
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('scroll', handleScrollOrResize, { capture: true, passive: true });
-    window.addEventListener('resize', handleScrollOrResize, { passive: true });
+    window.addEventListener('contextmenu', handleContextMenuCapture, true);
+    window.addEventListener('touchstart', handleTouchStart, { passive: true });
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchend', handleTouchEnd);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('mousedown', handlePointerDownOutside);
+    window.addEventListener('scroll', closeMenu, true);
 
     return () => {
-      document.removeEventListener('contextmenu', handleContextMenu, { capture: true } as any);
-      document.removeEventListener('touchstart', handleTouchStart);
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('scroll', handleScrollOrResize, { capture: true } as any);
-      window.removeEventListener('resize', handleScrollOrResize);
+      window.removeEventListener('contextmenu', handleContextMenuCapture, true);
+      window.removeEventListener('touchstart', handleTouchStart);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', handleTouchEnd);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('mousedown', handlePointerDownOutside);
+      window.removeEventListener('scroll', closeMenu, true);
     };
-  }, []);
+  }, [activeTab, highlightedFret, actuated, keyRoot]);
+
+  if (!menuState.visible || !menuState.target) return null;
+
+  const t = menuState.target;
+  const run = (actionId: string, extra?: any) => {
+    onExecuteAction(actionId, t, extra);
+    closeMenu();
+  };
+
+  let headerAudioButtons: Array<{ id: string; label: string; onClick: () => void }> = [];
+  let segmentedPills: StudioContextPillItem[] = [];
+  let segmentedPills2: StudioContextPillItem[] = [];
+  let verticalActions: StudioContextActionItem[] = [];
+  let horizontalActions: StudioContextActionItem[] = [];
+
+  switch (t.category) {
+    case 'fretboard-cell': {
+      const f = t.fret ?? highlightedFret;
+      const sNum = t.stringNum ?? (t.stringIdx ?? 0) + 1;
+      const pitchClass = t.pitchClass || (t.noteName || 'C').replace(/[0-9]/g, '');
+      headerAudioButtons = [
+        {
+          id: 'audition-pluck-cell',
+          label: '🔊 Pluck',
+          onClick: () => run('pluck_cell')
+        }
+      ];
+      verticalActions = [
+        {
+          id: 'snap_bar_to_fret',
+          icon: '🎯',
+          label: `Move Bar Here (Fret ${f})`,
+          shortcut: 'Click',
+          onSelect: () => run('snap_bar_to_fret')
+        },
+        {
+          id: 'toggle_cell_in_grip',
+          icon: '🔒',
+          label: `Toggle S${sNum} in Active Grip`,
+          onSelect: () => run('toggle_cell_in_grip')
+        },
+        {
+          id: 'set_note_as_key_root',
+          icon: '🎸',
+          label: `Set ${pitchClass} (${t.noteName}) as Tonic / Key Root`,
+          onSelect: () => run('set_note_as_key_root', { pitchClass })
+        },
+        {
+          id: 'set_note_as_implied_bass',
+          icon: '🔊',
+          label: `Set ${t.noteName} (S${sNum}F${f}) as Implied Bass`,
+          onSelect: () => run('set_note_as_implied_bass', { pitchClass })
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'find_chords_with_note',
+          icon: '🔍',
+          label: `Find Chords Containing ${pitchClass} at Fret ${f}`,
+          badge: 'Chords',
+          onSelect: () => run('find_chords_with_note', { pitchClass, fret: f })
+        },
+        {
+          id: 'highlight_scale_from_note',
+          icon: '🎼',
+          label: `Highlight ${pitchClass} Major Scale Across Neck`,
+          badge: 'Scales',
+          onSelect: () => run('highlight_scale_from_note', { pitchClass })
+        },
+        {
+          id: 'send_neck_to_grip_lab',
+          icon: '🧪',
+          label: 'Open Current Neck Grip in Grip Lab',
+          badge: 'Grip Lab',
+          onSelect: () => run('send_neck_to_grip_lab')
+        },
+        {
+          id: 'stamp_neck_to_progression',
+          icon: '➕',
+          label: 'Stamp Current Neck Grip to Progression Lab',
+          badge: 'Prog Lab',
+          onSelect: () => run('stamp_neck_to_progression')
+        },
+        {
+          id: 'stamp_cell_to_tab_beat',
+          icon: '✍️',
+          label: `Stamp S${sNum}:F${f} to Active Tab Beat`,
+          badge: 'Tab Writer',
+          onSelect: () => run('stamp_cell_to_tab_beat')
+        }
+      ];
+      break;
+    }
+
+    case 'fretboard-fret-header': {
+      const f = t.fret ?? highlightedFret;
+      headerAudioButtons = [
+        {
+          id: 'audition-strum-fret',
+          label: '🔊 Strum Fret',
+          onClick: () => run('strum_fret')
+        }
+      ];
+      verticalActions = [
+        {
+          id: 'snap_bar_to_fret',
+          icon: '🎯',
+          label: `Move Bar to Fret ${f}`,
+          onSelect: () => run('snap_bar_to_fret')
+        },
+        {
+          id: 'release_all_pedals_at_fret',
+          icon: '🔓',
+          label: `Snap Bar to Fret ${f} (Open / Pedals Up)`,
+          onSelect: () => run('release_all_pedals_at_fret')
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'send_neck_to_grip_lab',
+          icon: '🧪',
+          label: `Analyze Fret ${f} Voicing in Grip Lab`,
+          badge: 'Grip Lab',
+          onSelect: () => run('send_neck_to_grip_lab')
+        },
+        {
+          id: 'stamp_neck_to_progression',
+          icon: '➕',
+          label: `Add Fret ${f} Grip to Progression Lab`,
+          badge: 'Prog Lab',
+          onSelect: () => run('stamp_neck_to_progression')
+        },
+        {
+          id: 'stamp_fret_grip_to_tab',
+          icon: '✍️',
+          label: `Stamp Fret ${f} Grip to Tab Writer`,
+          badge: 'Tab Writer',
+          onSelect: () => run('stamp_fret_grip_to_tab')
+        }
+      ];
+      break;
+    }
+
+    case 'pedal-lever': {
+      const mId = sanitizeContextLabel(t.mechId || 'P1');
+      verticalActions = [
+        {
+          id: 'toggle_mech',
+          icon: '⚡',
+          label: `Toggle ${mId} Engagement`,
+          onSelect: () => run('toggle_mech')
+        },
+        {
+          id: 'solo_mech',
+          icon: '🎯',
+          label: `Solo ${mId} (Release Other Pedals/Levers)`,
+          onSelect: () => run('solo_mech')
+        },
+        {
+          id: 'release_all_mechs',
+          icon: '🔓',
+          label: 'Release All Pedals & Levers (Open Neck)',
+          onSelect: () => run('release_all_mechs')
+        },
+        {
+          id: 'open_copedent_for_mech',
+          icon: '🔧',
+          label: `Edit ${mId} Pulls in Copedent Designer...`,
+          onSelect: () => run('open_copedent_for_mech')
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'filter_chords_by_mech',
+          icon: '🔍',
+          label: `Filter Chords Using ${mId}`,
+          badge: 'Chords',
+          onSelect: () => run('filter_chords_by_mech')
+        },
+        {
+          id: 'send_mech_voicing_to_grip_lab',
+          icon: '🧪',
+          label: `Inspect Current ${mId} Voicing in Grip Lab`,
+          badge: 'Grip Lab',
+          onSelect: () => run('send_mech_voicing_to_grip_lab')
+        },
+        {
+          id: 'launch_trainer_for_mech',
+          icon: '🏋️',
+          label: `Launch "${mId} Mastery" Quiz in Trainer`,
+          badge: 'Trainer',
+          onSelect: () => run('launch_trainer_for_mech')
+        }
+      ];
+      break;
+    }
+
+    case 'scale-quick-pill': {
+      const sLabel = t.scaleLabel || 'Major';
+      headerAudioButtons = [
+        {
+          id: 'play-scale-run',
+          label: '▶ Play Scale',
+          onClick: () => run('play_scale_run')
+        }
+      ];
+      segmentedPills = ['Full Neck', '3-Fret Pocket', 'Pedals Only'].map(mode => ({
+        id: `scale-box-${mode}`,
+        label: mode,
+        onSelect: () => run('set_scale_pocket_mode', { mode })
+      }));
+      verticalActions = [
+        {
+          id: 'lock_scale_overlay',
+          icon: '🎯',
+          label: `Lock ${keyRoot} ${sLabel} Overlay on Main Fingerboard`,
+          onSelect: () => run('lock_scale_overlay')
+        },
+        {
+          id: 'switch_relative_scale',
+          icon: '🔀',
+          label: 'Switch to Relative Major / Minor Equivalent',
+          onSelect: () => run('switch_relative_scale')
+        },
+        {
+          id: 'compare_parallel_mode',
+          icon: '🎹',
+          label: `Compare Parallel Mode (${keyRoot} Major ↔ ${keyRoot} Minor)`,
+          onSelect: () => run('compare_parallel_mode')
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'view_diatonic_chords_for_scale',
+          icon: '🎸',
+          label: `View Diatonic Chords for ${keyRoot} ${sLabel}`,
+          badge: 'Chords',
+          onSelect: () => run('view_diatonic_chords_for_scale')
+        },
+        {
+          id: 'send_scale_run_to_tab',
+          icon: '🎼',
+          label: `Send ${keyRoot} ${sLabel} Scale Run to Tab Writer`,
+          badge: 'Tab Writer',
+          onSelect: () => run('send_scale_run_to_tab')
+        }
+      ];
+      break;
+    }
+
+    case 'scale-degree-card': {
+      const cName = t.chordName || keyRoot;
+      const degNum = t.degreeNum || '1';
+      const roman = t.degreeRoman || degNum;
+      headerAudioButtons = [
+        {
+          id: 'strum-degree-chord',
+          label: '🔊 Strum',
+          onClick: () => run('strum_degree_chord')
+        }
+      ];
+      verticalActions = [
+        {
+          id: 'highlight_degree_chord_tones',
+          icon: '🎯',
+          label: `Highlight ${cName} Chord Tones Across Scale`,
+          onSelect: () => run('highlight_degree_chord_tones')
+        },
+        {
+          id: 'find_closest_degree_grip',
+          icon: '🎸',
+          label: `Find Closest ${cName} Grip to Bar (Fret ${highlightedFret})`,
+          onSelect: () => run('find_closest_degree_grip')
+        },
+        {
+          id: 'preview_pedal_pivot_to_degree',
+          icon: '🔄',
+          label: `Preview Pedal Pivot from I → ${roman}`,
+          onSelect: () => run('preview_pedal_pivot_to_degree')
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'find_grips_in_chords',
+          icon: '🔍',
+          label: `Open All ${cName} Voicings in Chord Explorer`,
+          badge: 'Chords',
+          onSelect: () => run('find_grips_in_chords')
+        },
+        {
+          id: 'open_grip_in_grip_lab',
+          icon: '🧪',
+          label: `Analyze ${cName} in Grip Lab`,
+          badge: 'Grip Lab',
+          onSelect: () => run('open_grip_in_grip_lab')
+        },
+        {
+          id: 'add_to_progression',
+          icon: '➕',
+          label: `Append ${cName} to Progression Lab`,
+          badge: 'Prog Lab',
+          onSelect: () => run('add_to_progression')
+        },
+        {
+          id: 'stamp_grip_to_chart',
+          icon: '📄',
+          label: `Stamp ${degNum} (${cName}) to Chart Writer`,
+          badge: 'Chart Writer',
+          onSelect: () => run('stamp_grip_to_chart')
+        }
+      ];
+      break;
+    }
+
+    case 'griplab-lens': {
+      const cName = t.chordName || `${keyRoot}maj7`;
+      headerAudioButtons = [
+        {
+          id: 'strum-griplab-lens',
+          label: '🔊 Strum',
+          onClick: () => run('griplab_strum_active')
+        },
+        {
+          id: 'arp-griplab-lens',
+          label: '🎶 Arp',
+          onClick: () => run('griplab_arp_active')
+        }
+      ];
+      segmentedPills = ['Exact', 'Rootless', 'Shell', 'Dyad', 'Upper-Struct'].map(lens => ({
+        id: `gl-lens-${lens}`,
+        label: lens,
+        onSelect: () => run('griplab_set_lens_filter', { lens })
+      }));
+      verticalActions = [
+        {
+          id: 'griplab_cycle_inversion',
+          icon: '🔄',
+          label: 'Cycle Enharmonic / Inversion Interpretation',
+          onSelect: () => run('griplab_cycle_inversion')
+        },
+        {
+          id: 'griplab_clear_strings',
+          icon: '🧹',
+          label: 'Clear Picked Strings on Fingerboard',
+          onSelect: () => run('griplab_clear_strings')
+        },
+        {
+          id: 'griplab_lock_strings',
+          icon: '🔒',
+          label: 'Lock Current Strings & Audition Pedal Combinations',
+          onSelect: () => run('griplab_lock_strings')
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'find_grips_in_chords',
+          icon: '🔍',
+          label: `Find All ${cName} Grips Across Neck (Chords)`,
+          badge: 'Chords',
+          onSelect: () => run('find_grips_in_chords')
+        },
+        {
+          id: 'add_to_progression',
+          icon: '➕',
+          label: 'Append Custom Grip to Progression Lab',
+          badge: 'Prog Lab',
+          onSelect: () => run('add_to_progression')
+        },
+        {
+          id: 'stamp_grip_to_chart',
+          icon: '📄',
+          label: 'Stamp Custom Grip to Chart Writer',
+          badge: 'Chart Writer',
+          onSelect: () => run('stamp_grip_to_chart')
+        },
+        {
+          id: 'stamp_grip_to_tab',
+          icon: '✍️',
+          label: 'Stamp Custom Grip to Tab Writer',
+          badge: 'Tab Writer',
+          onSelect: () => run('stamp_grip_to_tab')
+        }
+      ];
+      break;
+    }
+
+    case 'griplab-card': {
+      const cName = t.chordName || 'Cmaj7';
+      const root = t.chordRoot || keyRoot;
+      const gSummary = t.grip
+        ? `Fret ${t.grip.fret} · ${t.grip.mechLabel || 'Open'}`
+        : `Fret ${highlightedFret}`;
+      headerAudioButtons = [
+        {
+          id: 'strum-griplab-card',
+          label: '🔊 Strum',
+          onClick: () => run('strum_grip')
+        }
+      ];
+      verticalActions = [
+        {
+          id: 'griplab_promote_card',
+          icon: '⭐',
+          label: `Promote ${cName} to Primary Lens Title`,
+          onSelect: () => run('griplab_promote_card')
+        },
+        {
+          id: 'griplab_highlight_guide_tones',
+          icon: '🎯',
+          label: `Highlight Root (${root}) & Guide Tones (3rd/7th) Only`,
+          onSelect: () => run('griplab_highlight_guide_tones')
+        },
+        {
+          id: 'griplab_audition_with_bass',
+          icon: '🔊',
+          label: `Audition ${cName} with Implied Acoustic Bass (${root}1)`,
+          onSelect: () => run('griplab_audition_with_bass', { root })
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'find_grips_in_chords',
+          icon: '🔍',
+          label: `Find All ${cName} Grips Across Neck in Chords`,
+          badge: 'Chords',
+          onSelect: () => run('find_grips_in_chords')
+        },
+        {
+          id: 'add_to_progression',
+          icon: '➕',
+          label: `Append ${cName} (${gSummary}) to Progression Lab`,
+          badge: 'Prog Lab',
+          onSelect: () => run('add_to_progression')
+        },
+        {
+          id: 'stamp_grip_to_chart',
+          icon: '📄',
+          label: `Stamp ${cName} to Chart Writer`,
+          badge: 'Chart Writer',
+          onSelect: () => run('stamp_grip_to_chart')
+        },
+        {
+          id: 'stamp_grip_to_tab',
+          icon: '✍️',
+          label: `Stamp ${cName} to Tab Writer`,
+          badge: 'Tab Writer',
+          onSelect: () => run('stamp_grip_to_tab')
+        },
+        {
+          id: 'practice_chord_in_trainer',
+          icon: '🏋️',
+          label: `Practice ${cName} Recognition in Trainer`,
+          badge: 'Trainer',
+          onSelect: () => run('practice_chord_in_trainer')
+        }
+      ];
+      break;
+    }
+
+    case 'griplab-bass': {
+      const bNote = t.noteName || keyRoot;
+      const cName = t.chordName || `${keyRoot}maj7`;
+      headerAudioButtons = [
+        {
+          id: 'pluck-bass-and-grip',
+          label: '🔊 Pluck Bass + Grip',
+          onClick: () => run('griplab_audition_with_bass', { root: bNote })
+        }
+      ];
+      segmentedPills = ['Off', 'C', 'D', 'E', 'F', 'G', 'A', 'B'].map(note => ({
+        id: `bass-pill-${note}`,
+        label: note,
+        active: note === bNote,
+        onSelect: () => run('griplab_set_implied_bass', { note })
+      }));
+      verticalActions = [
+        {
+          id: 'griplab_snap_bass_lowest',
+          icon: '🎯',
+          label: 'Snap Bass Root to Lowest Picked Steel String',
+          onSelect: () => run('griplab_snap_bass_lowest')
+        },
+        {
+          id: 'griplab_cycle_slash_bass',
+          icon: '🔄',
+          label: 'Cycle Slash-Chord Bass Across Scale Degrees (I, IV, V, vi)',
+          onSelect: () => run('griplab_cycle_slash_bass')
+        },
+        {
+          id: 'griplab_disable_implied_bass',
+          icon: '❌',
+          label: 'Disable Implied Bass (Analyze Steel Strings Alone)',
+          onSelect: () => run('griplab_set_implied_bass', { note: 'Off' })
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'add_to_progression',
+          icon: '➕',
+          label: `Send Slash Voicing (${cName}/${bNote}) to Progression Lab`,
+          badge: 'Prog Lab',
+          onSelect: () => run('add_to_progression')
+        }
+      ];
+      break;
+    }
+
+    case 'picking-drill-card': {
+      headerAudioButtons = [
+        {
+          id: 'drill-start-btn',
+          label: '▶ Start',
+          onClick: () => run('picking_drill_start')
+        },
+        {
+          id: 'drill-stop-btn',
+          label: '⏹ Stop',
+          onClick: () => run('picking_drill_stop')
+        }
+      ];
+      segmentedPills = [60, 80, 100, 120, 140].map(bpm => ({
+        id: `drill-bpm-${bpm}`,
+        label: `${bpm} BPM`,
+        onSelect: () => run('picking_set_bpm', { bpm })
+      }));
+      verticalActions = [
+        {
+          id: 'snap_bar_to_fret',
+          icon: '🎯',
+          label: `Snap Bar to Fret ${highlightedFret} for This Drill`,
+          onSelect: () => run('snap_bar_to_fret')
+        },
+        {
+          id: 'picking_shift_strings_up',
+          icon: '🔄',
+          label: 'Shift String Group Up 1 String Set (Toward S1)',
+          onSelect: () => run('picking_shift_strings', { delta: -1 })
+        },
+        {
+          id: 'picking_shift_strings_down',
+          icon: '🔄',
+          label: 'Shift String Group Down 1 String Set (Toward S10)',
+          onSelect: () => run('picking_shift_strings', { delta: 1 })
+        },
+        {
+          id: 'picking_invert_direction',
+          icon: '🔀',
+          label: 'Invert Picking Direction (Forward ↔ Reverse / Inside-Out)',
+          onSelect: () => run('picking_invert_direction')
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'picking_export_to_tab',
+          icon: '✍️',
+          label: 'Export 1-Bar Picking Pattern to Tab Writer',
+          badge: 'Tab Writer',
+          onSelect: () => run('picking_export_to_tab')
+        },
+        {
+          id: 'send_neck_to_grip_lab',
+          icon: '🧪',
+          label: 'Analyze Picked String Set in Grip Lab',
+          badge: 'Grip Lab',
+          onSelect: () => run('send_neck_to_grip_lab')
+        }
+      ];
+      break;
+    }
+
+    case 'picking-bpm-badge': {
+      headerAudioButtons = [
+        {
+          id: 'drill-toggle-click',
+          label: '🔔 Toggle Click',
+          onClick: () => run('picking_drill_start')
+        }
+      ];
+      segmentedPills = [60, 80, 100, 120, 140, 160].map(bpm => ({
+        id: `metronome-bpm-${bpm}`,
+        label: `${bpm}`,
+        onSelect: () => run('picking_set_bpm', { bpm })
+      }));
+      verticalActions = [
+        {
+          id: 'picking_speed_trainer',
+          icon: '📈',
+          label: 'Enable Speed Trainer (+5 BPM Every 4 Bars)',
+          onSelect: () => run('picking_set_bpm', { bpm: 105 })
+        },
+        {
+          id: 'picking_accent_downbeat',
+          icon: '🥁',
+          label: 'Accent Beat 1 Downbeat Only',
+          onSelect: () => run('picking_drill_start')
+        },
+        {
+          id: 'picking_accent_backbeat',
+          icon: '🥁',
+          label: 'Accent Backbeat (Beats 2 & 4)',
+          onSelect: () => run('picking_drill_start')
+        }
+      ];
+      break;
+    }
+
+    case 'picking-timer-badge': {
+      headerAudioButtons = [
+        {
+          id: 'timer-start-pause',
+          label: '▶ Start/Pause',
+          onClick: () => run('picking_timer_toggle')
+        },
+        {
+          id: 'timer-reset',
+          label: '↺ Reset',
+          onClick: () => run('picking_timer_reset')
+        }
+      ];
+      segmentedPills = [
+        { id: 'tm-2m', label: '2m', onSelect: () => run('picking_set_timer', { sec: 120 }) },
+        { id: 'tm-5m', label: '5m', onSelect: () => run('picking_set_timer', { sec: 300 }) },
+        { id: 'tm-10m', label: '10m', onSelect: () => run('picking_set_timer', { sec: 600 }) },
+        { id: 'tm-15m', label: '15m', onSelect: () => run('picking_set_timer', { sec: 900 }) }
+      ];
+      verticalActions = [
+        {
+          id: 'picking_next_step',
+          icon: '⏭',
+          label: 'Skip to Next Workout Step',
+          onSelect: () => run('picking_next_step')
+        },
+        {
+          id: 'picking_reset_workout',
+          icon: '📋',
+          label: 'Reset Full Workout Progress',
+          onSelect: () => run('picking_reset_workout')
+        }
+      ];
+      break;
+    }
+
+    case 'picking-pluck-node': {
+      const stepNum = t.pluckStepNum ?? 1;
+      headerAudioButtons = [
+        {
+          id: 'pluck-drill-node',
+          label: '🔊 Pluck',
+          onClick: () => run('pluck_cell')
+        }
+      ];
+      segmentedPills = [
+        { id: 'fn-T', label: 'T (Thumb)', active: t.pluckFinger === 'T', onSelect: () => run('picking_set_finger', { stepNum, finger: 'T' }) },
+        { id: 'fn-I', label: 'I (Index)', active: t.pluckFinger === 'I', onSelect: () => run('picking_set_finger', { stepNum, finger: 'I' }) },
+        { id: 'fn-M', label: 'M (Middle)', active: t.pluckFinger === 'M', onSelect: () => run('picking_set_finger', { stepNum, finger: 'M' }) }
+      ];
+      verticalActions = [
+        {
+          id: 'picking_change_node_string',
+          icon: '🎯',
+          label: `Change Target String for Step #${stepNum}`,
+          onSelect: () => run('picking_shift_strings', { delta: 1 })
+        },
+        {
+          id: 'picking_toggle_ghost_note',
+          icon: '🔇',
+          label: `Toggle Mute / Ghost Pluck on Step #${stepNum}`,
+          onSelect: () => run('pluck_cell')
+        }
+      ];
+      break;
+    }
+
+    case 'trainer-module-card': {
+      const mTitle = t.moduleTitle || 'Applied Steel Drill';
+      const mId = t.moduleId || 'grip-chord-id';
+      headerAudioButtons = [
+        {
+          id: 'trainer-start-10',
+          label: '▶ Start 10 Qs',
+          onClick: () => run('trainer_start_module', { moduleId: mId, format: 'standard', count: 10 })
+        },
+        {
+          id: 'trainer-start-blitz',
+          label: '⚡ 60s Blitz',
+          onClick: () => run('trainer_start_module', { moduleId: mId, format: 'blitz', count: 60 })
+        }
+      ];
+      segmentedPills = ['Easy (Open)', 'Medium (+Pedals)', 'Advanced (All)'].map(tier => ({
+        id: `tr-diff-${tier}`,
+        label: tier,
+        onSelect: () => run('trainer_set_difficulty', { tier })
+      }));
+      verticalActions = [
+        {
+          id: 'trainer_launch_focused',
+          icon: '🎯',
+          label: `Launch Focused Session (${mTitle} Only)`,
+          onSelect: () => run('trainer_start_module', { moduleId: mId, format: 'standard', count: 10 })
+        },
+        {
+          id: 'trainer_reset_module_stats',
+          icon: '🗑',
+          label: `Reset Proficiency Stats for ${mTitle} Only`,
+          danger: true,
+          onSelect: () => run('trainer_reset_module_stats', { moduleId: mId, moduleTitle: mTitle })
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'trainer_open_study_mode',
+          icon: '📖',
+          label: 'Open Related Workstation Mode to Study This Topic ➔',
+          badge: 'Chords',
+          onSelect: () => run('find_grips_in_chords')
+        }
+      ];
+      break;
+    }
+
+    case 'trainer-active-prompt': {
+      const trainerState = typeof window !== 'undefined' ? (window as any).pgTrainerState : null;
+      const isGraded = Boolean(trainerState?.isQuestionGraded);
+      const revealedName = t.chordName || 'Target Voicing';
+      headerAudioButtons = [
+        {
+          id: 'trainer-replay-prompt',
+          label: '🔊 Replay Prompt',
+          onClick: () => run('trainer_strum_prompt')
+        }
+      ];
+      if (!isGraded) {
+        verticalActions = [
+          {
+            id: 'trainer_strum_prompt',
+            icon: '🔊',
+            label: 'Strum Target Notes Only',
+            onSelect: () => run('trainer_strum_prompt')
+          },
+          {
+            id: 'trainer_hear_slow_arp',
+            icon: '🎶',
+            label: 'Hear Slow Arpeggio (Low → High)',
+            onSelect: () => run('trainer_hear_slow_arp')
+          },
+          {
+            id: 'trainer_reveal_hint',
+            icon: '💡',
+            label: 'Reveal 1-Step Hint (Fret Zone Only)',
+            onSelect: () => run('trainer_reveal_hint')
+          },
+          {
+            id: 'trainer_skip_question',
+            icon: '⏭',
+            label: 'Skip Question',
+            onSelect: () => run('trainer_skip_question')
+          }
+        ];
+        horizontalActions = [
+          {
+            id: 'trainer_locked_spoiler_guard',
+            icon: '🔒',
+            label: 'Answer first to inspect in Grip Lab / Chords',
+            disabled: true,
+            onSelect: () => {}
+          }
+        ];
+      } else {
+        verticalActions = [
+          {
+            id: 'trainer_strum_prompt',
+            icon: '🔊',
+            label: 'Hear Target vs. Your Answer Back-to-Back',
+            onSelect: () => run('trainer_strum_prompt')
+          }
+        ];
+        horizontalActions = [
+          {
+            id: 'open_grip_in_grip_lab',
+            icon: '🧪',
+            label: `Inspect ${revealedName} in Grip Lab`,
+            badge: 'Grip Lab',
+            onSelect: () => run('open_grip_in_grip_lab')
+          },
+          {
+            id: 'find_grips_in_chords',
+            icon: '🔍',
+            label: `View All ${revealedName} Positions in Chords`,
+            badge: 'Chords',
+            onSelect: () => run('find_grips_in_chords')
+          },
+          {
+            id: 'add_to_progression',
+            icon: '➕',
+            label: `Save ${revealedName} to Progression Lab`,
+            badge: 'Prog Lab',
+            onSelect: () => run('add_to_progression')
+          }
+        ];
+      }
+      break;
+    }
+
+    case 'chord-card': {
+      const cName = t.chordName || 'Chord';
+      headerAudioButtons = [
+        {
+          id: 'audition-strum-grip',
+          label: '🔊 Strum',
+          onClick: () => run('strum_grip')
+        },
+        {
+          id: 'audition-arp-grip',
+          label: '🎶 Arp',
+          onClick: () => run('arpeggiate_grip')
+        }
+      ];
+      verticalActions = [
+        {
+          id: 'snap_grip_to_neck',
+          icon: '🎯',
+          label: `Show ${cName} on Fretboard (Fret ${t.fret ?? highlightedFret})`,
+          onSelect: () => run('snap_grip_to_neck')
+        },
+        {
+          id: 'cycle_next_voicing',
+          icon: '🔄',
+          label: 'Audition Next Closest Voicing',
+          onSelect: () => run('cycle_next_voicing')
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'open_grip_in_grip_lab',
+          icon: '🧪',
+          label: `Inspect ${cName} in Grip Lab`,
+          badge: 'Grip Lab',
+          onSelect: () => run('open_grip_in_grip_lab')
+        },
+        {
+          id: 'add_to_progression',
+          icon: '➕',
+          label: `Append ${cName} to Progression Lab`,
+          badge: 'Prog Lab',
+          onSelect: () => run('add_to_progression')
+        },
+        {
+          id: 'stamp_grip_to_chart',
+          icon: '📄',
+          label: `Stamp ${cName} to Chart Writer`,
+          badge: 'Chart Writer',
+          onSelect: () => run('stamp_grip_to_chart')
+        },
+        {
+          id: 'stamp_grip_to_tab',
+          icon: '✍️',
+          label: `Stamp ${cName} to Tab Writer`,
+          badge: 'Tab Writer',
+          onSelect: () => run('stamp_grip_to_tab')
+        },
+        {
+          id: 'practice_chord_in_trainer',
+          icon: '🏋️',
+          label: `Practice ${cName} in Trainer`,
+          badge: 'Trainer',
+          onSelect: () => run('practice_chord_in_trainer')
+        }
+      ];
+      break;
+    }
+
+    case 'progression-slot': {
+      const cName = t.chordName || 'Slot';
+      const slotNum = (t.slotIndex ?? 0) + 1;
+      headerAudioButtons = [
+        {
+          id: 'audition-strum-slot',
+          label: '🔊 Strum Slot',
+          onClick: () => run('strum_grip')
+        },
+        {
+          id: 'audition-arp-slot',
+          label: '🎶 Arp',
+          onClick: () => run('arpeggiate_grip')
+        }
+      ];
+      verticalActions = [
+        {
+          id: 'snap_grip_to_neck',
+          icon: '🎯',
+          label: `Snap Bar & Pedals to Slot #${slotNum} (${cName})`,
+          onSelect: () => run('snap_grip_to_neck')
+        },
+        {
+          id: 'duplicate_progression_slot',
+          icon: '📋',
+          label: `Duplicate Slot #${slotNum} (${cName})`,
+          onSelect: () => run('duplicate_progression_slot')
+        },
+        {
+          id: 'remove_progression_slot',
+          icon: '🗑️',
+          label: `Remove Slot #${slotNum}`,
+          danger: true,
+          onSelect: () => run('remove_progression_slot')
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'open_grip_in_grip_lab',
+          icon: '🧪',
+          label: `Inspect ${cName} Voicing in Grip Lab`,
+          badge: 'Grip Lab',
+          onSelect: () => run('open_grip_in_grip_lab')
+        },
+        {
+          id: 'find_grips_in_chords',
+          icon: '🔍',
+          label: `Find Alternative ${cName} Grips in Chords`,
+          badge: 'Chords',
+          onSelect: () => run('find_grips_in_chords')
+        },
+        {
+          id: 'stamp_grip_to_chart',
+          icon: '📄',
+          label: `Send ${cName} to Chart Writer`,
+          badge: 'Chart Writer',
+          onSelect: () => run('stamp_grip_to_chart')
+        },
+        {
+          id: 'stamp_grip_to_tab',
+          icon: '✍️',
+          label: `Stamp ${cName} to Tab Writer`,
+          badge: 'Tab Writer',
+          onSelect: () => run('stamp_grip_to_tab')
+        }
+      ];
+      break;
+    }
+
+    case 'chart-bar': {
+      const barNum = t.barNumber ?? (t.measureIdx ?? 0) + 1;
+      const cName = t.chordName || 'C';
+      const fretVal = t.grip?.fret ?? t.fret ?? highlightedFret;
+      const pullLabel = sanitizeContextLabel(t.grip?.mechLabel || 'Open') || 'Open';
+      const noteCount =
+        (t.grip as any)?.notes?.length ||
+        (Array.isArray(t.grip?.strings) ? t.grip!.strings.filter(Boolean).length : 4) ||
+        4;
+
+      headerAudioButtons = [
+        {
+          id: 'chart-strum-bar',
+          label: '🔊 Strum Bar',
+          onClick: () => run('chart_strum_bar', { barNumber: barNum })
+        },
+        {
+          id: 'chart-play-from-here',
+          label: '▶ Play From Here',
+          onClick: () => run('chart_play_from_bar', { barNumber: barNum })
+        }
+      ];
+      segmentedPills = ['1 Chord', '➗ Split 2', '➗ Split 4', '♦ Hold', '^ Push', '% Repeat'].map(
+        modeLabel => ({
+          id: `chart-split-${modeLabel}`,
+          label: modeLabel,
+          onSelect: () => run('chart_set_bar_split', { barNumber: barNum, modeLabel })
+        })
+      );
+      verticalActions = [
+        {
+          id: 'chart_stamp_current_grip',
+          icon: '🪄',
+          label: `Stamp Current Neck Grip to Bar #${barNum}`,
+          onSelect: () => run('chart_stamp_current_grip', { barNumber: barNum })
+        },
+        {
+          id: 'chart_cycle_closest_grip',
+          icon: '🔄',
+          label: `Cycle Closest Steel Grip for ${cName} (Fret ${fretVal} · ${pullLabel})`,
+          onSelect: () => run('chart_cycle_closest_grip', { barNumber: barNum })
+        },
+        {
+          id: 'chart_suggest_turnaround',
+          icon: '🔮',
+          label: `Suggest Turnaround / Pivot Cadence Into Bar #${barNum + 1}`,
+          onSelect: () => run('chart_suggest_turnaround', { barNumber: barNum })
+        },
+        {
+          id: 'chart_insert_bar_before',
+          icon: '➕',
+          label: `Insert Empty Bar Before Bar #${barNum}`,
+          onSelect: () => run('chart_insert_bar_before', { barNumber: barNum })
+        },
+        {
+          id: 'chart_duplicate_bar',
+          icon: '📋',
+          label: `Duplicate Bar #${barNum}`,
+          onSelect: () => run('chart_duplicate_bar', { barNumber: barNum })
+        },
+        {
+          id: 'chart_delete_bar',
+          icon: '🗑',
+          label: `Delete Bar #${barNum}`,
+          danger: true,
+          onSelect: () => run('chart_delete_bar', { barNumber: barNum })
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'find_grips_in_chords',
+          icon: '🔍',
+          label: `Find All ${cName} Voicings in Chords`,
+          badge: 'Chords',
+          onSelect: () => run('find_grips_in_chords')
+        },
+        {
+          id: 'open_grip_in_grip_lab',
+          icon: '🧪',
+          label: `Open ${cName} (Fret ${fretVal} · ${pullLabel}) in Grip Lab`,
+          badge: 'Grip Lab',
+          onSelect: () => run('open_grip_in_grip_lab')
+        },
+        {
+          id: 'add_to_progression',
+          icon: '➕',
+          label: `Append ${cName} (${noteCount} notes @ Fret ${fretVal} · ${pullLabel}) to Progression Lab`,
+          badge: 'Prog Lab',
+          onSelect: () => run('add_to_progression')
+        },
+        {
+          id: 'stamp_grip_to_tab',
+          icon: '✍️',
+          label: `Stamp ${cName} Grip to Active Tab Writer Beat`,
+          badge: 'Tab Writer',
+          onSelect: () => run('stamp_grip_to_tab')
+        }
+      ];
+      break;
+    }
+
+    case 'chart-section-row': {
+      const secIdx = t.sectionIdx ?? 0;
+      const secLabel = t.sectionLabel || 'Verse';
+      const bCount = t.barCount ?? 4;
+      headerAudioButtons = [
+        {
+          id: 'chart-play-section',
+          label: '▶ Play Section',
+          onClick: () => run('chart_play_section', { sectionIdx: secIdx })
+        },
+        {
+          id: 'chart-loop-section',
+          label: '🔁 Loop Section',
+          onClick: () => run('chart_play_section', { sectionIdx: secIdx })
+        }
+      ];
+      segmentedPills = ['Intro', 'Verse', 'Chorus', 'Bridge', 'Solo', 'Tag', 'Outro'].map(badge => ({
+        id: `sec-badge-${badge}`,
+        label: badge,
+        onSelect: () => run('chart_rename_section', { sectionIdx: secIdx, badge })
+      }));
+      verticalActions = [
+        {
+          id: 'chart_insert_row_below',
+          icon: '➕',
+          label: 'Insert 4-Bar Phrase Row Below',
+          onSelect: () => run('chart_insert_row_below', { sectionIdx: secIdx })
+        },
+        {
+          id: 'chart_duplicate_section',
+          icon: '📋',
+          label: `Duplicate Entire Section (${secLabel})`,
+          onSelect: () => run('chart_duplicate_section', { sectionIdx: secIdx })
+        },
+        {
+          id: 'chart_autostamp_section_grips',
+          icon: '🪄',
+          label: 'Auto-Stamp Voice-Led Steel Grips Across Section',
+          onSelect: () => run('chart_autostamp_section_grips', { sectionIdx: secIdx })
+        },
+        {
+          id: 'chart_delete_section_row',
+          icon: '🗑',
+          label: 'Delete Section Row',
+          danger: true,
+          onSelect: () => run('chart_delete_section_row', { sectionIdx: secIdx })
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'chart_export_section_to_prog',
+          icon: '➕',
+          label: `Export ${secLabel} (${bCount} Bars) to Progression Lab`,
+          badge: 'Prog Lab',
+          onSelect: () => run('chart_export_section_to_prog', { sectionIdx: secIdx })
+        },
+        {
+          id: 'chart_export_section_to_tab',
+          icon: '✍️',
+          label: `Export ${secLabel} Arrangement to Tab Writer`,
+          badge: 'Tab Writer',
+          onSelect: () => run('chart_export_section_to_tab', { sectionIdx: secIdx })
+        }
+      ];
+      break;
+    }
+
+    case 'tab-cell':
+    case 'tab-beat': {
+      const stepIdx = t.stepIndex ?? 0;
+      const beatNum = t.beatNum ?? stepIdx + 1;
+      const measureNum = t.barNumber ?? 1;
+      const sIdx = t.stringIdx ?? 3;
+      const sNum = t.stringNum ?? sIdx + 1;
+      const availMechs =
+        t.availableMechs && t.availableMechs.length > 0
+          ? t.availableMechs
+          : ['P1', 'P2', 'LKL', 'LKR', 'RKL'];
+
+      headerAudioButtons = [
+        {
+          id: 'tab-play-beat',
+          label: '🔊 Play Beat',
+          onClick: () => run('tab_play_beat', { stepIdx })
+        },
+        {
+          id: 'tab-play-from-here',
+          label: '▶ Play From Here',
+          onClick: () => run('tab_play_from_beat', { stepIdx })
+        }
+      ];
+      segmentedPills = ['Pluck', '/ Slide', '⤻ Bend', '⤺ Rel', '⁀ Tie'].map(artLabel => ({
+        id: `tab-art-${artLabel}`,
+        label: artLabel,
+        onSelect: () => run('tab_set_cell_articulation', { stepIdx, stringIdx: sIdx, artLabel })
+      }));
+      segmentedPills2 = ['Open', ...availMechs].map(pullLabel => ({
+        id: `tab-pull-${pullLabel}`,
+        label: pullLabel,
+        active:
+          pullLabel === 'Open'
+            ? !t.cellMechs || t.cellMechs.length === 0
+            : Boolean(t.cellMechs?.includes(pullLabel)),
+        onSelect: () => run('tab_set_cell_pull', { stepIdx, stringIdx: sIdx, pullLabel })
+      }));
+      verticalActions = [
+        {
+          id: 'tab_morph_beat',
+          icon: '🔄',
+          label: `Morph Beat #${beatNum} (Clone & Toggle Pedals into Beat #${beatNum + 1})`,
+          onSelect: () => run('tab_morph_beat', { stepIdx })
+        },
+        {
+          id: 'tab_stamp_fretboard_grip',
+          icon: '🎸',
+          label: `Stamp Highlighted Fretboard Grip onto Beat #${beatNum}`,
+          onSelect: () => run('tab_stamp_fretboard_grip', { stepIdx })
+        },
+        {
+          id: 'tab_set_duration_eighth',
+          icon: '⏱',
+          label: 'Set Beat Duration: [ 1/4 | 1/8 | 1/16 | • Dot | 3-Trip ]',
+          onSelect: () => run('tab_set_beat_duration', { stepIdx, durLabel: '1/8' })
+        },
+        {
+          id: 'tab_insert_beat_before',
+          icon: '➕',
+          label: `Insert Beat Before Beat #${beatNum}`,
+          onSelect: () => run('tab_insert_beat_before', { stepIdx })
+        },
+        {
+          id: 'tab_duplicate_beat',
+          icon: '📋',
+          label: `Duplicate Beat #${beatNum}`,
+          onSelect: () => run('tab_duplicate_beat', { stepIdx })
+        },
+        {
+          id: 'tab_clear_cell',
+          icon: '⌫',
+          label: `Clear Cell (S${sNum})`,
+          onSelect: () => run('tab_clear_cell', { stepIdx, stringIdx: sIdx })
+        },
+        {
+          id: 'tab_clear_beat_notes',
+          icon: '🗑',
+          label: `Clear All Notes in Beat #${beatNum}`,
+          danger: true,
+          onSelect: () => run('tab_clear_beat_notes', { stepIdx })
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'snap_grip_to_neck',
+          icon: '🎯',
+          label: `Snap Main Fingerboard Bar & Pedals to Beat #${beatNum}`,
+          onSelect: () => run('snap_grip_to_neck')
+        },
+        {
+          id: 'open_grip_in_grip_lab',
+          icon: '🧪',
+          label: `Analyze Beat #${beatNum} Voicing in Grip Lab`,
+          badge: 'Grip Lab',
+          onSelect: () => run('open_grip_in_grip_lab')
+        },
+        {
+          id: 'find_grips_in_chords',
+          icon: '🔍',
+          label: 'Find Matching Voicings in Chord Explorer',
+          badge: 'Chords',
+          onSelect: () => run('find_grips_in_chords')
+        },
+        {
+          id: 'add_to_progression',
+          icon: '➕',
+          label: `Append Beat #${beatNum} Chord to Progression Lab`,
+          badge: 'Prog Lab',
+          onSelect: () => run('add_to_progression')
+        },
+        {
+          id: 'stamp_grip_to_chart',
+          icon: '📄',
+          label: `Stamp Measure #${measureNum} to Chart Writer...`,
+          badge: 'Chart Writer',
+          onSelect: () => run('stamp_grip_to_chart')
+        }
+      ];
+      break;
+    }
+
+    case 'tab-measure': {
+      const measureNum = t.barNumber ?? 1;
+      const measureIdx = t.measureIdx ?? Math.max(0, measureNum - 1);
+      const stepIdx = t.stepIndex ?? 0;
+      headerAudioButtons = [
+        {
+          id: 'tab-play-measure',
+          label: '▶ Play Measure',
+          onClick: () => run('tab_play_from_beat', { stepIdx })
+        },
+        {
+          id: 'tab-loop-measure',
+          label: '🔁 Loop Measure',
+          onClick: () => run('tab_play_from_beat', { stepIdx })
+        }
+      ];
+      verticalActions = [
+        {
+          id: 'tab_nudge_midi_left',
+          icon: '◀',
+          label: 'Shift MIDI Bar 1 Downbeat Left (-1 Beat)',
+          onSelect: () => run('tab_nudge_midi_bar1', { deltaBeats: -1 })
+        },
+        {
+          id: 'tab_nudge_midi_right',
+          icon: '▶',
+          label: 'Shift MIDI Bar 1 Downbeat Right (+1 Beat)',
+          onSelect: () => run('tab_nudge_midi_bar1', { deltaBeats: 1 })
+        },
+        {
+          id: 'tab_set_bar1_downbeat',
+          icon: '🎯',
+          label: `Set Beat 1 of Measure #${measureNum} as Song Downbeat (Bar 1)`,
+          onSelect: () => run('tab_set_bar1_downbeat', { stepIdx })
+        },
+        {
+          id: 'tab_insert_measure_before',
+          icon: '➕',
+          label: `Insert Empty Measure Before Measure #${measureNum}`,
+          onSelect: () => run('tab_insert_measure_before', { measureIdx })
+        },
+        {
+          id: 'tab_duplicate_measure',
+          icon: '📋',
+          label: `Duplicate Measure #${measureNum}`,
+          onSelect: () => run('tab_duplicate_measure', { measureIdx })
+        },
+        {
+          id: 'tab_delete_measure',
+          icon: '🗑',
+          label: `Delete Measure #${measureNum}`,
+          danger: true,
+          onSelect: () => run('tab_delete_measure', { measureIdx })
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'stamp_grip_to_chart',
+          icon: '📄',
+          label: `Stamp Measure #${measureNum} to Chart Writer...`,
+          badge: 'Chart Writer',
+          onSelect: () => run('stamp_grip_to_chart')
+        }
+      ];
+      break;
+    }
+
+    case 'staff-notehead': {
+      const pitchName = t.noteName || 'E4';
+      const sIdx = t.stringIdx ?? 3;
+      const sNum = t.stringNum ?? sIdx + 1;
+      const fretNum = t.fret ?? highlightedFret;
+      const stepIdx = t.stepIndex ?? 0;
+      const midi = t.midi ?? 64;
+      headerAudioButtons = [
+        {
+          id: 'staff-pluck-note',
+          label: '🔊 Pluck Note',
+          onClick: () => run('staff_pluck_note', { stepIdx, stringIdx: sIdx, midi })
+        }
+      ];
+      segmentedPills = ['Auto Spell', 'Force ♯', 'Force ♭', 'V1', 'V2'].map(pillLabel => ({
+        id: `staff-spell-${pillLabel}`,
+        label: pillLabel,
+        onSelect: () => run('staff_set_voice_or_spelling', { stepIdx, stringIdx: sIdx, pillLabel })
+      }));
+      verticalActions = [
+        {
+          id: 'staff_cycle_position',
+          icon: '🔄',
+          label: `Reassign ${pitchName} to Alternative String/Fret Position`,
+          onSelect: () => run('staff_cycle_position', { stepIdx, stringIdx: sIdx })
+        },
+        {
+          id: 'staff_transpose_up_oct',
+          icon: '⬆',
+          label: 'Transpose Note +1 Octave (+12 Semitones)',
+          onSelect: () => run('staff_transpose_octave', { stepIdx, stringIdx: sIdx, deltaSemitones: 12 })
+        },
+        {
+          id: 'staff_transpose_down_oct',
+          icon: '⬇',
+          label: 'Transpose Note -1 Octave (-12 Semitones)',
+          onSelect: () => run('staff_transpose_octave', { stepIdx, stringIdx: sIdx, deltaSemitones: -12 })
+        },
+        {
+          id: 'staff_delete_note',
+          icon: '⌫',
+          label: 'Delete Notehead',
+          danger: true,
+          onSelect: () => run('staff_delete_note', { stepIdx, stringIdx: sIdx })
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'snap_bar_to_fret',
+          icon: '🎯',
+          label: `Highlight ${pitchName} (S${sNum}F${fretNum}) on Main Fingerboard`,
+          onSelect: () => run('snap_bar_to_fret')
+        },
+        {
+          id: 'trainer_sightread_launch',
+          icon: '🏋️',
+          label: 'Practice Staff-to-Tab Sight Reading in Trainer',
+          badge: 'Trainer',
+          onSelect: () =>
+            run('trainer_start_module', {
+              moduleId: 'staff-sightread',
+              format: 'standard',
+              count: 10
+            })
+        }
+      ];
+      break;
+    }
+
+    case 'copedent-cell': {
+      const mId = sanitizeContextLabel(t.mechId || 'P1');
+      const sNum = t.stringNum ?? (t.stringIdx ?? 0) + 1;
+      segmentedPills = [
+        { id: 'pull-m2', label: '-2', onSelect: () => run('set_copedent_pull', -2) },
+        { id: 'pull-m1', label: '-1', onSelect: () => run('set_copedent_pull', -1) },
+        { id: 'pull-0', label: '0 (Clear)', onSelect: () => run('set_copedent_pull', 0) },
+        { id: 'pull-p1', label: '+1', onSelect: () => run('set_copedent_pull', 1) },
+        { id: 'pull-p2', label: '+2', onSelect: () => run('set_copedent_pull', 2) }
+      ];
+      verticalActions = [
+        {
+          id: 'clear_copedent_cell',
+          icon: '🧹',
+          label: `Clear ${mId} Pull on String S${sNum}`,
+          onSelect: () => run('set_copedent_pull', 0)
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'filter_chords_by_mech',
+          icon: '🔍',
+          label: `Test ${mId} Chords in Chord Explorer`,
+          badge: 'Chords',
+          onSelect: () => run('filter_chords_by_mech')
+        }
+      ];
+      break;
+    }
+
+    default:
+      break;
+  }
 
   return (
     <div
       id="pgContextMenu"
       ref={menuRef}
-      data-testid="pg-context-menu"
       role="menu"
-      aria-hidden="true"
-    />
+      aria-label="Pedalgogue Studio Context Menu"
+      data-testid="pg-studio-context-menu"
+      style={{
+        position: 'fixed',
+        left: `${menuState.x}px`,
+        top: `${menuState.y}px`,
+        zIndex: 99999
+      }}
+      className="w-[324px] max-w-[94vw] rounded-xl bg-slate-950/95 backdrop-blur-md border border-slate-700/90 shadow-[0_18px_50px_rgba(0,0,0,0.85)] text-slate-100 font-sans text-xs overflow-hidden select-none"
+      onContextMenu={e => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
+      {/* ZONE 1: Object Identity & Instant Audio Audition Header */}
+      <div className="px-3 py-2.5 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div
+            data-testid="pg-context-menu-title"
+            className="font-mono font-extrabold text-[11px] text-amber-400 tracking-wide truncate"
+          >
+            {t.title}
+          </div>
+          {t.subtitle && (
+            <div className="text-[10px] text-slate-400 font-mono truncate mt-0.5">
+              {t.subtitle}
+            </div>
+          )}
+        </div>
+        {headerAudioButtons.length > 0 && (
+          <div className="flex items-center gap-1 shrink-0">
+            {headerAudioButtons.map(btn => (
+              <button
+                key={btn.id}
+                type="button"
+                data-testid={btn.id}
+                onClick={btn.onClick}
+                className="px-2 py-1 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/50 text-emerald-300 font-mono font-bold text-[10px] cursor-pointer transition-colors"
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* ZONE 2: Segmented Inline Quick-Edit Pills (Row 1) */}
+      {segmentedPills.length > 0 && (
+        <div className="px-2.5 py-2 bg-slate-950 border-b border-slate-800/80 flex items-center gap-1 flex-wrap">
+          {segmentedPills.map(pill => (
+            <button
+              key={pill.id}
+              type="button"
+              data-testid={`pg-ctx-pill-${pill.id}`}
+              onClick={pill.onSelect}
+              className={`flex-1 min-w-[38px] px-1.5 py-1 rounded text-[10px] font-mono font-bold border transition-colors cursor-pointer ${
+                pill.active
+                  ? 'bg-amber-500 text-slate-950 border-amber-400'
+                  : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
+              }`}
+            >
+              {pill.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* ZONE 2B: Segmented Inline Quick-Edit Pills (Row 2 — e.g. Copedent Pulls on Tab String) */}
+      {segmentedPills2.length > 0 && (
+        <div className="px-2.5 py-1.5 bg-slate-950 border-b border-slate-800/80 flex items-center gap-1 flex-wrap">
+          {segmentedPills2.map(pill => (
+            <button
+              key={pill.id}
+              type="button"
+              data-testid={`pg-ctx-pill2-${pill.id}`}
+              onClick={pill.onSelect}
+              className={`flex-1 min-w-[36px] px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border transition-colors cursor-pointer ${
+                pill.active
+                  ? 'bg-sky-500 text-slate-950 border-sky-400'
+                  : 'bg-slate-900 hover:bg-slate-800 text-sky-200 border-slate-700'
+              }`}
+            >
+              {pill.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* ZONE 3: Vertical Actions (In This Mode) */}
+      {verticalActions.length > 0 && (
+        <div className="py-1.5 px-1.5 border-b border-slate-800/80">
+          <div className="px-2 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider text-slate-400">
+            In This Mode
+          </div>
+          {verticalActions.map(item => (
+            <button
+              key={item.id}
+              type="button"
+              role="menuitem"
+              disabled={item.disabled}
+              data-testid={`pg-ctx-action-${item.id}`}
+              onClick={item.onSelect}
+              className={`w-full px-2 py-1.5 rounded-lg flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                item.danger
+                  ? 'text-rose-300 hover:bg-rose-500/20'
+                  : 'text-slate-100 hover:bg-slate-800/90'
+              } ${item.disabled ? 'opacity-40 pointer-events-none' : ''}`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <span className="w-4 text-center shrink-0">{item.icon}</span>
+                <span className="truncate font-medium">{item.label}</span>
+              </span>
+              {item.shortcut && (
+                <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                  {item.shortcut}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* ZONE 4: Horizontal Cross-Mode Transport Actions (Send To Mode ➔) */}
+      {horizontalActions.length > 0 && (
+        <div className="py-1.5 px-1.5 bg-slate-950/80">
+          <div className="px-2 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider text-sky-400">
+            Send To Mode ➔
+          </div>
+          {horizontalActions.map(item => (
+            <button
+              key={item.id}
+              type="button"
+              role="menuitem"
+              disabled={item.disabled}
+              data-testid={`pg-ctx-action-${item.id}`}
+              onClick={item.onSelect}
+              className={`w-full px-2 py-1.5 rounded-lg flex items-center justify-between gap-2 text-left text-slate-100 hover:bg-sky-500/15 hover:text-sky-200 transition-colors cursor-pointer ${
+                item.disabled ? 'opacity-50 pointer-events-none text-amber-300' : ''
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <span className="w-4 text-center shrink-0">{item.icon}</span>
+                <span className="truncate font-medium">{item.label}</span>
+              </span>
+              {item.badge && (
+                <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 font-mono font-bold text-[9px] shrink-0">
+                  {item.badge}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 };

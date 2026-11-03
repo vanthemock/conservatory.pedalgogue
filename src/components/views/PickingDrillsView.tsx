@@ -179,6 +179,132 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
   const ex1 = workoutList[currentIdx] || RH_PRESET_4STR[0];
   const ex2 = multiPerm && currentIdx + 1 < workoutList.length ? workoutList[currentIdx + 1] : null;
 
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    (window as any).pgPickingDrillsActions = {
+      auditionDrill: (patternId?: number, halfSpeed?: boolean) => {
+        const targetEx =
+          patternId !== undefined
+            ? workoutList.find(e => e.exerciseNumber === patternId) || ex1
+            : ex1;
+        const effBpm = halfSpeed ? Math.max(30, Math.round(bpm / 2)) : bpm;
+        onAuditionExercise(targetEx, effBpm, metronomeSubdivision);
+      },
+      setSubdivision: (sub: 'quarter' | 'eighth' | 'triplet') => {
+        setMetronomeSubdivision(sub);
+      },
+      reversePickingRoll: () => {
+        setWorkoutList(prev => {
+          const next = [...prev];
+          const cur = next[currentIdx];
+          if (cur) {
+            next[currentIdx] = {
+              ...cur,
+              permutation: [...cur.permutation].reverse(),
+              fingering: [...cur.fingering].reverse()
+            };
+          }
+          return next;
+        });
+      },
+      rotateFingerAssignment: () => {
+        const order = ['T', 'I', 'M'];
+        setWorkoutList(prev => {
+          const next = [...prev];
+          const cur = next[currentIdx];
+          if (cur) {
+            next[currentIdx] = {
+              ...cur,
+              fingering: cur.fingering.map(f => {
+                const i = order.indexOf(f);
+                return i >= 0 ? order[(i + 1) % order.length] : f;
+              })
+            };
+          }
+          return next;
+        });
+      },
+      togglePracticePlaylist: (patternId?: number) => {
+        const targetEx =
+          patternId !== undefined
+            ? workoutList.find(e => e.exerciseNumber === patternId) || ex1
+            : ex1;
+        setCustomPlaylist(prev => {
+          const idx = prev.findIndex(
+            p =>
+              p.exerciseNumber === targetEx.exerciseNumber &&
+              p.permutation.join(',') === targetEx.permutation.join(',')
+          );
+          if (idx >= 0) return prev.filter((_, i) => i !== idx);
+          return [...prev, targetEx];
+        });
+      },
+      toggleSideBySideComparison: () => {
+        setMultiPerm(prev => !prev);
+      },
+      setPluckNodeFinger: (stepIdx: number, finger: 'T' | 'I' | 'M') => {
+        setWorkoutList(prev => {
+          const next = [...prev];
+          const cur = next[currentIdx];
+          if (cur && stepIdx >= 0 && stepIdx < cur.fingering.length) {
+            const nextF = [...cur.fingering];
+            nextF[stepIdx] = finger;
+            next[currentIdx] = { ...cur, fingering: nextF };
+          }
+          return next;
+        });
+      },
+      nudgePluckNodeString: (stepIdx: number, deltaStr: number) => {
+        const maxS = psg.notes.length;
+        setWorkoutList(prev => {
+          const next = [...prev];
+          const cur = next[currentIdx];
+          if (cur && stepIdx >= 0 && stepIdx < cur.permutation.length) {
+            const nextP = [...cur.permutation];
+            nextP[stepIdx] = Math.max(1, Math.min(maxS, nextP[stepIdx] + deltaStr));
+            next[currentIdx] = { ...cur, permutation: nextP };
+          }
+          return next;
+        });
+      },
+      setBpm: (nextBpm: number) => {
+        setBpm(Math.max(40, Math.min(240, Math.round(nextBpm))));
+      },
+      nudgeBpm: (delta: number) => {
+        setBpm(prev => Math.max(40, Math.min(240, prev + delta)));
+      },
+      startTimerSec: (sec: number) => {
+        setRemainingSec(sec);
+        setIsRunning(true);
+        setIsPaused(false);
+      },
+      stampActiveDrillToTab: (patternId?: number) => {
+        const targetEx =
+          patternId !== undefined
+            ? workoutList.find(e => e.exerciseNumber === patternId) || ex1
+            : ex1;
+        onStampExerciseToTab(targetEx);
+      },
+      stampActiveDrillToChart: (patternId?: number) => {
+        const targetEx =
+          patternId !== undefined
+            ? workoutList.find(e => e.exerciseNumber === patternId) || ex1
+            : ex1;
+        onStampExerciseToChart?.(targetEx);
+      },
+      getState: () => ({
+        ex1,
+        ex2,
+        bpm,
+        metronomeSubdivision,
+        multiPerm,
+        remainingSec,
+        timePerDrillSec,
+        inPlaylist: customPlaylist.some(p => p.exerciseNumber === ex1.exerciseNumber)
+      })
+    };
+  }, [ex1, ex2, workoutList, currentIdx, bpm, metronomeSubdivision, multiPerm, remainingSec, timePerDrillSec, customPlaylist, psg]);
+
   const renderSvgStaff = (ex: RightHandExercise, compact = false) => {
     const numStrings = psg.notes.length;
     const notesAtFret = psg.getNotesAt(highlightedFret);
@@ -239,7 +365,16 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
           const boxH = compact ? 13 : 16;
 
           return (
-            <React.Fragment key={idx}>
+            <g
+              key={idx}
+              className="drill-pluck-node cursor-pointer"
+              data-testid={`drill-pluck-node-${idx}`}
+              data-drill-pluck-step={idx + 1}
+              data-step-idx={idx}
+              data-string-num={sNum}
+              data-finger={finger || 'T'}
+              data-note-name={noteName}
+            >
               <rect
                 x={x - boxW / 2}
                 y={y - boxH / 2}
@@ -274,7 +409,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                   {finger}
                 </text>
               )}
-            </React.Fragment>
+            </g>
           );
         })}
       </svg>
@@ -411,6 +546,11 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
               return (
                 <div
                   key={`${ex.exerciseNumber}-${ex.permutation.join('-')}`}
+                  data-testid={`picking-gallery-card-${ex.exerciseNumber}`}
+                  data-pattern-id={ex.exerciseNumber}
+                  data-fingering={ex.fingering.join(' · ')}
+                  data-string-group={ex.permutation.map(n => `S${n}`).join('·')}
+                  data-bpm={bpm}
                   onClick={() => {
                     const idx = customPlaylist.findIndex(
                       p => p.exerciseNumber === ex.exerciseNumber && p.permutation.join(',') === ex.permutation.join(',')
@@ -422,7 +562,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                     }
                   }}
                   title={`Permutation #${ex.exerciseNumber} (${ex.fingering.join('·')}) — Click card to toggle in Custom Playlist`}
-                  className={`p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                  className={`drill-gallery-card picking-drill-card p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2 ${
                     isSelected ? 'bg-orange-950/30 border-orange-500 shadow-lg' : 'bg-slate-950 border-slate-800 hover:border-slate-600'
                   }`}
                 >
@@ -604,6 +744,9 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                   <span className="font-semibold text-slate-200">Click BPM:</span>
                 </label>
                 <input
+                  id="drillBpmBadge"
+                  data-testid="picking-bpm-input"
+                  data-drill-bpm={bpm}
                   type="number"
                   min="40"
                   max="240"
@@ -644,8 +787,12 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
 
               <div className="flex items-center gap-2 flex-wrap font-mono">
                 <span
-                  className="px-2.5 py-1 rounded-sm bg-slate-900 border border-slate-700 text-sm font-mono font-extrabold text-amber-300"
-                  title="Remaining time on the current picking permutation drill"
+                  id="drillTimerBadge"
+                  data-testid="picking-timer-badge"
+                  data-drill-timer={remainingSec}
+                  data-drill-bpm={bpm}
+                  className="px-2.5 py-1 rounded-sm bg-slate-900 border border-slate-700 text-sm font-mono font-extrabold text-amber-300 cursor-pointer"
+                  title="Remaining time on the current picking permutation drill (Right-click for quick timer & BPM options)"
                 >
                   {String(Math.floor(remainingSec / 60)).padStart(2, '0')}:{String(remainingSec % 60).padStart(2, '0')}
                 </span>
@@ -737,7 +884,15 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
 
             {/* SVG Staff Mount (Force single-card display on portrait mobile < 640px) */}
             <div className={`grid gap-3 pt-1 ${ex2 ? 'grid-cols-1 md:grid-cols-2 max-w-3xl mx-auto' : 'grid-cols-1 max-w-md mx-auto'}`}>
-              <div className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1.5">
+              <div
+                id="activePickingDrillCard"
+                data-testid="picking-drill-card-1"
+                data-pattern-id={ex1.exerciseNumber}
+                data-fingering={ex1.fingering.join(' · ')}
+                data-string-group={ex1.permutation.map(n => `S${n}`).join('·')}
+                data-bpm={bpm}
+                className="picking-drill-card p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1.5"
+              >
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-orange-300">Permutation #{ex1.exerciseNumber}</span>
                   <span className="font-mono text-[11px] text-slate-300">Strings: {ex1.permutation.map(n => `S${n}`).join(' → ')}</span>
@@ -745,7 +900,14 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                 {renderSvgStaff(ex1, false)}
               </div>
               {ex2 && (
-                <div className="hidden sm:block p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1.5">
+                <div
+                  data-testid="picking-drill-card-2"
+                  data-pattern-id={ex2.exerciseNumber}
+                  data-fingering={ex2.fingering.join(' · ')}
+                  data-string-group={ex2.permutation.map(n => `S${n}`).join('·')}
+                  data-bpm={bpm}
+                  className="picking-drill-card hidden sm:block p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1.5"
+                >
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold text-orange-300">Permutation #{ex2.exerciseNumber}</span>
                     <span className="font-mono text-[11px] text-slate-300">Strings: {ex2.permutation.map(n => `S${n}`).join(' → ')}</span>

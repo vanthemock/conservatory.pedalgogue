@@ -605,6 +605,19 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
     </span>
   );
 
+  // Sync window.pgTrainerState when Ear Training gameplay is active
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (screenState === 'active_gameplay' && activeDrill && currentQ) {
+      (window as any).pgTrainerState = {
+        sessionActive: true,
+        isQuestionGraded: Boolean(isAnswered),
+        currentQuestion: currentQ,
+        difficultyTier: 1
+      };
+    }
+  }, [screenState, activeDrill, currentQ, isAnswered]);
+
   // ============================================================================
   // STATE 2: ACTIVE GAMEPLAY VIEW (Strict State-Machine Isolation)
   // ============================================================================
@@ -615,6 +628,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
 
     return (
       <div
+        id="quizPromptCard"
         data-testid="ear-active-gameplay-arena"
         className="space-y-3 rounded-2xl border border-slate-800 bg-slate-950/95 p-4 shadow-2xl"
       >
@@ -1159,11 +1173,14 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                   key={ch.id}
                   type="button"
                   data-testid={`ear-chapter-btn-${ch.chapterNumber}`}
+                  data-module-id={ch.id}
+                  data-module-title={`Ch ${ch.chapterNumber}: ${ch.title}`}
+                  data-module-accuracy={Math.round((earnedStars / Math.max(1, maxStars)) * 100)}
                   onClick={() => {
                     if (isClassic) setSelectedClassicChapterId(ch.id);
                     else setSelectedEasyChapterId(ch.id);
                   }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left font-mono transition ${
+                  className={`trainer-module-card drill-launch-card flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left font-mono transition ${
                     isSelected
                       ? 'border-emerald-500 bg-emerald-950/30 text-white shadow-md'
                       : unlocked
@@ -1264,7 +1281,10 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                     <div
                       key={drill.id}
                       data-testid={`ear-drill-row-${drill.code}`}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/80 px-3.5 py-2.5 font-mono text-xs hover:border-slate-700"
+                      data-module-id={drill.id}
+                      data-module-title={`${drill.code}: ${drill.title}`}
+                      data-module-accuracy={Math.min(100, stars * 20)}
+                      className="trainer-module-card drill-launch-card flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/80 px-3.5 py-2.5 font-mono text-xs hover:border-slate-700"
                     >
                       <div className="min-w-[180px] flex-1">
                         <span className="mr-2 rounded bg-slate-800 px-1.5 py-0.5 text-[11px] font-black text-emerald-300">
@@ -1329,7 +1349,9 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
           {ARCADE_BLITZ_DRILLS.map(blitz => (
             <div
               key={blitz.id}
-              className="flex flex-col justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 p-3 hover:border-amber-500/50"
+              data-module-id={blitz.id}
+              data-module-title={`${blitz.badge}: ${blitz.title}`}
+              className="trainer-module-card drill-launch-card flex flex-col justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 p-3 hover:border-amber-500/50"
             >
               <div>
                 <div className="flex items-center justify-between text-[10px] font-bold uppercase">

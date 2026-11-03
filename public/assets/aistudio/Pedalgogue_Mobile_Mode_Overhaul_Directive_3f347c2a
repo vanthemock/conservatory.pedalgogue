@@ -1,0 +1,252 @@
+# Pedalgogue (`v2.8.1` → `v2.8.2`) — Right-Click Context Menu Pass 2 Live Evaluation, Bug Fixes & 100% Coverage Completion Directive
+
+**Target Application:** [Pedalgogue](https://pedalgogue.mickholdsworth.com/) (Evaluated Live on **`v2.8.1`**)  
+**Scope:** End-to-End Functional Audit of `#pgContextMenu` across all 10 Regions, Root-Cause Fixes for `undefined` Payloads & Raw DOM IDs, Deep Intra-Modal Action Upgrades, and 100% Elimination of Browser-Menu Fallthroughs  
+
+## 1. Executive Summary of the Live `v2.8.1` Evaluation
+
+### 1.1 What Is Working Well in `v2.8.1`
+The core `#pgContextMenu` engine is live and responsive across Fretboard cells, Fret/String headers, Pedal/Lever buttons, Chord Explorer Root/Quality pills & Grip Cards, Scale 5-Fret Pocket cards & Track steps, Grip Lab matched cards, Progression Lab step cards, Trainer active prompts/wheels, Chart Writer measure bars, and Tab Writer grid cells. Cross-mode stamping (`Stamp to Tab Writer`, `Send to Grip Lab`, `Universal Chart Stamper`) and toast jump links work cleanly where payloads are complete.
+
+### 1.2 The 7 Critical Issues & Coverage Gaps Discovered on `v2.8.1`
+
+| # | Severity | Issue Discovered on Live `v2.8.1` Site | Exact Root Cause | Pass 2 Directive Fix |
+| :--- | :---: | :--- | :--- | :--- |
+| **1** | **CRITICAL BUG** | **Fretboard Cell `Pluck` Toast Says `(undefined)`:** Right-clicking a neck cell (`S1 · FRET 2`) and clicking `Pluck` fires toast: `Plucked S1 @ Fret 2 (undefined)`. | The `Pluck` handler formats `${noteName}` from an unset property (`payload.noteName`) instead of resolving the sounding pitch from the active tuning + engaged pulls (`resolveCellNoteName(s, f)`). | Implement `resolveFretboardCellPayload(cellEl)` so `noteName`, `midiPitch`, and `intervalRole` are always computed deterministically before firing audio and toast text. |
+| **2** | **CRITICAL BUG** | **`Chart Writer` Bar Menu Shows Corrupted ID (`🔍 Find IV4bM24C￼ Voicings`) & Sends `Fret undefined` to Progression Lab:** Right-clicking Bar #1 in `Chart Writer` renders `🔍 Find IV4bM24C￼ Voicings in Chords` (with `U+FFFD` replacement glyph `￼`) and clicking `➕ Append Bar Chord to Progression Lab` outputs `Added C (0 notes @ Fret undefined · undefined)`. | The bar resolver scrapes `barEl.textContent` (which concatenates the bar badge, NNS glyph, and auto-grip icons into a mangled string `IV4bM24C￼`) instead of resolving the bar's NNS chord (`1` in Key of `G` $\rightarrow$ `G Maj`) and synthesizing its best playable voicing when no grip is explicitly stamped yet. | Resolve `Chart Writer` bars via `resolveChartBarMusicalState(barIdx)`: parse the clean NNS token + active Chart Key into `{ chordSymbol: 'G', root: 'G', quality: 'Maj' }` and auto-select the closest playable neck voicing if the bar has no manual grip stamp. |
+| **3** | **UX / NAMING BUG** | **Pedal & Lever Menus Leak Raw DOM IDs (`btn-RKL`, `btn-P5`):** Right-clicking `RKL` renders header `KNEE LEVER · btn-RKL`, `Solo btn-RKL`, and `Filter Chords Using btn-RKL`. | Resolver reads `target.id` (`"btn-RKL"`) verbatim instead of stripping DOM prefixes (`btn-`, `lever-`, `pedal-`). | Sanitize all pedal/lever identifiers through `cleanControlLabel(id)` (`id.replace(/^(btn[-_]?|pedal[-_]?|lever[-_]?)/i, '')`) and append the live pull formula (`RKL · S4 F#→G`). |
+| **4** | **SPOILER BUG** | **Active `Trainer` Question Menu Leaks the Answer:** Right-clicking the prompt or target fret during an active, ungraded quiz lets the user click `Stamp Target Grip to Tab Writer` (which fires toast `Stamped C (2 notes @ Fret 5)`) or `Open Target Harmony in Chord Explorer`, spoiling the quiz answer! | Horizontal routing actions are enabled before `trainerState.isQuestionGraded === true`. | While a question is **ungraded**, lock answer-revealing horizontal routes behind a badge (`🔒 Answer first to inspect in Grip Lab / Chords`) and offer non-spoiling vertical helpers (`🔊 Strum Target Notes Only`, `🎶 Hear Slow Arpeggio`, `💡 Reveal 1-Step Hint`, `⏭ Skip Question`). Once graded, unlock all horizontal routes immediately! |
+| **5** | **SHALLOW VERTICAL ACTIONS** | **`Chart Writer` & `Tab Writer` Menus Repeat Generic Page Buttons Instead of Bar/Beat Editing:** In `v2.8.1`, right-clicking a Chart Bar or Tab Cell populates `IN THIS MODE (VERTICAL)` with `⤢ Toggle Fullscreen Stand Mode (F)` and `🖨️ Open Paginated Score Print Preview` instead of actual bar/beat editing tools! | `Chart Writer` and `Tab Writer` schemas fell back to a shared generic writer template instead of binding measure-level and beat/cell-level editing callbacks. | Replace generic page toggles in `Chart Writer` and `Tab Writer` context menus with **true musical bar/beat editing controls**: inline Rhythm/Articulation pills, per-string Pedal Pull toggles, `🔄 Morph Beat`, `➗ Split Bar / ♦ Diamond Hold`, `🔮 Suggest Cadence`, and `Insert / Duplicate / Clear / Delete Bar or Beat`. |
+| **6** | **TOOLTIP COLLISION** | **Right-Clicking `Implied Bass` Triggers Hover Tooltip Over the Cursor:** Right-clicking `#impliedBassSelect` in `Grip Lab` leaves the hover tooltip floating instead of opening an Implied Bass context menu. | `pointerdown` / `contextmenu` does not force-hide `#pgSmartTooltip` when a `<select>` or wrapper pill is right-clicked. | Call `hideSmartTooltipImmediately()` on the capture phase of every `contextmenu` event and register `#impliedBassSelect` (and its parent wrapper) as a dedicated context-menu target. |
+| **7** | **COVERAGE GAPS** | **6 Element Groups Still Fall Through to the Native Browser Menu on `v2.8.1`:**<br>1. **All of `Picking Drills` (Region 7 — 0% covered!)**<br>2. `Scale Explorer` Quick Scale Type pills (`Major`, `Maj Pent`, etc.) & Scale Degree cards (`1 · I C Maj`)<br>3. `Grip Lab` Active Lens Banner (`Grip Lab · Lens: ...`) & `Implied Bass`<br>4. `Trainer` Hub Module Launch Cards (`Note Radar`, `Grip Chord ID`, etc.)<br>5. `Chart Writer` Section Header rows (`Intro [I]`, `Verse`)<br>6. `Tab Writer` Beat Column Headers (`1/4`, `B1`), Measure Headers (`+B3`), Grand Staff SVG Noteheads, `Morph`, and Articulation pills. | Selector delegation in `resolveContextSchema(target)` misses the specific CSS classes / SVG tags used by these 6 element groups. | Expand `PG_CONTEXT_TARGET_SELECTORS` (detailed in Section 3 below) so **100% of interactive elements across all 10 regions** resolve cleanly and never leak the browser default menu. |
+
+## 2. Surgical Fixes for Bugs #1–#6 (Drop-In Code)
+
+### 2.1 Fix #1, #2 & #3: Clean Label Sanitizer, Deterministic Fretboard Cell Note Resolver & Chart Bar Chord Synthesizer
+
+```javascript
+/**
+ * 1. Strip internal DOM prefixes ("btn-RKL" -> "RKL", "pedal-P5" -> "P5")
+ *    and strip any corrupt Unicode replacement chars (U+FFFD "￼").
+ */
+export function sanitizeContextLabel(rawStr = '') {
+  return String(rawStr)
+    .replace(/^(btn|pedal|lever|pill|tab|card)[-_]+/i, '')
+    .replace(/\uFFFD/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * 2. Resolve Fretboard Cell (string, fret) Note Name & Pitch Deterministically
+ *    Fixes: "Plucked S1 @ Fret 2 (undefined)" toast bug in Region 1.
+ */
+export function resolveFretboardCellPayload(cellEl) {
+  const stringNum = parseInt(cellEl.dataset.string || cellEl.getAttribute('data-s'), 10) || 1;
+  const fretNum = parseInt(cellEl.dataset.fret || cellEl.getAttribute('data-f'), 10) || 0;
+
+  // Read from data attributes first; if absent, compute directly from active tuning + engaged pulls
+  let noteName = cellEl.dataset.noteName || cellEl.dataset.note;
+  let intervalRole = cellEl.dataset.role || cellEl.dataset.interval || '';
+  let midiPitch = parseInt(cellEl.dataset.midi, 10);
+
+  if (!noteName || Number.isNaN(midiPitch)) {
+    const computed = window.computeActiveStringPitchAtFret?.(stringNum, fretNum);
+    if (computed) {
+      noteName = computed.noteNameWithOctave || computed.noteName; // e.g. "E4"
+      midiPitch = computed.midiPitch;
+      intervalRole = intervalRole || computed.intervalRole || '';
+    }
+  }
+
+  // Fallback DOM scrape from badge child if helper isn't bound
+  if (!noteName) {
+    const badgeText = cellEl.querySelector('.fb-note-pill, .note-badge')?.textContent?.trim() || '';
+    noteName = badgeText.split('·')[0]?.trim() || `Str ${stringNum}`;
+  }
+
+  return {
+    stringNum,
+    fretNum,
+    noteName: sanitizeContextLabel(noteName),
+    intervalRole: sanitizeContextLabel(intervalRole),
+    midiPitch: Number.isFinite(midiPitch) ? midiPitch : 60
+  };
+}
+
+/**
+ * 3. Resolve Chart Writer Measure Cell cleanly (NNS Token -> Real Chord Symbol & Playable Grip)
+ *    Fixes: "Find IV4bM24C￼ Voicings in Chords" and "Added C (0 notes @ Fret undefined · undefined)"
+ */
+export function resolveChartMeasurePayload(measureEl) {
+  const barIndex = parseInt(measureEl.dataset.barIndex ?? measureEl.dataset.bar ?? '0', 10);
+  const chartKey = window.getActiveChartKey?.() || 'C';
+
+  // Read ONLY the dedicated NNS degree token or explicit data-nns attribute — NEVER raw measureEl.textContent!
+  const rawNnsToken = measureEl.dataset.nns
+    || measureEl.querySelector('.nns-number, .bar-chord-token, [data-nns-token]')?.textContent
+    || '1';
+  const cleanNns = sanitizeContextLabel(rawNnsToken).replace(/[^0-9b#mMajdimaugsu°+/\-]/gi, '') || '1';
+
+  // Convert NNS (e.g. "1", "4", "57", "6m") in chartKey (e.g. "G") to a real chord ("G", "C", "D7", "Em")
+  const resolvedChord = window.convertNnsToChordSymbol?.(cleanNns, chartKey) || {
+    symbol: chartKey,
+    root: chartKey,
+    quality: 'Maj'
+  };
+
+  // Check if this bar already has a stamped grip; if not, pick the best default playable grip for resolvedChord!
+  let grip = window.getStampedGripForChartBar?.(barIndex);
+  if (!grip || !Array.isArray(grip.notes) || grip.notes.length === 0) {
+    grip = window.findBestPlayableGripForChord?.(resolvedChord.root, resolvedChord.quality, {
+      targetFret: window.getCurrentBarFret?.() || 3
+    }) || {
+      chordSymbol: resolvedChord.symbol,
+      root: resolvedChord.root,
+      quality: resolvedChord.quality,
+      fret: 0,
+      pulls: [],
+      pullLabel: 'Open',
+      notes: window.getOpenTriadNotes?.() || [{ stringNumber: 3, fret: 0 }, { stringNumber: 4, fret: 0 }, { stringNumber: 5, fret: 0 }]
+    };
+  }
+
+  return {
+    barIndex,
+    barNumber: barIndex + 1,
+    nnsToken: cleanNns,
+    chordSymbol: sanitizeContextLabel(resolvedChord.symbol || grip.chordSymbol || chartKey),
+    root: resolvedChord.root || 'C',
+    quality: resolvedChord.quality || 'Maj',
+    fret: Number.isFinite(grip.fret) ? grip.fret : 0,
+    pullLabel: (grip.pulls && grip.pulls.length) ? grip.pulls.join('+') : (grip.pullLabel || 'Open'),
+    notes: grip.notes || []
+  };
+}
+```
+
+### 2.2 Fix #5: True Musical Vertical Actions for `Chart Writer` Bars & `Tab Writer` Beats/Cells
+
+Replace the generic `Stand Mode / Print Preview` filler items inside `Chart Writer` and `Tab Writer` right-click menus with **genuine bar-level and beat-level editing actions**:
+
+#### A. Upgraded `Chart Writer` Measure (`CHART BAR #M`) Context Menu Schema
+* **Header:** `BAR #${barNumber} · NNS: ${nnsToken} (${chordSymbol})` + `[ 🔊 Strum Bar ] [ ▶ Play From Here ]`
+* **Inline Quick-Toggle Strip (Rhythm & Feel):**
+  `[ 1 Chord | ➗ Split 2 | ➗ Split 4 | ♦ Hold | ^ Push | % Repeat ]`
+* **`↕ IN THIS MODE (VERTICAL — BAR EDITING)`:**
+  * `🪄 Stamp Current Neck Grip (${activeNeckLabel}) to Bar #${barNumber}`
+  * `🔄 Cycle Closest Steel Grip for ${chordSymbol} (Fret ${fret} · ${pullLabel})`
+  * `🔮 Suggest Turnaround / Pivot Cadence Into Bar #${barNumber + 1}`
+  * `➕ Insert Empty Bar Before Bar #${barNumber}`
+  * `📋 Duplicate Bar #${barNumber}`
+  * `🗑 Delete Bar #${barNumber}`
+* **`↔ SEND TO MODE (HORIZONTAL)`:**
+  * `🔍 Find All ${chordSymbol} Voicings in Chords` *(cleanly formatted—zero DOM ID garbage!)*
+  * `🧪 Open ${chordSymbol} (Fret ${fret} · ${pullLabel}) in Grip Lab`
+  * `➕ Append ${chordSymbol} (${notes.length} notes @ Fret ${fret} · ${pullLabel}) to Progression Lab`
+  * `✍️ Stamp ${chordSymbol} Grip to Active Tab Writer Beat`
+
+#### B. Upgraded `Tab Writer` Cell & Beat (`TAB BAR #M · BEAT #B · S{S}`) Context Menu Schema
+* **Header:** `BAR #${measureNum} · BEAT #${beatNum} · S${stringNum} (${cellNoteOrEmpty})` + `[ 🔊 Play Beat ] [ ▶ Play From Here ]`
+* **Inline Quick-Toggle Strip 1 (Articulations):**
+  `[ Pluck | / Slide | ⤻ Bend | ⤺ Rel | ⁀ Tie ]`
+* **Inline Quick-Toggle Strip 2 (Pedals/Levers Pulling String `S{S}`):**
+  `[ Open | ${compatiblePullsForStringS.map(p => p.label).join(' | ')} ]`
+* **`↕ IN THIS MODE (VERTICAL — BEAT & CELL EDITING)`:**
+  * `🔄 Morph Beat #${beatNum} (Find Alternate Fret & Pedal Positions for Same Pitches)`
+  * `🎸 Stamp Highlighted Fretboard Grip onto Beat #${beatNum}`
+  * `⏱ Set Beat Duration: [ 1/4 | 1/8 | 1/16 | • Dot | 3-Trip ]`
+  * `➕ Insert Beat Before Beat #${beatNum}` / `📋 Duplicate Beat #${beatNum}`
+  * `⌫ Clear Cell (S${stringNum})` / `🗑 Clear All Notes in Beat #${beatNum}`
+* **`↔ SEND TO MODE (HORIZONTAL)`:**
+  * `🎯 Snap Main Fingerboard Bar & Pedals to Beat #${beatNum}`
+  * `🧪 Analyze Beat #${beatNum} Voicing in Grip Lab`
+  * `🔍 Find Matching Voicings in Chord Explorer`
+  * `➕ Append Beat #${beatNum} Chord to Progression Lab`
+  * `📄 Stamp Measure #${measureNum} to Chart Writer...`
+
+## 3. Closing All 6 Coverage Gaps (100% Elimination of Browser-Menu Fallthroughs)
+
+Add the following **6 missing element resolvers** to `resolveContextSchema(target)` so right-clicking *never* falls through to the browser's default menu in `Picking Drills`, `Scale Explorer`, `Grip Lab`, `Trainer`, `Chart Writer`, or `Tab Writer`:
+
+### Gap 1: Region 7 — `Picking Drills` (Currently 0% Covered $\rightarrow$ 100% Covered)
+Bind `contextmenu` across `.picking-drill-card, #activePickingDrillCard, .drill-pluck-node, .drill-gallery-card, #drillBpmBadge, #drillTimerBadge`:
+1. **Active Permutation Card (`Permutation #K · T · I · M`) & Gallery Pattern Cards:**
+   * **Header:** `PICKING ROLL #${patternId} · ${fingeringString} (${stringGroupLabel})` + `[ ▶ Hear @ ${bpm} BPM ] [ 🔁 Loop ]`
+   * **Inline Strip:** `[ ♩ Quarter | ♪ Eighth | 3-Trip | ♬ 16th ]`
+   * **Vertical (`In This Mode`):**
+     * `🔄 Reverse Roll Direction (${reversedFingering})`
+     * `🖐 Rotate Starting Finger (Cycle T → I → M)`
+     * `➕ Add / Remove Pattern #${patternId} in Workout Playlist`
+     * `🗔 Toggle Dual-Card (2x) Side-by-Side View`
+   * **Horizontal (`Send To Mode`):**
+     * `✍️ Stamp Picking Roll Across Active Grip in Tab Writer (+ Tab)`
+     * `📄 Stamp Roll Tab Snippet to Chart Writer Row (+ Chart)`
+     * `🧪 Load Strings (${stringGroupLabel}) into Grip Lab`
+     * `🧭 Highlight Strings (${stringGroupLabel}) in Scale Explorer`
+2. **Individual Pluck Node (`T`, `I`, or `M` node inside roll diagram):**
+   * **Inline Strip:** `Change Finger: [ Thumb (T) | Index (I) | Middle (M) ]`
+   * **Vertical:** `Move Pluck Up 1 String (S${s-1})` | `Move Pluck Down 1 String (S${s+1})` | `Toggle Accent (>)`
+3. **Metronome BPM & Timer Badges (`Click BPM: 100`, `00:30`):**
+   * **Inline Strip:** `[ -10 BPM | -5 | +5 | +10 BPM ]`
+   * **Vertical:** `Reset Timer (00:30)` | `Half-Time (50%)` | `Double-Time (200%)`
+   * **Horizontal:** `🌐 Sync ${bpm} BPM Globally Across Chart Writer & Tab Writer`
+
+### Gap 2: Region 4 — `Scale Explorer` Quick Scale Pills & Scale Degree Cards
+Bind `contextmenu` across `.scale-quick-pill, [data-scale-type], .scale-degree-card, .diatonic-degree-pill`:
+1. **Scale Type Pill (`Major`, `Maj Pent`, `Min Pent`, `Mixolydian`, `Blues`, `Dorian`):**
+   * **Header:** `SCALE TYPE · ${rootName} ${scaleDisplayName}` + `[ 🔊 Play Scale ]`
+   * **Inline Strip:** `[ 📦 5-Fret Pockets | 🎶 Tracks | 🎹 4-Str | 🗺 Full-Neck ]`
+   * **Vertical:** `Select ${scaleDisplayName}` | `Switch to Relative Minor/Major Scale` | `Filter Neck to Core Skeleton (1·3·5·7)`
+   * **Horizontal:** `🎹 Show Diatonic Chords for ${rootName} ${scaleDisplayName} in Chord Explorer` | `⛓️ Generate Progression in ${rootName} ${scaleDisplayName}` | `✍️ Stamp 1-Octave ${rootName} ${scaleDisplayName} Run to Tab Writer`
+2. **Scale Degree / Harmonized Step Pill (`1 · I C Maj`, `2 · ii Dm`, etc.):**
+   * **Header:** `SCALE DEGREE ${degreeNum} · ${chordSymbol}` + `[ 🔊 Strum Degree ]`
+   * **Vertical:** `Spotlight Degree ${degreeNum} Across All 24 Frets` | `Play Scale Starting from Degree ${degreeNum} (Modal Rotation)`
+   * **Horizontal:** `🎹 Open ${chordSymbol} in Chord Explorer` | `🧪 Inspect ${chordSymbol} in Grip Lab` | `➕ Append ${chordSymbol} to Progression Lab`
+
+### Gap 3: Region 5 — `Grip Lab` Active Lens Banner & `Implied Bass` Control
+Bind `contextmenu` across `#gripLabLensBanner, .griplab-lens-box, #impliedBassSelect, .implied-bass-wrapper`:
+1. **Active Lens Readout Banner (`Grip Lab · Lens: ...`):**
+   * **Header:** `GRIP LAB LENS · ${detectedChordName}` + `[ 🔊 Strum ] [ 🎶 Arpeggio ]`
+   * **Inline Strip:** `[ ◄ Slide -1 Fret | Slide +1 Fret ► ]`
+   * **Vertical:** `📌 Add Current Neck Grip to Grip Queue (+ Queue)` | `✕ Clear All Selected Notes on Neck`
+   * **Horizontal:** `🎹 Find All Neck Voicings for ${detectedChordName} in Chords` | `➕ Append Active Grip to Progression Lab` | `✍️ Stamp Active Grip to Tab Writer` | `📄 Stamp Active Grip to Chart Writer`
+2. **`🎸 Implied Bass` Dropdown / Wrapper:**
+   * **Header:** `IMPLIED BASS · ${currentBass || 'None'}`
+   * **Inline Strip (Quick Root Picker):** `[ Off | C | D | E | F | G | A | B ]`
+   * **Vertical:** `Set Bass to Root of Active Grip` | `Set Bass a Major/Minor 3rd Below Grip (Instant Maj7/m9)` | `Clear Implied Bass`
+   * **Horizontal:** `➕ Send Composite Slash Chord (${compositeChord}) to Progression Lab`
+
+### Gap 4: Region 8 — `Trainer` Hub Module Launch Cards + Spoiler-Safe Active Prompt
+Bind `contextmenu` across `.trainer-module-card, [data-module-id], .drill-launch-card`:
+1. **Module Launch Card (`Note Radar`, `String Target`, `Copedent Pulls`, `Grip Chord ID`, `Chord Input`, `Staff Reading`, `Same-Fret Pivots`):**
+   * **Header:** `TRAINER MODULE · ${moduleTitle} (${lifetimePct}%)` + `[ ▶ Start 10 Qs ] [ ⚡ 60s Blitz ]`
+   * **Inline Strip (Difficulty):** `[ Easy (Open) | Medium (+Pedals) | Advanced (All) ]`
+   * **Vertical:** `Launch Focused Session on ${moduleTitle}` | `🗑 Reset Proficiency Stats for ${moduleTitle} Only`
+   * **Horizontal (`Study Before Quizzing`):** `📖 Open Related Workstation Mode to Study This Topic ➔` (routes `Grip Chord ID` $\rightarrow$ `Grip Lab`, `Same-Fret Pivots` $\rightarrow$ `Reverse Fret Lookup`, `Staff Reading` $\rightarrow$ `Tab Writer`, `Note Radar` $\rightarrow$ `Scale Full-Neck Map`).
+2. **Spoiler-Protection Guard on Active Question Context Menu:**
+   * When `window.pgTrainerState?.isQuestionGraded !== true`, mask the chord/note name in the menu header (`ACTIVE QUIZ TARGET · [Hidden Until Answered]`) and disable/hide horizontal routes until the user answers!
+
+### Gap 5: Region 9 — `Chart Writer` Section Header Rows (`Intro [I]`, `Verse`, `Chorus`)
+Bind `contextmenu` across `.chart-section-row, .chart-section-header, [data-section-idx]`:
+* **Header:** `CHART SECTION · ${sectionLabel} (${barCount} Bars)` + `[ ▶ Play Section ] [ 🔁 Loop Section ]`
+* **Inline Strip (Rename Section):** `[ Intro | Verse | Chorus | Bridge | Solo | Tag | Outro ]`
+* **Vertical:** `➕ Add Bar to Section` | `📋 Duplicate Entire Section Row` | `▲ Move Section Up` / `▼ Move Section Down` | `🔑 Add Key Modulation to Section` | `🗑 Delete Section Row`
+* **Horizontal:** `⛓️ Send Section Chords (${sectionChordsSummary}) to Progression Lab` | `✍️ Compose / Stamp Tab Kickoff for This Section in Tab Writer`
+
+### Gap 6: Region 10 — `Tab Writer` Beat Headers, Measure Barlines, Grand Staff SVG Noteheads & Tool Pills
+Bind `contextmenu` across `.tab-beat-header, [data-beat-idx], .tab-measure-header, [data-measure-idx], svg .staff-notehead, svg [data-note-id]`:
+1. **Beat Column Header (`1/4`, `B1..BN`):**
+   * **Header:** `BEAT #${beatNum} (${durationLabel})` + `[ 🔊 Strum Beat ] [ ▶ Play From Beat #${beatNum} ]`
+   * **Inline Strip (Duration):** `[ 1/1 | 1/2 | 1/4 | 1/8 | 1/16 | 𝄽 Rest ]`
+   * **Vertical:** `🔄 Morph Beat #${beatNum} (Cycle Alternate Fret + Pedal Voicings)` | `➕ Insert Empty Beat Before` | `📋 Duplicate Beat #${beatNum}` | `⌫ Clear Beat Notes` | `🗑 Delete Beat Column`
+   * **Horizontal:** `🧪 Send Beat #${beatNum} Voicing to Grip Lab` | `➕ Append Beat #${beatNum} Chord to Progression Lab` | `📄 Stamp Beat #${beatNum} Grip to Chart Writer`
+2. **Measure Header / Barline (`Measure #M`, `+B3 / +B4`):**
+   * **Header:** `MEASURE #${measureNum} (${timeSig})` + `[ ▶ Play Measure ] [ 🔁 Loop Measure ]`
+   * **Vertical:** `◀ Shift MIDI Bar 1 Downbeat Left` / `Shift Right ▶` | `➕ Insert Empty Measure After` | `📋 Duplicate Measure #${measureNum}` | `🗑 Delete Measure #${measureNum}`
+   * **Horizontal:** `📄 Stamp Measure #${measureNum} (Staff+Tab / Tab Only / Staff Only) to Chart Writer...`
+3. **Grand Staff SVG Notehead (`svg .staff-notehead, svg circle[data-beat]`):**
+   * **Header:** `STAFF NOTE · ${pitchName} (String S${stringNum} · Fret ${fretNum})` + `[ 🔊 Pluck Note ]`
+   * **Inline Strip:** `Spelling: [ ♯ Sharp | ♮ Natural | ♭ Flat ]` · `Voice: [ V1 | V2 | V3 | V4 ]`
+   * **Vertical:** `⇄ Reassign String/Fret Position for ${pitchName}` | `▲ Transpose +1 Octave` / `▼ -1 Octave` | `🗑 Delete Notehead`
+   * **Horizontal:** `🎯 Snap Main Fingerboard to S${stringNum} @ Fret ${fretNum}` | `🎯 Practice Register in Trainer Staff-to-Tab`
