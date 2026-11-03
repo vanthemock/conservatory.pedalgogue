@@ -342,6 +342,17 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
         <div
           key={cardKey}
           data-testid={`grip-lab-match-card-${mIdx}`}
+          data-pg-context-type="griplab-card"
+          data-chord-symbol={m.chord.name}
+          data-chord-root={m.chord.rootName}
+          data-chord-type={m.chord.typeName || m.chord.type || 'M'}
+          data-pg-context-payload={JSON.stringify({
+            chordName: m.chord.name,
+            chordRoot: m.chord.rootName,
+            chordQuality: m.chord.typeName || m.chord.type || 'M',
+            fret: matchCand.fret,
+            grip: matchCand
+          })}
           className="flex flex-col gap-1"
         >
           <VerticalGripSlice

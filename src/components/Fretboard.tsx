@@ -2786,6 +2786,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   return (
                     <th
                       key={s}
+                      data-testid={`fret-string-header-s${s + 1}`}
                       onClick={() => onToggleStringMute(s)}
                       className={`py-1.5 px-0.5 text-center font-mono cursor-pointer border-r border-slate-800/80 tabular-nums bg-slate-900 sticky top-0 z-20 ${
                         isMuted ? 'opacity-35 line-through text-red-400' : isTargetStr ? 'bg-amber-500/20 text-amber-300' : 'text-slate-200'
@@ -2818,6 +2819,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 return (
                   <tr key={f} className={`${rowBorder} ${isHi ? 'fret-col-highlight' : ''}`}>
                     <th
+                      data-testid={`vertical-fret-header-f${f}`}
                       onClick={() => handleSafeFretClick(f)}
                       className={`py-2 px-1 text-center font-mono font-bold cursor-pointer border-r border-slate-800 tabular-nums ${
                         isHi ? 'fret-header-highlight' : 'bg-slate-900 text-slate-300'
@@ -3075,6 +3077,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     } ${!isBlindQuiz ? animClass : ''}`}
                   >
                     <th
+                      data-testid={`fret-string-header-s${s + 1}`}
                       onClick={() => onToggleStringMute(s)}
                       className={`${
                         effectiveSlimNeck ? 'py-0.5' : 'py-1.5'

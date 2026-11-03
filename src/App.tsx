@@ -3248,6 +3248,24 @@ export default function App() {
             return;
           }
 
+          if (actionId === 'toggle_string_mute') {
+            const sIdx = typeof target.stringIdx === 'number' ? target.stringIdx : 0;
+            setMutedStringsMap(prev => {
+              const cur = new Set(prev[currentNeck]);
+              if (cur.has(sIdx)) cur.delete(sIdx);
+              else cur.add(sIdx);
+              return { ...prev, [currentNeck]: cur };
+            });
+            showStudioToast(`Toggled Mute on String S${sIdx + 1}`, { icon: '🔇', durationMs: 1800 });
+            return;
+          }
+
+          if (actionId === 'unmute_all_strings') {
+            setMutedStringsMap(prev => ({ ...prev, [currentNeck]: new Set() }));
+            showStudioToast('Unmuted All Strings', { icon: '🔊', durationMs: 1800 });
+            return;
+          }
+
           if (actionId === 'toggle_cell_in_grip' || actionId === 'toggle_grip_pin') {
             if (typeof target.stringIdx === 'number' && typeof target.fret === 'number') {
               setSelectedGripStrings(prev => {

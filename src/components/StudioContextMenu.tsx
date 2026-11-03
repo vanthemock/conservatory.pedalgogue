@@ -153,7 +153,7 @@ export function resolveFretboardCellPayload(cellEl: HTMLElement | null): {
   }
 
   const testId = cellEl.getAttribute('data-testid') || '';
-  const m = testId.match(/fretboard-cell-s(\d+)-f(\d+)/i);
+  const m = testId.match(/(?:fretboard-cell|fret-cell)-s(\d+)-f(\d+)/i);
 
   const s = Number(
     cellEl.dataset.string ??
@@ -540,6 +540,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
   const menuRef = useRef<HTMLDivElement | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
+  const openedAtRef = useRef<number>(0);
 
   const closeMenu = () => {
     setMenuState(prev => (prev.visible ? { ...prev, visible: false, target: null } : prev));
@@ -547,10 +548,10 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
 
   /**
    * Inspect DOM hierarchy from clicked element to identify a Pedalgogue musical object.
-   * Covers all 10 Context Menu Categories (including all 6 previously missing gaps).
+   * Covers all 10 Context Menu Categories across all workstation views.
    */
   const resolveContextTarget = (el: HTMLElement | null): StudioContextTarget | null => {
-    if (!el) return null;
+    if (!el || typeof el.closest !== 'function') return null;
 
     // Ignore clicks inside the context menu itself
     if (el.closest('#pgContextMenu')) return null;
@@ -807,10 +808,10 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
     }
 
     // -------------------------------------------------------------------------
-    // 5B. Grip Lab Candidate Interpretation Card (.griplab-candidate-card, [data-testid^="grip-lab-card-"])
+    // 5B. Grip Lab Candidate Interpretation Card (.griplab-candidate-card, [data-testid^="grip-lab-card-"], [data-testid^="grip-lab-match-card-"])
     // -------------------------------------------------------------------------
     const gripLabCardEl = el.closest(
-      '.griplab-candidate-card, .interpretation-card, [data-testid^="grip-lab-card-"]'
+      '.griplab-candidate-card, .interpretation-card, [data-testid^="grip-lab-card-"], [data-testid^="grip-lab-match-card-"]'
     ) as HTMLElement | null;
     if (gripLabCardEl) {
       let parsedPayload: any = {};
@@ -860,6 +861,22 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         chordName: detectedName,
         chordRoot: detectedName.match(/^([A-G][#b]?)/)?.[1] || keyRoot,
         fret: highlightedFret
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 4A. Scale Pocket Card ([data-testid^="scale-pocket-card-"])
+    // -------------------------------------------------------------------------
+    const scalePocketEl = el.closest('[data-testid^="scale-pocket-card-"]') as HTMLElement | null;
+    if (scalePocketEl) {
+      const fMatch = (scalePocketEl.getAttribute('data-testid') || '').match(/scale-pocket-card-f(\d+)/i);
+      const centerFret = fMatch ? parseInt(fMatch[1], 10) : highlightedFret;
+      return {
+        category: 'scale-quick-pill',
+        title: `SCALE POCKET · ${keyRoot} (Center Fret ${centerFret})`,
+        subtitle: '5-Fret Stationary Scale Pocket',
+        fret: centerFret,
+        chordRoot: keyRoot
       };
     }
 
@@ -956,20 +973,20 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
     }
 
     // -------------------------------------------------------------------------
-    // Explicit data-pg-context-type attribute (Chord Card, Progression Slot, etc.)
+    // Explicit data-pg-context-type attribute (Chord Card, Progression Slot, Fret Cell, etc.)
     // -------------------------------------------------------------------------
     const explicitEl = el.closest('[data-pg-context-type]') as HTMLElement | null;
     if (explicitEl) {
-      const cat = explicitEl.getAttribute('data-pg-context-type') as ContextTargetCategory;
+      const rawCat = explicitEl.getAttribute('data-pg-context-type') || '';
       const rawPayload = explicitEl.getAttribute('data-pg-context-payload');
-      let parsed: Partial<StudioContextTarget> = {};
+      let parsed: any = {};
       if (rawPayload) {
         try {
           parsed = JSON.parse(rawPayload);
         } catch {}
       }
 
-      if (cat === 'fretboard-cell') {
+      if (rawCat === 'fretboard-cell' || rawCat === 'fret-cell') {
         if (isTrainerUngradedActive) {
           return {
             category: 'trainer-active-prompt',
@@ -993,17 +1010,142 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         };
       }
 
+      if (rawCat === 'grip-card' || rawCat === 'chord-card') {
+        const cName = sanitizeContextLabel(
+          parsed.chordName ||
+            explicitEl.dataset.chordSymbol ||
+            explicitEl.querySelector('[data-testid="grip-card-chord-name"]')?.textContent ||
+            keyRoot
+        );
+        const fretVal = Number(parsed.fret ?? parsed.grip?.fret ?? explicitEl.dataset.fret ?? highlightedFret);
+        const mechLabel = sanitizeContextLabel(
+          parsed.mechLabel || parsed.grip?.mechLabel || explicitEl.dataset.mechLabel || 'Open'
+        );
+        return {
+          category: 'chord-card',
+          title: `CHORD VOICING · ${cName} (Fret ${fretVal} · ${mechLabel})`,
+          subtitle: parsed.grip?.voicingBadgeLabel || undefined,
+          chordName: cName,
+          chordRoot: parsed.chordRoot || cName.match(/^([A-G][#b]?)/)?.[1] || keyRoot,
+          chordQuality: parsed.chordQuality,
+          fret: fretVal,
+          grip: parsed.grip
+        };
+      }
+
+      if (rawCat === 'progression-step' || rawCat === 'progression-slot') {
+        const slotIdx = Number(
+          parsed.slotIndex ?? parsed.stepIndex ?? explicitEl.dataset.slotIndex ?? 0
+        );
+        const cName = sanitizeContextLabel(
+          parsed.chordName ||
+            parsed.label ||
+            explicitEl.dataset.chordName ||
+            explicitEl.querySelector('[data-slot-chord-name]')?.textContent ||
+            keyRoot
+        );
+        const fretVal = Number(parsed.fret ?? parsed.grip?.fret ?? highlightedFret);
+        const mechLabel = sanitizeContextLabel(
+          parsed.mechLabel || parsed.grip?.mechLabel || 'Open'
+        );
+        return {
+          category: 'progression-slot',
+          title: `SLOT #${slotIdx + 1} · ${cName} (Fret ${fretVal} · ${mechLabel})`,
+          slotIndex: slotIdx,
+          stepIndex: slotIdx,
+          chordName: cName,
+          chordRoot:
+            parsed.chordRoot ||
+            parsed.root ||
+            cName.match(/^([A-G][#b]?)/)?.[1] ||
+            keyRoot,
+          chordQuality: parsed.chordQuality || parsed.type,
+          fret: fretVal,
+          grip: parsed.grip
+        };
+      }
+
+      const cat = rawCat as ContextTargetCategory;
       return {
         category: cat,
-        title: sanitizeContextLabel(parsed.title || cat.toUpperCase()),
+        title: sanitizeContextLabel(parsed.title || rawCat.toUpperCase()),
         ...parsed
       };
     }
 
     // -------------------------------------------------------------------------
-    // 1A. Fretboard Cell (data-testid="fretboard-cell-sX-fY")
+    // 6A. Progression Slot Fallback ([data-slot-card], [data-testid^="mobile-timeline-pill-"], [data-testid^="prog-pathway-step-"])
     // -------------------------------------------------------------------------
-    const cellEl = el.closest('[data-testid^="fretboard-cell-s"]') as HTMLElement | null;
+    const progSlotEl = el.closest(
+      '[data-slot-card], [data-testid^="mobile-timeline-pill-"], [data-testid^="prog-pathway-step-"]'
+    ) as HTMLElement | null;
+    if (progSlotEl) {
+      const slotIdx = Number(
+        progSlotEl.dataset.slotIndex ??
+          progSlotEl.getAttribute('data-testid')?.match(/(\d+)$/)?.[1] ??
+          0
+      );
+      const cName = sanitizeContextLabel(
+        progSlotEl.dataset.chordName ||
+          progSlotEl.querySelector('[data-slot-chord-name]')?.textContent ||
+          progSlotEl.textContent ||
+          keyRoot
+      );
+      return {
+        category: 'progression-slot',
+        title: `SLOT #${slotIdx + 1} · ${cName}`,
+        slotIndex: slotIdx,
+        stepIndex: slotIdx,
+        chordName: cName,
+        chordRoot: cName.match(/^([A-G][#b]?)/)?.[1] || keyRoot,
+        fret: highlightedFret
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 3B / 3C. Target Harmony Command Bar Root Note & Quick Chord Quality Pills
+    // -------------------------------------------------------------------------
+    const rootBtnEl = el.closest('[data-testid^="root-note-btn-"]') as HTMLElement | null;
+    if (rootBtnEl) {
+      const rName = sanitizeContextLabel(
+        (rootBtnEl.getAttribute('data-testid') || '').replace(/^root-note-btn-/, '') ||
+          rootBtnEl.textContent ||
+          keyRoot
+      );
+      return {
+        category: 'chord-card',
+        title: `KEY / ROOT PITCH · ${rName}`,
+        subtitle: 'Target Harmony Command Bar',
+        chordName: rName,
+        chordRoot: rName,
+        fret: highlightedFret
+      };
+    }
+
+    const qualBtnEl = el.closest('[data-testid^="quick-quality-btn-"]') as HTMLElement | null;
+    if (qualBtnEl) {
+      const qId = sanitizeContextLabel(
+        (qualBtnEl.getAttribute('data-testid') || '').replace(/^quick-quality-btn-/, '')
+      );
+      const qLabel = sanitizeContextLabel(qualBtnEl.textContent || qId);
+      const cName = `${keyRoot}${qLabel === 'Maj' ? '' : qLabel}`;
+      return {
+        category: 'chord-card',
+        title: `CHORD QUALITY · ${cName}`,
+        subtitle: sanitizeContextLabel(qualBtnEl.getAttribute('data-formula-tooltip') || ''),
+        chordName: cName,
+        chordRoot: keyRoot,
+        chordQuality: qId,
+        fret: highlightedFret
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // 1A. Fretboard Cell (data-testid="fretboard-cell-sX-fY" or "fret-cell-sX-fY" or td.fret-cell)
+    // -------------------------------------------------------------------------
+    const cellEl = el.closest(
+      '[data-testid^="fretboard-cell-s"], [data-testid^="fret-cell-s"], td.fret-cell'
+    ) as HTMLElement | null;
     if (cellEl) {
       if (isTrainerUngradedActive) {
         return {
@@ -1035,7 +1177,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       '[data-testid^="fret-header-"], [data-testid^="vertical-fret-header-"]'
     ) as HTMLElement | null;
     if (fretHeaderEl) {
-      const fMatch = (fretHeaderEl.getAttribute('data-testid') || '').match(/fret-header-(\d+)/);
+      const fMatch = (fretHeaderEl.getAttribute('data-testid') || '').match(/fret-header-f?(\d+)/i);
       if (fMatch) {
         const f = parseInt(fMatch[1], 10);
         return {
@@ -1045,6 +1187,39 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
           fret: f
         };
       }
+    }
+
+    // -------------------------------------------------------------------------
+    // 1C. Fretboard String Header ([data-testid^="fret-string-header-s"], tr[data-testid^="fretboard-row-s"] > th)
+    // -------------------------------------------------------------------------
+    const strHeaderEl = el.closest(
+      '[data-testid^="fret-string-header-s"], tr[data-testid^="fretboard-row-s"] > th'
+    ) as HTMLElement | null;
+    if (strHeaderEl) {
+      const tid =
+        strHeaderEl.getAttribute('data-testid') ||
+        strHeaderEl.closest('tr')?.getAttribute('data-testid') ||
+        '';
+      const sMatch = tid.match(/s(\d+)$/i);
+      const sNum = sMatch ? parseInt(sMatch[1], 10) : 1;
+      const cellAtActiveFret =
+        typeof document !== 'undefined'
+          ? (document.querySelector(
+              `[data-testid="fretboard-cell-s${sNum}-f${highlightedFret}"], [data-testid="fret-cell-s${sNum}-f${highlightedFret}"]`
+            ) as HTMLElement | null)
+          : null;
+      const resolvedCell = resolveFretboardCellPayload(cellAtActiveFret);
+      return {
+        category: 'fretboard-string-header',
+        title: `STRING S${sNum} · ${resolvedCell.noteName}`,
+        subtitle: `Active Bar @ Fret ${highlightedFret}`,
+        stringIdx: sNum - 1,
+        stringNum: sNum,
+        fret: highlightedFret,
+        noteName: resolvedCell.noteName,
+        pitchClass: resolvedCell.pitchClass,
+        midi: resolvedCell.midiPitch
+      };
     }
 
     // -------------------------------------------------------------------------
@@ -1097,14 +1272,50 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       }
     }
 
+    // -------------------------------------------------------------------------
+    // Fallback for VerticalGripSlice (.vertical-steel-slice)
+    // -------------------------------------------------------------------------
+    const sliceEl = el.closest('.vertical-steel-slice') as HTMLElement | null;
+    if (sliceEl) {
+      return {
+        category: activeTab === 'gripanalyzer' ? 'griplab-card' : 'chord-card',
+        title: `STEEL VOICING SLICE · FRET ${highlightedFret}`,
+        chordName: `${keyRoot}`,
+        chordRoot: keyRoot,
+        fret: highlightedFret
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // Fallback for Fretboard Cabinet background/chrome
+    // -------------------------------------------------------------------------
+    const fbCabinetEl = el.closest(
+      '#fretboard-sticky-cabinet, #fretboardTable, #verticalFretboardTable'
+    ) as HTMLElement | null;
+    if (fbCabinetEl) {
+      return {
+        category: 'fretboard-fret-header',
+        title: `FRET ${highlightedFret} · BAR POSITION`,
+        subtitle: 'Current Active Bar Position',
+        fret: highlightedFret
+      };
+    }
+
     return null;
   };
 
   useEffect(() => {
+    const getNormalizedElement = (rawTarget: EventTarget | null): HTMLElement | null => {
+      if (!rawTarget) return null;
+      if (rawTarget instanceof Element) return rawTarget as HTMLElement;
+      if (rawTarget instanceof Node && rawTarget.parentElement) return rawTarget.parentElement;
+      return null;
+    };
+
     const handleContextMenuCapture = (e: MouseEvent) => {
       // Fix #6: Immediately hide any smart tooltip on right-click capture phase
       hideSmartTooltipImmediately();
-      const targetEl = e.target as HTMLElement | null;
+      const targetEl = getNormalizedElement(e.target);
       const resolved = resolveContextTarget(targetEl);
       if (!resolved) return;
 
@@ -1116,6 +1327,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       const clampedX = Math.max(8, Math.min(e.clientX, window.innerWidth - menuW - 8));
       const clampedY = Math.max(8, Math.min(e.clientY, window.innerHeight - menuH - 8));
 
+      openedAtRef.current = Date.now();
       setMenuState({
         visible: true,
         x: clampedX,
@@ -1127,7 +1339,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
     const handleTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) return;
       const touch = e.touches[0];
-      const targetEl = e.target as HTMLElement | null;
+      const targetEl = getNormalizedElement(e.target);
       const resolved = resolveContextTarget(targetEl);
       if (!resolved) return;
 
@@ -1145,6 +1357,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         const menuH = 440;
         const clampedX = Math.max(8, Math.min(touch.clientX, window.innerWidth - menuW - 8));
         const clampedY = Math.max(8, Math.min(touch.clientY, window.innerHeight - menuH - 8));
+        openedAtRef.current = Date.now();
         setMenuState({
           visible: true,
           x: clampedX,
@@ -1178,10 +1391,18 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
     };
 
     const handlePointerDownOutside = (e: MouseEvent) => {
+      // Ignore secondary/right-click mousedown so it never races with contextmenu
+      if (e.button === 2 || (e.button === 0 && e.ctrlKey)) return;
       if (!menuRef.current) return;
       if (!menuRef.current.contains(e.target as Node)) {
         closeMenu();
       }
+    };
+
+    const handleScroll = (e: Event) => {
+      if (Date.now() - openedAtRef.current < 180) return;
+      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) return;
+      closeMenu();
     };
 
     window.addEventListener('contextmenu', handleContextMenuCapture, true);
@@ -1190,7 +1411,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
     window.addEventListener('touchend', handleTouchEnd);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('mousedown', handlePointerDownOutside);
-    window.addEventListener('scroll', closeMenu, true);
+    window.addEventListener('scroll', handleScroll, true);
 
     return () => {
       window.removeEventListener('contextmenu', handleContextMenuCapture, true);
@@ -1199,7 +1420,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       window.removeEventListener('touchend', handleTouchEnd);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('mousedown', handlePointerDownOutside);
-      window.removeEventListener('scroll', closeMenu, true);
+      window.removeEventListener('scroll', handleScroll, true);
     };
   }, [activeTab, highlightedFret, actuated, keyRoot]);
 
@@ -1291,6 +1512,56 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
           label: `Stamp S${sNum}:F${f} to Active Tab Beat`,
           badge: 'Tab Writer',
           onSelect: () => run('stamp_cell_to_tab_beat')
+        }
+      ];
+      break;
+    }
+
+    case 'fretboard-string-header': {
+      const f = t.fret ?? highlightedFret;
+      const sNum = t.stringNum ?? (t.stringIdx ?? 0) + 1;
+      headerAudioButtons = [
+        {
+          id: 'audition-pluck-string',
+          label: '🔊 Pluck String',
+          onClick: () => run('pluck_cell')
+        }
+      ];
+      verticalActions = [
+        {
+          id: 'toggle_string_mute',
+          icon: '🔇',
+          label: `Toggle Mute / Unmute String S${sNum}`,
+          shortcut: 'Click',
+          onSelect: () => run('toggle_string_mute')
+        },
+        {
+          id: 'unmute_all_strings',
+          icon: '🔊',
+          label: 'Unmute All Strings on Neck',
+          onSelect: () => run('unmute_all_strings')
+        },
+        {
+          id: 'open_copedent_modal',
+          icon: '🔧',
+          label: `Edit String S${sNum} Tuning & Pulls in Copedent...`,
+          onSelect: () => run('open_copedent_modal')
+        }
+      ];
+      horizontalActions = [
+        {
+          id: 'stamp_cell_to_tab_beat',
+          icon: '✍️',
+          label: `Stamp S${sNum}:F${f} to Active Tab Beat`,
+          badge: 'Tab Writer',
+          onSelect: () => run('stamp_cell_to_tab_beat')
+        },
+        {
+          id: 'send_neck_to_grip_lab',
+          icon: '🧪',
+          label: 'Open Current Neck Grip in Grip Lab',
+          badge: 'Grip Lab',
+          onSelect: () => run('send_neck_to_grip_lab')
         }
       ];
       break;
@@ -2610,12 +2881,13 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       aria-label="Pedalgogue Studio Context Menu"
       data-testid="pg-studio-context-menu"
       style={{
+        display: 'block',
         position: 'fixed',
         left: `${menuState.x}px`,
         top: `${menuState.y}px`,
         zIndex: 99999
       }}
-      className="w-[324px] max-w-[94vw] rounded-xl bg-slate-950/95 backdrop-blur-md border border-slate-700/90 shadow-[0_18px_50px_rgba(0,0,0,0.85)] text-slate-100 font-sans text-xs overflow-hidden select-none"
+      className="is-open w-[324px] max-w-[94vw] rounded-xl bg-slate-950/95 backdrop-blur-md border border-slate-700/90 shadow-[0_18px_50px_rgba(0,0,0,0.85)] text-slate-100 font-sans text-xs overflow-hidden select-none"
       onContextMenu={e => {
         e.preventDefault();
         e.stopPropagation();

@@ -1788,9 +1788,9 @@ body.is-stand-fullscreen #lapSteelSlantStrip {
    ========================================================================== */
 #pgContextMenu {
   position: fixed;
-  z-index: 9999;
+  z-index: 99999;
   min-width: 256px;
-  max-width: 316px;
+  max-width: 332px;
   background: rgba(11, 16, 29, 0.98);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
@@ -1801,7 +1801,8 @@ body.is-stand-fullscreen #lapSteelSlantStrip {
   color: #f8fafc;
   font-size: 0.79rem;
   user-select: none;
-  display: none;
+  display: block;
+  animation: pgCtxPop 95ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 #pgContextMenu.is-open {
