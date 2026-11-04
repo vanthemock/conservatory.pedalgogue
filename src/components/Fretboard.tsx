@@ -41,6 +41,19 @@ import {
   buildCopedentMechanicalRack,
   resolveRackMechanismToggleKey
 } from '../utils/copedentRackEngine';
+import {
+  FretboardCameraState,
+  ViewportDimensions,
+  clampCameraPan,
+  clampCameraScale,
+  clampValue,
+  computeFocalPointZoom,
+  computePinchZoomPan,
+  computeStickyColumnCounterOffset,
+  computeWheelTargetScale,
+  interpolateCameraState,
+  resolveFretboardZoomTier
+} from '../utils/fretboardCameraEngine';
 
 interface FretboardProps {
   currentNeck: NeckType;
@@ -221,111 +234,391 @@ export const Fretboard: React.FC<FretboardProps> = ({
   });
 
   const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const zoomCanvasRef = React.useRef<HTMLDivElement | null>(null);
   const pointerStartRef = React.useRef<{ x: number; y: number } | null>(null);
   const touchSlopExceededRef = React.useRef<boolean>(false);
   const pocketSwipeStartRef = React.useRef<{ x: number; startFret: number } | null>(null);
   const fretboardTableRef = React.useRef<HTMLTableElement | null>(null);
-  const [fbZoom, setFbZoom] = React.useState<{ x: number; y: number; tier: 1 | 2 | 3 }>({
+
+  const [fbZoom, setFbZoom] = React.useState<{
+    x: number;
+    y: number;
+    tier: 1 | 2 | 3;
+    panX: number;
+    panY: number;
+    isPanned: boolean;
+  }>({
     x: 1,
     y: 1,
-    tier: 1
+    tier: 1,
+    panX: 0,
+    panY: 0,
+    isPanned: false
   });
-  const fbZoomRef = React.useRef<{ x: number; y: number }>({ x: 1, y: 1 });
-  const resetFretboardZoom = React.useCallback(() => {
-    fbZoomRef.current = { x: 1, y: 1 };
-    setFbZoom({ x: 1, y: 1, tier: 1 });
+  const [isHoveringFretboard, setIsHoveringFretboard] = React.useState<boolean>(false);
+  const [isDraggingPan, setIsDraggingPan] = React.useState<boolean>(false);
+
+  const currentCameraRef = React.useRef<FretboardCameraState>({ scale: 1, panX: 0, panY: 0 });
+  const targetCameraRef = React.useRef<FretboardCameraState>({ scale: 1, panX: 0, panY: 0 });
+  const focalAnchorRef = React.useRef<{
+    focalX: number;
+    focalY: number;
+    worldX: number;
+    worldY: number;
+  } | null>(null);
+  const lastMouseFocalRef = React.useRef<{ focalX: number; focalY: number } | null>(null);
+  const rafIdRef = React.useRef<number | null>(null);
+  const lastReportedZoomRef = React.useRef<{ pct: number; tier: 1 | 2 | 3; isPanned: boolean }>({
+    pct: 100,
+    tier: 1,
+    isPanned: false
+  });
+
+  const getViewportDims = React.useCallback((): ViewportDimensions => {
     const container = scrollContainerRef.current;
+    const tableEl = fretboardTableRef.current;
+    const canvasEl = zoomCanvasRef.current;
+    const vw = container?.clientWidth || 1000;
+    const vh = container?.clientHeight || 260;
+    const cw = Math.max(vw, tableEl?.offsetWidth || canvasEl?.offsetWidth || vw);
+    const ch = Math.max(vh, tableEl?.offsetHeight || canvasEl?.offsetHeight || vh);
+    return {
+      viewportWidth: vw,
+      viewportHeight: vh,
+      contentWidth: cw,
+      contentHeight: ch
+    };
+  }, []);
+
+  const applyCameraStateToDom = React.useCallback((state: FretboardCameraState) => {
+    const container = scrollContainerRef.current;
+    const canvas = zoomCanvasRef.current;
+    const stickyOffsetX = computeStickyColumnCounterOffset(state.panX, state.scale);
+    const stickyOffsetY = computeStickyColumnCounterOffset(state.panY, state.scale);
+
+    if (canvas) {
+      canvas.style.transform = `translate3d(${state.panX.toFixed(2)}px, ${state.panY.toFixed(2)}px, 0) scale(${state.scale.toFixed(4)})`;
+    }
     if (container) {
-      container.style.setProperty('--fb-zoom-x', '1.000');
-      container.style.setProperty('--fb-zoom-y', '1.000');
+      container.style.setProperty('--fb-zoom-x', state.scale.toFixed(3));
+      container.style.setProperty('--fb-zoom-y', state.scale.toFixed(3));
+      container.style.setProperty('--fb-sticky-offset-x', `${stickyOffsetX.toFixed(2)}px`);
+      container.style.setProperty('--fb-sticky-offset-y', `${stickyOffsetY.toFixed(2)}px`);
+      container.setAttribute('data-zoom-scale', state.scale.toFixed(3));
+      container.setAttribute('data-pan-x', state.panX.toFixed(1));
+      container.setAttribute('data-pan-y', state.panY.toFixed(1));
+    }
+
+    const pct = Math.round(state.scale * 100);
+    const tier = resolveFretboardZoomTier(state.scale);
+    const isPanned = Math.abs(state.panX) > 2 || Math.abs(state.panY) > 2;
+    const prev = lastReportedZoomRef.current;
+    if (prev.pct !== pct || prev.tier !== tier || prev.isPanned !== isPanned) {
+      lastReportedZoomRef.current = { pct, tier, isPanned };
+      setFbZoom({
+        x: state.scale,
+        y: state.scale,
+        tier,
+        panX: state.panX,
+        panY: state.panY,
+        isPanned
+      });
     }
   }, []);
+
+  const startCameraAnimation = React.useCallback(
+    (alphaOverride?: number) => {
+      if (rafIdRef.current !== null) return;
+
+      const step = () => {
+        const dims = getViewportDims();
+        const alpha = alphaOverride ?? 0.24;
+        const { state: nextState, settled } = interpolateCameraState(
+          currentCameraRef.current,
+          targetCameraRef.current,
+          alpha,
+          dims,
+          focalAnchorRef.current
+        );
+        currentCameraRef.current = nextState;
+        applyCameraStateToDom(nextState);
+
+        if (settled) {
+          focalAnchorRef.current = null;
+          rafIdRef.current = null;
+          setFbZoom({
+            x: nextState.scale,
+            y: nextState.scale,
+            tier: resolveFretboardZoomTier(nextState.scale),
+            panX: nextState.panX,
+            panY: nextState.panY,
+            isPanned: Math.abs(nextState.panX) > 2 || Math.abs(nextState.panY) > 2
+          });
+        } else {
+          rafIdRef.current = requestAnimationFrame(step);
+        }
+      };
+
+      rafIdRef.current = requestAnimationFrame(step);
+    },
+    [applyCameraStateToDom, getViewportDims]
+  );
+
+  const resetFretboardZoom = React.useCallback(() => {
+    focalAnchorRef.current = null;
+    targetCameraRef.current = { scale: 1, panX: 0, panY: 0 };
+    startCameraAnimation();
+  }, [startCameraAnimation]);
+
+  const stepFretboardZoom = React.useCallback(
+    (direction: 'in' | 'out') => {
+      const dims = getViewportDims();
+      const focalX = lastMouseFocalRef.current?.focalX ?? dims.viewportWidth / 2;
+      const focalY = lastMouseFocalRef.current?.focalY ?? dims.viewportHeight / 2;
+      const curr = currentCameraRef.current;
+      const multiplier = direction === 'in' ? 1.25 : 0.8;
+      const nextScale = clampCameraScale(targetCameraRef.current.scale * multiplier);
+      const worldX = (focalX - curr.panX) / curr.scale;
+      const worldY = (focalY - curr.panY) / curr.scale;
+      focalAnchorRef.current = { focalX, focalY, worldX, worldY };
+      targetCameraRef.current = computeFocalPointZoom(curr, nextScale, focalX, focalY, dims);
+      startCameraAnimation();
+    },
+    [getViewportDims, startCameraAnimation]
+  );
+
+  React.useEffect(() => {
+    return () => {
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+    };
+  }, []);
+
+  // Re-clamp camera whenever fret range, neck, or slim-neck layout changes
+  React.useEffect(() => {
+    const dims = getViewportDims();
+    const clampedTarget = clampCameraPan(
+      targetCameraRef.current.panX,
+      targetCameraRef.current.panY,
+      targetCameraRef.current.scale,
+      dims
+    );
+    targetCameraRef.current = {
+      scale: targetCameraRef.current.scale,
+      panX: clampedTarget.panX,
+      panY: clampedTarget.panY
+    };
+    startCameraAnimation();
+  }, [fbMaxFret, effectiveSlimNeck, currentNeck, isMobileMode, mobileFretboardMode, getViewportDims, startCameraAnimation]);
 
   React.useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
 
-    const clamp = (val: number, min: number, max: number) => Math.max(min, Math.min(max, val));
-
-    const applyZoomWithFocalPoint = (nextZoomX: number, nextZoomY: number, clientX: number, clientY: number) => {
-      const rect = container.getBoundingClientRect();
-      const prevX = fbZoomRef.current.x;
-      const prevY = fbZoomRef.current.y;
-      const zx = clamp(nextZoomX, 1.0, 2.8);
-      const zy = clamp(nextZoomY, 1.0, 2.0);
-      if (Math.abs(zx - prevX) < 0.005 && Math.abs(zy - prevY) < 0.005) return;
-
-      const focalOffsetX = clientX - rect.left + container.scrollLeft;
-      const focalOffsetY = clientY - rect.top + container.scrollTop;
-      const ratioX = zx / prevX;
-      const ratioY = zy / prevY;
-
-      fbZoomRef.current = { x: zx, y: zy };
-      const tier: 1 | 2 | 3 = zx >= 1.85 ? 3 : zx >= 1.35 ? 2 : 1;
-      setFbZoom({ x: zx, y: zy, tier });
-      container.style.setProperty('--fb-zoom-x', zx.toFixed(3));
-      container.style.setProperty('--fb-zoom-y', zy.toFixed(3));
-
-      requestAnimationFrame(() => {
-        container.scrollLeft = focalOffsetX * ratioX - (clientX - rect.left);
-        container.scrollTop = focalOffsetY * ratioY - (clientY - rect.top);
-      });
-    };
-
     const handleWheel = (e: WheelEvent) => {
-      const isModifierZoom = e.ctrlKey || e.metaKey || e.altKey;
-      if (!isModifierZoom) return;
+      // Google-Maps-style hover wheel zoom: when mouse is over the fretboard diagram,
+      // wheel controls smooth zoom centered precisely at the mouse cursor.
       e.preventDefault();
-      const deltaFactor = e.deltaY < 0 ? 1.12 : 0.89;
-      applyZoomWithFocalPoint(
-        fbZoomRef.current.x * deltaFactor,
-        fbZoomRef.current.y * (1 + (deltaFactor - 1) * 0.65),
-        e.clientX,
-        e.clientY
-      );
+      e.stopPropagation();
+      document.getElementById('pgSmartTooltip')?.classList.remove('is-visible');
+
+      const rect = container.getBoundingClientRect();
+      const dims = getViewportDims();
+      const focalX = clampValue(e.clientX - rect.left, 0, Math.max(1, rect.width));
+      const focalY = clampValue(e.clientY - rect.top, 0, Math.max(1, rect.height));
+      lastMouseFocalRef.current = { focalX, focalY };
+
+      // Pure horizontal trackpad two-finger swipe pans horizontally when deltaY is 0
+      if (Math.abs(e.deltaY) < 0.5 && Math.abs(e.deltaX) > 0.5 && !e.ctrlKey) {
+        focalAnchorRef.current = null;
+        const clamped = clampCameraPan(
+          targetCameraRef.current.panX - e.deltaX,
+          targetCameraRef.current.panY,
+          targetCameraRef.current.scale,
+          dims
+        );
+        targetCameraRef.current = {
+          ...targetCameraRef.current,
+          panX: clamped.panX,
+          panY: clamped.panY
+        };
+        startCameraAnimation();
+        return;
+      }
+
+      const curr = currentCameraRef.current;
+      const worldX = (focalX - curr.panX) / curr.scale;
+      const worldY = (focalY - curr.panY) / curr.scale;
+      const nextScale = computeWheelTargetScale(targetCameraRef.current.scale, e.deltaY, e.deltaMode);
+      const nextTarget = computeFocalPointZoom(curr, nextScale, focalX, focalY, dims);
+
+      focalAnchorRef.current = { focalX, focalY, worldX, worldY };
+      targetCameraRef.current = nextTarget;
+      startCameraAnimation();
     };
 
+    let pinchActive = false;
     let pinchStartDist = 0;
-    let pinchStartZoomX = 1;
-    let pinchStartZoomY = 1;
+    let pinchStartMidX = 0;
+    let pinchStartMidY = 0;
+    let pinchStartCamera: FretboardCameraState = { scale: 1, panX: 0, panY: 0 };
+
+    let touchPanActive = false;
+    let touchPanStartX = 0;
+    let touchPanStartY = 0;
+    let touchPanStartCamX = 0;
+    let touchPanStartCamY = 0;
+    let lastTouchX = 0;
+    let lastTouchY = 0;
+    let lastTouchTime = 0;
+    let touchVelX = 0;
+    let touchVelY = 0;
 
     const handleTouchStart = (e: TouchEvent) => {
+      const rect = container.getBoundingClientRect();
       if (e.touches.length === 2) {
-        const dx = e.touches[0].clientX - e.touches[1].clientX;
-        const dy = e.touches[0].clientY - e.touches[1].clientY;
-        pinchStartDist = Math.hypot(dx, dy);
-        pinchStartZoomX = fbZoomRef.current.x;
-        pinchStartZoomY = fbZoomRef.current.y;
+        pinchActive = true;
+        touchPanActive = false;
+        touchSlopExceededRef.current = true;
+        if (rafIdRef.current !== null) {
+          cancelAnimationFrame(rafIdRef.current);
+          rafIdRef.current = null;
+        }
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        pinchStartDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+        pinchStartMidX = (t0.clientX + t1.clientX) / 2 - rect.left;
+        pinchStartMidY = (t0.clientY + t1.clientY) / 2 - rect.top;
+        pinchStartCamera = { ...currentCameraRef.current };
+        focalAnchorRef.current = null;
+      } else if (e.touches.length === 1) {
+        pinchActive = false;
+        const t0 = e.touches[0];
+        touchPanActive = true;
+        touchPanStartX = t0.clientX;
+        touchPanStartY = t0.clientY;
+        touchPanStartCamX = currentCameraRef.current.panX;
+        touchPanStartCamY = currentCameraRef.current.panY;
+        lastTouchX = t0.clientX;
+        lastTouchY = t0.clientY;
+        lastTouchTime = performance.now();
+        touchVelX = 0;
+        touchVelY = 0;
       }
     };
 
     const handleTouchMove = (e: TouchEvent) => {
-      if (e.touches.length === 2 && pinchStartDist > 12) {
+      const rect = container.getBoundingClientRect();
+      const dims = getViewportDims();
+      if (e.touches.length === 2 && pinchActive && pinchStartDist > 8) {
         e.preventDefault();
-        const dx = e.touches[0].clientX - e.touches[1].clientX;
-        const dy = e.touches[0].clientY - e.touches[1].clientY;
-        const dist = Math.hypot(dx, dy);
-        const scaleRatio = dist / pinchStartDist;
-        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-        applyZoomWithFocalPoint(
-          pinchStartZoomX * scaleRatio,
-          pinchStartZoomY * (1 + (scaleRatio - 1) * 0.65),
-          midX,
-          midY
+        touchSlopExceededRef.current = true;
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const currentDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+        const currentMidX = (t0.clientX + t1.clientX) / 2 - rect.left;
+        const currentMidY = (t0.clientY + t1.clientY) / 2 - rect.top;
+
+        const nextCam = computePinchZoomPan(
+          pinchStartCamera,
+          pinchStartDist,
+          pinchStartMidX,
+          pinchStartMidY,
+          currentDist,
+          currentMidX,
+          currentMidY,
+          dims
         );
+        focalAnchorRef.current = null;
+        targetCameraRef.current = nextCam;
+        currentCameraRef.current = nextCam;
+        applyCameraStateToDom(nextCam);
+      } else if (e.touches.length === 1 && touchPanActive && !pinchActive) {
+        const t0 = e.touches[0];
+        const dx = t0.clientX - touchPanStartX;
+        const dy = t0.clientY - touchPanStartY;
+        const canPan =
+          currentCameraRef.current.scale > 1.01 ||
+          dims.contentWidth > dims.viewportWidth + 2 ||
+          dims.contentHeight > dims.viewportHeight + 2;
+
+        if (canPan && Math.hypot(dx, dy) > 6) {
+          e.preventDefault();
+          touchSlopExceededRef.current = true;
+          const now = performance.now();
+          const dt = Math.max(1, now - lastTouchTime);
+          touchVelX = (t0.clientX - lastTouchX) / dt;
+          touchVelY = (t0.clientY - lastTouchY) / dt;
+          lastTouchX = t0.clientX;
+          lastTouchY = t0.clientY;
+          lastTouchTime = now;
+
+          const clamped = clampCameraPan(
+            touchPanStartCamX + dx,
+            touchPanStartCamY + dy,
+            currentCameraRef.current.scale,
+            dims
+          );
+          const nextCam: FretboardCameraState = {
+            scale: currentCameraRef.current.scale,
+            panX: clamped.panX,
+            panY: clamped.panY
+          };
+          focalAnchorRef.current = null;
+          targetCameraRef.current = nextCam;
+          currentCameraRef.current = nextCam;
+          applyCameraStateToDom(nextCam);
+        }
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length === 0) {
+        if (touchPanActive && !pinchActive && (Math.abs(touchVelX) > 0.12 || Math.abs(touchVelY) > 0.12)) {
+          const dims = getViewportDims();
+          const inertiaClamped = clampCameraPan(
+            currentCameraRef.current.panX + touchVelX * 130,
+            currentCameraRef.current.panY + touchVelY * 130,
+            currentCameraRef.current.scale,
+            dims
+          );
+          targetCameraRef.current = {
+            scale: currentCameraRef.current.scale,
+            panX: inertiaClamped.panX,
+            panY: inertiaClamped.panY
+          };
+          startCameraAnimation();
+        }
+        pinchActive = false;
+        touchPanActive = false;
+      } else if (e.touches.length === 1 && pinchActive) {
+        // Transition cleanly from 2-finger pinch down to 1-finger pan without jumping
+        pinchActive = false;
+        touchPanActive = true;
+        touchPanStartX = e.touches[0].clientX;
+        touchPanStartY = e.touches[0].clientY;
+        touchPanStartCamX = currentCameraRef.current.panX;
+        touchPanStartCamY = currentCameraRef.current.panY;
+        touchVelX = 0;
+        touchVelY = 0;
       }
     };
 
     container.addEventListener('wheel', handleWheel, { passive: false });
     container.addEventListener('touchstart', handleTouchStart, { passive: true });
     container.addEventListener('touchmove', handleTouchMove, { passive: false });
+    container.addEventListener('touchend', handleTouchEnd, { passive: true });
+    container.addEventListener('touchcancel', handleTouchEnd, { passive: true });
     return () => {
       container.removeEventListener('wheel', handleWheel);
       container.removeEventListener('touchstart', handleTouchStart);
       container.removeEventListener('touchmove', handleTouchMove);
+      container.removeEventListener('touchend', handleTouchEnd);
+      container.removeEventListener('touchcancel', handleTouchEnd);
     };
-  }, [isCollapsed]);
+  }, [isCollapsed, applyCameraStateToDom, getViewportDims, startCameraAnimation]);
 
   const selectedNoteCount = Object.keys(selectedStrings || {}).length;
 
@@ -462,19 +755,28 @@ export const Fretboard: React.FC<FretboardProps> = ({
       const targetHeader = container.querySelector(
         `[data-testid="fret-header-f${highlightedFret}"]`
       ) as HTMLElement | null;
-      if (targetHeader && typeof container.scrollTo === 'function') {
-        const containerRect = container.getBoundingClientRect();
-        const headerRect = targetHeader.getBoundingClientRect();
-        const currentScroll = container.scrollLeft;
-        const offsetLeft = headerRect.left - containerRect.left + currentScroll;
-        const centeredLeft = Math.max(
-          0,
-          offsetLeft - containerRect.width / 2 + headerRect.width / 2
+      if (targetHeader) {
+        const dims = getViewportDims();
+        const currScale = targetCameraRef.current.scale;
+        const headerUnscaledCenter = targetHeader.offsetLeft + targetHeader.offsetWidth / 2;
+        const desiredPanX = dims.viewportWidth / 2 - headerUnscaledCenter * currScale;
+        const clamped = clampCameraPan(
+          desiredPanX,
+          targetCameraRef.current.panY,
+          currScale,
+          dims
         );
-        container.scrollTo({ left: centeredLeft, behavior: 'smooth' });
+        if (Math.abs(clamped.panX - targetCameraRef.current.panX) > 2) {
+          focalAnchorRef.current = null;
+          targetCameraRef.current = {
+            ...targetCameraRef.current,
+            panX: clamped.panX
+          };
+          startCameraAnimation();
+        }
       }
     }
-  }, [highlightedFret, effectiveGripOverride, highlightedPocketFrets, activeMode, isMobileMode, mobileFretboardMode]);
+  }, [highlightedFret, effectiveGripOverride, highlightedPocketFrets, activeMode, isMobileMode, mobileFretboardMode, getViewportDims, startCameraAnimation]);
 
   // Scale Topology Direct-Fingerboard State & Pathway Computation (Pass 2 Rule #3)
   const isScaleMode =
@@ -1493,18 +1795,6 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     24 Frets
                   </button>
                 </div>
-              )}
-
-              {(fbZoom.x > 1.03 || fbZoom.y > 1.03) && (
-                <button
-                  type="button"
-                  data-testid="fretboard-zoom-reset-btn"
-                  onClick={resetFretboardZoom}
-                  title="Reset Fretboard 2D Zoom back to 100% (Tip: Hold Ctrl/Cmd/Alt + Mouse Wheel or 2-finger pinch to zoom)"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/60 text-cyan-200 text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <span>🔍 {Math.round(fbZoom.x * 100)}% · Reset</span>
-                </button>
               )}
 
               {/* Global Slim Neck Toggle Across All 8 Workstation Modes */}
@@ -2709,34 +2999,115 @@ export const Fretboard: React.FC<FretboardProps> = ({
       )}
 
 
-      {/* Main Fretboard Mount */}
+      {/* Main Fretboard Mount — Fixed Window Pane with Smooth 2D Focal-Point Camera */}
       <div
         id="fretboardScrollContainer"
         ref={scrollContainerRef}
+        data-hovered={isHoveringFretboard ? 'true' : 'false'}
+        data-zoom-scale={fbZoom.x.toFixed(3)}
+        data-pan-x={fbZoom.panX.toFixed(1)}
+        data-pan-y={fbZoom.panY.toFixed(1)}
+        onMouseEnter={() => setIsHoveringFretboard(true)}
+        onMouseLeave={() => {
+          setIsHoveringFretboard(false);
+          if (isDraggingPan) {
+            setIsDraggingPan(false);
+            pointerStartRef.current = null;
+          }
+        }}
+        onMouseMove={e => {
+          const container = scrollContainerRef.current;
+          if (!container) return;
+          const rect = container.getBoundingClientRect();
+          lastMouseFocalRef.current = {
+            focalX: clampValue(e.clientX - rect.left, 0, Math.max(1, rect.width)),
+            focalY: clampValue(e.clientY - rect.top, 0, Math.max(1, rect.height))
+          };
+        }}
         onPointerDown={e => {
-          pointerStartRef.current = { x: e.clientX, y: e.clientY };
+          if (e.pointerType === 'touch') return;
+          if (e.button !== 0) return;
+          pointerStartRef.current = {
+            x: e.clientX,
+            y: e.clientY,
+            panX: currentCameraRef.current.panX,
+            panY: currentCameraRef.current.panY,
+            lastX: e.clientX,
+            lastY: e.clientY,
+            lastT: performance.now(),
+            vx: 0,
+            vy: 0
+          } as any;
           touchSlopExceededRef.current = false;
         }}
         onPointerMove={e => {
-          if (!pointerStartRef.current) return;
-          const dx = Math.abs(e.clientX - pointerStartRef.current.x);
-          const dy = Math.abs(e.clientY - pointerStartRef.current.y);
-          if (dx > 8 || dy > 8) {
+          if (e.pointerType === 'touch') return;
+          const pStart = pointerStartRef.current as any;
+          if (!pStart) return;
+          const dx = e.clientX - pStart.x;
+          const dy = e.clientY - pStart.y;
+          if (Math.hypot(dx, dy) > 6) {
             touchSlopExceededRef.current = true;
+            document.getElementById('pgSmartTooltip')?.classList.remove('is-visible');
+            if (!isDraggingPan) setIsDraggingPan(true);
+            const now = performance.now();
+            const dt = Math.max(1, now - pStart.lastT);
+            pStart.vx = (e.clientX - pStart.lastX) / dt;
+            pStart.vy = (e.clientY - pStart.lastY) / dt;
+            pStart.lastX = e.clientX;
+            pStart.lastY = e.clientY;
+            pStart.lastT = now;
+
+            const dims = getViewportDims();
+            const clamped = clampCameraPan(
+              pStart.panX + dx,
+              pStart.panY + dy,
+              currentCameraRef.current.scale,
+              dims
+            );
+            const nextCam: FretboardCameraState = {
+              scale: currentCameraRef.current.scale,
+              panX: clamped.panX,
+              panY: clamped.panY
+            };
+            focalAnchorRef.current = null;
+            targetCameraRef.current = nextCam;
+            currentCameraRef.current = nextCam;
+            applyCameraStateToDom(nextCam);
           }
         }}
-        onPointerUp={() => {
+        onPointerUp={e => {
+          if (e.pointerType === 'touch') return;
+          const pStart = pointerStartRef.current as any;
           pointerStartRef.current = null;
+          if (isDraggingPan) {
+            setIsDraggingPan(false);
+            if (pStart && (Math.abs(pStart.vx) > 0.12 || Math.abs(pStart.vy) > 0.12)) {
+              const dims = getViewportDims();
+              const inertiaClamped = clampCameraPan(
+                currentCameraRef.current.panX + pStart.vx * 120,
+                currentCameraRef.current.panY + pStart.vy * 120,
+                currentCameraRef.current.scale,
+                dims
+              );
+              targetCameraRef.current = {
+                scale: currentCameraRef.current.scale,
+                panX: inertiaClamped.panX,
+                panY: inertiaClamped.panY
+              };
+              startCameraAnimation();
+            }
+          }
         }}
         onTouchStart={e => {
-          if (!isPocketWindow || e.touches.length !== 1) return;
+          if (!isPocketWindow || e.touches.length !== 1 || currentCameraRef.current.scale > 1.02) return;
           pocketSwipeStartRef.current = {
             x: e.touches[0].clientX,
             startFret: pocketStartFret
           };
         }}
         onTouchMove={e => {
-          if (!isPocketWindow || !pocketSwipeStartRef.current || e.touches.length !== 1) return;
+          if (!isPocketWindow || !pocketSwipeStartRef.current || e.touches.length !== 1 || currentCameraRef.current.scale > 1.02) return;
           const deltaX = pocketSwipeStartRef.current.x - e.touches[0].clientX;
           if (Math.abs(deltaX) > 10) {
             touchSlopExceededRef.current = true;
@@ -2753,14 +3124,74 @@ export const Fretboard: React.FC<FretboardProps> = ({
         onTouchEnd={() => {
           pocketSwipeStartRef.current = null;
         }}
-        className={`studio-scroll overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 ${
+        className={`fretboard-window-pane relative overflow-hidden rounded-lg border transition-colors bg-slate-950 ${
+          isHoveringFretboard
+            ? 'border-sky-500/60 shadow-[0_0_0_1px_rgba(56,189,248,0.2)]'
+            : 'border-slate-800'
+        } ${
+          isDraggingPan
+            ? 'cursor-grabbing'
+            : fbZoom.x > 1.02
+            ? 'cursor-grab'
+            : ''
+        } ${
           isMobileMode && mobileFretboardMode === 'vertical'
-            ? 'max-h-[58dvh] overflow-y-auto'
-            : isMobileMode && mobileFretboardMode === 'scroll'
-            ? 'snap-x snap-proximity'
+            ? 'max-h-[58dvh]'
             : ''
         }`}
       >
+        {/* Google-Maps-Style Floating Window-Pane Zoom & Reset Controls */}
+        {(isHoveringFretboard || fbZoom.x > 1.02 || fbZoom.isPanned) && (
+          <div
+            data-testid="fretboard-camera-hud"
+            className="absolute bottom-2 right-2 z-30 inline-flex items-center gap-0.5 rounded-md bg-slate-950/90 backdrop-blur-md border border-slate-700/90 px-1 py-0.5 shadow-lg font-mono text-[10px] text-slate-200 select-none"
+            onPointerDown={e => e.stopPropagation()}
+            onClick={e => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              data-testid="fretboard-zoom-out-btn"
+              onClick={() => stepFretboardZoom('out')}
+              disabled={fbZoom.x <= 1.01}
+              aria-label="Zoom Out Fretboard"
+              title="Zoom out fretboard around cursor"
+              className="px-1.5 py-0.5 rounded hover:bg-slate-800 text-slate-200 disabled:opacity-35 cursor-pointer font-extrabold"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              data-testid="fretboard-zoom-reset-btn"
+              onClick={resetFretboardZoom}
+              aria-label="Reset Fretboard Zoom to 100%"
+              title="Click to reset zoom and pan to 100% (Mouse wheel zooms at cursor; drag to pan)"
+              className="px-1.5 py-0.5 rounded hover:bg-slate-800 text-cyan-300 font-bold tabular-nums cursor-pointer"
+            >
+              {Math.round(fbZoom.x * 100)}%
+            </button>
+            <button
+              type="button"
+              data-testid="fretboard-zoom-in-btn"
+              onClick={() => stepFretboardZoom('in')}
+              disabled={fbZoom.x >= 3.18}
+              aria-label="Zoom In Fretboard"
+              title="Zoom in fretboard around cursor"
+              className="px-1.5 py-0.5 rounded hover:bg-slate-800 text-slate-200 disabled:opacity-35 cursor-pointer font-extrabold"
+            >
+              +
+            </button>
+          </div>
+        )}
+
+        <div
+          id="fretboardZoomCanvas"
+          ref={zoomCanvasRef}
+          className="origin-top-left will-change-transform"
+          style={{
+            transformOrigin: '0 0',
+            transform: 'translate3d(0px, 0px, 0) scale(1)'
+          }}
+        >
         {isMobileMode && mobileFretboardMode === 'vertical' ? (
           /* Portrait Vertical Neck (Full 0..fbMaxFret with Sticky Header) */
           <table
@@ -2913,7 +3344,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
             className="w-full border-collapse text-xs select-none"
             style={{
               tableLayout: 'fixed',
-              minWidth: totalWidthPx ? `${Math.round(totalWidthPx * fbZoom.x)}px` : undefined
+              minWidth: totalWidthPx ? `${totalWidthPx}px` : undefined
             }}
           >
             <colgroup>
@@ -2924,15 +3355,15 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   style={{
                     width: isPocketWindow
                       ? undefined
-                      : `${Math.round((fretWidths[f] || 48) * fbZoom.x)}px`
+                      : `${fretWidths[f] || 48}px`
                   }}
                 />
               ))}
             </colgroup>
-            <thead className="bg-slate-900/95 border-b border-slate-800">
+            <thead className="fb-sticky-thead bg-slate-900/95 border-b border-slate-800">
               <tr>
                 <th
-                  className="p-1.5 text-left font-mono text-[11px] font-bold text-slate-400 sticky left-0 bg-slate-900 z-20 border-r border-slate-800"
+                  className="fb-sticky-str-col p-1.5 text-left font-mono text-[11px] font-bold text-slate-400 sticky left-0 bg-slate-900 z-30 border-r border-slate-800"
                   title="Click any string row header (S1–S12) to mute or unmute"
                 >
                   <div className="flex items-center justify-between">
@@ -3079,7 +3510,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     <th
                       data-testid={`fret-string-header-s${s + 1}`}
                       onClick={() => onToggleStringMute(s)}
-                      className={`${
+                      className={`fb-sticky-str-col ${
                         effectiveSlimNeck ? 'py-0.5' : 'py-1.5'
                       } px-1.5 sticky left-0 z-20 border-r border-slate-800 cursor-pointer transition-colors tabular-nums ${
                         isTargetStringRow
@@ -3372,6 +3803,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
             </tbody>
           </table>
         )}
+        </div>
       </div>
 
       {/* Tab Writer Mode: 1-Line Inline Pedal & Knee Lever Changer Strip in Fretboard Bottom Bezel */}

@@ -1738,36 +1738,31 @@ body.is-stand-fullscreen #lapSteelSlantStrip {
   display: none !important;
 }
 
-/* 2D Focal-Point Fretboard Map Zoom & Semantic De-Truncation */
+/* 2D Focal-Point Fretboard Map Camera (Fixed Window Pane, Zero Bay Resize) */
 #fretboardScrollContainer {
   --fb-zoom-x: 1;
   --fb-zoom-y: 1;
+  --fb-sticky-offset-x: 0px;
+  --fb-sticky-offset-y: 0px;
+  touch-action: none;
 }
 
-#fretboardTable[data-zoom-tier="2"] .fret-cell {
-  padding-top: calc(0.28rem * var(--fb-zoom-y, 1.25));
-  padding-bottom: calc(0.28rem * var(--fb-zoom-y, 1.25));
+#fretboardZoomCanvas {
+  transform-origin: 0 0;
+  will-change: transform;
+  backface-visibility: hidden;
 }
 
-#fretboardTable[data-zoom-tier="2"] .note-pill {
-  max-width: none !important;
-  overflow: visible !important;
-  text-overflow: clip !important;
-  font-size: 11px !important;
+.fb-sticky-thead {
+  position: relative;
+  z-index: 25;
+  transform: translate3d(0, var(--fb-sticky-offset-y, 0px), 0);
+  will-change: transform;
 }
 
-#fretboardTable[data-zoom-tier="3"] .fret-cell {
-  padding-top: calc(0.38rem * var(--fb-zoom-y, 1.5));
-  padding-bottom: calc(0.38rem * var(--fb-zoom-y, 1.5));
-}
-
-#fretboardTable[data-zoom-tier="3"] .note-pill {
-  max-width: none !important;
-  overflow: visible !important;
-  text-overflow: clip !important;
-  font-size: 12px !important;
-  padding-left: 7px !important;
-  padding-right: 7px !important;
+.fb-sticky-str-col {
+  transform: translate3d(var(--fb-sticky-offset-x, 0px), 0, 0);
+  will-change: transform;
 }
 
 /* Zero-Shift Pinned Trainer Deck */

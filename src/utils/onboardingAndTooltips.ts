@@ -338,6 +338,11 @@ export const PG_TOOLTIP_REGISTRY: Record<string, TooltipEntry> = {
     kbd: 'Esc',
     body: 'Deselect all custom picked strings on the fingerboard and start fresh.',
   },
+  'fretboard-camera-zoom': {
+    title: 'Fretboard 2D Camera Zoom & Pan',
+    kbd: 'Wheel / Pinch / Drag',
+    body: 'Hover over the fretboard and roll your mouse wheel to zoom smoothly around your cursor (or pinch with two fingers on touch screens) without resizing the cabinet. Drag to pan across strings and frets.',
+  },
 
   // 3. CHORDS MODE (CHORD EXPLORER)
   'chord-root-pill': {

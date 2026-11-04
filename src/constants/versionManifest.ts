@@ -23,11 +23,23 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '2.8.2',
-  updatedAt: '2026-11-03',
-  releaseType: 'patch',
-  releaseTitle: 'Right-Click Context Menu Pass 2 Bug Fixes & 100% Coverage Completion',
+  version: '2.9.0',
+  updatedAt: '2026-11-04',
+  releaseType: 'minor',
+  releaseTitle: 'Google-Maps-Style Smooth 2D Fretboard Camera, Cursor Wheel Zoom & Pinch Pan',
   changelog: [
+    {
+      version: '2.9.0',
+      date: '2026-11-04',
+      type: 'minor',
+      title: 'Google-Maps-Style Smooth 2D Fretboard Camera, Cursor Wheel Zoom & Pinch Pan',
+      highlights: [
+        'Replaced layout-resizing table zoom with a 60fps GPU-accelerated 2D Fretboard Camera (translate3d + scale) inside a fixed window pane so zooming never resizes the Fretboard bay',
+        'Added automatic hover-sensed Mouse Wheel Zoom centered at the exact mouse cursor coordinate with smooth requestAnimationFrame interpolation',
+        'Added simultaneous two-finger Pinch-Zoom & Pan anchored directly at the midpoint between the two touch points',
+        'Added smooth Mouse & Touch Drag-Panning with release momentum inertia and counter-translated sticky left string headers (STR / TUNE)'
+      ]
+    },
     {
       version: '2.8.2',
       date: '2026-11-03',

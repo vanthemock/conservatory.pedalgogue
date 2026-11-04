@@ -1072,8 +1072,8 @@ test('v2.7.1 Live Update Audit: Version Manifest, Grip Lab NNS Function Badges, 
   } = await import('../musicTheory');
 
   // 1. Semantic Versioning Engine (bumpPedalgogueVersion)
-  assert.equal(PG_VERSION_MANIFEST.version, '2.8.2');
-  assert.equal(PG_VERSION_MANIFEST.releaseType, 'patch');
+  assert.equal(PG_VERSION_MANIFEST.version, '2.9.0');
+  assert.equal(PG_VERSION_MANIFEST.releaseType, 'minor');
   const patchBump = bumpPedalgogueVersion('2.7.0', {
     tags: ['bugfix', 'ui-polish'],
     title: 'Hotfix',

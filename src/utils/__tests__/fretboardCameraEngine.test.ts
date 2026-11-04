@@ -1,0 +1,162 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  clampCameraPan,
+  clampCameraScale,
+  computeFocalPointZoom,
+  computePinchZoomPan,
+  computeStickyColumnCounterOffset,
+  computeWheelTargetScale,
+  interpolateCameraState,
+  MAX_FRETBOARD_ZOOM,
+  MIN_FRETBOARD_ZOOM,
+  ViewportDimensions
+} from '../fretboardCameraEngine';
+
+const sampleDims: ViewportDimensions = {
+  viewportWidth: 1000,
+  viewportHeight: 280,
+  contentWidth: 1000,
+  contentHeight: 280
+};
+
+test('clampCameraScale enforces [1.0, 3.2] bounds', () => {
+  assert.equal(clampCameraScale(0.5), MIN_FRETBOARD_ZOOM);
+  assert.equal(clampCameraScale(1.0), 1.0);
+  assert.equal(clampCameraScale(2.25), 2.25);
+  assert.equal(clampCameraScale(5.0), MAX_FRETBOARD_ZOOM);
+});
+
+test('clampCameraPan locks pan to (0, 0) at 1x when content fits viewport, and allows negative pan when zoomed', () => {
+  const at1x = clampCameraPan(-120, -50, 1.0, sampleDims);
+  assert.equal(at1x.panX, 0);
+  assert.equal(at1x.panY, 0);
+
+  const at2x = clampCameraPan(-400, -150, 2.0, sampleDims);
+  assert.equal(at2x.minPanX, -1000);
+  assert.equal(at2x.minPanY, -280);
+  assert.equal(at2x.panX, -400);
+  assert.equal(at2x.panY, -150);
+
+  // Clamps past edges
+  const pastRightBottom = clampCameraPan(-1500, -500, 2.0, sampleDims);
+  assert.equal(pastRightBottom.panX, -1000);
+  assert.equal(pastRightBottom.panY, -280);
+
+  const pastLeftTop = clampCameraPan(80, 40, 2.0, sampleDims);
+  assert.equal(pastLeftTop.panX, 0);
+  assert.equal(pastLeftTop.panY, 0);
+});
+
+test('computeFocalPointZoom keeps the exact fretboard coordinate under the mouse cursor stationary', () => {
+  const initial = { scale: 1.0, panX: 0, panY: 0 };
+  const cursorX = 420;
+  const cursorY = 130;
+
+  // World coordinate under cursor at 1x
+  const worldXBefore = (cursorX - initial.panX) / initial.scale;
+  const worldYBefore = (cursorY - initial.panY) / initial.scale;
+
+  const zoomed = computeFocalPointZoom(initial, 1.8, cursorX, cursorY, sampleDims);
+  assert.equal(zoomed.scale, 1.8);
+
+  // World coordinate under the exact same cursor after zooming to 1.8x
+  const worldXAfter = (cursorX - zoomed.panX) / zoomed.scale;
+  const worldYAfter = (cursorY - zoomed.panY) / zoomed.scale;
+
+  assert.ok(Math.abs(worldXAfter - worldXBefore) < 1e-6);
+  assert.ok(Math.abs(worldYAfter - worldYBefore) < 1e-6);
+
+  // Zooming further to 2.5x around a new cursor location also preserves that new focal point
+  const cursor2X = 610;
+  const cursor2Y = 95;
+  const world2XBefore = (cursor2X - zoomed.panX) / zoomed.scale;
+  const world2YBefore = (cursor2Y - zoomed.panY) / zoomed.scale;
+
+  const zoomedFurther = computeFocalPointZoom(zoomed, 2.5, cursor2X, cursor2Y, sampleDims);
+  const world2XAfter = (cursor2X - zoomedFurther.panX) / zoomedFurther.scale;
+  const world2YAfter = (cursor2Y - zoomedFurther.panY) / zoomedFurther.scale;
+
+  assert.ok(Math.abs(world2XAfter - world2XBefore) < 1e-6);
+  assert.ok(Math.abs(world2YAfter - world2YBefore) < 1e-6);
+});
+
+test('computePinchZoomPan anchors zoom at the midpoint between two touch points and tracks midpoint pan', () => {
+  const startCamera = { scale: 1.2, panX: -100, panY: -20 };
+  const startMidX = 500;
+  const startMidY = 140;
+  const startDist = 120;
+
+  // World coordinate under the pinch midpoint at start of gesture
+  const worldMidX0 = (startMidX - startCamera.panX) / startCamera.scale;
+  const worldMidY0 = (startMidY - startCamera.panY) / startCamera.scale;
+
+  // Fingers spread to 180px (1.5x pinch ratio -> scale 1.8) and midpoint shifts slightly left/up
+  const currentDist = 180;
+  const currentMidX = 470;
+  const currentMidY = 125;
+
+  const nextCam = computePinchZoomPan(
+    startCamera,
+    startDist,
+    startMidX,
+    startMidY,
+    currentDist,
+    currentMidX,
+    currentMidY,
+    sampleDims
+  );
+
+  assert.ok(Math.abs(nextCam.scale - 1.8) < 1e-6);
+
+  // Verify the initial world midpoint is now located directly under (currentMidX, currentMidY)
+  const screenXOfWorldMid = nextCam.panX + worldMidX0 * nextCam.scale;
+  const screenYOfWorldMid = nextCam.panY + worldMidY0 * nextCam.scale;
+  assert.ok(Math.abs(screenXOfWorldMid - currentMidX) < 1e-6);
+  assert.ok(Math.abs(screenYOfWorldMid - currentMidY) < 1e-6);
+});
+
+test('interpolateCameraState smoothly converges to target without focal point drift', () => {
+  let current = { scale: 1.0, panX: 0, panY: 0 };
+  const focalX = 350;
+  const focalY = 110;
+  const worldX = (focalX - current.panX) / current.scale;
+  const worldY = (focalY - current.panY) / current.scale;
+  const target = computeFocalPointZoom(current, 2.0, focalX, focalY, sampleDims);
+
+  for (let i = 0; i < 60; i++) {
+    const step = interpolateCameraState(current, target, 0.25, sampleDims, {
+      focalX,
+      focalY,
+      worldX,
+      worldY
+    });
+    current = step.state;
+    // At every intermediate animation frame, the focal world point stays locked under (focalX, focalY)
+    const frameWorldX = (focalX - current.panX) / current.scale;
+    const frameWorldY = (focalY - current.panY) / current.scale;
+    assert.ok(Math.abs(frameWorldX - worldX) < 1e-4);
+    assert.ok(Math.abs(frameWorldY - worldY) < 1e-4);
+    if (step.settled) break;
+  }
+
+  assert.ok(Math.abs(current.scale - target.scale) < 0.002);
+  assert.ok(Math.abs(current.panX - target.panX) < 0.5);
+  assert.ok(Math.abs(current.panY - target.panY) < 0.5);
+});
+
+test('computeWheelTargetScale zooms in on negative deltaY and zooms out on positive deltaY', () => {
+  const zoomedIn = computeWheelTargetScale(1.0, -100, 0);
+  assert.ok(zoomedIn > 1.15 && zoomedIn < 1.35);
+
+  const zoomedOut = computeWheelTargetScale(zoomedIn, 100, 0);
+  assert.ok(Math.abs(zoomedOut - 1.0) < 1e-4);
+});
+
+test('computeStickyColumnCounterOffset returns exact local offset so sticky column stays at viewport left=0', () => {
+  const scale = 1.75;
+  const panX = -210;
+  const localOffset = computeStickyColumnCounterOffset(panX, scale);
+  // Screen X of sticky column = panX + localOffset * scale === 0
+  assert.ok(Math.abs(panX + localOffset * scale) < 1e-6);
+});
