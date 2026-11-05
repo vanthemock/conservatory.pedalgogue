@@ -241,9 +241,12 @@ export const ModeSplashAndTooltipHost: React.FC<ModeSplashAndTooltipHostProps> =
     document.addEventListener('pointerdown', onPointerDown, { passive: true });
     document.addEventListener('pointerup', onPointerUpOrCancel, { passive: true });
     document.addEventListener('pointercancel', onPointerUpOrCancel, { passive: true });
+    document.addEventListener('touchmove', onScroll, { passive: true });
     document.addEventListener('click', onClickCapture, true);
     document.addEventListener('contextmenu', onContextMenuCapture, true);
     window.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    window.addEventListener('wheel', onScroll, { passive: true });
+    window.addEventListener('keydown', onScroll, { passive: true });
 
     return () => {
       clearTimers();
@@ -253,9 +256,12 @@ export const ModeSplashAndTooltipHost: React.FC<ModeSplashAndTooltipHostProps> =
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('pointerup', onPointerUpOrCancel);
       document.removeEventListener('pointercancel', onPointerUpOrCancel);
+      document.removeEventListener('touchmove', onScroll);
       document.removeEventListener('click', onClickCapture, true);
       document.removeEventListener('contextmenu', onContextMenuCapture, true);
       window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('wheel', onScroll);
+      window.removeEventListener('keydown', onScroll);
     };
   }, [psg, tipLensActive]);
 

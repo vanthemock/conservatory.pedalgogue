@@ -674,9 +674,11 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
 
   return (
     <section
+      id="pedalLeverBay"
       className="console-unit overflow-hidden"
       aria-label={isLapNeck ? 'Lap Steel Bar, Slants and Behind-Bar Pulls Bay' : 'Pedal and Knee Lever Bay'}
       data-testid="pedal-knee-lever-bay"
+      data-instrument-family={isLapNeck ? 'lap' : 'pedal'}
     >
       {/* Top Control & Status Bar */}
       <div className="px-3.5 py-2 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2 bg-slate-950/60">
@@ -858,106 +860,175 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
       {/* Unified Physical Stage */}
       {!isCollapsed && (
         isLapNeck ? (
-          <div
-            className="px-3 py-2.5 sm:px-5 sm:py-3 console-well m-2 flex flex-wrap items-center justify-between gap-3 font-mono text-xs"
-            data-testid="lap-steel-slant-and-pull-stage"
-          >
-            {/* Left: Bar Technique & Slant Span Controls */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mr-1">
-                Bar Geometry:
-              </span>
-              {(
-                [
-                  { id: 'straight', label: 'Straight Bar', slants: false, span: 1, tip: 'Straight Bar only (single fret across all strings)' },
-                  { id: 'slant1', label: '⟋⟍ Slants (±1F)', slants: true, span: 1, tip: 'Include Forward (⟋) and Reverse (⟍) 1-fret bar slants' },
-                  { id: 'slant2', label: '⟋⟍ Slants (±2F)', slants: true, span: 2, tip: 'Include Forward (⟋) and Reverse (⟍) 1- and 2-fret bar slants' },
-                  { id: 'slant3', label: '⟋⟍ Extended (±3F)', slants: true, span: 3, tip: 'Include wide 3-fret bar slants' }
-                ] as const
-              ).map(opt => {
-                const isSelected =
-                  opt.slants === false
-                    ? !includeSlants
-                    : Boolean(includeSlants && maxSlantSpan === opt.span);
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    data-testid={`lap-slant-btn-${opt.id}`}
-                    title={opt.tip}
-                    onClick={() => {
-                      onToggleSlants?.(opt.slants);
-                      onMaxSlantSpanChange?.(opt.span);
-                    }}
-                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-sky-600 text-white border-sky-400 shadow-xs'
-                        : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Right: Behind-Bar String Pulls & Benders */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 mr-1">
-                Behind-Bar Pulls:
-              </span>
-              {psg.allMechanisms.length === 0 ? (
-                <span className="text-[11px] text-slate-500">None configured</span>
-              ) : (
-                psg.allMechanisms.map(mech => {
-                  const isEngaged = Boolean(psg.actuated[mech]);
-                  const changes = psg.pedals[mech] || {};
-                  const pullTokens = Object.entries(changes)
-                    .filter(([, delta]) => typeof delta === 'number' && delta !== 0)
-                    .map(([sKey, delta]) => {
-                      const sNum = Number(sKey) + 1;
-                      const dNum = Number(delta);
-                      return `S${sNum}${dNum > 0 ? `↑+${dNum}` : `↓${dNum}`}`;
-                    })
-                    .join(' ');
+          <>
+            <div id="pedalAndLeverGrid" style={{ display: 'none' }} aria-hidden="true" />
+            <div
+              id="lapSteelSlantBar"
+              className="px-3 py-2.5 sm:px-5 sm:py-3 console-well m-2 flex flex-wrap items-center justify-between gap-3 font-mono text-xs"
+              data-testid="lap-steel-slant-and-pull-stage"
+            >
+              {/* Left: Bar Technique & Slant Span Controls */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mr-1">
+                  Bar Geometry:
+                </span>
+                {(
+                  [
+                    { id: 'straight', label: 'Straight Bar', slants: false, span: 1, tip: 'Straight Bar only (single fret across all strings)' },
+                    { id: 'slant1', label: '⟋⟍ Slants (±1F)', slants: true, span: 1, tip: 'Include Forward (⟋) and Reverse (⟍) 1-fret bar slants' },
+                    { id: 'slant2', label: '⟋⟍ Slants (±2F)', slants: true, span: 2, tip: 'Include Forward (⟋) and Reverse (⟍) 1- and 2-fret bar slants' },
+                    { id: 'slant3', label: '⟋⟍ Extended (±3F)', slants: true, span: 3, tip: 'Include wide 3-fret bar slants' }
+                  ] as const
+                ).map(opt => {
+                  const isSelected =
+                    opt.slants === false
+                      ? !includeSlants
+                      : Boolean(includeSlants && maxSlantSpan === opt.span);
                   return (
                     <button
-                      key={mech}
+                      key={opt.id}
                       type="button"
-                      data-testid={`lap-pull-btn-${mech}`}
-                      onClick={() => onPedalToggle(mech)}
-                      title={
-                        hideFunctions
-                          ? `Toggle Behind-Bar Pull ${mech}`
-                          : `Behind-Bar Pull ${mech}: ${pullTokens || 'No pull'}`
-                      }
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
-                        isEngaged
-                          ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.4)]'
-                          : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200'
+                      data-testid={`lap-slant-btn-${opt.id}`}
+                      title={opt.tip}
+                      onClick={() => {
+                        onToggleSlants?.(opt.slants);
+                        onMaxSlantSpanChange?.(opt.span);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-sky-600 text-white border-sky-400 shadow-xs'
+                          : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
                       }`}
                     >
-                      <span>{mech}</span>
-                      {!hideFunctions && pullTokens && (
-                        <span
-                          className={`text-[10px] px-1 py-0.2 rounded ${
-                            isEngaged
-                              ? 'bg-slate-950/20 text-slate-950 font-extrabold'
-                              : 'bg-slate-950 text-amber-300'
-                          }`}
-                        >
-                          {pullTokens}
-                        </span>
-                      )}
+                      {opt.label}
                     </button>
                   );
-                })
+                })}
+              </div>
+
+              {/* Right: Behind-Bar String Pulls & Benders */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 mr-1">
+                  Behind-Bar Pulls:
+                </span>
+                {psg.allMechanisms.length === 0 ? (
+                  <span className="text-[11px] text-slate-500">None configured</span>
+                ) : (
+                  psg.allMechanisms.map(mech => {
+                    const isEngaged = Boolean(psg.actuated[mech]);
+                    const changes = psg.pedals[mech] || {};
+                    const pullTokens = Object.entries(changes)
+                      .filter(([, delta]) => typeof delta === 'number' && delta !== 0)
+                      .map(([sKey, delta]) => {
+                        const sNum = Number(sKey) + 1;
+                        const dNum = Number(delta);
+                        return `S${sNum}${dNum > 0 ? `↑+${dNum}` : `↓${dNum}`}`;
+                      })
+                      .join(' ');
+                    return (
+                      <button
+                        key={mech}
+                        type="button"
+                        data-testid={`lap-pull-btn-${mech}`}
+                        onClick={() => onPedalToggle(mech)}
+                        title={
+                          hideFunctions
+                            ? `Toggle Behind-Bar Pull ${mech}`
+                            : `Behind-Bar Pull ${mech}: ${pullTokens || 'No pull'}`
+                        }
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                          isEngaged
+                            ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.4)]'
+                            : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200'
+                        }`}
+                      >
+                        <span>{mech}</span>
+                        {!hideFunctions && pullTokens && (
+                          <span
+                            className={`text-[10px] px-1 py-0.2 rounded ${
+                              isEngaged
+                                ? 'bg-slate-950/20 text-slate-950 font-extrabold'
+                                : 'bg-slate-950 text-amber-300'
+                            }`}
+                          >
+                            {pullTokens}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </>
+        ) : (
+          <div id="pedalAndLeverGrid">
+            {/* Compact 2-Row Mobile Strip (< 768px) */}
+            <div
+              className="md:hidden px-2 py-1.5 console-well m-1.5 space-y-1"
+              data-testid="mobile-compact-pedal-lever-strip"
+            >
+              <div className="pg-pedal-row">
+                <span className="text-[9.5px] font-mono font-extrabold uppercase text-amber-400 shrink-0 px-1">
+                  Pedals
+                </span>
+                {rack.pedals.map(item => {
+                  const isFull = item.actuationState === 'full';
+                  const isHalf = item.actuationState === 'half';
+                  return (
+                    <button
+                      key={item.baseId}
+                      type="button"
+                      data-testid={`mobile-pedal-pill-${item.baseId}`}
+                      onClick={() => onPedalToggle(resolveRackMechanismToggleKey(item, 'cycle'))}
+                      className={`pg-pedal-pill font-mono ${
+                        isFull
+                          ? 'bg-orange-500 border-orange-300 text-slate-950 shadow'
+                          : isHalf
+                          ? 'bg-amber-400 border-amber-200 text-slate-950 shadow'
+                          : 'bg-slate-900 border-slate-700 text-slate-100'
+                      }`}
+                      title={`${item.displayLabel}: ${item.pullSummary || 'None'}`}
+                    >
+                      <span>{item.shortCode}{isHalf ? '½' : ''}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {rack.levers.length > 0 && (
+                <div className="pg-lever-row">
+                  <span className="text-[9.5px] font-mono font-extrabold uppercase text-sky-400 shrink-0 px-1">
+                    Levers
+                  </span>
+                  {rack.levers.map(item => {
+                    const isFull = item.actuationState === 'full';
+                    const isHalf = item.actuationState === 'half';
+                    return (
+                      <button
+                        key={item.baseId}
+                        type="button"
+                        data-testid={`mobile-lever-pill-${item.baseId}`}
+                        onClick={() => onPedalToggle(resolveRackMechanismToggleKey(item, 'cycle'))}
+                        className={`pg-lever-pill font-mono ${
+                          isFull
+                            ? 'bg-orange-500 border-orange-300 text-slate-950 shadow'
+                            : isHalf
+                            ? 'bg-amber-400 border-amber-200 text-slate-950 shadow'
+                            : 'bg-slate-900 border-slate-700 text-sky-200'
+                        }`}
+                        title={`${item.displayLabel}: ${item.pullSummary || 'None'}`}
+                      >
+                        <span>{item.shortCode}{isHalf ? '½' : ''}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               )}
             </div>
-          </div>
-        ) : (
-          <div className="px-3 py-2 sm:px-6 sm:py-2.5 console-well m-2 overflow-x-auto">
-            <div className="min-w-[680px] flex flex-col gap-1.5">
+
+            {/* Full Physical Stage (Desktop >= 768px) */}
+            <div className="hidden md:block px-3 py-2 sm:px-6 sm:py-2.5 console-well m-2 overflow-x-auto">
+              <div className="min-w-[680px] flex flex-col gap-1.5">
               {/* UPPER TIER: KNEE LEVERS (Left Knee Cluster towards Left, Right Knee Cluster towards Right) */}
               {rack.levers.length > 0 && (
                 <div
@@ -1085,6 +1156,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
                 </div>
               )}
             </div>
+          </div>
           </div>
         )
       )}

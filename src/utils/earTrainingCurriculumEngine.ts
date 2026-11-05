@@ -587,7 +587,7 @@ const EASY_CHAPTER_SPECS: Array<{
   auditionKind: 'interval' | 'chord' | 'scale';
 }> = [
   { ch: 1, title: 'Pitch Direction: Higher vs. Lower', badge: 'Easy 1 · Direction', engine: 'interval_compare', pool: ['M2', 'M3', 'P5'], auditionKind: 'interval' },
-  { ch: 2, level: 1 as any, title: 'Step vs. Leap (M2 vs. P5)', badge: 'Easy 2 · Step/Leap', engine: 'interval_id', pool: ['M2', 'P5', 'P8'], auditionKind: 'interval' },
+  { ch: 2, title: 'Step vs. Leap (M2 vs. P5)', badge: 'Easy 2 · Step/Leap', engine: 'interval_id', pool: ['M2', 'P5', 'P8'], auditionKind: 'interval' },
   { ch: 3, title: 'Wider vs. Narrower Interval Spans', badge: 'Easy 3 · Width', engine: 'interval_compare', pool: ['m2', 'M3', 'P5', 'P8'], auditionKind: 'interval' },
   { ch: 4, title: 'Sweet 3rds: Minor 3rd vs. Major 3rd', badge: 'Easy 4 · m3 vs M3', engine: 'interval_id', pool: ['m3', 'M3'], auditionKind: 'interval' },
   { ch: 5, title: 'Pedal Steel Core: P4 vs. P5 (A/B Pedals)', badge: 'Easy 5 · P4 vs P5', engine: 'interval_id', pool: ['M3', 'P4', 'P5'], auditionKind: 'interval' },

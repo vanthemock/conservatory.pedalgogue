@@ -5202,7 +5202,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     <div
                       id="trainerWhyExplanationCard"
                       data-testid="trainer-why-explanation-card"
-                      className="p-3 rounded-xl bg-slate-900/95 border border-sky-500/50 text-xs font-mono space-y-1.5 shadow-lg"
+                      className="pg-why-popover p-3.5 rounded-xl bg-slate-950/98 border-2 border-sky-400/80 text-xs font-mono space-y-1.5 shadow-[0_20px_45px_rgba(0,0,0,0.85)] z-[1800]"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sky-300 font-extrabold uppercase tracking-wider text-[11px]">

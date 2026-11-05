@@ -130,7 +130,7 @@ test('applyAutoBarlines organizes measures into 4-beat bars for 4/4 time', () =>
     { type: 'note', duration: 'q', notes: { 0: { fret: 0, mechs: [], art: 'pluck', tie: false, midi: 60 } } },
     { type: 'note', duration: 'q', notes: { 0: { fret: 0, mechs: [], art: 'pluck', tie: false, midi: 60 } } }
   ];
-  const res = applyAutoBarlines(steps, 4, '4/4', true, true);
+  const res = applyAutoBarlines(steps as any, 4, '4/4', true, true);
   // After 4 quarter notes, there should be a barline inserted
   assert.equal(res.steps[4].type, 'bar');
   assert.equal(res.steps.length, 6);

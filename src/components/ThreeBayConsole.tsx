@@ -67,6 +67,7 @@ interface ThreeBayConsoleProps {
   highlightedFret?: number;
   sectionFilter?: 'target_harmony_only' | 'roles_tuning_only' | 'all';
   defaultRolesCollapsed?: boolean;
+  onOpenModeSplash?: () => void;
 }
 
 const QUICK_CHORD_PILLS: { id: string; label: string; formula: string; tip: string }[] = [
@@ -129,7 +130,8 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
   onConsoleLayoutModeChange,
   highlightedFret = 0,
   sectionFilter = 'all',
-  defaultRolesCollapsed = true
+  defaultRolesCollapsed = true,
+  onOpenModeSplash
 }) => {
   const [isRolesDrawerCollapsed, setIsRolesDrawerCollapsed] = React.useState<boolean>(defaultRolesCollapsed);
   const [showJargonGlossary, setShowJargonGlossary] = React.useState<boolean>(false);
@@ -360,6 +362,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
 
               {/* Compact [ + Extended / Altered ▾ ] Selector */}
               <div
+                id="moreQualitiesPopover"
                 data-formula-tooltip={activeQualityFormula ? `${chordType} · ${activeQualityFormula}` : undefined}
                 data-tooltip={activeQualityFormula ? `${CHORD_TYPES[chordType]?.name || chordType} · Formula: ${activeQualityFormula}` : undefined}
                 className={`relative inline-flex w-full sm:w-auto transition-opacity ${
@@ -450,6 +453,19 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                     🔍 Fret Lookup{isReverseLookup ? ` (Fret ${highlightedFret})` : ''}
                   </button>
                 </div>
+              )}
+
+              {onOpenModeSplash && (
+                <button
+                  type="button"
+                  data-testid="mode-toolbar-quick-tip-btn"
+                  data-tip-key="mode.quickStart"
+                  onClick={onOpenModeSplash}
+                  title="Reopen the 3-step Quick-Start guide for the active mode"
+                  className="min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-900 border border-amber-500/40 text-amber-300 text-xs font-mono font-bold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation"
+                >
+                  💡 Quick Tip
+                </button>
               )}
             </>
           ) : (
@@ -550,12 +566,25 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               >
                 🔊 Play Scale
               </button>
+
+              {onOpenModeSplash && (
+                <button
+                  type="button"
+                  data-testid="mode-toolbar-quick-tip-btn"
+                  data-tip-key="mode.quickStart"
+                  onClick={onOpenModeSplash}
+                  title="Reopen the 3-step Quick-Start guide for the active mode"
+                  className="min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-900 border border-amber-500/40 text-amber-300 text-xs font-mono font-bold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation"
+                >
+                  💡 Quick Tip
+                </button>
+              )}
             </div>
           )}
         </div>
       </div>
 
-      {/* Row 2 for Scales Mode: 4 Topology Views + Contextual Track Voicing / 4-Str Group Selector */}
+      {/* Row 2 for Scales Mode: 5 Top-Level Topology Sub-Tabs */}
       {isScaleMode && (
         <div className="pt-1.5 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
           <div
@@ -597,6 +626,19 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               }`}
             >
               🎹 4-Str Harmonized
+            </button>
+            <button
+              type="button"
+              onClick={() => onScaleViewChange('runs')}
+              data-testid="scale-view-btn-runs"
+              title="4-Mode Scale Runs Generator: Vertical Box, Horizontal Linear, Diagonal Climb, and Hybrid Permutations with Open vs. Pedal mechanics"
+              className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-bold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
+                scaleView === 'runs'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-emerald-300/90 hover:text-emerald-200'
+              }`}
+            >
+              🏃 Scale Runs
             </button>
             <button
               type="button"

@@ -1,0 +1,285 @@
+# Pedalgogue (`v2.9.0` → `v3.0.0` Release Candidate) — Exhaustive "Finish Line" Desktop & Mobile UI/UX Polish Directive
+
+**Target Application:** [Pedalgogue](https://pedalgogue.mickholdsworth.com/) (Audited Live on **`v2.9.0`** across `1440×900` Desktop & `375×812` Mobile Viewports)  
+**Objective:** Resolve every remaining visual collision, duplicate control, mobile scrolling bottleneck, contrast defect, z-index overlap, and state leak across the Global Shell and all 8 Workstation Modes to bring Pedalgogue to **`v3.0.0` Commercial Release Candidate** quality.
+
+## 1. Executive Summary Matrix of the Live `v2.9.0` Deep-Dive Audit (16 Finish-Line Fixes)
+
+| # | Area / Mode | Live `v2.9.0` Finding (`pedalgogue.mickholdsworth.com`) | Finish-Line (`v3.0.0`) Fix |
+| :--- | :--- | :--- | :--- |
+| **1** | **Global Header** | **Duplicate `⚙️` Gear Icon (Dead Far-Right Button) & 5 Overlapping Help Pills:** The gear icon (`⚙️`) appears twice—once as `⚙️ Copedent` on the left and a second unlabeled `⚙️` at the far top-right that has **no click handler assigned (dead button)**. Meanwhile, 5 utility pills (`💡 Tip`, `?`, `💬 Tips: ON`, `ⓘ`, `⚙️`) crowd the right header. | Remove the dead far-right `⚙️` icon (or wire it strictly to `#studioOptionsModal` while renaming the left button to **`🎛️ Edit Tuning`**), and consolidate the right-side help cluster into **`[ 💬 Tips: ON ]`** + **`[ ? Guide ]`** (moving `[ 💡 Quick Tip ]` into the active mode toolbar). |
+| **2** | **Mode Navigation Bar** | **Vertical Divider Height Misalignment:** The vertical separator line between `Trainer` and `Chart Writer` renders taller/misaligned relative to the adjacent mode buttons. | Set `.mode-nav-divider { height: 20px; align-self: center; margin: 0 4px; }` inside the flex container so all mode tabs and dividers share a locked vertical center axis. |
+| **3** | **Fretboard Cabinet (`375px` Mobile)** | **String Column (`STR / TUNE` `S1..S10`) Scrolls Off-Screen on Mobile:** Horizontal scrolling across Frets `0–12` on `375px` screens scrolls the left string/tuning labels out of view, leaving the player guessing which row is `S4` vs. `S5`. | Apply `position: sticky; left: 0; z-index: 25; background: #0f172a; box-shadow: 2px 0 8px rgba(0,0,0,0.6);` to the string/tuning column (`th:first-child, td:first-child`), combining `S1 · F#` into a single `46px` sticky column on `< 640px` viewports. |
+| **4** | **Pedal & Knee Lever Bay (`Desktop & Mobile`)** | **Excessive Vertical Height (`>600px` on Mobile) & Half-Collapsed `Lap & Dobro` State:** On desktop, expanded pedals push `P5..P8` and mode content down; on `375px` mobile, stacked pedal cards consume `>600px` of vertical height! In `[ 🎸 Lap & Dobro ]`, lever labels remain visible inside a disabled container. | **Desktop:** Compact the Pedal & Lever Bay into a 2-row console strip (`max-height: 86px`). **Mobile (`< 768px`):** Render a 2-row compact touch-pill grid (`P1..P8` on Row 1, `LKL..RKR` on Row 2, `max-height: 88px` total!). **Lap/Dobro Mode:** Hide `#pedalAndLeverGrid` completely (`display: none`) and display the 1-line **Non-Pedal Bar & Slant Strip**. |
+| **5** | **Mode 1 — `Chords`** | **`+ More (31) ▾` Popover Collides with Formula Pill & Card Buttons Wrap Unevenly:** Opening `+ More (31) ▾` overlaps the `M · 1 - 3 - 5` formula badge; voicing card header badges (`P5`, `Anchor`, `Drop 2`) touch without gap spacing; and card footer buttons (`+ Tab`, `+ Prog`, `+ Chart`, `Play`) wrap raggedly below `320px`. | Offset `#moreQualitiesPopover` (`top: calc(100% + 8px); z-index: 80`), enforce `gap: 5px` on `.voicing-card-badges`, and lock `.voicing-card-actions` to `display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;` so card buttons never wrap unevenly. |
+| **6** | **Mode 2 — `Scales`** | **Mobile `5-Fret Pocket` Text Squeeze, Off-Screen Neck on `4-Str Harmonized` Click & Hidden `Scale Runs` Tab:** On `375px`, 5-Fret Pocket cells squeeze note text; clicking a lower `4-Str Harmonized` voicing pill updates the main fretboard while it is scrolled out of view; and `Scale Runs` is buried inside `2 & 3-Str Tracks` instead of appearing as a top-level sub-tab. | Tighten mobile pocket padding (`font-size: 0.70rem`, `34px` `Str` col), promote **`🏃 Scale Runs`** to an explicit 5th sub-tab (`5-Fret Pockets | 2&3-Str Tracks | 4-Str Harmonized | Scale Runs | Full-Neck Map`), and show a docked mini-neck preview (or smooth-scroll to neck) when clicking harmonized cards below the fold. |
+| **7** | **Mode 3 — `Grip Lab`** | **Stale Lens State Leak When All Strings Are Deselected:** Deselecting the last active note on the fingerboard leaves the previous chord (`Lens: Ab6` / `DbMaj9`) stuck in the Active Lens banner until a new note is selected. | In `onGripLabNoteToggle()`, immediately check `if (activeNotes.length === 0) clearGripLabLensAndMatches()` so the Lens banner resets to `Select 2+ strings on the fingerboard...` the instant the last string is deselected. |
+| **8** | **Mode 4 — `Progression Lab`** | **Low-Contrast Input Placeholder, Silent Invalid NNS Tokens & Uneven Step Card Heights:** `#progChartInput` placeholder is hard to read; invalid tokens fail silently; and step cards with longer slash chords (`CMaj7/B`) wrap voice-leading badges to uneven heights. | Raise placeholder contrast (`#94a3b8`), highlight invalid chord/NNS tokens inline (`border-color: #f43f5e` + tooltip), and lock `.prog-step-card` to `display: grid; grid-template-rows: auto 1fr auto; height: 100%;` across the progression row. |
+| **9** | **Mode 5 — `Picking Drills`** | **Duplicate Stacked Header Banners (`Picking Drills Playlist: 0` Twice):** An outer collapsible bar `▼ Picking Drills Playlist: 0 (Hide)` sits directly above an inner card header reading `Picking Drills · Playlist: 0`. | Remove the redundant outer `▼ Picking Drills Playlist: 0 (Hide)` bar completely and keep a single clean header inside the `Picking Drills` workspace card, plus 2-column responsive scaling for `Gallery` cards on mobile. |
+| **10** | **Mode 6 — `Trainer`** | **`[ Why? ⓘ ]` Popover Slips Behind Dual Wheels & Mobile Wheels Force Vertical Scrolling:** Clicking `[ Why? ⓘ ]` opens a popover with a lower `z-index` than the Dual Wheel canvas, clipping it behind the wheels; and on `375px` mobile, stacked wheels require scrolling between the prompt, wheels, and submit button. | Set `#trainerWhyPopover { position: fixed; z-index: 1600; }` above all wheel canvases, and render the Root Wheel + Quality Wheel **side-by-side in a 2-column mobile grid (`152px × 152px` each)** on `< 640px` so the prompt, wheels, and submit button fit on one screen with zero vertical scrolling. |
+| **11** | **Mode 7 — `Chart Writer`** | **`Paper: ON` Washout on Secondary Toolbar Buttons:** Toggling `Paper: ON` switches the background to white, but utility toolbar buttons retain light-mode/white text (`#e2e8f0`), making them nearly invisible against the white sheet. | Define explicit `.is-paper-mode` surface and foreground tokens (`color: #0f172a; background: #f1f5f9; border-color: #cbd5e1;`) across all secondary toolbars, pills, and measure headers when `Paper: ON` is active. |
+| **12** | **Mode 8 — `Tab Writer` (Icons)** | **Lingering Broken Unicode Glyphs (`♩+𝄢 Staff + Tab` & `⬚ Stand Mode`):** The `Staff + Tab` button still uses `𝄢` (`U+1D122` Astral Plane bass clef, rendering as `▯`) and `Stand Mode` uses `⬚` (`U+2B1A`). | Replace `♩+𝄢` and `⬚` with crisp inline `<svg>` micro-icons (`14×14px`, `fill="currentColor"`) so zero font-dependent Unicode boxes ever appear on any OS. |
+| **13** | **Mode 8 — `Tab Writer` (Beat Lock)** | **Sub-Pixel Staff-to-Tab Drift Under Browser Zoom (`90%`, `110%`, `125%`):** Browser fractional pixel rounding on `<table>` cells causes slight horizontal drift between Grand Staff SVG noteheads and Tablature columns when zoomed. | Implement `syncSvgStaffToRenderedTableColumns()` via `ResizeObserver`: measure each `<td class="tab-beat-col">` element's actual rendered `offsetLeft + offsetWidth / 2` and drive SVG notehead `cx` and barline `x` directly from the DOM table coordinates. |
+| **14** | **Site-Wide Nomenclature** | **Remaining `"F0..F4"` / `"-2f"` Fret Shorthand on Cards & Pocket Headers:** `5-Fret Pocket` table headers (`F0, F1, F2, F3♦, F4`) and `Progression Lab` badges (`-2f`) still use `"F"` / `"f"` for Fret. | Replace `F0..F4` in pocket headers with **`Fr 0 .. Fr 4`** (or just the fret numbers `0 · 1 · 2 · 3♦ · 4` with a top `FRET` label) and replace `-2f` / `+1f` with **`-2 Fr` / `+1 Fr`**. |
+| **15** | **Tooltips (`#pgSmartTooltip`)** | **Hover Tooltips Occasionally Stick on Fast Scroll or Mode Switch:** Moving the mouse rapidly while scrolling or clicking a mode tab can leave `#pgSmartTooltip` floating until the next click. | Call `hideSmartTooltip()` on `window.scroll` (capture), `wheel`, `touchmove`, `keydown`, and inside `switchMode(nextModeId)` so tooltips never linger across transitions. |
+| **16** | **Right-Click Context Menus (`#pgContextMenu`)** | **Wrapper Elements in `Tab Writer` Beat Headers, `Picking Drills` Cards & `Chart Writer` Transport Leak Browser Menu:** Right-clicking container headers/wrappers misses child target selectors and opens the native browser menu. | Add container-level `.closest()` fallback rules in `resolveContextSchema(target)` for `.tab-beat-header, .picking-drill-card, .chart-transport-bar` and always call `e.preventDefault()` whenever the click occurs inside `#appWorkspace`. |
+
+## 2. Drop-In Code Fixes for the Finish-Line Release Candidate (`v3.0.0`)
+
+### 2.1 Global Header Deduplication, Sticky Mobile Fretboard Column & Compact 2-Row Pedal Console
+
+```css
+/* ==========================================================================
+   1. STICKY MOBILE FRETBOARD STRING/TUNING COLUMN (Fixes 375px Horizontal Scroll)
+   ========================================================================== */
+#fretboardTable th:first-child,
+#fretboardTable td:first-child,
+#fretboardTable .fb-sticky-str-col {
+  position: sticky !important;
+  left: 0 !important;
+  z-index: 25 !important;
+  background: #0f172a !important;
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.65);
+}
+
+/* Mode Nav Divider Vertical Alignment Fix */
+.mode-nav-divider {
+  height: 20px !important;
+  align-self: center !important;
+  margin: 0 4px !important;
+  border-left: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+/* ==========================================================================
+   2. COMPACT 2-ROW PEDAL & KNEE LEVER CONSOLE (Saves 500px+ on Mobile!)
+   ========================================================================== */
+#pedalLeverBay {
+  padding: 6px 10px !important;
+}
+
+#pedalAndLeverGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pg-pedal-row,
+.pg-lever-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+  gap: 5px;
+  align-items: center;
+}
+
+.pedal-btn,
+.lever-btn {
+  min-height: 34px;
+  max-height: 38px;
+  padding: 4px 6px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .pg-pedal-row {
+    grid-template-columns: repeat(4, 1fr); /* 8 pedals in 2 compact rows of 4, or 1 row if <=5 pedals */
+  }
+  .pg-lever-row {
+    grid-template-columns: repeat(6, 1fr); /* All 6 knee levers in a single 38px row! */
+  }
+  /* Hide verbose pull formulas inside mobile buttons; show on long-press tooltip instead */
+  .pedal-btn .pull-subtext,
+  .lever-btn .pull-subtext {
+    display: none !important;
+  }
+}
+
+/* When [🎸 Lap & Dobro] is active, completely hide the Pedal & Lever switches */
+body[data-instrument-family="lap"] #pedalAndLeverGrid {
+  display: none !important;
+}
+body[data-instrument-family="lap"] #lapSteelSlantBar {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+}
+```
+
+### 2.2 Mode 1 (`Chords`), Mode 4 (`Progression`), Mode 6 (`Trainer`), Mode 7 (`Chart Writer`) & Mode 8 (`Tab Writer`) Layout & Contrast Fixes
+
+```css
+/* ==========================================================================
+   3. CHORD EXPLORER POPOVER OFFSET & VOICING CARD FOOTER LOCK
+   ========================================================================== */
+#moreQualitiesPopover {
+  top: calc(100% + 8px) !important;
+  z-index: 90 !important;
+}
+
+.voicing-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px !important;
+  align-items: center;
+}
+
+.voicing-card-actions {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 4px !important;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.voicing-card-actions button {
+  padding: 5px 2px !important;
+  font-size: 0.72rem !important;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   4. TRAINER [WHY? ⓘ] Z-INDEX FIX & MOBILE SIDE-BY-SIDE DUAL WHEELS
+   ========================================================================== */
+#trainerWhyPopover,
+.pg-why-popover {
+  position: fixed !important;
+  z-index: 1800 !important; /* Strictly above Dual Wheel canvases */
+  max-width: 340px;
+  background: #0f172a;
+  border: 1px solid #f59e0b;
+  border-radius: 10px;
+  padding: 12px 14px;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.75);
+}
+
+@media (max-width: 640px) {
+  #trainerWheelInputContainer {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
+    align-items: center;
+    justify-items: center;
+    padding: 4px 0 !important;
+  }
+  #trainerWheelInputContainer svg,
+  #trainerWheelInputContainer canvas {
+    width: 152px !important;
+    height: 152px !important;
+    max-width: 44vw !important;
+    max-height: 44vw !important;
+  }
+}
+
+/* ==========================================================================
+   5. CHART WRITER "PAPER: ON" HIGH-CONTRAST TOOLBAR & SURFACE FIX
+   ========================================================================== */
+.chart-writer-workspace.is-paper-mode {
+  background: #ffffff !important;
+  color: #0f172a !important;
+}
+
+.chart-writer-workspace.is-paper-mode .chart-toolbar button,
+.chart-writer-workspace.is-paper-mode .chart-utility-pill,
+.chart-writer-workspace.is-paper-mode .chart-section-header {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+  font-weight: 600;
+}
+
+.chart-writer-workspace.is-paper-mode .chart-toolbar button.is-active {
+  background: #0f172a !important;
+  color: #ffffff !important;
+  border-color: #0f172a !important;
+}
+```
+
+### 2.3 JavaScript Fixes: `Grip Lab` Empty-Selection Reset, Sub-Pixel `Tab Writer` SVG-to-Table Sync, Header Deduplication & Tooltip Auto-Dismiss
+
+```javascript
+/**
+ * 1. Fix Grip Lab Stale Lens Leak When Last String Is Deselected
+ */
+export function syncGripLabStateAfterNoteToggle(selectedNeckNotes, impliedBassPc) {
+  const lensBannerEl = document.getElementById('gripLabLensBanner');
+  const matchesGridEl = document.getElementById('gripLabMatchesGrid');
+
+  if (!selectedNeckNotes || selectedNeckNotes.length === 0) {
+    if (lensBannerEl) {
+      lensBannerEl.innerHTML = `<span class="text-slate-400">Grip Lab · Tap 2 or more strings on the fingerboard above to analyze any grip</span>`;
+    }
+    if (matchesGridEl) {
+      matchesGridEl.innerHTML = '';
+    }
+    return;
+  }
+  // Otherwise run normal chord + implied bass analyzer
+  const result = identifyGripWithImpliedBass(selectedNeckNotes, impliedBassPc);
+  renderGripLabLensAndStandardCards(result, selectedNeckNotes);
+}
+
+/**
+ * 2. Fix Sub-Pixel Staff-to-Tab Drift Under Browser Zoom (90%, 110%, 125%)
+ *    Reads exact rendered DOM column centers from the Tablature <table> and locks
+ *    Grand Staff SVG noteheads and barlines to those exact pixel X-coordinates!
+ */
+export function bindPixelPerfectStaffToTabLock(tabTableEl, staffSvgEl, renderStaffAtColumnCenters) {
+  if (!tabTableEl || !staffSvgEl) return;
+
+  function syncColumns() {
+    const tableRect = tabTableEl.getBoundingClientRect();
+    if (tableRect.width === 0) return;
+
+    const beatCells = tabTableEl.querySelectorAll('tr:first-child td[data-beat-idx], thead th[data-beat-idx]');
+    const columnCentersPx = [];
+    const columnRightEdgesPx = [];
+
+    beatCells.forEach(cell => {
+      const r = cell.getBoundingClientRect();
+      const relLeft = r.left - tableRect.left;
+      columnCentersPx.push(relLeft + r.width / 2);
+      columnRightEdgesPx.push(relLeft + r.width);
+    });
+
+    staffSvgEl.setAttribute('width', `${Math.round(tableRect.width)}`);
+    staffSvgEl.setAttribute('viewBox', `0 0 ${Math.round(tableRect.width)} ${staffSvgEl.clientHeight || 160}`);
+    renderStaffAtColumnCenters(columnCentersPx, columnRightEdgesPx, tableRect.width);
+  }
+
+  const ro = new ResizeObserver(() => requestAnimationFrame(syncColumns));
+  ro.observe(tabTableEl);
+  window.addEventListener('resize', syncColumns);
+  syncColumns();
+}
+
+/**
+ * 3. Fix Lingering Broken Glyphs in Tab Writer ("♩+𝄢 Staff + Tab" & "⬚ Stand Mode")
+ *    and Remove Duplicate Dead Far-Right Header Gear Icon
+ */
+export function sanitizeFinishLineChrome() {
+  // Remove dead duplicate far-right gear icon if it has no modal binding, or wire it to Studio Options
+  const headerButtons = document.querySelectorAll('header button');
+  headerButtons.forEach(btn => {
+    const txt = btn.textContent.trim();
+    if (txt === '⚙️' && !btn.id && !btn.onclick) {
+      btn.remove(); // Removes dead duplicate gear button in top-right header
+    }
+    // Replace broken Astral Plane bass clef 𝄢 and dotted square ⬚ in Tab Writer
+    if (txt.includes('Staff + Tab')) {
+      btn.innerHTML = `<svg class="inline-block mr-1" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3h12v1.5H2V3zm0 3.3h12v1.5H2V6.3zm0 3.3h12v1.5H2V9.6zm0 3.3h12v1.5H2v-1.5z"/></svg>Staff + Tab`;
+    }
+    if (txt.includes('Stand Mode')) {
+      btn.innerHTML = `<svg class="inline-block mr-1" width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h4.5v1.6H3.6V6.5H2V2zm7.5 0H14v4.5h-1.6V3.6H9.5V2zM3.6 9.5v2.9h2.9V14H2V9.5h1.6zm8.8 2.9V9.5H14V14H9.5v-1.6h2.9z"/></svg>Stand Mode`;
+    }
+  });
+}
+```

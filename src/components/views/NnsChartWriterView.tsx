@@ -2801,7 +2801,11 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
   };
 
   return (
-    <div className="console-unit p-4 space-y-4 font-sans text-slate-100">
+    <div
+      className={`chart-writer-workspace ${
+        isPaperPreview ? 'is-paper-mode' : ''
+      } console-unit p-4 space-y-4 font-sans text-slate-100`}
+    >
       {/* Streamlined Studio Action & View Bar (Hidden when printing) */}
       <div className="nns-action-bar no-print space-y-2.5 pb-3 border-b border-slate-800">
         {/* Row 1: Title, Key & Transpose, Template Selector, Functional Harmony Modal, Play & Print */}

@@ -1287,7 +1287,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
     }
 
     // -------------------------------------------------------------------------
-    // Fallback for Fretboard Cabinet background/chrome
+    // Fallback for Fretboard Cabinet background/chrome or Workspace Containers
     // -------------------------------------------------------------------------
     const fbCabinetEl = el.closest(
       '#fretboard-sticky-cabinet, #fretboardTable, #verticalFretboardTable'
@@ -1297,6 +1297,56 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         category: 'fretboard-fret-header',
         title: `FRET ${highlightedFret} · BAR POSITION`,
         subtitle: 'Current Active Bar Position',
+        fret: highlightedFret
+      };
+    }
+
+    const chartTransportEl = el.closest(
+      '.nns-action-bar, .chart-transport-bar, #chartCanvas'
+    ) as HTMLElement | null;
+    if (chartTransportEl) {
+      return {
+        category: 'chart-bar',
+        title: `BAR #1 · NNS: 1 (${keyRoot})`,
+        subtitle: `Fret ${highlightedFret} · Open`,
+        barNumber: 1,
+        measureIdx: 0,
+        nnsToken: '1',
+        chordName: keyRoot,
+        chordRoot: keyRoot,
+        chordQuality: 'maj',
+        fret: highlightedFret
+      };
+    }
+
+    const tabCanvasEl = el.closest(
+      '#tabScoreCanvas, #unifiedScoreScrollContainer, [data-testid="tab-sticky-transport-bar"]'
+    ) as HTMLElement | null;
+    if (tabCanvasEl) {
+      return {
+        category: 'tab-beat',
+        title: `BAR #1 · BEAT #1 · ${keyRoot}`,
+        stepIndex: 0,
+        barNumber: 1,
+        measureIdx: 0,
+        beatNum: 1,
+        stringIdx: 3,
+        stringNum: 4,
+        fret: highlightedFret,
+        chordName: keyRoot,
+        cellToken: keyRoot,
+        availableMechs: ['P1', 'P2', 'P3', 'LKL', 'LKR', 'RKL', 'RKR']
+      };
+    }
+
+    const workspaceEl = el.closest(
+      '#appWorkspace, #voicingGrid, #progressionStrip, #pedalLeverBay'
+    ) as HTMLElement | null;
+    if (workspaceEl) {
+      return {
+        category: 'fretboard-fret-header',
+        title: `STUDIO WORKSPACE · FRET ${highlightedFret}`,
+        subtitle: `Active Key: ${keyRoot}`,
         fret: highlightedFret
       };
     }

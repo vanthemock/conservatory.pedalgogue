@@ -480,7 +480,11 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
             </h2>
             <span aria-hidden="true" className="text-slate-600">·</span>
             <span className="text-xs font-mono font-bold text-emerald-400">
-              {effectiveLens ? `Lens: ${effectiveLens.name}` : 'Lens: No notes selected'}
+              {activeEntries.length === 0
+                ? 'Tap 2 or more strings on the fingerboard above to analyze any grip'
+                : effectiveLens
+                ? `Lens: ${effectiveLens.name}`
+                : 'Lens: Custom Grip'}
             </span>
           </div>
 

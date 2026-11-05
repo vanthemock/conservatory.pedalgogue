@@ -270,15 +270,15 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
       </form>
 
       {/* Two-Wheel Selector Grid: Left = Note Name Wheel (C..B), Right = Accidental Wheel (♮, ♯, ♭, 𝄪, ♭♭) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
+      <div id="trainerWheelInputContainer" className="trainer-wheels-grid grid grid-cols-2 gap-2 sm:gap-3 items-center">
         {/* WHEEL 1 (LEFT): Note Name Selector (C, D, E, F, G, A, B) */}
-        <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/90 flex flex-col items-center">
-          <div className="w-full flex items-center justify-between text-[11px] text-slate-400 mb-1 px-1">
-            <span className="font-bold uppercase tracking-wider text-sky-300">
-              1. Note Name Wheel
+        <div className="p-2 sm:p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/90 flex flex-col items-center">
+          <div className="w-full flex items-center justify-between text-[10px] sm:text-[11px] text-slate-400 mb-1 px-1">
+            <span className="font-bold uppercase tracking-wider text-sky-300 truncate">
+              1. Note Name
             </span>
-            <span className="text-amber-300 font-bold">
-              Letter: {selectedLetter ? formatPitchByNotationSystem(selectedLetter, notationSystem) : 'Select'}
+            <span className="text-amber-300 font-bold truncate">
+              {selectedLetter ? formatPitchByNotationSystem(selectedLetter, notationSystem) : 'Select'}
             </span>
           </div>
 
@@ -286,7 +286,7 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
             id="trainerNoteLetterWheelSvg"
             data-testid="trainer-note-letter-wheel-svg"
             viewBox="0 0 260 260"
-            className="w-full max-w-[235px] h-auto select-none touch-manipulation"
+            className="trainer-wheel-svg w-[152px] h-[152px] sm:w-[225px] sm:h-[225px] select-none touch-manipulation"
           >
             {NOTE_LETTER_WHEEL_ITEMS.map((item, idx) => {
               const centerDeg = idx * letterSliceDeg;
@@ -363,13 +363,13 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
         </div>
 
         {/* WHEEL 2 (RIGHT): Accidental Selector (Natural ♮, Sharp ♯, Flat ♭, Double Sharp 𝄪, Double Flat 𝄫) */}
-        <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/90 flex flex-col items-center">
-          <div className="w-full flex items-center justify-between text-[11px] text-slate-400 mb-1 px-1">
-            <span className="font-bold uppercase tracking-wider text-amber-300">
-              2. Accidental Wheel
+        <div className="p-2 sm:p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/90 flex flex-col items-center">
+          <div className="w-full flex items-center justify-between text-[10px] sm:text-[11px] text-slate-400 mb-1 px-1">
+            <span className="font-bold uppercase tracking-wider text-amber-300 truncate">
+              2. Accidental
             </span>
-            <span className="text-emerald-300 font-bold">
-              {selectedAccSpec ? `${selectedAccSpec.fullName} (${selectedAccSpec.wheelLabel})` : 'Select'}
+            <span className="text-emerald-300 font-bold truncate">
+              {selectedAccSpec ? selectedAccSpec.wheelLabel : 'Select'}
             </span>
           </div>
 
@@ -377,7 +377,7 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
             id="trainerNoteAccidentalWheelSvg"
             data-testid="trainer-note-accidental-wheel-svg"
             viewBox="0 0 260 260"
-            className="w-full max-w-[235px] h-auto select-none touch-manipulation"
+            className="trainer-wheel-svg w-[152px] h-[152px] sm:w-[225px] sm:h-[225px] select-none touch-manipulation"
           >
             {NOTE_ACCIDENTAL_WHEEL_ITEMS.map((accItem, idx) => {
               const centerDeg = idx * accSliceDeg;

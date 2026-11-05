@@ -1238,7 +1238,7 @@ export function generateProceduralExercisePrompt(params: {
         const durSec = st.duration === 'h' ? 0.7 : 0.38;
         for (const n of Object.values(st.notes)) {
           callNotes.push({
-            midi: n.midi,
+            midi: n.midi ?? 60,
             delaySec: tCursor,
             durationSec: durSec * 0.9
           });

@@ -179,7 +179,7 @@ test('staffOffsetToKeyDegreeEvent converts clicked staff positions into scale de
   assert.equal(clickedInF.midi, 70); // Bb4
 
   // Clicking B4 middle line (staffLineOffset = 4) in Key of F with 'natural' accidental mode -> B4 natural -> degree '#4'
-  const clickedNatInF = staffOffsetToKeyDegreeEvent('treble', 4, 'natural', 'F');
+  const clickedNatInF = staffOffsetToKeyDegreeEvent('treble', 4, 'natural' as any, 'F');
   assert.equal(clickedNatInF.degree, '#4');
   assert.equal(clickedNatInF.midi, 71); // B4
 

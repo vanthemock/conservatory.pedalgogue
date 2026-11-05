@@ -37,7 +37,7 @@ export type VoicingTypeId =
 
 export type GrabFilter = 'all' | '4' | '3' | 'shell' | VoicingTypeId;
 
-export type ScaleView = 'pockets' | 'harmonized' | 'bh4note' | 'single';
+export type ScaleView = 'pockets' | 'harmonized' | 'bh4note' | 'runs' | 'single' | 'map';
 
 export interface SplitRule {
   string?: number;
@@ -68,6 +68,7 @@ export type ExclusivityRules = Record<string, string[]>;
 export interface NoteCellData {
   note: NoteLike | null;
   openFretNote: NoteLike | null;
+  openNote?: NoteLike | null;
   delta: number;
   isOutOfTune: boolean;
 }
@@ -76,6 +77,7 @@ export interface NoteLike {
   num: number;
   name: string;
   getPitchClass(): number;
+  addHalfSteps(steps: number): NoteLike;
   getName(preferFlats?: boolean): string;
   getNameWithOctave(preferFlats?: boolean): string;
   getFrequency(centOffset?: number): number;
@@ -185,21 +187,25 @@ export interface ProgressionPathStep extends GripCandidate {
 
 export type NoteDuration = 'w' | 'h' | 'q' | '8' | '16' | '32';
 
-export type ErgonomicStatus = 'playable' | 'slanted' | 'pruned' | 'unplayable';
+export type ErgonomicStatus = 'playable' | 'slanted' | 'slant' | 'pruned' | 'unplayable';
 
 export interface PrunedMidiVoice {
   midi: number;
   pitchName: string;
-  priorityRole: 'melody' | 'shell' | 'root_fifth';
+  priorityRole?: 'melody' | 'shell' | 'root_fifth';
+  role?: 'melody' | 'shell' | 'root_fifth';
+  roleLabel?: string;
+  priorityTier?: 1 | 2 | 3;
   reason: string;
 }
 
 export interface TabNote {
   fret: number;
   mechs: string[];
-  art: 'pluck' | 'slide' | 'bend' | 'release' | 'tie' | string;
-  tie: boolean;
-  midi: number;
+  art?: 'pluck' | 'slide' | 'bend' | 'release' | 'tie' | string;
+  tie?: boolean;
+  midi?: number;
+  openNoteMidi?: number;
   voiceIndex?: number; // 0 = Voice 1 (Melody/Highest), 1 = Voice 2, 2 = Voice 3, 3 = Voice 4 (Bass/Lowest)
   priorityRole?: 'melody' | 'shell' | 'root_fifth';
   ergonomicWarning?: boolean;

@@ -425,21 +425,14 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
 
   return (
     <div className="space-y-3">
-      <ModularSection
-        id="workout_config"
-        title="Picking Drills"
-        badge={`Playlist: ${customPlaylist.length}`}
-        isCollapsed={Boolean(layout.collapsed['workout_config'])}
-        onToggleCollapse={() => layout.toggleCollapse('workout_config')}
-      >
-      <div className="p-3 sm:p-4 space-y-3 sm:space-y-4">
+      <div className="console-unit p-3 sm:p-4 space-y-3 sm:space-y-4">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
         <div className="flex items-center gap-2 flex-wrap">
-          <h2 className="hidden sm:block text-base font-console font-bold text-white">
+          <h2 className="text-base font-console font-bold text-white">
             Picking Drills
           </h2>
-          <span aria-hidden="true" className="hidden sm:inline text-slate-600">·</span>
+          <span aria-hidden="true" className="text-slate-600">·</span>
           <span
             data-testid="picking-custom-playlist-chip"
             title="Click + on any permutation card in Gallery to build a custom workout playlist"
@@ -536,7 +529,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 max-h-[34rem] overflow-y-auto studio-scroll p-1">
+          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-3 max-h-[34rem] overflow-y-auto studio-scroll p-1">
             {gallerySource.map(rawEx => {
               const ex = transposeRhExerciseToGroup(rawEx, stringGroup, rawEx.permutation.length);
               const isSelected = customPlaylist.some(
@@ -920,7 +913,6 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
         </div>
       )}
       </div>
-      </ModularSection>
     </div>
   );
 };

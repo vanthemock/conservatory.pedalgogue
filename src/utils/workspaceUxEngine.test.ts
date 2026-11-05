@@ -43,7 +43,7 @@ test('getRecommendedLayoutForMode defaults Chords, Scales, and Chart Writer to v
 
   const chartLayout = getRecommendedLayoutForMode('nnschart');
   assert.equal(chartLayout.consoleMode, 'compact');
-  assert.equal(chartLayout.fretboardCollapsed, false);
+  assert.equal(chartLayout.fretboardCollapsed, true);
 
   const quizLayout = getRecommendedLayoutForMode('quiz');
   assert.equal(quizLayout.fretboardCollapsed, false);

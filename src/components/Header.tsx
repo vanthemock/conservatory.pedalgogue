@@ -374,17 +374,19 @@ export const Header: React.FC<HeaderProps> = ({
 
             {/* Copedent / Tuning Studio Button (Desktop visible, in ⚙️ Studio Drawer on mobile) */}
             <button
+              id="btnEditCopedent"
               type="button"
               onClick={onOpenCopedentStudio}
               data-testid="header-copedent-studio-btn"
+              data-tip-key="btn-copedent-studio"
               title={
                 currentNeck === 'lap'
                   ? 'Open Tuning Studio: Customize open string tunings (6–10 strings) and behind-bar pulls'
-                  : 'Open Copedent Studio: Customize open string tunings, floor pedals, knee levers, half-stops, and tuning splits'
+                  : 'Open Copedent & Tuning Setup Modal (Customize Strings, Pedals, Knee Levers & Splits)'
               }
               className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span>{currentNeck === 'lap' ? '⚙ Tuning' : '⚙ Copedent'}</span>
+              <span>{currentNeck === 'lap' ? '🎛️ Tuning' : '🎛️ Edit Tuning'}</span>
             </button>
           </div>
 
@@ -524,7 +526,7 @@ export const Header: React.FC<HeaderProps> = ({
             {MODE_GROUPS.map((group, gIdx) => (
               <React.Fragment key={group.groupId}>
                 {gIdx > 0 && (
-                  <span aria-hidden="true" className="hidden sm:inline-block h-4 w-px bg-slate-800 mx-0.5 shrink-0" />
+                  <span aria-hidden="true" className="mode-nav-divider hidden sm:inline-block h-5 w-px bg-slate-800 mx-1 self-center shrink-0" />
                 )}
                 <div
                   className="inline-flex flex-wrap items-center justify-center gap-0.5 bg-slate-900/90 p-0.5 rounded-lg border border-slate-800 max-w-full"
@@ -824,33 +826,6 @@ export const Header: React.FC<HeaderProps> = ({
             <div id="pg-header-offline-slot" className="inline-flex items-center shrink-0" />
             <PWAInstallButton variant="header" />
 
-            {/* Mode Quick-Start Splash Tip Button (💡 Tip) */}
-            {onOpenModeSplash && (
-              <button
-                type="button"
-                onClick={onOpenModeSplash}
-                data-testid="header-mode-tip-btn"
-                data-tip-key="mode-quick-tip"
-                aria-label="Open Mode Quick-Start Tip"
-                className="inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[36px] md:min-h-0 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-mono font-extrabold text-amber-300 hover:text-amber-200 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <span aria-hidden="true">💡</span>
-                <span className="hidden sm:inline">Tip</span>
-              </button>
-            )}
-
-            {/* Studio Manual Quick Button (?) */}
-            <button
-              type="button"
-              onClick={onOpenManual}
-              data-testid="header-manual-btn"
-              data-tip-key="help-handbook-btn"
-              aria-label="Open Studio Manual (?)"
-              className="hidden sm:inline-flex items-center justify-center px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono font-extrabold text-amber-300 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <span>?</span>
-            </button>
-
             {/* Item 6: 1-Click Toggle to Turn Hover Tooltips ON / OFF (💬) */}
             {onToggleTooltips && (
               <button
@@ -877,34 +852,30 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {/* Optional Tooltip Lens Toggle (ⓘ) */}
-            {onToggleTipLens && (
-              <button
-                type="button"
-                onClick={onToggleTipLens}
-                data-testid="header-tip-lens-btn"
-                data-tip-key="tip-lens-toggle"
-                aria-pressed={tipLensActive}
-                aria-label="Toggle Interactive Tooltip Lens"
-                className={`hidden md:inline-flex items-center justify-center px-2 py-1 rounded-md border text-xs font-mono font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                  tipLensActive
-                    ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-sm'
-                    : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-400 hover:text-amber-300'
-                }`}
-              >
-                <span>ⓘ</span>
-              </button>
-            )}
+            {/* Studio Manual & Player's Guide Button (? Guide) */}
+            <button
+              type="button"
+              onClick={onOpenManual}
+              data-testid="header-manual-btn"
+              data-tip-key="help-handbook-btn"
+              aria-label="Open Studio Manual (?)"
+              title="Open the complete 10-chapter Pedalgogue Player's Guide (or see active mode Quick Tip inside the mode toolbar)"
+              className="inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[36px] md:min-h-0 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono font-extrabold text-amber-300 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>?</span>
+              <span className="hidden lg:inline">Guide</span>
+            </button>
 
             {/* Consolidated Studio Utilities & Appearance Drawer Button (⚙) */}
             <div className="relative" ref={settingsRef}>
               <button
+                id="btnStudioOptions"
                 type="button"
                 onClick={() => setIsSettingsOpen(prev => !prev)}
                 data-testid="header-settings-menu-btn"
                 aria-expanded={isSettingsOpen}
                 aria-label="Studio Options"
-                title="Open Studio Options: Copedent Studio, Theme Palettes, Light/Dark Mode, MIDI Input & Share Link"
+                title="Global Display, Audio Synthesizer & Notation Options"
                 className={`inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1 min-h-[36px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isSettingsOpen
                     ? 'bg-sky-600 text-white border-sky-400'

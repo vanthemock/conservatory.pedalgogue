@@ -92,11 +92,11 @@ test('All 12 QuizCategoryV2 categories synthesize valid questions with staff and
     assert.ok(qE9, `Failed to generate E9 question for category ${catMeta.id}`);
     assert.equal(qE9!.category, catMeta.id);
     assert.ok(qE9!.questionText.length > 10);
-    assert.ok(qE9!.staffPayload.measures.length > 0, `Missing staff measures on ${catMeta.id}`);
-    assert.ok(qE9!.midiPayload.events.length > 0, `Missing MIDI events on ${catMeta.id}`);
+    assert.ok((qE9!.staffPayload?.measures.length ?? 0) > 0, `Missing staff measures on ${catMeta.id}`);
+    assert.ok((qE9!.midiPayload?.events.length ?? 0) > 0, `Missing MIDI events on ${catMeta.id}`);
 
     // Verify staff payload converts cleanly to TabSteps
-    const steps = convertStaffPayloadToTabSteps(qE9!.staffPayload);
+    const steps = convertStaffPayloadToTabSteps(qE9!.staffPayload!);
     assert.ok(steps.length > 0, `Empty TabSteps for ${catMeta.id}`);
 
     // Also test on C6 and U12

@@ -311,19 +311,19 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
       </form>
 
       {/* Dual SVG Selector Wheels: Wheel 1 (Interval Type) + Wheel 2 (Interval Quality) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div id="trainerWheelInputContainer" className="trainer-wheels-grid grid grid-cols-2 gap-2 sm:gap-3 items-center">
         {/* WHEEL 1: INTERVAL TYPE WHEEL (Root/Unison, 2nd, 3rd, 4th, 5th, 6th, 7th, Octave...) */}
-        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center">
-          <div className="w-full flex items-center justify-between text-[11px] font-mono text-slate-400 mb-1">
-            <span className="font-bold uppercase text-sky-400">
-              Wheel 1: Interval Type ({typeCount} Wedges)
+        <div className="p-2 sm:p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center">
+          <div className="w-full flex items-center justify-between text-[10px] sm:text-[11px] font-mono text-slate-400 mb-1">
+            <span className="font-bold uppercase text-sky-400 truncate">
+              1. Type ({typeCount})
             </span>
-            <span>{useRootLabel ? 'Root' : 'Unison'} @ 12:00 · Ascending ↻</span>
+            <span className="hidden sm:inline">{useRootLabel ? 'Root' : 'Unison'} @ 12:00 · Ascending ↻</span>
           </div>
 
           <svg
             viewBox="0 0 220 220"
-            className="w-[216px] h-[216px] select-none"
+            className="trainer-wheel-svg w-[152px] h-[152px] sm:w-[216px] sm:h-[216px] select-none touch-manipulation"
             role="group"
             aria-label="Interval Type Selector Wheel"
             data-testid="trainer-interval-type-wheel-svg"
@@ -423,17 +423,17 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
         </div>
 
         {/* WHEEL 2: INTERVAL QUALITY WHEEL (Perfect, Major, Minor, Diminished, Augmented) */}
-        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center">
-          <div className="w-full flex items-center justify-between text-[11px] font-mono text-slate-400 mb-1">
-            <span className="font-bold uppercase text-amber-400">
-              Wheel 2: Interval Quality ({qualityCount} Wedges)
+        <div className="p-2 sm:p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center">
+          <div className="w-full flex items-center justify-between text-[10px] sm:text-[11px] font-mono text-slate-400 mb-1">
+            <span className="font-bold uppercase text-amber-400 truncate">
+              2. Quality ({qualityCount})
             </span>
-            <span>Level {difficulty} Scope</span>
+            <span className="hidden sm:inline">Level {difficulty} Scope</span>
           </div>
 
           <svg
             viewBox="0 0 220 220"
-            className="w-[216px] h-[216px] select-none"
+            className="trainer-wheel-svg w-[152px] h-[152px] sm:w-[216px] sm:h-[216px] select-none touch-manipulation"
             role="group"
             aria-label="Interval Quality Selector Wheel"
             data-testid="trainer-interval-quality-wheel-svg"

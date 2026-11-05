@@ -848,9 +848,23 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                         >
                           #{st.stepNum} · Deg {st.scaleDegreeLabel}
                         </span>
-                        <span className="text-[10px] font-bold text-slate-300 truncate">
-                          {st.inversionLabel}
-                        </span>
+                        <div className="flex items-center gap-1 min-w-0">
+                          <span className="text-[10px] font-bold text-slate-300 truncate">
+                            {st.inversionLabel}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              onSelectGrip(st.gripCandidate);
+                              document.getElementById('fretboardTable')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                            }}
+                            className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-sky-600 text-sky-300 hover:text-white border border-slate-700 text-[9px] font-bold cursor-pointer shrink-0"
+                            title="Spotlight this voicing on the main fingerboard and scroll to neck"
+                          >
+                            ↑ Neck
+                          </button>
+                        </div>
                       </div>
 
                       <GripCard
@@ -1006,14 +1020,28 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                           <span className={`px-1.5 py-0.5 rounded font-bold ${degRoleCss}`}>
                             {tr.degreeRoman} ({tr.degreeNoteName})
                           </span>
-                          {b.altPivotText && (
-                            <span
-                              className="text-[10px] font-mono text-emerald-400 truncate max-w-[115px]"
-                              title={b.altPivotText}
+                          <div className="flex items-center gap-1 min-w-0">
+                            {b.altPivotText && (
+                              <span
+                                className="text-[10px] font-mono text-emerald-400 truncate max-w-[95px]"
+                                title={b.altPivotText}
+                              >
+                                {b.altPivotText}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                onSelectGrip(degreeGrip);
+                                document.getElementById('fretboardTable')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                              }}
+                              className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-sky-600 text-sky-300 hover:text-white border border-slate-700 text-[9px] font-bold cursor-pointer shrink-0"
+                              title="Spotlight this harmonized dyad/triad on the main fingerboard and scroll to neck"
                             >
-                              {b.altPivotText}
-                            </span>
-                          )}
+                              ↑ Neck
+                            </button>
+                          </div>
                         </div>
                         <GripCard
                           grip={degreeGrip}
@@ -1046,15 +1074,17 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   // SUB-VIEW 4: 🗺 Full-Neck Map ('single') — Full-Neck Mastery Workbench
   //   (Skeleton & Degree Filters + Diagonal Express Run Overlays are docked directly inside the Main Fretboard Cabinet)
   // ===========================================================================
-  if (scaleView === 'single') {
+  if (scaleView === 'single' || scaleView === 'runs') {
     const diagonalPathways = buildFullNeckDiagonalPathways(scale, psg, 'two_octave');
     const diatonicFamily = buildScaleDiatonicChordFamily(scale);
+    const isRunsDrawerOpen = scaleView === 'runs' ? true : showScaleReferenceDrawer;
 
     return (
       <div className="console-unit p-3.5 space-y-3.5" data-testid="full-neck-map-workbench">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-console font-bold text-white">
-            🗺 {scale.rootName} {getScaleDisplayName(scale.type)} · Native Diatonic Chord Family
+            {scaleView === 'runs' ? '🏃' : '🗺'} {scale.rootName} {getScaleDisplayName(scale.type)} ·{' '}
+            {scaleView === 'runs' ? 'Connected Scale Runs & Diagonal Pathways' : 'Native Diatonic Chord Family'}
           </h2>
           <button
             type="button"
@@ -1062,7 +1092,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
             onClick={() => setShowScaleReferenceDrawer(prev => !prev)}
             className="min-h-[42px] sm:min-h-0 px-3 py-1 rounded-md bg-slate-950 hover:bg-slate-900 border border-sky-500/50 text-xs font-mono font-bold text-sky-300 cursor-pointer touch-manipulation"
           >
-            {showScaleReferenceDrawer
+            {isRunsDrawerOpen
               ? '▴ Hide Diagonal Run Tablature Grids'
               : `▼ Show Diagonal Run Tablature Grids (${diagonalPathways.length})`}
           </button>
@@ -1127,7 +1157,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
         )}
 
         {/* Collapsible Printable Diagonal Run Tablature Grids */}
-        {showScaleReferenceDrawer && (
+        {isRunsDrawerOpen && (
           <div
             className="space-y-3 pt-2 border-t border-slate-800"
             data-testid="full-neck-diagonal-pathways-module"
@@ -1615,7 +1645,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                                 : 'text-slate-300'
                             }`}
                           >
-                            F{f}
+                            Fr {f}
                             {suit ? (
                               <span className={`ml-0.5 ${suit.color}`}>
                                 {markerStyle === 'dots' ? suit.dotSymbol : suit.symbol}
@@ -1862,7 +1892,7 @@ const GripCard: React.FC<{
 
         {/* Classified Voicing Type Tag Pill */}
         {voicingBadge && (
-          <div className="flex items-center justify-between gap-1">
+          <div className="voicing-card-badges flex flex-wrap items-center justify-between gap-[5px]">
             <span
               data-testid="grip-card-voicing-badge"
               className="px-1.5 py-0.2 rounded bg-emerald-950/60 border border-emerald-500/40 text-[9.5px] font-mono font-extrabold text-emerald-300 truncate"
@@ -2023,55 +2053,54 @@ const GripCard: React.FC<{
             Fret {grip.fret}
           </span>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1 w-full">
+        <div className="voicing-card-actions grid grid-cols-4 gap-1 w-full">
           <button
             type="button"
             onClick={e => {
               e.stopPropagation();
+              soundEngine.init();
               onSelectGrip(grip);
             }}
-            className="sm:hidden min-h-[42px] px-1.5 py-1 rounded bg-sky-600 hover:bg-sky-500 font-bold text-white text-[10px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
-            title="Strum and latch this grip on the neck"
+            className="min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-sky-600/90 hover:bg-sky-500 font-bold text-white text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
+            title="Hear & latch this grip on the neck"
           >
-            ▶ Strum
+            🔊 Hear
           </button>
-          {onSendGripToProgression && (
-            <button
-              type="button"
-              onClick={e => {
-                e.stopPropagation();
-                onSendGripToProgression(grip, chordTitle);
-              }}
-              className="hidden sm:block px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 font-bold text-cyan-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer"
-              title="Append this chord to Progression Lab"
-            >
-              + Prog
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={e => {
+              e.stopPropagation();
+              onSendGripToProgression?.(grip, chordTitle);
+            }}
+            disabled={!onSendGripToProgression}
+            className="min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-cyan-500/40 font-bold text-cyan-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
+            title="Append this chord to Progression Lab"
+          >
+            +Prog
+          </button>
           <button
             type="button"
             onClick={e => {
               e.stopPropagation();
               onStampGripToTab(grip, chordTitle);
             }}
-            className="min-h-[42px] sm:min-h-0 px-1 py-1 sm:py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-amber-300 text-[10px] sm:text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
+            className="min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-amber-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
             title="Stamp this chord voicing into the active beat column of the Tab Writer"
           >
-            + Tab
+            +Tab
           </button>
-          {onStampGripToChart && (
-            <button
-              type="button"
-              onClick={e => {
-                e.stopPropagation();
-                onStampGripToChart(grip, chordTitle);
-              }}
-              className="hidden sm:block px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-indigo-500/40 font-bold text-indigo-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer"
-              title="Stamp this chord voicing into the active measure of Chart Writer"
-            >
-              + Chart
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={e => {
+              e.stopPropagation();
+              onStampGripToChart?.(grip, chordTitle);
+            }}
+            disabled={!onStampGripToChart}
+            className="min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-indigo-500/40 font-bold text-indigo-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
+            title="Stamp this chord voicing into the active measure of Chart Writer"
+          >
+            +Chart
+          </button>
         </div>
       </div>
     </div>

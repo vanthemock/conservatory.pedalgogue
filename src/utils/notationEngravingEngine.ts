@@ -765,14 +765,14 @@ export function extractSoundingNotesFromTabBeat(
       ledgerLines: coords.ledgerLines,
       accidentalXOffset: 0,
       noteheadXOffset: 0,
-      voiceIndex: beat.voiceIndices?.[sIdx]
+      voiceIndex: beat.voiceIndices?.[sIdx] ?? -1
     });
   }
 
   // If voiceIndices were not explicitly tagged on the beat, assign them by pitch order (highest = 0 Melody, etc.)
   const byPitchDesc = [...rawNotes].sort((a, b) => b.midi - a.midi || a.stringIdx - b.stringIdx);
   byPitchDesc.forEach((n, idx) => {
-    if (n.voiceIndex === undefined) {
+    if (n.voiceIndex < 0) {
       n.voiceIndex = Math.min(3, idx);
     }
   });
@@ -1172,7 +1172,7 @@ export function computeEngravedScoreLayout(
 
       if (n.accidental !== activeStepAcc) {
         n.displayAccidental = n.accidental === '' ? 'n' : n.accidental;
-        measureAccidentalState[n.diatonicStep] = n.accidental;
+        measureAccidentalState[n.diatonicStep] = (n.accidental === 'n' ? '' : n.accidental) as '#' | 'b' | '';
       } else {
         // Pitch accidental matches the active Key Signature (or prior note on this step in the same measure):
         // suppress redundant accidental symbol!

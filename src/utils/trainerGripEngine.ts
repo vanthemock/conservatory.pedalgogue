@@ -602,7 +602,7 @@ export function computeCopedentFingerprint(
   psg: PedalSteelGuitar,
   currentNeck: NeckType
 ): string {
-  const openNums = psg.notes.map(n => n.num).join('.');
+  const openNums = psg.notes.map(n => new Note(n).num).join('.');
   const mechTokens = psg.allMechanisms
     .filter(m => psg.pedals[m]?.some(v => v !== 0))
     .map(m => `${m}:${(psg.pedals[m] || []).join(',')}`)
@@ -646,8 +646,8 @@ export function buildValidCopedentMechCombos(
       if (m1 === m2) return;
       if (!rawActiveMechs.includes(m1) || !rawActiveMechs.includes(m2)) return;
       // Respect exclusivity rules (e.g. LKL + LKR on same knee, or non-adjacent floor pedals)
-      const excl1 = psg.exclusivity?.[m1] || [];
-      const excl2 = psg.exclusivity?.[m2] || [];
+      const excl1 = psg.exclusivityRules?.[m1] || [];
+      const excl2 = psg.exclusivityRules?.[m2] || [];
       if (excl1.includes(m2) || excl2.includes(m1)) return;
       // Avoid pairing a half-stop and full-stop of the same mechanism
       const base1 = m1.replace(/_(Half|Full)$/, '');
@@ -2601,7 +2601,8 @@ export const NOTE_ACCIDENTAL_WHEEL_ITEMS: TrainerAccidentalWheelItem[] = [
     fullName: 'Double Flat',
     asciiSuffix: 'bb',
     prettySuffix: '♭♭',
-    semitoneOffset: 216
+    semitoneOffset: -2,
+    angleDeg: 216
   },
   {
     id: 'b',
@@ -2613,7 +2614,7 @@ export const NOTE_ACCIDENTAL_WHEEL_ITEMS: TrainerAccidentalWheelItem[] = [
     semitoneOffset: -1,
     angleDeg: 288
   }
-].map(item => (item.id === 'bb' ? { ...item, semitoneOffset: -2 } : item));
+];
 
 export function formatTrainerNoteSymbol(
   letter: TrainerNoteLetterId,

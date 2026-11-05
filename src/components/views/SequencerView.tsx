@@ -335,11 +335,19 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
         anchorZone === 'any'
           ? 'Entire Neck'
           : anchorZone === 'locked'
-          ? `Fret ${highlightedFret} (±2f)`
+          ? `Fret ${highlightedFret} (±2 Fr)`
           : `Frets ${anchorZone}`;
       const voicingLabel =
         VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId]?.shortBadge ||
         (grabFilter === '4' ? '4-Note' : grabFilter === '3' ? '3-Note' : 'All Grips');
+      const rawChartTokens = chartInput
+        .trim()
+        .split(/[\s,|]+/)
+        .map(t => t.replace(/^\|+|\|+$/g, '').trim())
+        .filter(Boolean);
+      const invalidChartTokens = rawChartTokens.filter(
+        tok => !parseChordSymbolToken(tok, rootKey || 'C')
+      );
 
       return (
         <ModularSection
@@ -461,6 +469,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               Chart:
             </span>
             <input
+              id="progChartInput"
               type="text"
               value={chartInput}
               onChange={e => setChartInput(e.target.value)}
@@ -468,8 +477,21 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                 if (e.key === 'Enter') handleParseChartWithCollapse();
               }}
               placeholder="e.g. 1 6m 2m7 57 or Gmaj7"
-              className="flex-1 min-w-[200px] p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono"
+              className={`flex-1 min-w-[200px] p-1.5 rounded-md bg-slate-900 border text-white font-mono ${
+                invalidChartTokens.length > 0
+                  ? 'border-rose-500 ring-1 ring-rose-500/50'
+                  : 'border-slate-700'
+              }`}
             />
+            {invalidChartTokens.length > 0 && (
+              <span
+                data-testid="prog-chart-invalid-token-badge"
+                className="px-2 py-1 rounded bg-rose-950/80 border border-rose-500/60 text-[10.5px] font-bold text-rose-200"
+                title={`Unrecognized chord token(s): ${invalidChartTokens.join(', ')}`}
+              >
+                ⚠ Unrecognized: {invalidChartTokens.join(', ')}
+              </span>
+            )}
             <button
               type="button"
               onClick={handleParseChartWithCollapse}
@@ -514,7 +536,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               className="text-[11px] font-mono text-emerald-400 tabular-nums px-2 py-0.5 rounded bg-emerald-950/30 border border-emerald-500/30"
               title="Voice-leading efficiency summary: average tone-bar movement per chord change and total common tones retained"
             >
-              Avg Travel: {(totalFretMovement / Math.max(1, computedPath.length - 1)).toFixed(1)}f/change · {totalCommonTones} Common
+              Avg Travel: {(totalFretMovement / Math.max(1, computedPath.length - 1)).toFixed(1)} Fr/change · {totalCommonTones} Common
             </span>
           }
           rightControls={
@@ -777,7 +799,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                       onSelectGrip(stepGrip);
                     }
                   }}
-                  className={`flex flex-col gap-1.5 p-2 rounded-xl border transition-all cursor-pointer relative min-w-[164px] ${
+                  className={`prog-step-card flex flex-col gap-1.5 p-2 rounded-xl border transition-all cursor-pointer relative min-w-[164px] ${
                     isMutedSlot ? 'opacity-45' : ''
                   } ${
                     isPlaying && isPlayingSlot
@@ -874,12 +896,12 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                   {stepGrip && (
                     <div className="flex items-center justify-between gap-1 text-[10.5px] font-mono tabular-nums px-0.5">
                       <span className={`font-bold ${transColor}`}>
-                        F{stepGrip.fret} · {stepGrip.mechLabel || 'Open'} ·{' '}
+                        Fr {stepGrip.fret} · {stepGrip.mechLabel || 'Open'} ·{' '}
                         {idx === 0
                           ? 'Anchor'
                           : tr?.absFretDelta === 0
-                          ? 'Pivot (0f)'
-                          : `${tr && tr.fretDelta > 0 ? `+${tr.fretDelta}` : tr?.fretDelta}f`}
+                          ? 'Pivot (0 Fr)'
+                          : `${tr && tr.fretDelta > 0 ? `+${tr.fretDelta}` : tr?.fretDelta} Fr`}
                       </span>
                       <span className="text-slate-400 text-[9.5px]">
                         {idx === 0

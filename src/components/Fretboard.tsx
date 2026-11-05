@@ -804,18 +804,26 @@ export const Fretboard: React.FC<FretboardProps> = ({
     }
   }, [scaleSpotlightRoles]);
 
+  React.useEffect(() => {
+    if (scaleView === 'runs' && scaleRunTopologyMode === 'off') {
+      setScaleRunTopologyMode('diagonal');
+    }
+  }, [scaleView, scaleRunTopologyMode]);
+
+  const isSingleOrRunsView = scaleView === 'single' || scaleView === 'runs';
+
   const diagonalOctaveOptions = React.useMemo(() => {
-    if (!isScaleMode || scaleView !== 'single' || !musicalObject) return [];
+    if (!isScaleMode || !isSingleOrRunsView || !musicalObject) return [];
     return getScaleDiagonalOctaveOptions(musicalObject, psg);
-  }, [isScaleMode, scaleView, musicalObject, psg]);
+  }, [isScaleMode, isSingleOrRunsView, musicalObject, psg]);
 
   const diagonalPathways = React.useMemo(() => {
-    if (!isScaleMode || scaleView !== 'single' || !musicalObject) return [];
+    if (!isScaleMode || !isSingleOrRunsView || !musicalObject) return [];
     return buildFullNeckDiagonalPathways(musicalObject, psg, diagonalStartOctave);
-  }, [isScaleMode, scaleView, musicalObject, psg, diagonalStartOctave]);
+  }, [isScaleMode, isSingleOrRunsView, musicalObject, psg, diagonalStartOctave]);
 
   const activeDiagonalRun = React.useMemo(() => {
-    if (!isScaleMode || scaleView !== 'single' || !musicalObject) return null;
+    if (!isScaleMode || !isSingleOrRunsView || !musicalObject) return null;
     if (scaleRunTopologyMode !== 'off') {
       return buildScaleRunTopologies(musicalObject, psg, {
         topology: scaleRunTopologyMode,
@@ -829,7 +837,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
     return diagonalPathways.find(dp => dp.id === activeDiagonalRunId) || diagonalPathways[0] || null;
   }, [
     isScaleMode,
-    scaleView,
+    isSingleOrRunsView,
     musicalObject,
     psg,
     scaleRunTopologyMode,
@@ -1078,7 +1086,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
           });
         });
       });
-    } else if (scaleView === 'single' && activeDiagonalRun?.steps?.length) {
+    } else if (isSingleOrRunsView && activeDiagonalRun?.steps?.length) {
       activeDiagonalRun.steps.forEach((st: any, idx: number) => {
         strSet.add(st.sIdx);
         const key = `${st.sIdx}:${st.fret}`;
@@ -1942,8 +1950,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
               data-testid="fretboard-scale-topology-bar"
               className="mb-1.5 sm:mb-2 p-2 rounded-lg bg-slate-950/95 border border-slate-800 space-y-1.5 font-mono text-xs"
             >
-              {/* TOPOLOGY A: 🗺 Full-Neck Map ('single') — Skeleton Presets, Degree Toggles, Diagonal Run & Start Octave Selector */}
-              {scaleView === 'single' && (
+              {/* TOPOLOGY A: 🗺 Full-Neck Map ('single') & 🏃 Scale Runs ('runs') — Skeleton Presets, Degree Toggles, 4-Mode Run Topology & Start Octave Selector */}
+              {isSingleOrRunsView && (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <div className="flex flex-wrap items-center gap-1">
@@ -3527,7 +3535,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           : `String ${s + 1} (${openD.note?.getNameWithOctave() || ''}${deltaStr ? `, pulled ${deltaStr} semitones` : ''}) — click to mute`
                       }
                     >
-                      <div className="flex items-center justify-between w-full">
+                      <div className="flex items-center justify-between w-full gap-0.5">
                         <span
                           className={`font-mono font-bold transition-transform ${
                             isMuted
@@ -3542,7 +3550,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           S{s + 1}
                         </span>
                         <span
-                          className={`px-1.5 py-0.2 rounded text-[10px] font-mono transition-all duration-200 ${
+                          className={`px-1 sm:px-1.5 py-0.2 rounded text-[9.5px] sm:text-[10px] font-mono transition-all duration-200 ${
                             isTargetStringRow && isBlindQuiz
                               ? 'bg-amber-500 text-slate-950 font-extrabold'
                               : isBlindQuiz

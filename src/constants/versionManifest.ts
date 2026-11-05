@@ -23,11 +23,23 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '2.9.0',
-  updatedAt: '2026-11-04',
-  releaseType: 'minor',
-  releaseTitle: 'Google-Maps-Style Smooth 2D Fretboard Camera, Cursor Wheel Zoom & Pinch Pan',
+  version: '3.0.0',
+  updatedAt: '2026-11-05',
+  releaseType: 'major',
+  releaseTitle: 'Pedalgogue v3.0 Release Candidate — 16-Point Desktop & Mobile Studio Polish',
   changelog: [
+    {
+      version: '3.0.0',
+      date: '2026-11-05',
+      type: 'major',
+      title: 'Pedalgogue v3.0 Release Candidate — 16-Point Desktop & Mobile Studio Polish',
+      highlights: [
+        'Disambiguated Global Header tuning and studio controls (🎛️ Edit Tuning vs ⚙ Studio Options), consolidated help cluster ([💬 Tips: ON] + [? Guide]), and added contextual [💡 Quick Tip] in active mode toolbars',
+        'Added compact 2-row Mobile Pedal & Knee Lever Strip (< 768px) and automatic Lap Steel Slant & Behind-Bar Pull Strip when Lap Steel / Dobro is active',
+        'Promoted 🏃 Scale Runs to a 5th top-level Scales sub-tab, standardized Fr 0..Fr 24 fret nomenclature across 5F Pockets and Progression Lab, and unified 4-column Chord Card action grids',
+        'Rendered Dual Trainer Wheels side-by-side on mobile with zero vertical scrolling, promoted [Why? ⓘ] breakdown to a top-layer floating popover, and added high-contrast Paper Mode styling in Chart Writer + ResizeObserver 1:1 Staff-to-Tab beat lock in Tab Writer'
+      ]
+    },
     {
       version: '2.9.0',
       date: '2026-11-04',

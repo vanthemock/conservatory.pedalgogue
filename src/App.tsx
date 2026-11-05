@@ -439,6 +439,9 @@ export default function App() {
     } else {
       setHarmonizedStrings(currentNeck === 'c6' ? '1,2' : '2,4');
     }
+    if (typeof document !== 'undefined') {
+      document.body.dataset.instrumentFamily = currentNeck === 'lap' ? 'lap' : 'pedal';
+    }
   }, [currentNeck, copedentMap]);
 
   // Apply theme & aesthetic palette to document
@@ -1345,6 +1348,10 @@ export default function App() {
   const currentPresetLabel = COPEDENT_PRESETS[selectedPresetKeys[currentNeck]]?.label || 'Custom Copedent';
 
   const handleWorkstationModeChange = (mode: WorkstationMode) => {
+    if (typeof document !== 'undefined') {
+      const tt = document.getElementById('pgSmartTooltip');
+      if (tt) tt.style.display = 'none';
+    }
     soundEngine.stopAllVoices();
     setIsTabPlaying(false);
     setProgPlaying(false);
@@ -1862,7 +1869,7 @@ export default function App() {
         }}
       />
 
-      <main className="max-w-[1640px] mx-auto px-4 sm:px-6 pt-2.5 space-y-2.5">
+      <main id="appWorkspace" className="max-w-[1640px] mx-auto px-4 sm:px-6 pt-2.5 space-y-2.5">
         {/* MIDI Converter Drawer */}
         <MidiConverterDrawer
           isOpen={isMidiOpen}
@@ -1982,6 +1989,7 @@ export default function App() {
               consoleLayoutMode={consoleLayoutMode}
               onConsoleLayoutModeChange={setConsoleLayoutMode}
               highlightedFret={highlightedFret}
+              onOpenModeSplash={() => triggerModeSplash(activeMode, true)}
             />
           )}
 
@@ -2163,6 +2171,10 @@ export default function App() {
                   const next = { ...prev };
                   if (next[s] === f) delete next[s];
                   else next[s] = f;
+                  if (Object.keys(next).length === 0) {
+                    setActiveLensChord(null);
+                    setActiveGripOverride(null);
+                  }
                   return next;
                 });
                 return;

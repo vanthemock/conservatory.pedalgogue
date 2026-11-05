@@ -293,19 +293,19 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
       </form>
 
       {/* Dual SVG Selector Wheels: Wheel 1 (Root Circle of 5ths) + Wheel 2 (Dynamic Chord Quality Ring) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div id="trainerWheelInputContainer" className="trainer-wheels-grid grid grid-cols-2 gap-2 sm:gap-3 items-center">
         {/* WHEEL 1: ROOT SELECTOR WHEEL (Circle of Fifths) */}
-        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center">
-          <div className="w-full flex items-center justify-between text-[11px] font-mono text-slate-400 mb-1">
-            <span className="font-bold uppercase text-sky-400">
-              Wheel 1: Root (Circle of 5ths)
+        <div className="p-2 sm:p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center">
+          <div className="w-full flex items-center justify-between text-[10px] sm:text-[11px] font-mono text-slate-400 mb-1">
+            <span className="font-bold uppercase text-sky-400 truncate">
+              1. Root (5ths)
             </span>
-            <span>C @ 12:00 · 5ths ↻ · 4ths ↺</span>
+            <span className="hidden sm:inline">C @ 12:00 · 5ths ↻ · 4ths ↺</span>
           </div>
 
           <svg
             viewBox="0 0 220 220"
-            className="w-[216px] h-[216px] select-none"
+            className="trainer-wheel-svg w-[152px] h-[152px] sm:w-[216px] sm:h-[216px] select-none touch-manipulation"
             role="group"
             aria-label="Root Note Circle of Fifths Selector Wheel"
             data-testid="trainer-root-wheel-svg"
@@ -405,17 +405,17 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
         </div>
 
         {/* WHEEL 2: CHORD QUALITY WHEEL (Dynamic Difficulty-Scoped Ring) */}
-        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center">
-          <div className="w-full flex items-center justify-between text-[11px] font-mono text-slate-400 mb-1">
-            <span className="font-bold uppercase text-amber-400">
-              Wheel 2: Chord Quality ({qualityCount} Wedges)
+        <div className="p-2 sm:p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center">
+          <div className="w-full flex items-center justify-between text-[10px] sm:text-[11px] font-mono text-slate-400 mb-1">
+            <span className="font-bold uppercase text-amber-400 truncate">
+              2. Quality ({qualityCount})
             </span>
-            <span>Level {difficulty} Palette</span>
+            <span className="hidden sm:inline">Level {difficulty} Palette</span>
           </div>
 
           <svg
             viewBox="0 0 220 220"
-            className="w-[216px] h-[216px] select-none"
+            className="trainer-wheel-svg w-[152px] h-[152px] sm:w-[216px] sm:h-[216px] select-none touch-manipulation"
             role="group"
             aria-label="Chord Quality Selector Wheel"
             data-testid="trainer-quality-wheel-svg"

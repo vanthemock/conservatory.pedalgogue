@@ -2,6 +2,7 @@ import {
   BarryHarrisPathwayStep,
   CopedentData,
   ExclusivityRules,
+  GrabFilter,
   GripCandidate,
   HarmonizedPathway,
   HarmonizedPathwayStep,
@@ -928,6 +929,7 @@ export class PedalSteelGuitar {
 
       return {
         openNote: new Note(openStr),
+        openFretNote: new Note(openStr),
         note: new Note(openStr).addHalfSteps(totalDelta),
         delta: totalDelta,
         isOutOfTune: false
@@ -3146,12 +3148,12 @@ export function exportTabToMidiFile(steps: TabStep[], bpm = 100, title = 'pedal-
     }
     noteList.forEach((n, idx) => {
       const dTicks = idx === 0 ? pendingDeltaTicks : 0;
-      events.push(...writeVarLen(dTicks), 0x90, Math.max(0, Math.min(127, n.midi)), 96);
+      events.push(...writeVarLen(dTicks), 0x90, Math.max(0, Math.min(127, n.midi ?? 60)), 96);
     });
     pendingDeltaTicks = 0;
     noteList.forEach((n, idx) => {
       const dTicks = idx === 0 ? stepTicks : 0;
-      events.push(...writeVarLen(dTicks), 0x80, Math.max(0, Math.min(127, n.midi)), 0);
+      events.push(...writeVarLen(dTicks), 0x80, Math.max(0, Math.min(127, n.midi ?? 60)), 0);
     });
   });
 

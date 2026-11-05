@@ -304,7 +304,10 @@ export function getFunctionalChordSuggestions(
   const clean = (currentDegree || '1').trim();
   const isMinor = currentQuality.startsWith('-') || currentQuality.startsWith('m');
 
-  const primaryList: Omit<FunctionalChordSuggestion, 'id' | 'category'>[] = [];
+  const primaryList: Omit<
+    FunctionalChordSuggestion,
+    'id' | 'category' | 'nnsDisplay' | 'romanLabel' | 'probabilityPct' | 'steelPivotTip'
+  >[] = [];
 
   if (clean === '1' && !isMinor) {
     primaryList.push(
@@ -505,7 +508,10 @@ export function getFunctionalChordSuggestions(
     );
   }
 
-  const secondaryList: Omit<FunctionalChordSuggestion, 'id' | 'category'>[] = [
+  const secondaryList: Omit<
+    FunctionalChordSuggestion,
+    'id' | 'category' | 'nnsDisplay' | 'romanLabel' | 'probabilityPct' | 'steelPivotTip'
+  >[] = [
     {
       degree: '2',
       quality: '7',
@@ -548,7 +554,10 @@ export function getFunctionalChordSuggestions(
     }
   ];
 
-  const borrowedList: Omit<FunctionalChordSuggestion, 'id' | 'category'>[] = [
+  const borrowedList: Omit<
+    FunctionalChordSuggestion,
+    'id' | 'category' | 'nnsDisplay' | 'romanLabel' | 'probabilityPct' | 'steelPivotTip'
+  >[] = [
     {
       degree: '4',
       quality: '-',

@@ -1824,9 +1824,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           >
             {(
               [
-                { id: 'split', label: '♩+⌗ Staff + Tab', testId: 'score-lens-split' },
-                { id: 'tab', label: '⌗ Tab Only', testId: 'score-lens-tab' },
-                { id: 'staff', label: '♩ Staff Only', testId: 'score-lens-staff' }
+                { id: 'split', label: 'Staff + Tab', testId: 'score-lens-split' },
+                { id: 'tab', label: 'Tab Only', testId: 'score-lens-tab' },
+                { id: 'staff', label: 'Staff Only', testId: 'score-lens-staff' }
               ] as const
             ).map(lens => (
               <button
@@ -1846,13 +1846,31 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                     setMobileShowGrandStaff(false);
                   }
                 }}
-                className={`px-1.5 py-0.5 rounded font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-bold cursor-pointer transition-colors whitespace-nowrap ${
                   scoreLensMode === lens.id
                     ? 'bg-sky-600 text-white shadow'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                {lens.label}
+                {lens.id === 'split' && (
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                    <path d="M2 4h12M2 7h12M2 10h12M2 13h12" />
+                    <circle cx="6" cy="7" r="1.6" fill="currentColor" />
+                    <path d="M7.5 7V2.5l3 1" />
+                  </svg>
+                )}
+                {lens.id === 'tab' && (
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                    <path d="M2 4h12M2 8h12M2 12h12M5 2v12M11 2v12" />
+                  </svg>
+                )}
+                {lens.id === 'staff' && (
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                    <circle cx="6" cy="11" r="2.2" fill="currentColor" />
+                    <path d="M8.2 11V3l4 1.5" />
+                  </svg>
+                )}
+                <span>{lens.label}</span>
               </button>
             ))}
           </div>
@@ -2210,6 +2228,68 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   const NOTE_STEP_COL_WIDTH = 64;
   const BAR_STEP_COL_WIDTH = 24;
 
+  const [measuredDomLayout, setMeasuredDomLayout] = React.useState<{
+    offsets: Record<number, number>;
+    barCenters: number[];
+    totalWidth: number;
+  } | null>(null);
+
+  React.useEffect(() => {
+    const scrollContainer = tabScrollRef.current;
+    if (!scrollContainer || typeof ResizeObserver === 'undefined') return;
+
+    const syncMeasuredColumns = () => {
+      const containerRect = scrollContainer.getBoundingClientRect();
+      const sl = scrollContainer.scrollLeft;
+      const stepEls = scrollContainer.querySelectorAll<HTMLElement>('.tab-col[data-step-idx]');
+      if (!stepEls.length) return;
+      const offsets: Record<number, number> = {};
+      const barCenters: number[] = [];
+      let maxRight = 0;
+
+      stepEls.forEach(el => {
+        const sIdx = Number(el.dataset.stepIdx);
+        const r = el.getBoundingClientRect();
+        const leftRel = Math.round(r.left - containerRect.left + sl);
+        if (!Number.isNaN(sIdx)) {
+          offsets[sIdx] = leftRel;
+        }
+        if (el.classList.contains('barline-col')) {
+          barCenters.push(Math.round(leftRel + r.width / 2));
+        }
+        if (leftRel + r.width > maxRight) {
+          maxRight = Math.round(leftRel + r.width);
+        }
+      });
+
+      if (Object.keys(offsets).length > 0) {
+        setMeasuredDomLayout(prev => {
+          const nextTotal = Math.max(maxRight, UNIFIED_LEFT_HEADER_WIDTH);
+          if (
+            prev &&
+            prev.totalWidth === nextTotal &&
+            prev.barCenters.length === barCenters.length &&
+            Object.keys(prev.offsets).length === Object.keys(offsets).length
+          ) {
+            return prev;
+          }
+          return { offsets, barCenters, totalWidth: nextTotal };
+        });
+      }
+    };
+
+    syncMeasuredColumns();
+    const ro = new ResizeObserver(syncMeasuredColumns);
+    ro.observe(scrollContainer);
+    window.addEventListener('resize', syncMeasuredColumns);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', syncMeasuredColumns);
+    };
+  }, [tabState.steps.length, scoreLensMode, viewLayoutMode]);
+
+  const isVirtualized = viewLayoutMode === 'scroll' && tabState.steps.length > 80;
+
   const stepColumnLayout = React.useMemo(() => {
     const widths: number[] = [];
     const offsets: number[] = [];
@@ -2218,10 +2298,12 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
     for (let i = 0; i < tabState.steps.length; i++) {
       const st = tabState.steps[i];
       const w = st.type === 'bar' ? BAR_STEP_COL_WIDTH : NOTE_STEP_COL_WIDTH;
-      offsets.push(accX);
+      const domOffset = !isVirtualized ? measuredDomLayout?.offsets[i] : undefined;
+      const effectiveOffset = domOffset !== undefined ? domOffset : accX;
+      offsets.push(effectiveOffset);
       widths.push(w);
       if (st.type === 'bar') {
-        barXPositions.push(accX + BAR_STEP_COL_WIDTH / 2);
+        barXPositions.push(effectiveOffset + BAR_STEP_COL_WIDTH / 2);
       }
       accX += w;
     }
@@ -2232,13 +2314,14 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
     return {
       widths,
       offsets,
-      totalWidth: accX,
+      totalWidth:
+        !isVirtualized && measuredDomLayout?.totalWidth
+          ? Math.max(accX, measuredDomLayout.totalWidth)
+          : accX,
       beatXPositions,
       barXPositions
     };
-  }, [tabState.steps, engravedConversion.beatToStepIdx]);
-
-  const isVirtualized = viewLayoutMode === 'scroll' && tabState.steps.length > 80;
+  }, [tabState.steps, engravedConversion.beatToStepIdx, measuredDomLayout, isVirtualized]);
   const anchorCol =
     tabState.playingIdx !== undefined && tabState.playingIdx >= 0
       ? tabState.playingIdx
@@ -2965,13 +3048,22 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 data-testid="tab-maximize-sheet-btn"
                 onClick={onToggleSheetView}
                 title="Stand Mode (F / Esc): Hide top chrome and Fretboard to fill the viewport with the Score Canvas"
-                className={`px-2 py-0.5 rounded text-[10.5px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
                   isSheetView
                     ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
                     : 'bg-slate-900 text-amber-300 border-amber-500/40 hover:bg-slate-800'
                 }`}
               >
-                {isSheetView ? '✕ Exit Stand Mode (Esc)' : '⛶ Stand Mode'}
+                {isSheetView ? (
+                  <span>✕ Exit Stand Mode (Esc)</span>
+                ) : (
+                  <>
+                    <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                      <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
+                    </svg>
+                    <span>Stand Mode</span>
+                  </>
+                )}
               </button>
             )}
           </div>
@@ -3990,3 +4082,31 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
     </div>
   );
 };
+
+export function bindPixelPerfectStaffToTabLock(
+  renderGrandStaffAtExactX: (beatXMap: Record<number, number>) => void
+) {
+  const scrollContainer = document.getElementById('unifiedScoreScrollContainer');
+  if (!scrollContainer || typeof ResizeObserver === 'undefined') return () => {};
+
+  const syncColumns = () => {
+    const containerRect = scrollContainer.getBoundingClientRect();
+    const tabCols = scrollContainer.querySelectorAll<HTMLElement>('[data-beat-idx], [data-step-idx]');
+    const beatXMap: Record<number, number> = {};
+    tabCols.forEach(col => {
+      const idx = Number(col.dataset.beatIdx ?? col.dataset.stepIdx);
+      const r = col.getBoundingClientRect();
+      beatXMap[idx] = r.left - containerRect.left + r.width / 2 + scrollContainer.scrollLeft;
+    });
+    renderGrandStaffAtExactX(beatXMap);
+  };
+
+  const ro = new ResizeObserver(syncColumns);
+  ro.observe(scrollContainer);
+  window.addEventListener('resize', syncColumns);
+  return () => {
+    ro.disconnect();
+    window.removeEventListener('resize', syncColumns);
+  };
+}
+
