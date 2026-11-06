@@ -221,6 +221,63 @@ export function computeStickyColumnCounterOffset(panX: number, scale: number): n
 }
 
 /**
+ * Computes the counter-scaled table layout metrics for the leftmost sticky
+ * string header column (STR / TUNE, S1..S12) so that its rendered visual width
+ * on screen stays 100% static at `baseWidthPx` across all zoom levels while
+ * row heights still scale naturally with `scale`.
+ */
+export function computeStaticStickyColumnLayout(
+  baseWidthPx: number,
+  scale: number,
+  basePadPx: number = 6
+): {
+  unscaledColWidthPx: number;
+  unscaledPadPx: number;
+  innerContentWidthPx: number;
+  innerCounterScale: number;
+  renderedVisualWidthPx: number;
+} {
+  const s = clampCameraScale(scale);
+  const safeBaseW = Math.max(36, baseWidthPx);
+  const safePad = Math.max(2, basePadPx);
+  const unscaledColWidthPx = safeBaseW / s;
+  const unscaledPadPx = safePad / s;
+  const innerContentWidthPx = Math.max(20, safeBaseW - safePad * 2);
+  const innerCounterScale = 1 / s;
+  const renderedVisualWidthPx = unscaledColWidthPx * s;
+
+  return {
+    unscaledColWidthPx,
+    unscaledPadPx,
+    innerContentWidthPx,
+    innerCounterScale,
+    renderedVisualWidthPx
+  };
+}
+
+/**
+ * Determines whether a raw contextmenu or long-press touch trigger inside the
+ * fretboard viewport should be suppressed so touchscreen zoom/pan gestures never
+ * accidentally open the right-click context menu.
+ */
+export function shouldSuppressFretboardTouchContextMenu(params: {
+  isInsideFretboardViewport: boolean;
+  isTouchOrigin: boolean;
+  timeSinceLastTouchMs?: number;
+  isTouchInspectModeActive: boolean;
+  isProgrammaticOpen?: boolean;
+}): boolean {
+  if (params.isProgrammaticOpen) return false;
+  if (!params.isInsideFretboardViewport) return false;
+
+  const isTouchTriggered =
+    params.isTouchOrigin || (typeof params.timeSinceLastTouchMs === 'number' && params.timeSinceLastTouchMs < 650);
+  if (!isTouchTriggered) return false;
+
+  return !params.isTouchInspectModeActive;
+}
+
+/**
  * Computes the zoom tier (1, 2, or 3) used for progressive note-pill de-truncation.
  */
 export function resolveFretboardZoomTier(scale: number): 1 | 2 | 3 {
@@ -228,3 +285,4 @@ export function resolveFretboardZoomTier(scale: number): 1 | 2 | 3 {
   if (scale >= 1.3) return 2;
   return 1;
 }
+

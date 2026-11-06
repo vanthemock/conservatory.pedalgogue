@@ -5,11 +5,13 @@ import {
   clampCameraScale,
   computeFocalPointZoom,
   computePinchZoomPan,
+  computeStaticStickyColumnLayout,
   computeStickyColumnCounterOffset,
   computeWheelTargetScale,
   interpolateCameraState,
   MAX_FRETBOARD_ZOOM,
   MIN_FRETBOARD_ZOOM,
+  shouldSuppressFretboardTouchContextMenu,
   ViewportDimensions
 } from '../fretboardCameraEngine';
 
@@ -159,4 +161,57 @@ test('computeStickyColumnCounterOffset returns exact local offset so sticky colu
   const localOffset = computeStickyColumnCounterOffset(panX, scale);
   // Screen X of sticky column = panX + localOffset * scale === 0
   assert.ok(Math.abs(panX + localOffset * scale) < 1e-6);
+});
+
+test('computeStaticStickyColumnLayout keeps rendered visual width invariant across all zoom scales', () => {
+  for (const baseW of [94, 48]) {
+    for (const scale of [1.0, 1.35, 1.8, 2.4, 3.2]) {
+      const layout = computeStaticStickyColumnLayout(baseW, scale, 6);
+      assert.ok(Math.abs(layout.renderedVisualWidthPx - baseW) < 1e-6);
+      assert.ok(Math.abs(layout.unscaledColWidthPx * scale - baseW) < 1e-6);
+      assert.ok(Math.abs(layout.innerCounterScale * scale - 1.0) < 1e-6);
+    }
+  }
+});
+
+test('shouldSuppressFretboardTouchContextMenu suppresses touch contextmenu inside fretboard viewport unless inspect mode or desktop right-click', () => {
+  // Touch inside fretboard viewport without inspect mode -> suppress!
+  assert.equal(
+    shouldSuppressFretboardTouchContextMenu({
+      isInsideFretboardViewport: true,
+      isTouchOrigin: true,
+      isTouchInspectModeActive: false
+    }),
+    true
+  );
+
+  // Touch inside fretboard viewport WITH inspect mode -> allow!
+  assert.equal(
+    shouldSuppressFretboardTouchContextMenu({
+      isInsideFretboardViewport: true,
+      isTouchOrigin: true,
+      isTouchInspectModeActive: true
+    }),
+    false
+  );
+
+  // Desktop mouse right-click inside fretboard viewport -> allow!
+  assert.equal(
+    shouldSuppressFretboardTouchContextMenu({
+      isInsideFretboardViewport: true,
+      isTouchOrigin: false,
+      isTouchInspectModeActive: false
+    }),
+    false
+  );
+
+  // Touch outside fretboard viewport (e.g., Chord Card long-press) -> allow!
+  assert.equal(
+    shouldSuppressFretboardTouchContextMenu({
+      isInsideFretboardViewport: false,
+      isTouchOrigin: true,
+      isTouchInspectModeActive: false
+    }),
+    false
+  );
 });

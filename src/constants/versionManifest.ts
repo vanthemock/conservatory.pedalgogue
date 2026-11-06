@@ -23,11 +23,22 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '3.0.0',
-  updatedAt: '2026-11-05',
-  releaseType: 'major',
-  releaseTitle: 'Pedalgogue v3.0 Release Candidate — 16-Point Desktop & Mobile Studio Polish',
+  version: '3.1.0',
+  updatedAt: '2026-11-06',
+  releaseType: 'minor',
+  releaseTitle: 'Touch-Safe Fretboard Context HUD, Static String Column Width & Copedent Modal Title',
   changelog: [
+    {
+      version: '3.1.0',
+      date: '2026-11-06',
+      type: 'minor',
+      title: 'Touch-Safe Fretboard Context HUD, Static String Column Width & Copedent Modal Title',
+      highlights: [
+        'Prevented accidental right-click Context Menu popups when pinch-zooming or drag-panning the fingerboard on touchscreens, and added non-intrusive [⋯ S·F] and [🎯 Tap-to-Menu] triggers in the Fretboard Camera HUD',
+        'Locked the leftmost string name & number column (STR / TUNE, S1..S12) to a static visual width when zooming the fretboard so only string row height scales while horizontal neck space stays maximized',
+        'Reverted the Copedent modal title and header triggers to "Copedent" across E9, C6, and U12 pedal steel necks while preserving "Tuning" in Lap Steel & Dobro mode'
+      ]
+    },
     {
       version: '3.0.0',
       date: '2026-11-05',

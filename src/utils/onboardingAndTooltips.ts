@@ -216,8 +216,12 @@ export const PG_TOOLTIP_REGISTRY: Record<string, TooltipEntry> = {
     body: 'Switch between 10-String E9 (Nashville country/pop), 10-String C6 (Western swing/jazz), 12-String Universal, or Lap Steel & Dobro.',
   },
   'copedent-editor-btn': {
-    title: 'Customize Copedent (Tuning & Pulls)',
-    body: 'Open the Copedent Workshop to change your open string tuning or re-assign which strings your pedals and knee levers raise or lower.',
+    title: 'Customize Copedent / Tuning',
+    body: 'Open the Copedent modal (or Tuning modal in Lap Steel mode) to customize open string pitches and pedal/lever pulls.',
+  },
+  'btn-copedent-studio': {
+    title: 'Customize Copedent / Tuning',
+    body: 'Open the Copedent modal (or Tuning modal in Lap Steel mode) to customize open string pitches and pedal/lever pulls.',
   },
   'quick-find-btn': {
     title: 'Command & Quick Find Palette',
@@ -342,6 +346,14 @@ export const PG_TOOLTIP_REGISTRY: Record<string, TooltipEntry> = {
     title: 'Fretboard 2D Camera Zoom & Pan',
     kbd: 'Wheel / Pinch / Drag',
     body: 'Hover over the fretboard and roll your mouse wheel to zoom smoothly around your cursor (or pinch with two fingers on touch screens) without resizing the cabinet. Drag to pan across strings and frets.',
+  },
+  'fretboard-touch-context-btn': {
+    title: 'Context Actions for Last Tapped Note',
+    body: 'Open the Studio Context Menu for the last tapped string and fret on touchscreens without interrupting pinch-zoom or drag-pan gestures.',
+  },
+  'fretboard-inspect-mode-btn': {
+    title: 'Tap-to-Menu Inspect Mode',
+    body: 'When armed, tapping any note or string header on the fingerboard opens its Studio Context Menu instead of auditioning.',
   },
 
   // 3. CHORDS MODE (CHORD EXPLORER)

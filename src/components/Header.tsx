@@ -386,7 +386,7 @@ export const Header: React.FC<HeaderProps> = ({
               }
               className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span>{currentNeck === 'lap' ? '🎛️ Tuning' : '🎛️ Edit Tuning'}</span>
+              <span>{currentNeck === 'lap' ? '🎛️ Tuning' : '🎛️ Copedent'}</span>
             </button>
           </div>
 
@@ -930,7 +930,7 @@ export const Header: React.FC<HeaderProps> = ({
                       className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg bg-amber-500/20 border border-amber-500/50 text-amber-300 font-bold cursor-pointer"
                     >
                       <Sliders className="w-3.5 h-3.5" />
-                      <span>{currentNeck === 'lap' ? 'Tuning Studio' : 'Copedent Studio'}</span>
+                      <span>{currentNeck === 'lap' ? 'Tuning' : 'Copedent'}</span>
                     </button>
                     <button
                       type="button"

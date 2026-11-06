@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { GripCandidate } from '../types/pedalSteel';
+import { shouldSuppressFretboardTouchContextMenu } from '../utils/fretboardCameraEngine';
 
 export type ContextTargetCategory =
   | 'fretboard-cell'
@@ -1354,6 +1355,8 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
     return null;
   };
 
+  const lastTouchActivityAtRef = useRef<number>(0);
+
   useEffect(() => {
     const getNormalizedElement = (rawTarget: EventTarget | null): HTMLElement | null => {
       if (!rawTarget) return null;
@@ -1362,20 +1365,15 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       return null;
     };
 
-    const handleContextMenuCapture = (e: MouseEvent) => {
-      // Fix #6: Immediately hide any smart tooltip on right-click capture phase
+    const openContextMenuForElement = (targetEl: HTMLElement | null, clientX: number, clientY: number) => {
       hideSmartTooltipImmediately();
-      const targetEl = getNormalizedElement(e.target);
       const resolved = resolveContextTarget(targetEl);
-      if (!resolved) return;
-
-      e.preventDefault();
-      e.stopPropagation();
+      if (!resolved) return false;
 
       const menuW = 330;
       const menuH = 440;
-      const clampedX = Math.max(8, Math.min(e.clientX, window.innerWidth - menuW - 8));
-      const clampedY = Math.max(8, Math.min(e.clientY, window.innerHeight - menuH - 8));
+      const clampedX = Math.max(8, Math.min(clientX, window.innerWidth - menuW - 8));
+      const clampedY = Math.max(8, Math.min(clientY, window.innerHeight - menuH - 8));
 
       openedAtRef.current = Date.now();
       setMenuState({
@@ -1384,12 +1382,93 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         y: clampedY,
         target: resolved
       });
+      return true;
+    };
+
+    const handleContextMenuCapture = (e: MouseEvent) => {
+      // Immediately hide any smart tooltip on right-click capture phase
+      hideSmartTooltipImmediately();
+      const targetEl = getNormalizedElement(e.target);
+      const fbContainerEl = targetEl?.closest('#fretboardScrollContainer') as HTMLElement | null;
+      const isInsideFretboardViewport = Boolean(fbContainerEl);
+      const timeSinceLastTouchMs = Date.now() - lastTouchActivityAtRef.current;
+      const isTouchOrigin =
+        (e as any).pointerType === 'touch' ||
+        Boolean((e as any).sourceCapabilities?.firesTouchEvents) ||
+        timeSinceLastTouchMs < 650;
+      const isTouchInspectModeActive = Boolean(
+        fbContainerEl?.getAttribute('data-touch-inspect') === 'true'
+      );
+
+      if (
+        shouldSuppressFretboardTouchContextMenu({
+          isInsideFretboardViewport,
+          isTouchOrigin,
+          timeSinceLastTouchMs,
+          isTouchInspectModeActive,
+          isProgrammaticOpen: false
+        })
+      ) {
+        // Suppress native touch callout / contextmenu during fretboard zoom/pan manipulation
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+
+      const resolved = resolveContextTarget(targetEl);
+      if (!resolved) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      openContextMenuForElement(targetEl, e.clientX, e.clientY);
+    };
+
+    const handleProgrammaticOpen = (ev: Event) => {
+      const customEv = ev as CustomEvent<{
+        targetEl?: HTMLElement | null;
+        clientX?: number;
+        clientY?: number;
+      }>;
+      const detail = customEv.detail || {};
+      const targetEl = detail.targetEl || null;
+      if (!targetEl) return;
+      const rect = targetEl.getBoundingClientRect();
+      const cx = typeof detail.clientX === 'number' ? detail.clientX : rect.left + rect.width / 2;
+      const cy = typeof detail.clientY === 'number' ? detail.clientY : rect.top + rect.height / 2;
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        try {
+          navigator.vibrate(12);
+        } catch {}
+      }
+      openContextMenuForElement(targetEl, cx, cy);
     };
 
     const handleTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1) return;
+      lastTouchActivityAtRef.current = Date.now();
+      if (e.touches.length !== 1) {
+        // Multi-touch (e.g. 2-finger pinch zoom): immediately cancel any pending long-press timer
+        if (longPressTimerRef.current) {
+          window.clearTimeout(longPressTimerRef.current);
+          longPressTimerRef.current = null;
+        }
+        touchStartPosRef.current = null;
+        return;
+      }
+
       const touch = e.touches[0];
       const targetEl = getNormalizedElement(e.target);
+      const fbContainerEl = targetEl?.closest('#fretboardScrollContainer') as HTMLElement | null;
+      if (fbContainerEl && fbContainerEl.getAttribute('data-touch-inspect') !== 'true') {
+        // Do not arm a hold timer inside the interactive fingerboard viewport during normal touch pan/zoom;
+        // touch users have the non-interfering [⋯] HUD Action pill and [🎯] Inspect toggle.
+        if (longPressTimerRef.current) {
+          window.clearTimeout(longPressTimerRef.current);
+          longPressTimerRef.current = null;
+        }
+        return;
+      }
+
       const resolved = resolveContextTarget(targetEl);
       if (!resolved) return;
 
@@ -1403,25 +1482,23 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
             navigator.vibrate(12);
           } catch {}
         }
-        const menuW = 330;
-        const menuH = 440;
-        const clampedX = Math.max(8, Math.min(touch.clientX, window.innerWidth - menuW - 8));
-        const clampedY = Math.max(8, Math.min(touch.clientY, window.innerHeight - menuH - 8));
-        openedAtRef.current = Date.now();
-        setMenuState({
-          visible: true,
-          x: clampedX,
-          y: clampedY,
-          target: resolved
-        });
+        openContextMenuForElement(targetEl, touch.clientX, touch.clientY);
       }, 420);
     };
 
     const handleTouchMove = (e: TouchEvent) => {
-      if (!touchStartPosRef.current || e.touches.length !== 1) return;
+      lastTouchActivityAtRef.current = Date.now();
+      if (e.touches.length !== 1) {
+        if (longPressTimerRef.current) {
+          window.clearTimeout(longPressTimerRef.current);
+          longPressTimerRef.current = null;
+        }
+        return;
+      }
+      if (!touchStartPosRef.current) return;
       const dx = Math.abs(e.touches[0].clientX - touchStartPosRef.current.x);
       const dy = Math.abs(e.touches[0].clientY - touchStartPosRef.current.y);
-      if (dx > 10 || dy > 10) {
+      if (dx > 8 || dy > 8) {
         if (longPressTimerRef.current) {
           window.clearTimeout(longPressTimerRef.current);
           longPressTimerRef.current = null;
@@ -1430,6 +1507,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
     };
 
     const handleTouchEnd = () => {
+      lastTouchActivityAtRef.current = Date.now();
       if (longPressTimerRef.current) {
         window.clearTimeout(longPressTimerRef.current);
         longPressTimerRef.current = null;
@@ -1456,18 +1534,22 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
     };
 
     window.addEventListener('contextmenu', handleContextMenuCapture, true);
+    window.addEventListener('pg:open-context-menu', handleProgrammaticOpen);
     window.addEventListener('touchstart', handleTouchStart, { passive: true });
     window.addEventListener('touchmove', handleTouchMove, { passive: true });
     window.addEventListener('touchend', handleTouchEnd);
+    window.addEventListener('touchcancel', handleTouchEnd);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('mousedown', handlePointerDownOutside);
     window.addEventListener('scroll', handleScroll, true);
 
     return () => {
       window.removeEventListener('contextmenu', handleContextMenuCapture, true);
+      window.removeEventListener('pg:open-context-menu', handleProgrammaticOpen);
       window.removeEventListener('touchstart', handleTouchStart);
       window.removeEventListener('touchmove', handleTouchMove);
       window.removeEventListener('touchend', handleTouchEnd);
+      window.removeEventListener('touchcancel', handleTouchEnd);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('mousedown', handlePointerDownOutside);
       window.removeEventListener('scroll', handleScroll, true);

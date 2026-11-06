@@ -803,7 +803,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
               }
             >
               <Sliders className="w-3 h-3 text-amber-400" />
-              <span className="hidden md:inline">{isLapNeck ? 'Tuning' : 'Edit'}</span>
+              <span className="hidden md:inline">{isLapNeck ? 'Tuning' : 'Copedent'}</span>
             </button>
           )}
 

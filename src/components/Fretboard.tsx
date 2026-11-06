@@ -49,6 +49,7 @@ import {
   clampValue,
   computeFocalPointZoom,
   computePinchZoomPan,
+  computeStaticStickyColumnLayout,
   computeStickyColumnCounterOffset,
   computeWheelTargetScale,
   interpolateCameraState,
@@ -235,6 +236,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
   const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
   const zoomCanvasRef = React.useRef<HTMLDivElement | null>(null);
+  const stickyColRef = React.useRef<HTMLTableColElement | null>(null);
   const pointerStartRef = React.useRef<{ x: number; y: number } | null>(null);
   const touchSlopExceededRef = React.useRef<boolean>(false);
   const pocketSwipeStartRef = React.useRef<{ x: number; startFret: number } | null>(null);
@@ -257,6 +259,14 @@ export const Fretboard: React.FC<FretboardProps> = ({
   });
   const [isHoveringFretboard, setIsHoveringFretboard] = React.useState<boolean>(false);
   const [isDraggingPan, setIsDraggingPan] = React.useState<boolean>(false);
+  const [hasTouchInput, setHasTouchInput] = React.useState<boolean>(false);
+  const [isTouchInspectMode, setIsTouchInspectMode] = React.useState<boolean>(false);
+  const [lastTappedTarget, setLastTappedTarget] = React.useState<
+    | { kind: 'cell'; s: number; f: number; noteName: string }
+    | { kind: 'fret'; f: number }
+    | { kind: 'string'; s: number }
+    | null
+  >(null);
 
   const currentCameraRef = React.useRef<FretboardCameraState>({ scale: 1, panX: 0, panY: 0 });
   const targetCameraRef = React.useRef<FretboardCameraState>({ scale: 1, panX: 0, panY: 0 });
@@ -274,6 +284,14 @@ export const Fretboard: React.FC<FretboardProps> = ({
     isPanned: false
   });
 
+  const getBaseStickyColSpec = React.useCallback(() => {
+    const isNarrowViewport = typeof window !== 'undefined' && window.innerWidth <= 640;
+    const isPocket = isMobileMode && mobileFretboardMode === 'pocket';
+    const baseWidthPx = isNarrowViewport ? 48 : isPocket ? 68 : 94;
+    const basePadPx = isNarrowViewport ? 4 : 6;
+    return { baseWidthPx, basePadPx };
+  }, [isMobileMode, mobileFretboardMode]);
+
   const getViewportDims = React.useCallback((): ViewportDimensions => {
     const container = scrollContainerRef.current;
     const tableEl = fretboardTableRef.current;
@@ -290,41 +308,54 @@ export const Fretboard: React.FC<FretboardProps> = ({
     };
   }, []);
 
-  const applyCameraStateToDom = React.useCallback((state: FretboardCameraState) => {
-    const container = scrollContainerRef.current;
-    const canvas = zoomCanvasRef.current;
-    const stickyOffsetX = computeStickyColumnCounterOffset(state.panX, state.scale);
-    const stickyOffsetY = computeStickyColumnCounterOffset(state.panY, state.scale);
+  const applyCameraStateToDom = React.useCallback(
+    (state: FretboardCameraState) => {
+      const container = scrollContainerRef.current;
+      const canvas = zoomCanvasRef.current;
+      const stickyOffsetX = computeStickyColumnCounterOffset(state.panX, state.scale);
+      const stickyOffsetY = computeStickyColumnCounterOffset(state.panY, state.scale);
+      const { baseWidthPx, basePadPx } = getBaseStickyColSpec();
+      const stickyLayout = computeStaticStickyColumnLayout(baseWidthPx, state.scale, basePadPx);
 
-    if (canvas) {
-      canvas.style.transform = `translate3d(${state.panX.toFixed(2)}px, ${state.panY.toFixed(2)}px, 0) scale(${state.scale.toFixed(4)})`;
-    }
-    if (container) {
-      container.style.setProperty('--fb-zoom-x', state.scale.toFixed(3));
-      container.style.setProperty('--fb-zoom-y', state.scale.toFixed(3));
-      container.style.setProperty('--fb-sticky-offset-x', `${stickyOffsetX.toFixed(2)}px`);
-      container.style.setProperty('--fb-sticky-offset-y', `${stickyOffsetY.toFixed(2)}px`);
-      container.setAttribute('data-zoom-scale', state.scale.toFixed(3));
-      container.setAttribute('data-pan-x', state.panX.toFixed(1));
-      container.setAttribute('data-pan-y', state.panY.toFixed(1));
-    }
+      if (canvas) {
+        canvas.style.transform = `translate3d(${state.panX.toFixed(2)}px, ${state.panY.toFixed(2)}px, 0) scale(${state.scale.toFixed(4)})`;
+      }
+      if (stickyColRef.current) {
+        stickyColRef.current.style.width = `${stickyLayout.unscaledColWidthPx.toFixed(2)}px`;
+      }
+      if (container) {
+        container.style.setProperty('--fb-zoom-x', state.scale.toFixed(3));
+        container.style.setProperty('--fb-zoom-y', state.scale.toFixed(3));
+        container.style.setProperty('--fb-sticky-offset-x', `${stickyOffsetX.toFixed(2)}px`);
+        container.style.setProperty('--fb-sticky-offset-y', `${stickyOffsetY.toFixed(2)}px`);
+        container.style.setProperty('--fb-sticky-base-w', `${baseWidthPx}px`);
+        container.style.setProperty('--fb-sticky-unscaled-w', `${stickyLayout.unscaledColWidthPx.toFixed(2)}px`);
+        container.style.setProperty('--fb-sticky-pad-x', `${stickyLayout.unscaledPadPx.toFixed(2)}px`);
+        container.style.setProperty('--fb-sticky-inner-w', `${stickyLayout.innerContentWidthPx.toFixed(2)}px`);
+        container.style.setProperty('--fb-sticky-inner-scale', `${stickyLayout.innerCounterScale.toFixed(4)}`);
+        container.setAttribute('data-zoom-scale', state.scale.toFixed(3));
+        container.setAttribute('data-pan-x', state.panX.toFixed(1));
+        container.setAttribute('data-pan-y', state.panY.toFixed(1));
+      }
 
-    const pct = Math.round(state.scale * 100);
-    const tier = resolveFretboardZoomTier(state.scale);
-    const isPanned = Math.abs(state.panX) > 2 || Math.abs(state.panY) > 2;
-    const prev = lastReportedZoomRef.current;
-    if (prev.pct !== pct || prev.tier !== tier || prev.isPanned !== isPanned) {
-      lastReportedZoomRef.current = { pct, tier, isPanned };
-      setFbZoom({
-        x: state.scale,
-        y: state.scale,
-        tier,
-        panX: state.panX,
-        panY: state.panY,
-        isPanned
-      });
-    }
-  }, []);
+      const pct = Math.round(state.scale * 100);
+      const tier = resolveFretboardZoomTier(state.scale);
+      const isPanned = Math.abs(state.panX) > 2 || Math.abs(state.panY) > 2;
+      const prev = lastReportedZoomRef.current;
+      if (prev.pct !== pct || prev.tier !== tier || prev.isPanned !== isPanned) {
+        lastReportedZoomRef.current = { pct, tier, isPanned };
+        setFbZoom({
+          x: state.scale,
+          y: state.scale,
+          tier,
+          panX: state.panX,
+          panY: state.panY,
+          isPanned
+        });
+      }
+    },
+    [getBaseStickyColSpec]
+  );
 
   const startCameraAnimation = React.useCallback(
     (alphaOverride?: number) => {
@@ -661,9 +692,58 @@ export const Fretboard: React.FC<FretboardProps> = ({
     setTimeout(() => setIsStrummingVisual(false), 680);
   };
 
+  const dispatchProgrammaticContextMenu = React.useCallback((targetEl: HTMLElement | null) => {
+    if (!targetEl || typeof window === 'undefined') return;
+    const rect = targetEl.getBoundingClientRect();
+    window.dispatchEvent(
+      new CustomEvent('pg:open-context-menu', {
+        detail: {
+          targetEl,
+          clientX: rect.left + rect.width / 2,
+          clientY: rect.top + rect.height / 2
+        }
+      })
+    );
+  }, []);
+
+  const handleOpenLastTargetContextMenu = React.useCallback(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    let targetEl: HTMLElement | null = null;
+    if (lastTappedTarget?.kind === 'cell') {
+      targetEl = container.querySelector(
+        `[data-testid="fret-cell-s${lastTappedTarget.s + 1}-f${lastTappedTarget.f}"]`
+      ) as HTMLElement | null;
+    } else if (lastTappedTarget?.kind === 'string') {
+      targetEl = container.querySelector(
+        `[data-testid="fret-string-header-s${lastTappedTarget.s + 1}"]`
+      ) as HTMLElement | null;
+    } else if (lastTappedTarget?.kind === 'fret') {
+      targetEl = container.querySelector(
+        `[data-testid="fret-header-f${lastTappedTarget.f}"], [data-testid="vertical-fret-header-f${lastTappedTarget.f}"]`
+      ) as HTMLElement | null;
+    }
+    if (!targetEl) {
+      targetEl = container.querySelector(
+        `[data-testid="fret-header-f${highlightedFret}"], [data-testid="vertical-fret-header-f${highlightedFret}"]`
+      ) as HTMLElement | null;
+    }
+    dispatchProgrammaticContextMenu(targetEl || container);
+  }, [lastTappedTarget, highlightedFret, dispatchProgrammaticContextMenu]);
+
   const handleVisualCellClick = (s: number, f: number, cellD: NoteCellData) => {
     if (touchSlopExceededRef.current) {
       touchSlopExceededRef.current = false;
+      return;
+    }
+    const noteName = cellD.note ? cellD.note.getNameWithOctave() : '';
+    setLastTappedTarget({ kind: 'cell', s, f, noteName });
+    if (isTouchInspectMode) {
+      setIsTouchInspectMode(false);
+      const cellEl = scrollContainerRef.current?.querySelector(
+        `[data-testid="fret-cell-s${s + 1}-f${f}"]`
+      ) as HTMLElement | null;
+      dispatchProgrammaticContextMenu(cellEl);
       return;
     }
     setPluckedCellKey(`${s}:${f}`);
@@ -678,7 +758,33 @@ export const Fretboard: React.FC<FretboardProps> = ({
       touchSlopExceededRef.current = false;
       return;
     }
+    setLastTappedTarget({ kind: 'fret', f });
+    if (isTouchInspectMode) {
+      setIsTouchInspectMode(false);
+      const fretEl = scrollContainerRef.current?.querySelector(
+        `[data-testid="fret-header-f${f}"], [data-testid="vertical-fret-header-f${f}"]`
+      ) as HTMLElement | null;
+      dispatchProgrammaticContextMenu(fretEl);
+      return;
+    }
     onFretClick(f);
+  };
+
+  const handleSafeStringHeaderClick = (s: number) => {
+    if (touchSlopExceededRef.current) {
+      touchSlopExceededRef.current = false;
+      return;
+    }
+    setLastTappedTarget({ kind: 'string', s });
+    if (isTouchInspectMode) {
+      setIsTouchInspectMode(false);
+      const strEl = scrollContainerRef.current?.querySelector(
+        `[data-testid="fret-string-header-s${s + 1}"]`
+      ) as HTMLElement | null;
+      dispatchProgrammaticContextMenu(strEl);
+      return;
+    }
+    onToggleStringMute(s);
   };
 
   const quizBadgeMap = React.useMemo(() => {
@@ -1346,9 +1452,19 @@ export const Fretboard: React.FC<FretboardProps> = ({
   const fretList: number[] = [];
   for (let f = startFret; f <= endFret; f++) fretList.push(f);
   const fretWidths = getRealisticFretWidths(24);
+  const totalFretWidthSum = Math.max(
+    1,
+    fretList.reduce((acc, f) => acc + (fretWidths[f] || 48), 0)
+  );
+  const { baseWidthPx: baseStickyColWidthPx, basePadPx: baseStickyColPadPx } = getBaseStickyColSpec();
+  const stickyColMetrics = computeStaticStickyColumnLayout(
+    baseStickyColWidthPx,
+    fbZoom.x,
+    baseStickyColPadPx
+  );
   const totalWidthPx = isPocketWindow
     ? undefined
-    : 94 + fretList.reduce((acc, f) => acc + (fretWidths[f] || 48), 0);
+    : baseStickyColWidthPx + totalFretWidthSum;
 
   // Determine visible string indices when Compact Strings mode is active on mobile
   const visibleStringIndices = React.useMemo(() => {
@@ -3012,9 +3128,19 @@ export const Fretboard: React.FC<FretboardProps> = ({
         id="fretboardScrollContainer"
         ref={scrollContainerRef}
         data-hovered={isHoveringFretboard ? 'true' : 'false'}
+        data-touch-inspect={isTouchInspectMode ? 'true' : 'false'}
         data-zoom-scale={fbZoom.x.toFixed(3)}
         data-pan-x={fbZoom.panX.toFixed(1)}
         data-pan-y={fbZoom.panY.toFixed(1)}
+        style={
+          {
+            '--fb-sticky-base-w': `${baseStickyColWidthPx}px`,
+            '--fb-sticky-unscaled-w': `${stickyColMetrics.unscaledColWidthPx.toFixed(2)}px`,
+            '--fb-sticky-pad-x': `${stickyColMetrics.unscaledPadPx.toFixed(2)}px`,
+            '--fb-sticky-inner-w': `${stickyColMetrics.innerContentWidthPx.toFixed(2)}px`,
+            '--fb-sticky-inner-scale': `${stickyColMetrics.innerCounterScale.toFixed(4)}`
+          } as React.CSSProperties
+        }
         onMouseEnter={() => setIsHoveringFretboard(true)}
         onMouseLeave={() => {
           setIsHoveringFretboard(false);
@@ -3033,7 +3159,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
           };
         }}
         onPointerDown={e => {
-          if (e.pointerType === 'touch') return;
+          if (e.pointerType === 'touch') {
+            if (!hasTouchInput) setHasTouchInput(true);
+            return;
+          }
           if (e.button !== 0) return;
           pointerStartRef.current = {
             x: e.clientX,
@@ -3108,6 +3237,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
           }
         }}
         onTouchStart={e => {
+          if (!hasTouchInput) setHasTouchInput(true);
           if (!isPocketWindow || e.touches.length !== 1 || currentCameraRef.current.scale > 1.02) return;
           pocketSwipeStartRef.current = {
             x: e.touches[0].clientX,
@@ -3133,7 +3263,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
           pocketSwipeStartRef.current = null;
         }}
         className={`fretboard-window-pane relative overflow-hidden rounded-lg border transition-colors bg-slate-950 ${
-          isHoveringFretboard
+          isTouchInspectMode
+            ? 'border-amber-400 shadow-[0_0_0_2px_rgba(251,191,36,0.35)]'
+            : isHoveringFretboard
             ? 'border-sky-500/60 shadow-[0_0_0_1px_rgba(56,189,248,0.2)]'
             : 'border-slate-800'
         } ${
@@ -3148,12 +3280,19 @@ export const Fretboard: React.FC<FretboardProps> = ({
             : ''
         }`}
       >
-        {/* Google-Maps-Style Floating Window-Pane Zoom & Reset Controls */}
-        {(isHoveringFretboard || fbZoom.x > 1.02 || fbZoom.isPanned) && (
+        {/* Google-Maps-Style Floating Window-Pane Zoom, Reset & Touch-Safe Context Menu HUD */}
+        {(isHoveringFretboard ||
+          fbZoom.x > 1.02 ||
+          fbZoom.isPanned ||
+          isMobileMode ||
+          hasTouchInput ||
+          isTouchInspectMode ||
+          lastTappedTarget !== null) && (
           <div
             data-testid="fretboard-camera-hud"
-            className="absolute bottom-2 right-2 z-30 inline-flex items-center gap-0.5 rounded-md bg-slate-950/90 backdrop-blur-md border border-slate-700/90 px-1 py-0.5 shadow-lg font-mono text-[10px] text-slate-200 select-none"
+            className="absolute bottom-2 right-2 z-30 inline-flex items-center gap-0.5 rounded-md bg-slate-950/92 backdrop-blur-md border border-slate-700/90 px-1 py-0.5 shadow-lg font-mono text-[10px] text-slate-200 select-none"
             onPointerDown={e => e.stopPropagation()}
+            onTouchStart={e => e.stopPropagation()}
             onClick={e => e.stopPropagation()}
           >
             <button
@@ -3187,6 +3326,43 @@ export const Fretboard: React.FC<FretboardProps> = ({
               className="px-1.5 py-0.5 rounded hover:bg-slate-800 text-slate-200 disabled:opacity-35 cursor-pointer font-extrabold"
             >
               +
+            </button>
+
+            <span aria-hidden="true" className="text-slate-700 px-0.5">|</span>
+
+            <button
+              type="button"
+              data-testid="fretboard-touch-context-btn"
+              onClick={handleOpenLastTargetContextMenu}
+              aria-label="Open Studio Context Menu for Active Fretboard Selection"
+              title="Open Studio Context Menu for the last-tapped note/fret without interfering with touchscreen zoom or pan"
+              className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-300 font-bold cursor-pointer whitespace-nowrap"
+            >
+              {lastTappedTarget?.kind === 'cell'
+                ? `⋯ S${lastTappedTarget.s + 1}·F${lastTappedTarget.f}`
+                : lastTappedTarget?.kind === 'string'
+                ? `⋯ S${lastTappedTarget.s + 1}`
+                : `⋯ F${lastTappedTarget?.kind === 'fret' ? lastTappedTarget.f : highlightedFret}`}
+            </button>
+
+            <button
+              type="button"
+              data-testid="fretboard-inspect-mode-btn"
+              aria-pressed={isTouchInspectMode}
+              onClick={() => setIsTouchInspectMode(prev => !prev)}
+              aria-label="Toggle Tap-to-Menu Inspect Mode"
+              title={
+                isTouchInspectMode
+                  ? 'Tap-to-Menu Active: Tap any fretboard cell, string, or fret to open its Studio Context Menu'
+                  : 'Enable Tap-to-Menu: Next tap on any fretboard cell, string, or fret opens its Studio Context Menu'
+              }
+              className={`px-1.5 py-0.5 rounded border font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                isTouchInspectMode
+                  ? 'bg-amber-500 border-amber-300 text-slate-950 font-extrabold'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+              }`}
+            >
+              {isTouchInspectMode ? '🎯 Tap Cell' : '🎯'}
             </button>
           </div>
         )}
@@ -3226,7 +3402,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     <th
                       key={s}
                       data-testid={`fret-string-header-s${s + 1}`}
-                      onClick={() => onToggleStringMute(s)}
+                      onClick={() => handleSafeStringHeaderClick(s)}
                       className={`py-1.5 px-0.5 text-center font-mono cursor-pointer border-r border-slate-800/80 tabular-nums bg-slate-900 sticky top-0 z-20 ${
                         isMuted ? 'opacity-35 line-through text-red-400' : isTargetStr ? 'bg-amber-500/20 text-amber-300' : 'text-slate-200'
                       }`}
@@ -3356,14 +3532,18 @@ export const Fretboard: React.FC<FretboardProps> = ({
             }}
           >
             <colgroup>
-              <col style={{ width: isPocketWindow ? '68px' : '94px' }} />
+              <col
+                ref={stickyColRef}
+                className="fb-sticky-col"
+                style={{ width: `${stickyColMetrics.unscaledColWidthPx.toFixed(2)}px` }}
+              />
               {fretList.map(f => (
                 <col
                   key={f}
                   style={{
                     width: isPocketWindow
                       ? undefined
-                      : `${fretWidths[f] || 48}px`
+                      : `${(((fretWidths[f] || 48) / totalFretWidthSum) * 100).toFixed(3)}%`
                   }}
                 />
               ))}
@@ -3374,7 +3554,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   className="fb-sticky-str-col p-1.5 text-left font-mono text-[11px] font-bold text-slate-400 sticky left-0 bg-slate-900 z-30 border-r border-slate-800"
                   title="Click any string row header (S1–S12) to mute or unmute"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="fb-sticky-str-inner flex items-center justify-between">
                     <span className="text-sky-400">STR</span>
                     <span className="text-[10px] text-slate-500">{isBlindQuiz ? 'STATE' : 'TUNE'}</span>
                   </div>
@@ -3517,7 +3697,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   >
                     <th
                       data-testid={`fret-string-header-s${s + 1}`}
-                      onClick={() => onToggleStringMute(s)}
+                      onClick={() => handleSafeStringHeaderClick(s)}
                       className={`fb-sticky-str-col ${
                         effectiveSlimNeck ? 'py-0.5' : 'py-1.5'
                       } px-1.5 sticky left-0 z-20 border-r border-slate-800 cursor-pointer transition-colors tabular-nums ${
@@ -3535,7 +3715,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           : `String ${s + 1} (${openD.note?.getNameWithOctave() || ''}${deltaStr ? `, pulled ${deltaStr} semitones` : ''}) — click to mute`
                       }
                     >
-                      <div className="flex items-center justify-between w-full gap-0.5">
+                      <div className="fb-sticky-str-inner flex items-center justify-between w-full gap-0.5">
                         <span
                           className={`font-mono font-bold transition-transform ${
                             isMuted
@@ -3929,10 +4109,14 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 type="button"
                 onClick={onOpenCopedentStudio}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-semibold cursor-pointer"
-                title="Open Copedent Studio to customize pedals, knee levers, half-stops, and string pulls"
+                title={
+                  currentNeck === 'lap'
+                    ? 'Open Tuning Studio to customize open string tunings (6–10 strings) and behind-bar pulls'
+                    : 'Open Copedent Studio to customize pedals, knee levers, half-stops, and string pulls'
+                }
               >
                 <Sliders className="w-3 h-3 text-amber-400" />
-                <span className="hidden xl:inline">Copedent</span>
+                <span className="hidden xl:inline">{currentNeck === 'lap' ? 'Tuning' : 'Copedent'}</span>
               </button>
             )}
           </div>

@@ -179,7 +179,7 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
         <div className="px-5 py-3.5 border-b border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <h2 className="text-base font-extrabold text-white" data-testid="copedent-studio-modal-title">
-              {isLapNeck ? 'Tuning Studio' : 'Copedent Studio'}
+              {isLapNeck ? 'Tuning' : 'Copedent'}
             </h2>
             <div className="inline-flex rounded-lg bg-slate-800 p-0.5 border border-slate-700">
               <button
@@ -535,7 +535,7 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
             </summary>
             <div className="pt-3 mt-2 border-t border-slate-800 space-y-2">
               <p className="text-[11px] text-slate-400">
-                Copy your current copedent JSON to share or back up, or paste a JSON copedent definition below and click <strong>Import JSON</strong>.
+                Copy your current {isLapNeck ? 'tuning' : 'copedent'} JSON to share or back up, or paste a JSON {isLapNeck ? 'tuning' : 'copedent'} definition below and click <strong>Import JSON</strong>.
               </p>
               <textarea
                 rows={5}

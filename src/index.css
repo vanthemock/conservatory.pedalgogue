@@ -1744,7 +1744,15 @@ body.is-stand-fullscreen #lapSteelSlantStrip {
   --fb-zoom-y: 1;
   --fb-sticky-offset-x: 0px;
   --fb-sticky-offset-y: 0px;
+  --fb-sticky-base-w: 94px;
+  --fb-sticky-unscaled-w: 94px;
+  --fb-sticky-pad-x: 6px;
+  --fb-sticky-inner-w: 82px;
+  --fb-sticky-inner-scale: 1;
   touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 #fretboardZoomCanvas {
@@ -1762,6 +1770,13 @@ body.is-stand-fullscreen #lapSteelSlantStrip {
 
 .fb-sticky-str-col {
   transform: translate3d(var(--fb-sticky-offset-x, 0px), 0, 0);
+  will-change: transform;
+}
+
+.fb-sticky-str-inner {
+  width: var(--fb-sticky-inner-w, 82px);
+  transform: scale(var(--fb-sticky-inner-scale, 1));
+  transform-origin: left center;
   will-change: transform;
 }
 
@@ -1973,7 +1988,19 @@ body.is-stand-fullscreen #lapSteelSlantStrip {
   margin: 0 4px;
 }
 
-/* Item 3: Sticky Left String Header Column & Mobile Width Discipline */
+/* Item 3: Sticky Left String Header Column & Static Visual Width Under Camera Zoom */
+#fretboardTable col.fb-sticky-col,
+#fretboardTable th:first-child,
+#fretboardTable td:first-child {
+  width: var(--fb-sticky-unscaled-w, calc(var(--fb-sticky-base-w, 94px) / var(--fb-zoom-x, 1))) !important;
+  min-width: var(--fb-sticky-unscaled-w, calc(var(--fb-sticky-base-w, 94px) / var(--fb-zoom-x, 1))) !important;
+  max-width: var(--fb-sticky-unscaled-w, calc(var(--fb-sticky-base-w, 94px) / var(--fb-zoom-x, 1))) !important;
+  padding-left: var(--fb-sticky-pad-x, 6px) !important;
+  padding-right: var(--fb-sticky-pad-x, 6px) !important;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
 #fretboardTable th:first-child,
 #fretboardTable td:first-child {
   position: sticky;
@@ -1986,9 +2013,8 @@ body.is-stand-fullscreen #lapSteelSlantStrip {
 @media (max-width: 640px) {
   #fretboardTable th:first-child,
   #fretboardTable td:first-child {
-    min-width: 46px !important;
-    max-width: 46px !important;
-    padding: 2px 4px !important;
+    padding-top: 2px !important;
+    padding-bottom: 2px !important;
     font-size: 0.68rem !important;
     white-space: nowrap;
   }
