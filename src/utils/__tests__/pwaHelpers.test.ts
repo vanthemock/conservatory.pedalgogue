@@ -4,8 +4,12 @@ import {
   OFFLINE_TOAST_DURATION_MS,
   PWA_CORE_ASSET_URLS,
   detectPlatformInstallGuide,
+  evaluateOfflineShellCacheUrls,
+  extractSameOriginBundleAssetsFromHtml,
   getOfflineCacheSummary,
+  resolveHeaderOfflinePillState,
   resolveOfflineIndicatorPhase,
+  shouldServeCachedFontResponse,
 } from '../pwaHelpers';
 
 test('detectPlatformInstallGuide identifies Android Chrome accurately', () => {
@@ -65,4 +69,66 @@ test('resolveOfflineIndicatorPhase shows toast for 2.4s then collapses to compac
   assert.equal(resolveOfflineIndicatorPhase(false, 2400), 'badge');
   assert.equal(resolveOfflineIndicatorPhase(false, 500, true), 'badge');
 });
+
+test('extractSameOriginBundleAssetsFromHtml extracts Vite /assets/ and /src/ scripts and stylesheets', () => {
+  const html = `
+    <!doctype html>
+    <html>
+      <head>
+        <link rel="stylesheet" href="/assets/index-D8b91a.css">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono" crossorigin="anonymous">
+      </head>
+      <body>
+        <script type="module" src="/assets/index-AUVAvbsT.js"></script>
+      </body>
+    </html>
+  `;
+  const extracted = extractSameOriginBundleAssetsFromHtml(html);
+  assert.deepEqual(extracted, ['/assets/index-D8b91a.css', '/assets/index-AUVAvbsT.js']);
+});
+
+test('shouldServeCachedFontResponse blocks opaque cached responses for non-no-cors requests', () => {
+  assert.equal(shouldServeCachedFontResponse({ isCachedOpaque: true, requestMode: 'cors' }), false);
+  assert.equal(shouldServeCachedFontResponse({ isCachedOpaque: true, requestMode: 'same-origin' }), false);
+  assert.equal(shouldServeCachedFontResponse({ isCachedOpaque: true, requestMode: 'no-cors' }), true);
+  assert.equal(shouldServeCachedFontResponse({ isCachedOpaque: false, requestMode: 'cors' }), true);
+});
+
+test('evaluateOfflineShellCacheUrls requires both index.html and at least one app bundle to verify shell', () => {
+  const incompleteOnlyHtml = evaluateOfflineShellCacheUrls(
+    ['http://localhost:3000/index.html', 'http://localhost:3000/pwa-192x192.png'],
+    'http://localhost:3000'
+  );
+  assert.equal(incompleteOnlyHtml.hasIndexHtml, true);
+  assert.equal(incompleteOnlyHtml.hasAppBundle, false);
+  assert.equal(incompleteOnlyHtml.isShellVerified, false);
+
+  const completeShell = evaluateOfflineShellCacheUrls(
+    [
+      'http://localhost:3000/index.html',
+      'http://localhost:3000/assets/index-AUVAvbsT.js',
+      'http://localhost:3000/assets/index-D8b91a.css',
+    ],
+    'http://localhost:3000'
+  );
+  assert.equal(completeShell.hasIndexHtml, true);
+  assert.equal(completeShell.hasAppBundle, true);
+  assert.equal(completeShell.isShellVerified, true);
+});
+
+test('resolveHeaderOfflinePillState returns truthful 3-state offline status labels', () => {
+  const offline = resolveHeaderOfflinePillState({ isOnline: false, isShellVerified: true });
+  assert.equal(offline.state, 'working-offline');
+  assert.equal(offline.pillLabel, '⚡ Working Offline');
+
+  const ready = resolveHeaderOfflinePillState({ isOnline: true, isShellVerified: true });
+  assert.equal(ready.state, 'offline-ready');
+  assert.equal(ready.pillLabel, '✓ Offline Ready');
+  assert.ok(ready.popoverText.includes('Keep this tab open or add to Home Screen to use without Wi-Fi'));
+
+  const incomplete = resolveHeaderOfflinePillState({ isOnline: true, isShellVerified: false });
+  assert.equal(incomplete.state, 'cache-incomplete');
+  assert.equal(incomplete.pillLabel, '📥 Cache for Offline');
+});
+
 

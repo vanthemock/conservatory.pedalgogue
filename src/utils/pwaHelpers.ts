@@ -113,7 +113,8 @@ export function resolveOfflineIndicatorPhase(
 export function getOfflineCacheSummary(
   cachedResourceCount: number,
   isServiceWorkerReady: boolean,
-  isOnline: boolean
+  isOnline: boolean,
+  isShellVerified?: boolean
 ): OfflineReadinessSummary {
   if (!isOnline) {
     return {
@@ -123,18 +124,150 @@ export function getOfflineCacheSummary(
     };
   }
 
-  if (isServiceWorkerReady || cachedResourceCount > 0) {
+  const verifiedReady =
+    typeof isShellVerified === 'boolean'
+      ? isShellVerified
+      : isServiceWorkerReady || cachedResourceCount > 0;
+
+  if (verifiedReady) {
     return {
       status: 'ready',
       badgeLabel: 'Offline Ready',
-      detailText: `Service Worker & Cache Storage active (${Math.max(1, cachedResourceCount)} app & font resources stored for offline use).`,
+      detailText: `Pedalgogue is saved in your browser cache (${Math.max(1, cachedResourceCount)} verified app & font resources). Keep this tab open or add to Home Screen to use without Wi-Fi.`,
     };
   }
 
   return {
     status: 'warming',
-    badgeLabel: 'Offline Cache Standby',
+    badgeLabel: 'Cache for Offline',
     detailText: 'Click "Store / Refresh Offline Cache Now" to snapshot all current studio scripts, styles, and icons for offline use.',
   };
 }
+
+/**
+ * Extracts built Vite/bundled same-origin JS & CSS asset paths (e.g. /assets/index-*.js)
+ * from index.html markup so pre-caching never misses the main application bundle.
+ */
+export function extractSameOriginBundleAssetsFromHtml(html: string): string[] {
+  if (!html) return [];
+  const results = new Set<string>();
+  const attrRegex = /(?:src|href)=["'](\/(?:assets|src)\/[^"']+)["']/g;
+  let match: RegExpExecArray | null;
+  while ((match = attrRegex.exec(html)) !== null) {
+    if (match[1]) {
+      results.add(match[1]);
+    }
+  }
+  return Array.from(results);
+}
+
+/**
+ * Guard against returning a cached opaque (status 0, mode 'no-cors') Google Fonts response
+ * to a standard CORS stylesheet or font request, which crashes FetchEvent with net::ERR_FAILED.
+ */
+export function shouldServeCachedFontResponse(params: {
+  isCachedOpaque: boolean;
+  requestMode: string;
+}): boolean {
+  if (params.isCachedOpaque && params.requestMode !== 'no-cors') {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Evaluates URLs present in CacheStorage to verify that BOTH the HTML entry shell
+ * ('/' or '/index.html') AND at least one core JS/CSS app bundle are actually cached.
+ */
+export function evaluateOfflineShellCacheUrls(
+  cachedUrls: string[],
+  origin = 'http://localhost:3000'
+): {
+  isShellVerified: boolean;
+  hasIndexHtml: boolean;
+  hasAppBundle: boolean;
+  validAssetCount: number;
+} {
+  let hasIndexHtml = false;
+  let hasAppBundle = false;
+  let validAssetCount = 0;
+
+  for (const raw of cachedUrls) {
+    try {
+      const parsed = new URL(raw, origin);
+      if (parsed.origin !== origin) continue;
+      validAssetCount += 1;
+      const pathname = parsed.pathname;
+      if (pathname === '/' || pathname === '/index.html') {
+        hasIndexHtml = true;
+      }
+      if (
+        pathname.startsWith('/assets/') ||
+        pathname.endsWith('.js') ||
+        pathname.endsWith('.tsx') ||
+        pathname.endsWith('.ts') ||
+        pathname.endsWith('.css')
+      ) {
+        hasAppBundle = true;
+      }
+    } catch {
+      // Ignore malformed URLs
+    }
+  }
+
+  return {
+    isShellVerified: hasIndexHtml && hasAppBundle,
+    hasIndexHtml,
+    hasAppBundle,
+    validAssetCount,
+  };
+}
+
+export interface HeaderOfflinePillState {
+  state: 'working-offline' | 'offline-ready' | 'cache-incomplete';
+  pillLabel: string;
+  shortLabel: string;
+  popoverText: string;
+}
+
+/**
+ * Computes the truthful 3-state Offline Status Pill required by Section 3.2:
+ * - When Actively Offline (navigator.onLine === false): "⚡ Working Offline"
+ * - When Online & Cache-Verified (isShellVerified === true): "✓ Offline Ready"
+ * - When Online & Cache Incomplete (!isShellVerified): "📥 Cache for Offline"
+ */
+export function resolveHeaderOfflinePillState(params: {
+  isOnline: boolean;
+  isShellVerified: boolean;
+  cachedResourceCount?: number;
+}): HeaderOfflinePillState {
+  if (!params.isOnline) {
+    return {
+      state: 'working-offline',
+      pillLabel: '⚡ Working Offline',
+      shortLabel: 'Working Offline',
+      popoverText:
+        'Working Offline — Running 100% locally from cached studio assets and the client-side WebAudio synthesizer.',
+    };
+  }
+
+  if (params.isShellVerified) {
+    return {
+      state: 'offline-ready',
+      pillLabel: '✓ Offline Ready',
+      shortLabel: 'Offline Ready',
+      popoverText:
+        'Pedalgogue is saved in your browser cache. Keep this tab open or add to Home Screen to use without Wi-Fi.',
+    };
+  }
+
+  return {
+    state: 'cache-incomplete',
+    pillLabel: '📥 Cache for Offline',
+    shortLabel: 'Cache for Offline',
+    popoverText:
+      'Click to pre-cache the core HTML, JS, CSS, and copedent engine so Pedalgogue works without Wi-Fi.',
+  };
+}
+
 

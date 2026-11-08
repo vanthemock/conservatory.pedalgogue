@@ -23,11 +23,23 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '3.1.0',
-  updatedAt: '2026-11-06',
+  version: '3.2.0',
+  updatedAt: '2026-11-08',
   releaseType: 'minor',
-  releaseTitle: 'Touch-Safe Fretboard Context HUD, Static String Column Width & Copedent Modal Title',
+  releaseTitle: 'True Offline-First PWA & Service Worker Fix (Zero "No Wi-Fi" Interruptions)',
   changelog: [
+    {
+      version: '3.2.0',
+      date: '2026-11-08',
+      type: 'minor',
+      title: 'True Offline-First PWA & Service Worker Fix (Zero "No Wi-Fi" Interruptions)',
+      highlights: [
+        'Eliminated Google Fonts opaque-response Service Worker crashes (net::ERR_FAILED) by enforcing explicit CORS font fetching (crossorigin="anonymous"), purging opaque font cache entries, and returning a clean system-font CSS fallback when offline',
+        'Separated atomic same-origin App Shell & JS/CSS bundle pre-caching from external CDN requests so font network errors can never abort caching index.html and core scripts',
+        'Added overscroll-behavior-y: contain on html/body to prevent accidental tablet pull-to-refresh while tapping top Chord Explorer buttons offline',
+        'Upgraded the Global Header offline pill to verify that both index.html and the main JS/CSS bundle exist in CacheStorage before displaying ✓ Offline Ready (or ⚡ Working Offline when disconnected)'
+      ]
+    },
     {
       version: '3.1.0',
       date: '2026-11-06',

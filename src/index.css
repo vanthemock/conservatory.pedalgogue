@@ -207,6 +207,11 @@ html.theme-light.palette-studio {
   --pg-body-size: 100% 100%, 8px 8px;
 }
 
+html,
+body {
+  overscroll-behavior-y: contain;
+}
+
 body {
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   background-color: var(--pg-bg-deep);

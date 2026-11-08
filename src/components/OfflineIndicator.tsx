@@ -47,12 +47,12 @@ export const OfflineIndicator: React.FC = () => {
       onClick={() => setShowToast(true)}
       data-testid="offline-badge"
       data-offline-phase={showToast ? 'toast' : 'badge'}
-      aria-label="Offline Mode Active — Click to show status details"
-      title="Offline Mode — Cached studio & WebAudio synth active (Click to show status banner)"
+      aria-label="Working Offline — Click to show status details"
+      title="⚡ Working Offline — Cached studio & WebAudio synth active (Click to show status banner)"
       className="no-print inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1 min-h-[36px] md:min-h-0 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-[11px] font-mono font-extrabold text-amber-300 transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
     >
       <WifiOff className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-      <span className="hidden sm:inline">Offline</span>
+      <span className="hidden sm:inline">⚡ Working Offline</span>
       <span
         aria-hidden="true"
         className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"

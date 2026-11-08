@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Download, CheckCircle2, Smartphone, Monitor, HardDriveDownload, X, ExternalLink, WifiOff } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
-import { getOfflineCacheSummary } from '../utils/pwaHelpers';
+import { getOfflineCacheSummary, resolveHeaderOfflinePillState } from '../utils/pwaHelpers';
 
 interface PWAInstallButtonProps {
   variant?: 'header' | 'settings';
@@ -18,6 +18,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     isInstallable,
     isInstalled,
     isServiceWorkerReady,
+    isShellVerified,
     cachedResourceCount,
     isWarmingCache,
     platformGuide,
@@ -27,7 +28,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const isOnline = useOnlineStatus();
   const [showModal, setShowModal] = useState(false);
 
-  // If already running as an installed standalone PWA on header, or when offline (where the compact Offline badge is shown in header), hide the header install button
+  // If already running as an installed standalone PWA on header, or when offline (where the compact ⚡ Working Offline badge is shown in header), hide the header install button
   if ((isInstalled || !isOnline) && variant === 'header') {
     return null;
   }
@@ -35,10 +36,20 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const offlineSummary = getOfflineCacheSummary(
     cachedResourceCount,
     isServiceWorkerReady,
-    isOnline
+    isOnline,
+    isShellVerified
   );
 
+  const pillState = resolveHeaderOfflinePillState({
+    isOnline,
+    isShellVerified,
+    cachedResourceCount,
+  });
+
   const handlePrimaryClick = async () => {
+    if (!isShellVerified && isOnline) {
+      await warmOfflineCache(false);
+    }
     if (isInstallable) {
       const accepted = await install();
       if (accepted) {
@@ -56,25 +67,34 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           type="button"
           onClick={handlePrimaryClick}
           data-testid="pwa-install-btn"
-          aria-label={isInstallable ? 'Install App' : 'Install & Offline Ready'}
-          title="Install Pedalgogue on Chrome / Android / iOS or store full workstation for offline use"
+          data-offline-pill-state={pillState.state}
+          aria-label={isInstallable ? 'Install App' : pillState.pillLabel}
+          title={pillState.popoverText}
           className={`inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1 min-h-[36px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
             isInstallable
               ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-300 shadow-xs'
-              : !isOnline
-              ? 'bg-amber-500/20 text-amber-300 border-amber-400/50'
+              : pillState.state === 'offline-ready'
+              ? 'bg-slate-900 hover:bg-slate-800 text-emerald-300 border-emerald-500/40'
               : 'bg-slate-900 hover:bg-slate-800 text-sky-300 border-sky-500/40'
           }`}
         >
-          <Download className="w-3.5 h-3.5 shrink-0" />
+          {pillState.state === 'offline-ready' && !isInstallable ? (
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          ) : (
+            <Download className="w-3.5 h-3.5 shrink-0" />
+          )}
           <span className="hidden lg:inline">
-            {isInstallable ? 'Install App' : 'Install / Offline'}
+            {isInstallable
+              ? 'Install App'
+              : isWarmingCache
+              ? 'Caching...'
+              : pillState.shortLabel}
           </span>
-          {(isServiceWorkerReady || cachedResourceCount > 0) && (
+          {isShellVerified && (
             <span
               aria-hidden="true"
               className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"
-              title="Offline cache active"
+              title={pillState.popoverText}
             />
           )}
         </button>
