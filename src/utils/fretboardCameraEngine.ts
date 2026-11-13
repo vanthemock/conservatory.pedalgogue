@@ -286,3 +286,115 @@ export function resolveFretboardZoomTier(scale: number): 1 | 2 | 3 {
   return 1;
 }
 
+export type TouchPanAxisLock = 'x' | 'y' | null;
+
+/**
+ * Determines whether the fretboard viewport has internal vertical camera overflow
+ * at the given zoom scale (when not relying on native vertical scroll).
+ */
+export function hasVerticalCameraOverflow(
+  scale: number,
+  dims: ViewportDimensions,
+  isVerticalMode: boolean = false
+): boolean {
+  if (isVerticalMode && scale <= 1.01) {
+    return false;
+  }
+  const s = clampCameraScale(scale);
+  const vh = Math.max(1, dims.viewportHeight);
+  const ch = Math.max(vh, dims.contentHeight);
+  return ch * s > vh + 2;
+}
+
+/**
+ * Computes the CSS `touch-action` value for `#fretboardScrollContainer`.
+ * Returns `'pan-y'` whenever vertical camera panning isn't needed so 1-finger
+ * vertical page scrolling works smoothly even when a finger starts on the fretboard.
+ * Returns `'none'` only when zoomed in with vertical overflow for 2D map panning.
+ */
+export function computeFretboardTouchAction(params: {
+  scale: number;
+  dims: ViewportDimensions;
+  isVerticalMode?: boolean;
+}): 'pan-y' | 'none' {
+  const isVerticalMode = Boolean(params.isVerticalMode);
+  if (params.scale <= 1.01) {
+    return 'pan-y';
+  }
+  return hasVerticalCameraOverflow(params.scale, params.dims, isVerticalMode) ? 'none' : 'pan-y';
+}
+
+/**
+ * Resolves single-finger touch pan vs native vertical scroll intent using
+ * directional axis locking so vertical 1-finger drags scroll the page smoothly
+ * instead of being hijacked by horizontal fretboard panning.
+ */
+export function resolveTouchPanGesture(params: {
+  dx: number;
+  dy: number;
+  currentAxisLock: TouchPanAxisLock;
+  scale: number;
+  dims: ViewportDimensions;
+  isVerticalMode?: boolean;
+  slopPx?: number;
+}): {
+  axisLock: TouchPanAxisLock;
+  shouldPreventDefault: boolean;
+  allowPanX: boolean;
+  allowPanY: boolean;
+} {
+  const slopPx = params.slopPx ?? 6;
+  const dist = Math.hypot(params.dx, params.dy);
+  if (dist <= slopPx && params.currentAxisLock === null) {
+    return {
+      axisLock: null,
+      shouldPreventDefault: false,
+      allowPanX: false,
+      allowPanY: false
+    };
+  }
+
+  const isVerticalMode = Boolean(params.isVerticalMode);
+  const vw = Math.max(1, params.dims.viewportWidth);
+  const cw = Math.max(vw, params.dims.contentWidth);
+  const s = clampCameraScale(params.scale);
+
+  const canPanVertically = hasVerticalCameraOverflow(s, params.dims, isVerticalMode);
+  const canPanHorizontally = s > 1.01 || cw > vw + 2;
+
+  // When zoomed in with vertical overflow, allow full 2D map panning inside viewport
+  if (canPanVertically) {
+    return {
+      axisLock: 'x',
+      shouldPreventDefault: true,
+      allowPanX: canPanHorizontally,
+      allowPanY: true
+    };
+  }
+
+  // Otherwise (at 100% zoom or no vertical overflow), determine directional axis lock
+  let nextLock = params.currentAxisLock;
+  if (nextLock === null) {
+    if (canPanHorizontally && Math.abs(params.dx) > Math.abs(params.dy) * 1.15) {
+      nextLock = 'x';
+    } else {
+      nextLock = 'y';
+    }
+  }
+
+  if (nextLock === 'y') {
+    return {
+      axisLock: 'y',
+      shouldPreventDefault: false,
+      allowPanX: false,
+      allowPanY: false
+    };
+  }
+
+  return {
+    axisLock: 'x',
+    shouldPreventDefault: canPanHorizontally,
+    allowPanX: canPanHorizontally,
+    allowPanY: false
+  };
+}

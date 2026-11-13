@@ -4,13 +4,16 @@ import {
   clampCameraPan,
   clampCameraScale,
   computeFocalPointZoom,
+  computeFretboardTouchAction,
   computePinchZoomPan,
   computeStaticStickyColumnLayout,
   computeStickyColumnCounterOffset,
   computeWheelTargetScale,
+  hasVerticalCameraOverflow,
   interpolateCameraState,
   MAX_FRETBOARD_ZOOM,
   MIN_FRETBOARD_ZOOM,
+  resolveTouchPanGesture,
   shouldSuppressFretboardTouchContextMenu,
   ViewportDimensions
 } from '../fretboardCameraEngine';
@@ -215,3 +218,97 @@ test('shouldSuppressFretboardTouchContextMenu suppresses touch contextmenu insid
     false
   );
 });
+
+test('computeFretboardTouchAction preserves pan-y at 1x so 1-finger vertical page scroll works everywhere', () => {
+  const mobileHorizontalScrollDims: ViewportDimensions = {
+    viewportWidth: 360,
+    viewportHeight: 280,
+    contentWidth: 980,
+    contentHeight: 280
+  };
+  const mobileVerticalNeckDims: ViewportDimensions = {
+    viewportWidth: 360,
+    viewportHeight: 400,
+    contentWidth: 360,
+    contentHeight: 680
+  };
+
+  assert.equal(
+    computeFretboardTouchAction({ scale: 1.0, dims: mobileHorizontalScrollDims, isVerticalMode: false }),
+    'pan-y'
+  );
+  assert.equal(
+    computeFretboardTouchAction({ scale: 1.0, dims: mobileVerticalNeckDims, isVerticalMode: true }),
+    'pan-y'
+  );
+  assert.equal(hasVerticalCameraOverflow(1.0, mobileVerticalNeckDims, true), false);
+
+  // When zoomed in with vertical overflow, allow 2D map pan via touch-action: none
+  assert.equal(
+    computeFretboardTouchAction({ scale: 1.6, dims: mobileHorizontalScrollDims, isVerticalMode: false }),
+    'none'
+  );
+});
+
+test('resolveTouchPanGesture yields vertical 1-finger swipes to native browser scroll at 1x zoom', () => {
+  const mobileHorizontalScrollDims: ViewportDimensions = {
+    viewportWidth: 360,
+    viewportHeight: 280,
+    contentWidth: 980,
+    contentHeight: 280
+  };
+
+  // Vertical 1-finger swipe up/down on horizontally scrollable fretboard -> yield to native 1-finger scroll!
+  const verticalSwipe = resolveTouchPanGesture({
+    dx: 4,
+    dy: -38,
+    currentAxisLock: null,
+    scale: 1.0,
+    dims: mobileHorizontalScrollDims,
+    isVerticalMode: false
+  });
+  assert.equal(verticalSwipe.axisLock, 'y');
+  assert.equal(verticalSwipe.shouldPreventDefault, false);
+  assert.equal(verticalSwipe.allowPanX, false);
+  assert.equal(verticalSwipe.allowPanY, false);
+
+  // Horizontal 1-finger swipe left/right on horizontally scrollable fretboard -> pan frets smoothly!
+  const horizontalSwipe = resolveTouchPanGesture({
+    dx: -42,
+    dy: 6,
+    currentAxisLock: null,
+    scale: 1.0,
+    dims: mobileHorizontalScrollDims,
+    isVerticalMode: false
+  });
+  assert.equal(horizontalSwipe.axisLock, 'x');
+  assert.equal(horizontalSwipe.shouldPreventDefault, true);
+  assert.equal(horizontalSwipe.allowPanX, true);
+  assert.equal(horizontalSwipe.allowPanY, false);
+
+  // Once locked on vertical scroll ('y'), stay yielded even if finger drifts horizontally
+  const continuedVertical = resolveTouchPanGesture({
+    dx: -60,
+    dy: -80,
+    currentAxisLock: 'y',
+    scale: 1.0,
+    dims: mobileHorizontalScrollDims,
+    isVerticalMode: false
+  });
+  assert.equal(continuedVertical.axisLock, 'y');
+  assert.equal(continuedVertical.shouldPreventDefault, false);
+
+  // When zoomed in (scale = 1.8), 1-finger drag pans both X and Y inside the fretboard
+  const zoomedPan = resolveTouchPanGesture({
+    dx: 12,
+    dy: -36,
+    currentAxisLock: null,
+    scale: 1.8,
+    dims: mobileHorizontalScrollDims,
+    isVerticalMode: false
+  });
+  assert.equal(zoomedPan.shouldPreventDefault, true);
+  assert.equal(zoomedPan.allowPanX, true);
+  assert.equal(zoomedPan.allowPanY, true);
+});
+

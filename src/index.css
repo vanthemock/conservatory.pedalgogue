@@ -1279,12 +1279,12 @@ html.theme-light .engraved-rhythm-svg {
   body,
   #top {
     max-width: 100vw;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   body.mobile-mode-active {
     padding-bottom: calc(var(--pg-bottom-shell-h, var(--pg-dock-offset, var(--pg-dock-height, 88px))) + var(--pg-safe-bottom, 0px) + 16px) !important;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 }
 
@@ -1483,7 +1483,7 @@ html.theme-light .engraved-rhythm-svg {
 @media screen and (max-width: 767px) {
   body {
     padding-bottom: calc(var(--pg-bottom-shell-h, var(--pg-dock-offset, var(--pg-dock-height, 88px))) + var(--pg-safe-bottom, 0px) + 16px) !important;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   /* Sticky Split-Screen Fretboard (when explicitly pinned by user) */
@@ -1754,7 +1754,7 @@ body.is-stand-fullscreen #lapSteelSlantStrip {
   --fb-sticky-pad-x: 6px;
   --fb-sticky-inner-w: 82px;
   --fb-sticky-inner-scale: 1;
-  touch-action: none;
+  touch-action: pan-y;
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;

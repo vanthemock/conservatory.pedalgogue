@@ -43,17 +43,20 @@ import {
 } from '../utils/copedentRackEngine';
 import {
   FretboardCameraState,
+  TouchPanAxisLock,
   ViewportDimensions,
   clampCameraPan,
   clampCameraScale,
   clampValue,
   computeFocalPointZoom,
+  computeFretboardTouchAction,
   computePinchZoomPan,
   computeStaticStickyColumnLayout,
   computeStickyColumnCounterOffset,
   computeWheelTargetScale,
   interpolateCameraState,
-  resolveFretboardZoomTier
+  resolveFretboardZoomTier,
+  resolveTouchPanGesture
 } from '../utils/fretboardCameraEngine';
 
 interface FretboardProps {
@@ -239,8 +242,14 @@ export const Fretboard: React.FC<FretboardProps> = ({
   const stickyColRef = React.useRef<HTMLTableColElement | null>(null);
   const pointerStartRef = React.useRef<{ x: number; y: number } | null>(null);
   const touchSlopExceededRef = React.useRef<boolean>(false);
-  const pocketSwipeStartRef = React.useRef<{ x: number; startFret: number } | null>(null);
+  const pocketSwipeStartRef = React.useRef<{
+    x: number;
+    y: number;
+    startFret: number;
+    axisLock: TouchPanAxisLock;
+  } | null>(null);
   const fretboardTableRef = React.useRef<HTMLTableElement | null>(null);
+  const isMobileVerticalMode = isMobileMode && mobileFretboardMode === 'vertical';
 
   const [fbZoom, setFbZoom] = React.useState<{
     x: number;
@@ -324,6 +333,13 @@ export const Fretboard: React.FC<FretboardProps> = ({
         stickyColRef.current.style.width = `${stickyLayout.unscaledColWidthPx.toFixed(2)}px`;
       }
       if (container) {
+        const nextTouchAction = computeFretboardTouchAction({
+          scale: state.scale,
+          dims: getViewportDims(),
+          isVerticalMode: isMobileVerticalMode
+        });
+        container.style.touchAction = nextTouchAction;
+        container.setAttribute('data-touch-action', nextTouchAction);
         container.style.setProperty('--fb-zoom-x', state.scale.toFixed(3));
         container.style.setProperty('--fb-zoom-y', state.scale.toFixed(3));
         container.style.setProperty('--fb-sticky-offset-x', `${stickyOffsetX.toFixed(2)}px`);
@@ -354,7 +370,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
         });
       }
     },
-    [getBaseStickyColSpec]
+    [getBaseStickyColSpec, getViewportDims, isMobileVerticalMode]
   );
 
   const startCameraAnimation = React.useCallback(
@@ -497,6 +513,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
     let pinchStartCamera: FretboardCameraState = { scale: 1, panX: 0, panY: 0 };
 
     let touchPanActive = false;
+    let touchAxisLock: TouchPanAxisLock = null;
+    let didPanCamera = false;
     let touchPanStartX = 0;
     let touchPanStartY = 0;
     let touchPanStartCamX = 0;
@@ -512,10 +530,20 @@ export const Fretboard: React.FC<FretboardProps> = ({
       if (e.touches.length === 2) {
         pinchActive = true;
         touchPanActive = false;
+        touchAxisLock = null;
+        didPanCamera = false;
         touchSlopExceededRef.current = true;
         if (rafIdRef.current !== null) {
           cancelAnimationFrame(rafIdRef.current);
           rafIdRef.current = null;
+        }
+        if (container.scrollTop > 0) {
+          currentCameraRef.current = {
+            ...currentCameraRef.current,
+            panY: -container.scrollTop
+          };
+          targetCameraRef.current = { ...currentCameraRef.current };
+          container.scrollTop = 0;
         }
         const t0 = e.touches[0];
         const t1 = e.touches[1];
@@ -528,6 +556,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
         pinchActive = false;
         const t0 = e.touches[0];
         touchPanActive = true;
+        touchAxisLock = null;
+        didPanCamera = false;
         touchPanStartX = t0.clientX;
         touchPanStartY = t0.clientY;
         touchPanStartCamX = currentCameraRef.current.panX;
@@ -570,25 +600,38 @@ export const Fretboard: React.FC<FretboardProps> = ({
         const t0 = e.touches[0];
         const dx = t0.clientX - touchPanStartX;
         const dy = t0.clientY - touchPanStartY;
-        const canPan =
-          currentCameraRef.current.scale > 1.01 ||
-          dims.contentWidth > dims.viewportWidth + 2 ||
-          dims.contentHeight > dims.viewportHeight + 2;
+        const gesture = resolveTouchPanGesture({
+          dx,
+          dy,
+          currentAxisLock: touchAxisLock,
+          scale: currentCameraRef.current.scale,
+          dims,
+          isVerticalMode: isMobileVerticalMode
+        });
+        touchAxisLock = gesture.axisLock;
 
-        if (canPan && Math.hypot(dx, dy) > 6) {
+        if (gesture.axisLock === 'y' && !gesture.shouldPreventDefault) {
+          if (Math.hypot(dx, dy) > 8) {
+            touchSlopExceededRef.current = true;
+          }
+          return;
+        }
+
+        if (gesture.shouldPreventDefault) {
           e.preventDefault();
           touchSlopExceededRef.current = true;
+          didPanCamera = true;
           const now = performance.now();
           const dt = Math.max(1, now - lastTouchTime);
-          touchVelX = (t0.clientX - lastTouchX) / dt;
-          touchVelY = (t0.clientY - lastTouchY) / dt;
+          touchVelX = gesture.allowPanX ? (t0.clientX - lastTouchX) / dt : 0;
+          touchVelY = gesture.allowPanY ? (t0.clientY - lastTouchY) / dt : 0;
           lastTouchX = t0.clientX;
           lastTouchY = t0.clientY;
           lastTouchTime = now;
 
           const clamped = clampCameraPan(
-            touchPanStartCamX + dx,
-            touchPanStartCamY + dy,
+            gesture.allowPanX ? touchPanStartCamX + dx : touchPanStartCamX,
+            gesture.allowPanY ? touchPanStartCamY + dy : touchPanStartCamY,
             currentCameraRef.current.scale,
             dims
           );
@@ -607,7 +650,13 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
     const handleTouchEnd = (e: TouchEvent) => {
       if (e.touches.length === 0) {
-        if (touchPanActive && !pinchActive && (Math.abs(touchVelX) > 0.12 || Math.abs(touchVelY) > 0.12)) {
+        if (
+          touchPanActive &&
+          didPanCamera &&
+          !pinchActive &&
+          touchAxisLock !== 'y' &&
+          (Math.abs(touchVelX) > 0.12 || Math.abs(touchVelY) > 0.12)
+        ) {
           const dims = getViewportDims();
           const inertiaClamped = clampCameraPan(
             currentCameraRef.current.panX + touchVelX * 130,
@@ -624,10 +673,14 @@ export const Fretboard: React.FC<FretboardProps> = ({
         }
         pinchActive = false;
         touchPanActive = false;
+        touchAxisLock = null;
+        didPanCamera = false;
       } else if (e.touches.length === 1 && pinchActive) {
         // Transition cleanly from 2-finger pinch down to 1-finger pan without jumping
         pinchActive = false;
         touchPanActive = true;
+        touchAxisLock = null;
+        didPanCamera = false;
         touchPanStartX = e.touches[0].clientX;
         touchPanStartY = e.touches[0].clientY;
         touchPanStartCamX = currentCameraRef.current.panX;
@@ -649,7 +702,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
       container.removeEventListener('touchend', handleTouchEnd);
       container.removeEventListener('touchcancel', handleTouchEnd);
     };
-  }, [isCollapsed, applyCameraStateToDom, getViewportDims, startCameraAnimation]);
+  }, [isCollapsed, isMobileVerticalMode, applyCameraStateToDom, getViewportDims, startCameraAnimation]);
 
   const selectedNoteCount = Object.keys(selectedStrings || {}).length;
 
@@ -3124,16 +3177,23 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
 
       {/* Main Fretboard Mount — Fixed Window Pane with Smooth 2D Focal-Point Camera */}
+      <div className="relative">
       <div
         id="fretboardScrollContainer"
         ref={scrollContainerRef}
         data-hovered={isHoveringFretboard ? 'true' : 'false'}
         data-touch-inspect={isTouchInspectMode ? 'true' : 'false'}
+        data-touch-action={fbZoom.x <= 1.01 ? 'pan-y' : 'none'}
         data-zoom-scale={fbZoom.x.toFixed(3)}
         data-pan-x={fbZoom.panX.toFixed(1)}
         data-pan-y={fbZoom.panY.toFixed(1)}
         style={
           {
+            touchAction: computeFretboardTouchAction({
+              scale: fbZoom.x,
+              dims: getViewportDims(),
+              isVerticalMode: isMobileVerticalMode
+            }),
             '--fb-sticky-base-w': `${baseStickyColWidthPx}px`,
             '--fb-sticky-unscaled-w': `${stickyColMetrics.unscaledColWidthPx.toFixed(2)}px`,
             '--fb-sticky-pad-x': `${stickyColMetrics.unscaledPadPx.toFixed(2)}px`,
@@ -3241,19 +3301,31 @@ export const Fretboard: React.FC<FretboardProps> = ({
           if (!isPocketWindow || e.touches.length !== 1 || currentCameraRef.current.scale > 1.02) return;
           pocketSwipeStartRef.current = {
             x: e.touches[0].clientX,
-            startFret: pocketStartFret
+            y: e.touches[0].clientY,
+            startFret: pocketStartFret,
+            axisLock: null
           };
         }}
         onTouchMove={e => {
           if (!isPocketWindow || !pocketSwipeStartRef.current || e.touches.length !== 1 || currentCameraRef.current.scale > 1.02) return;
-          const deltaX = pocketSwipeStartRef.current.x - e.touches[0].clientX;
-          if (Math.abs(deltaX) > 10) {
-            touchSlopExceededRef.current = true;
+          const swipe = pocketSwipeStartRef.current;
+          const deltaX = swipe.x - e.touches[0].clientX;
+          const deltaY = swipe.y - e.touches[0].clientY;
+          if (swipe.axisLock === null && Math.hypot(deltaX, deltaY) > 8) {
+            swipe.axisLock = Math.abs(deltaX) > Math.abs(deltaY) * 1.15 ? 'x' : 'y';
           }
+          if (swipe.axisLock === 'y') {
+            if (Math.hypot(deltaX, deltaY) > 8) {
+              touchSlopExceededRef.current = true;
+            }
+            return;
+          }
+          if (swipe.axisLock !== 'x') return;
+          touchSlopExceededRef.current = true;
           const fretDelta = Math.round(deltaX / 36);
           const nextStart = Math.max(
             0,
-            Math.min(19, pocketSwipeStartRef.current.startFret + fretDelta)
+            Math.min(19, swipe.startFret + fretDelta)
           );
           if (nextStart !== pocketStartFret) {
             setPocketStartFret(nextStart);
@@ -3262,7 +3334,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
         onTouchEnd={() => {
           pocketSwipeStartRef.current = null;
         }}
-        className={`fretboard-window-pane relative overflow-hidden rounded-lg border transition-colors bg-slate-950 ${
+        className={`fretboard-window-pane relative rounded-lg border transition-colors bg-slate-950 ${
           isTouchInspectMode
             ? 'border-amber-400 shadow-[0_0_0_2px_rgba(251,191,36,0.35)]'
             : isHoveringFretboard
@@ -3276,96 +3348,12 @@ export const Fretboard: React.FC<FretboardProps> = ({
             : ''
         } ${
           isMobileMode && mobileFretboardMode === 'vertical'
-            ? 'max-h-[58dvh]'
-            : ''
+            ? fbZoom.x <= 1.01
+              ? 'max-h-[58dvh] overflow-y-auto overflow-x-hidden'
+              : 'max-h-[58dvh] overflow-hidden'
+            : 'overflow-hidden'
         }`}
       >
-        {/* Google-Maps-Style Floating Window-Pane Zoom, Reset & Touch-Safe Context Menu HUD */}
-        {(isHoveringFretboard ||
-          fbZoom.x > 1.02 ||
-          fbZoom.isPanned ||
-          isMobileMode ||
-          hasTouchInput ||
-          isTouchInspectMode ||
-          lastTappedTarget !== null) && (
-          <div
-            data-testid="fretboard-camera-hud"
-            className="absolute bottom-2 right-2 z-30 inline-flex items-center gap-0.5 rounded-md bg-slate-950/92 backdrop-blur-md border border-slate-700/90 px-1 py-0.5 shadow-lg font-mono text-[10px] text-slate-200 select-none"
-            onPointerDown={e => e.stopPropagation()}
-            onTouchStart={e => e.stopPropagation()}
-            onClick={e => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              data-testid="fretboard-zoom-out-btn"
-              onClick={() => stepFretboardZoom('out')}
-              disabled={fbZoom.x <= 1.01}
-              aria-label="Zoom Out Fretboard"
-              title="Zoom out fretboard around cursor"
-              className="px-1.5 py-0.5 rounded hover:bg-slate-800 text-slate-200 disabled:opacity-35 cursor-pointer font-extrabold"
-            >
-              −
-            </button>
-            <button
-              type="button"
-              data-testid="fretboard-zoom-reset-btn"
-              onClick={resetFretboardZoom}
-              aria-label="Reset Fretboard Zoom to 100%"
-              title="Click to reset zoom and pan to 100% (Mouse wheel zooms at cursor; drag to pan)"
-              className="px-1.5 py-0.5 rounded hover:bg-slate-800 text-cyan-300 font-bold tabular-nums cursor-pointer"
-            >
-              {Math.round(fbZoom.x * 100)}%
-            </button>
-            <button
-              type="button"
-              data-testid="fretboard-zoom-in-btn"
-              onClick={() => stepFretboardZoom('in')}
-              disabled={fbZoom.x >= 3.18}
-              aria-label="Zoom In Fretboard"
-              title="Zoom in fretboard around cursor"
-              className="px-1.5 py-0.5 rounded hover:bg-slate-800 text-slate-200 disabled:opacity-35 cursor-pointer font-extrabold"
-            >
-              +
-            </button>
-
-            <span aria-hidden="true" className="text-slate-700 px-0.5">|</span>
-
-            <button
-              type="button"
-              data-testid="fretboard-touch-context-btn"
-              onClick={handleOpenLastTargetContextMenu}
-              aria-label="Open Studio Context Menu for Active Fretboard Selection"
-              title="Open Studio Context Menu for the last-tapped note/fret without interfering with touchscreen zoom or pan"
-              className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-300 font-bold cursor-pointer whitespace-nowrap"
-            >
-              {lastTappedTarget?.kind === 'cell'
-                ? `⋯ S${lastTappedTarget.s + 1}·F${lastTappedTarget.f}`
-                : lastTappedTarget?.kind === 'string'
-                ? `⋯ S${lastTappedTarget.s + 1}`
-                : `⋯ F${lastTappedTarget?.kind === 'fret' ? lastTappedTarget.f : highlightedFret}`}
-            </button>
-
-            <button
-              type="button"
-              data-testid="fretboard-inspect-mode-btn"
-              aria-pressed={isTouchInspectMode}
-              onClick={() => setIsTouchInspectMode(prev => !prev)}
-              aria-label="Toggle Tap-to-Menu Inspect Mode"
-              title={
-                isTouchInspectMode
-                  ? 'Tap-to-Menu Active: Tap any fretboard cell, string, or fret to open its Studio Context Menu'
-                  : 'Enable Tap-to-Menu: Next tap on any fretboard cell, string, or fret opens its Studio Context Menu'
-              }
-              className={`px-1.5 py-0.5 rounded border font-bold cursor-pointer whitespace-nowrap transition-colors ${
-                isTouchInspectMode
-                  ? 'bg-amber-500 border-amber-300 text-slate-950 font-extrabold'
-                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
-              }`}
-            >
-              {isTouchInspectMode ? '🎯 Tap Cell' : '🎯'}
-            </button>
-          </div>
-        )}
 
         <div
           id="fretboardZoomCanvas"
@@ -3379,6 +3367,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
         {isMobileMode && mobileFretboardMode === 'vertical' ? (
           /* Portrait Vertical Neck (Full 0..fbMaxFret with Sticky Header) */
           <table
+            ref={fretboardTableRef}
             className="mobile-vertical-neck w-full border-collapse text-xs select-none"
             style={{ tableLayout: 'fixed' }}
           >
@@ -3992,6 +3981,94 @@ export const Fretboard: React.FC<FretboardProps> = ({
           </table>
         )}
         </div>
+      </div>
+
+        {/* Google-Maps-Style Floating Window-Pane Zoom, Reset & Touch-Safe Context Menu HUD */}
+        {(isHoveringFretboard ||
+          fbZoom.x > 1.02 ||
+          fbZoom.isPanned ||
+          isMobileMode ||
+          hasTouchInput ||
+          isTouchInspectMode ||
+          lastTappedTarget !== null) && (
+          <div
+            data-testid="fretboard-camera-hud"
+            className="absolute bottom-2 right-2 z-30 inline-flex items-center gap-0.5 rounded-md bg-slate-950/92 backdrop-blur-md border border-slate-700/90 px-1 py-0.5 shadow-lg font-mono text-[10px] text-slate-200 select-none"
+            onPointerDown={e => e.stopPropagation()}
+            onTouchStart={e => e.stopPropagation()}
+            onClick={e => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              data-testid="fretboard-zoom-out-btn"
+              onClick={() => stepFretboardZoom('out')}
+              disabled={fbZoom.x <= 1.01}
+              aria-label="Zoom Out Fretboard"
+              title="Zoom out fretboard around cursor"
+              className="px-1.5 py-0.5 rounded hover:bg-slate-800 text-slate-200 disabled:opacity-35 cursor-pointer font-extrabold"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              data-testid="fretboard-zoom-reset-btn"
+              onClick={resetFretboardZoom}
+              aria-label="Reset Fretboard Zoom to 100%"
+              title="Click to reset zoom and pan to 100% (Mouse wheel zooms at cursor; drag to pan)"
+              className="px-1.5 py-0.5 rounded hover:bg-slate-800 text-cyan-300 font-bold tabular-nums cursor-pointer"
+            >
+              {Math.round(fbZoom.x * 100)}%
+            </button>
+            <button
+              type="button"
+              data-testid="fretboard-zoom-in-btn"
+              onClick={() => stepFretboardZoom('in')}
+              disabled={fbZoom.x >= 3.18}
+              aria-label="Zoom In Fretboard"
+              title="Zoom in fretboard around cursor"
+              className="px-1.5 py-0.5 rounded hover:bg-slate-800 text-slate-200 disabled:opacity-35 cursor-pointer font-extrabold"
+            >
+              +
+            </button>
+
+            <span aria-hidden="true" className="text-slate-700 px-0.5">|</span>
+
+            <button
+              type="button"
+              data-testid="fretboard-touch-context-btn"
+              onClick={handleOpenLastTargetContextMenu}
+              aria-label="Open Studio Context Menu for Active Fretboard Selection"
+              title="Open Studio Context Menu for the last-tapped note/fret without interfering with touchscreen zoom or pan"
+              className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-300 font-bold cursor-pointer whitespace-nowrap"
+            >
+              {lastTappedTarget?.kind === 'cell'
+                ? `⋯ S${lastTappedTarget.s + 1}·F${lastTappedTarget.f}`
+                : lastTappedTarget?.kind === 'string'
+                ? `⋯ S${lastTappedTarget.s + 1}`
+                : `⋯ F${lastTappedTarget?.kind === 'fret' ? lastTappedTarget.f : highlightedFret}`}
+            </button>
+
+            <button
+              type="button"
+              data-testid="fretboard-inspect-mode-btn"
+              aria-pressed={isTouchInspectMode}
+              onClick={() => setIsTouchInspectMode(prev => !prev)}
+              aria-label="Toggle Tap-to-Menu Inspect Mode"
+              title={
+                isTouchInspectMode
+                  ? 'Tap-to-Menu Active: Tap any fretboard cell, string, or fret to open its Studio Context Menu'
+                  : 'Enable Tap-to-Menu: Next tap on any fretboard cell, string, or fret opens its Studio Context Menu'
+              }
+              className={`px-1.5 py-0.5 rounded border font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                isTouchInspectMode
+                  ? 'bg-amber-500 border-amber-300 text-slate-950 font-extrabold'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+              }`}
+            >
+              {isTouchInspectMode ? '🎯 Tap Cell' : '🎯'}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Tab Writer Mode: 1-Line Inline Pedal & Knee Lever Changer Strip in Fretboard Bottom Bezel */}
