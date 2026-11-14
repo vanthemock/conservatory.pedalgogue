@@ -132,15 +132,20 @@ export const MidiConverterDrawer: React.FC<MidiConverterDrawerProps> = ({
     latchChordRef.current = latchChord;
   }, [latchChord]);
 
-  // Web MIDI API Initialization & Live Audio Triggering
-  const rescanMidi = React.useCallback(() => {
-    if (!navigator.requestMIDIAccess) {
+  // Web MIDI API Initialization & Live Audio Triggering (Strictly Lazy — Never on Page Load)
+  const rescanMidi = React.useCallback((userInitiated = false) => {
+    if (typeof navigator === 'undefined' || !navigator.requestMIDIAccess) {
       setStatusText('Web MIDI API not supported in this browser — Virtual Keys available below');
       return;
     }
     navigator
-      .requestMIDIAccess()
+      .requestMIDIAccess({ sysex: false })
       .then(access => {
+        if (userInitiated) {
+          try {
+            localStorage.setItem('pg_midi_autoconnect', '1');
+          } catch {}
+        }
         const inputs = Array.from(access.inputs.values());
         setDeviceList(inputs.map(i => ({ id: i.id, name: i.name || `MIDI Input ${i.id}` })));
         if (inputs.length > 0) {
@@ -191,7 +196,16 @@ export const MidiConverterDrawer: React.FC<MidiConverterDrawerProps> = ({
   }, []);
 
   React.useEffect(() => {
-    rescanMidi();
+    if (!isOpen) return;
+    try {
+      if (localStorage.getItem('pg_midi_autoconnect') === '1') {
+        rescanMidi(false);
+      } else {
+        setStatusText('Click "🎹 Connect MIDI" to enable USB MIDI hardware — or play Virtual Keys below');
+      }
+    } catch {
+      // ignore storage errors
+    }
   }, [isOpen, rescanMidi]);
 
   // Identify best harmonic chord from held MIDI notes so string roles match Chords Mode (R, M3, P5, m7, etc.)
@@ -456,7 +470,15 @@ export const MidiConverterDrawer: React.FC<MidiConverterDrawerProps> = ({
           </select>
           <button
             type="button"
-            onClick={rescanMidi}
+            data-testid="midi-drawer-connect-btn"
+            onClick={() => rescanMidi(true)}
+            className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 border border-emerald-400 text-xs font-bold text-slate-950 cursor-pointer"
+          >
+            🎹 Connect MIDI
+          </button>
+          <button
+            type="button"
+            onClick={() => rescanMidi(true)}
             className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-300 cursor-pointer"
           >
             RESCAN

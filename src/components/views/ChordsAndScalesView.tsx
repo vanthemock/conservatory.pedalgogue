@@ -306,7 +306,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                 type="button"
                 data-testid="toggle-grip-filters-drawer-btn"
                 onClick={() => setShowFiltersDrawer(prev => !prev)}
-                className={`px-2.5 py-1 rounded-md border text-[11px] font-bold cursor-pointer transition-colors ${
+                className={`pg-pro-only px-2.5 py-1 rounded-md border text-[11px] font-bold cursor-pointer transition-colors ${
                   showFiltersDrawer || hasActiveFilterOrGrip
                     ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
                     : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
@@ -2053,7 +2053,7 @@ const GripCard: React.FC<{
             Fret {grip.fret}
           </span>
         </div>
-        <div className="voicing-card-actions grid grid-cols-4 gap-1 w-full">
+        <div className="voicing-card-actions flex items-center gap-1 w-full">
           <button
             type="button"
             onClick={e => {
@@ -2061,10 +2061,10 @@ const GripCard: React.FC<{
               soundEngine.init();
               onSelectGrip(grip);
             }}
-            className="min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-sky-600/90 hover:bg-sky-500 font-bold text-white text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
-            title="Hear & latch this grip on the neck"
+            className="flex-1 min-h-[34px] sm:min-h-0 px-1.5 py-0.5 rounded bg-sky-600/90 hover:bg-sky-500 font-bold text-white text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
+            title="Strum & latch this grip on the neck"
           >
-            🔊 Hear
+            🔊 Strum
           </button>
           <button
             type="button"
@@ -2073,7 +2073,7 @@ const GripCard: React.FC<{
               onSendGripToProgression?.(grip, chordTitle);
             }}
             disabled={!onSendGripToProgression}
-            className="min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-cyan-500/40 font-bold text-cyan-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
+            className="pg-pro-only flex-1 min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-cyan-500/40 font-bold text-cyan-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
             title="Append this chord to Progression Lab"
           >
             +Prog
@@ -2084,7 +2084,7 @@ const GripCard: React.FC<{
               e.stopPropagation();
               onStampGripToTab(grip, chordTitle);
             }}
-            className="min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-amber-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
+            className="pg-pro-only flex-1 min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-amber-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
             title="Stamp this chord voicing into the active beat column of the Tab Writer"
           >
             +Tab
@@ -2096,7 +2096,7 @@ const GripCard: React.FC<{
               onStampGripToChart?.(grip, chordTitle);
             }}
             disabled={!onStampGripToChart}
-            className="min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-indigo-500/40 font-bold text-indigo-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
+            className="pg-pro-only flex-1 min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-indigo-500/40 font-bold text-indigo-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
             title="Stamp this chord voicing into the active measure of Chart Writer"
           >
             +Chart

@@ -2978,13 +2978,13 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               <span>🔔 Click</span>
             </button>
 
-            {/* 1-Bar Count-In Toggle */}
+            {/* 1-Bar Count-In Toggle (Pro Studio only) */}
             <button
               type="button"
               data-testid="chart-count-in-btn"
               onClick={() => setCountInEnabled(prev => !prev)}
               title="Toggle 1-Bar Count-In before Measure 1 during Chart playback"
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              className={`pg-pro-only inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 countInEnabled
                   ? 'bg-sky-500/20 border-sky-400 text-sky-200'
                   : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
@@ -3016,7 +3016,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               <span>Print</span>
             </button>
 
-            {/* Stand Mode Full-Viewport Sheet Toggle */}
+            {/* Stand Mode Full-Viewport Sheet Toggle (Pro Studio only) */}
             <button
               type="button"
               data-testid="chart-maximize-sheet-btn"
@@ -3029,7 +3029,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                   document.body.classList.toggle('is-stand-fullscreen', next);
                 }
               }}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              className={`pg-pro-only inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                 isSheetMaximized
                   ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
                   : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200 hover:text-white'
@@ -3240,12 +3240,12 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               )}
             </div>
 
-            {/* Quick Paper Preview Pill */}
+            {/* Quick Paper Preview Pill (Pro Studio only) */}
             <button
               type="button"
               onClick={() => setIsPaperPreview(!isPaperPreview)}
               title="Toggle between Dark Studio View and White-Paper Nashville Lead Sheet Preview"
-              className={`px-2 py-1 rounded-md font-bold border cursor-pointer ${
+              className={`pg-pro-only px-2 py-1 rounded-md font-bold border cursor-pointer ${
                 isPaperPreview
                   ? 'bg-white text-slate-950 border-amber-400'
                   : 'bg-slate-900 text-slate-300 border-slate-700 hover:text-white'
@@ -3254,36 +3254,36 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               Paper: {isPaperPreview ? 'ON' : 'OFF'}
             </button>
 
-            {/* Auto-Solve All Grips */}
+            {/* Auto-Solve All Grips (Pro Studio only) */}
             <button
               type="button"
               onClick={handleAutoSolveAllMeasures}
               title="Automatically solve and stamp voice-led vertical pedal steel grip slices across all measures"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-600/90 hover:bg-indigo-500 text-white font-bold cursor-pointer"
+              className="pg-pro-only inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-600/90 hover:bg-indigo-500 text-white font-bold cursor-pointer"
             >
               <Wand2 className="w-3 h-3" />
               <span>Auto-Grip</span>
             </button>
 
-            {/* Send to Progression Lab */}
+            {/* Send to Progression Lab (Pro Studio only) */}
             {onSendToProgressionLab && (
               <button
                 type="button"
                 onClick={handleExportToProgressionLab}
                 title="Send this chart's chord progression to Progression Lab"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-sky-500/40 text-sky-300 font-bold cursor-pointer"
+                className="pg-pro-only inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-sky-500/40 text-sky-300 font-bold cursor-pointer"
               >
                 <span>→ Prog Lab</span>
               </button>
             )}
 
-            {/* Send to Tab Writer */}
+            {/* Send to Tab Writer (Pro Studio only) */}
             {onSendToTabWriter && (
               <button
                 type="button"
                 onClick={handleExportChartToTabWriter}
                 title="Convert this Nashville chart into a Tab Writer score"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300 font-bold cursor-pointer"
+                className="pg-pro-only inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300 font-bold cursor-pointer"
               >
                 <span>→ Tab</span>
               </button>

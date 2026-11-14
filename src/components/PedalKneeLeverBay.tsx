@@ -763,7 +763,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
               type="button"
               onClick={onToggleGlissando}
               data-testid="pedal-bay-gliss-toggle"
-              className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`pg-pro-only hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 bendGlissando
                   ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
                   : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
@@ -779,7 +779,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
               type="button"
               onClick={onToggleJustIntonation}
               data-testid="pedal-bay-ji-toggle"
-              className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`pg-pro-only hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 useJustIntonation
                   ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
                   : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
@@ -795,7 +795,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
               type="button"
               data-testid="pedal-bay-edit-btn"
               onClick={onOpenCopedentStudio}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-semibold cursor-pointer"
+              className="pg-pro-only inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-semibold cursor-pointer"
               title={
                 isLapNeck
                   ? 'Open Tuning Studio to customize open string tunings (6–10 strings) and behind-bar pulls'

@@ -379,7 +379,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               </select>
             </div>
 
-            <div className="md:col-span-4">
+            <div className="pg-pro-only md:col-span-4">
               <label className="block text-xs font-semibold text-amber-400 mb-1.5">
                 Fret Zone
               </label>
@@ -398,7 +398,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               </select>
             </div>
 
-            <div className="md:col-span-4 flex flex-col justify-between gap-1.5">
+            <div className="pg-pro-only md:col-span-4 flex flex-col justify-between gap-1.5">
               <span className="block text-xs font-semibold text-emerald-400">
                 Voicing Type
               </span>
@@ -459,6 +459,13 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                 </label>
               </div>
             </div>
+          </div>
+
+          <div
+            data-testid="progression-calm-prompt"
+            className="text-xs font-mono text-slate-300 px-1"
+          >
+            Pick a preset or type chords like &apos;C Am Dm G7&apos; to map the smoothest bar path.
           </div>
 
           <div className="flex flex-wrap items-center gap-2 p-2.5 console-well text-xs font-mono">
@@ -1220,114 +1227,115 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
       const refConcert = formatConcertChordSlot(refSlot);
       const nextSugs = getFunctionalChordSuggestions(refNns.degree, refNns.quality);
       return (
-        <ModularSection
-          key={modId}
-          {...commonProps}
-          title="Cadence Assistant"
-          badge={`Step #${safeFocusIdx + 1}: ${refConcert} (${refNns.degree}${refNns.quality})`}
-          accentColor="amber"
-          rightControls={
-            <div className="flex items-center gap-1 text-[10px] text-slate-400 font-mono">
-              <span>Focus Step:</span>
-              {slots.map((s, sIdx) => (
-                <button
-                  key={sIdx}
-                  type="button"
-                  onClick={() => {
-                    setFocusedSlotIdx(sIdx);
-                    if (computedPath[sIdx]) {
-                      soundEngine.init();
-                      onSelectGrip(computedPath[sIdx]);
-                    }
-                  }}
-                  className={`px-1.5 py-0.5 rounded border cursor-pointer font-bold ${
-                    sIdx === safeFocusIdx
-                      ? 'bg-amber-500/20 border-amber-400 text-amber-300'
-                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  #{sIdx + 1}
-                </button>
-              ))}
-            </div>
-          }
-        >
-          <div className="space-y-2.5 font-mono text-xs">
-            <p className="text-[10.5px] text-slate-400 leading-relaxed">
-              Suggested harmonic continuations from <strong className="text-white">{refConcert}</strong> ({refNns.degree}{refNns.quality}). Click any chord slot card above to switch focus step, or click <strong className="text-sky-300">+After #{safeFocusIdx + 1}</strong> / <strong className="text-amber-300">+Append</strong> below:
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {nextSugs.map(sug => {
-                const meta = getChromaticDegreeMeta(sug.degree, sug.quality);
-                const targetSlot = nnsChordItemToChordSlot(
-                  { id: sug.id, degree: sug.degree, quality: sug.quality, bassDegree: sug.bassDegree },
-                  rootKey || 'C'
-                );
-                const targetConcert = formatConcertChordSlot(targetSlot);
-                return (
-                  <div
-                    key={sug.id}
-                    style={{ borderColor: meta.borderHex, backgroundColor: meta.bgSoftHex }}
-                    className="flex flex-col justify-between gap-1.5 p-2 rounded-lg border text-[11px]"
+        <div key={modId} className="pg-pro-only">
+          <ModularSection
+            {...commonProps}
+            title="Cadence Assistant"
+            badge={`Step #${safeFocusIdx + 1}: ${refConcert} (${refNns.degree}${refNns.quality})`}
+            accentColor="amber"
+            rightControls={
+              <div className="flex items-center gap-1 text-[10px] text-slate-400 font-mono">
+                <span>Focus Step:</span>
+                {slots.map((s, sIdx) => (
+                  <button
+                    key={sIdx}
+                    type="button"
+                    onClick={() => {
+                      setFocusedSlotIdx(sIdx);
+                      if (computedPath[sIdx]) {
+                        soundEngine.init();
+                        onSelectGrip(computedPath[sIdx]);
+                      }
+                    }}
+                    className={`px-1.5 py-0.5 rounded border cursor-pointer font-bold ${
+                      sIdx === safeFocusIdx
+                        ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                    }`}
                   >
-                    <div className="flex items-center justify-between gap-1.5">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          style={{ backgroundColor: meta.colorHex }}
-                          className="px-1.5 py-0.5 rounded font-console font-black text-[10.5px] text-white"
-                        >
-                          {sug.nnsDisplay}
+                    #{sIdx + 1}
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            <div className="space-y-2.5 font-mono text-xs">
+              <p className="text-[10.5px] text-slate-400 leading-relaxed">
+                Suggested harmonic continuations from <strong className="text-white">{refConcert}</strong> ({refNns.degree}{refNns.quality}). Click any chord slot card above to switch focus step, or click <strong className="text-sky-300">+After #{safeFocusIdx + 1}</strong> / <strong className="text-amber-300">+Append</strong> below:
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {nextSugs.map(sug => {
+                  const meta = getChromaticDegreeMeta(sug.degree, sug.quality);
+                  const targetSlot = nnsChordItemToChordSlot(
+                    { id: sug.id, degree: sug.degree, quality: sug.quality, bassDegree: sug.bassDegree },
+                    rootKey || 'C'
+                  );
+                  const targetConcert = formatConcertChordSlot(targetSlot);
+                  return (
+                    <div
+                      key={sug.id}
+                      style={{ borderColor: meta.borderHex, backgroundColor: meta.bgSoftHex }}
+                      className="flex flex-col justify-between gap-1.5 p-2 rounded-lg border text-[11px]"
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            style={{ backgroundColor: meta.colorHex }}
+                            className="px-1.5 py-0.5 rounded font-console font-black text-[10.5px] text-white"
+                          >
+                            {sug.nnsDisplay}
+                          </span>
+                          <span className="font-bold text-amber-300 text-xs">{targetConcert}</span>
+                          <span className="text-[10px] text-slate-300 font-bold">({sug.romanLabel})</span>
+                        </div>
+                        <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-950/70 text-slate-300 border border-slate-800">
+                          {sug.category}
                         </span>
-                        <span className="font-bold text-amber-300 text-xs">{targetConcert}</span>
-                        <span className="text-[10px] text-slate-300 font-bold">({sug.romanLabel})</span>
                       </div>
-                      <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-950/70 text-slate-300 border border-slate-800">
-                        {sug.category}
-                      </span>
-                    </div>
-                    <div className="text-[10px] text-slate-200 leading-snug">
-                      {sug.reason}
-                    </div>
-                    <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-900/60">
-                      <span className="text-[9.5px] text-emerald-300/90 truncate" title={sug.steelPivotTip}>
-                        Steel: {sug.steelPivotTip}
-                      </span>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {safeFocusIdx < slots.length - 1 && (
+                      <div className="text-[10px] text-slate-200 leading-snug">
+                        {sug.reason}
+                      </div>
+                      <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-900/60">
+                        <span className="text-[9.5px] text-emerald-300/90 truncate" title={sug.steelPivotTip}>
+                          Steel: {sug.steelPivotTip}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {safeFocusIdx < slots.length - 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = [...slots];
+                                next.splice(safeFocusIdx + 1, 0, targetSlot);
+                                onSlotsChange(next);
+                                setFocusedSlotIdx(safeFocusIdx + 1);
+                              }}
+                              title={`Insert ${targetConcert} immediately after Step ${safeFocusIdx + 1}`}
+                              className="px-1.5 py-0.5 rounded bg-sky-950/80 hover:bg-sky-900 border border-sky-500/40 text-[9.5px] font-bold text-sky-300 cursor-pointer"
+                            >
+                              +After #{safeFocusIdx + 1}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
-                              const next = [...slots];
-                              next.splice(safeFocusIdx + 1, 0, targetSlot);
+                              const next = [...slots, targetSlot];
                               onSlotsChange(next);
-                              setFocusedSlotIdx(safeFocusIdx + 1);
+                              setFocusedSlotIdx(next.length - 1);
                             }}
-                            title={`Insert ${targetConcert} immediately after Step ${safeFocusIdx + 1}`}
-                            className="px-1.5 py-0.5 rounded bg-sky-950/80 hover:bg-sky-900 border border-sky-500/40 text-[9.5px] font-bold text-sky-300 cursor-pointer"
+                            title={`Append ${targetConcert} to the end of the progression`}
+                            className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-[9.5px] font-bold text-amber-300 cursor-pointer"
                           >
-                            +After #{safeFocusIdx + 1}
+                            +Append
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = [...slots, targetSlot];
-                            onSlotsChange(next);
-                            setFocusedSlotIdx(next.length - 1);
-                          }}
-                          title={`Append ${targetConcert} to the end of the progression`}
-                          className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-[9.5px] font-bold text-amber-300 cursor-pointer"
-                        >
-                          +Append
-                        </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        </ModularSection>
+          </ModularSection>
+        </div>
       );
     }
 

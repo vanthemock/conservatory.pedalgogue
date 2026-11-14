@@ -1,5 +1,46 @@
 @import "tailwindcss";
 
+/* ============================================================================
+ * ESSENTIALS vs. PRO STUDIO TIERING (ZERO-LOSS PROGRESSIVE DISCLOSURE)
+ * ============================================================================ */
+body[data-studio-tier="essentials"] .pg-pro-only {
+  display: none !important;
+}
+
+.pg-tier-switch {
+  display: inline-flex;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.pg-tier-btn {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.pg-tier-btn.is-active[data-set-studio-tier="essentials"] {
+  background: #10b981;
+  color: #052e16;
+  box-shadow: 0 1px 6px rgba(16, 185, 129, 0.35);
+}
+
+.pg-tier-btn.is-active[data-set-studio-tier="pro"] {
+  background: #f59e0b;
+  color: #451a03;
+  box-shadow: 0 1px 6px rgba(245, 158, 11, 0.35);
+}
+
 :root,
 html.palette-pool {
   --pg-bg-deep: #0d281e;

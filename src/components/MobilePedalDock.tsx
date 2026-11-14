@@ -37,18 +37,18 @@ const PRIMARY_NAV_GROUPS: {
   },
   {
     id: 'labs',
-    label: 'Labs',
+    label: 'Workshop',
     modes: [
       { id: 'gripanalyzer', label: 'Grip Lab' },
-      { id: 'progression', label: 'Progression Lab' }
+      { id: 'progression', label: 'Progression' }
     ]
   },
   {
     id: 'practice',
     label: 'Practice',
     modes: [
-      { id: 'righthand', label: 'Picking Drills' },
-      { id: 'quiz', label: 'Trainer' }
+      { id: 'quiz', label: 'Trainer' },
+      { id: 'righthand', label: 'Picking Drills' }
     ]
   },
   {

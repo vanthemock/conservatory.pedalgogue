@@ -4035,7 +4035,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       setSessionActive(false);
                       setSessionSummaryOpen(false);
                     }}
-                    className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                    className={`pg-pro-only px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
                       mode === 'ear_classic'
                         ? 'bg-emerald-600 text-white shadow'
                         : 'text-emerald-300 hover:text-white'
@@ -4069,7 +4069,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       setSessionActive(false);
                       setSessionSummaryOpen(false);
                     }}
-                    className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                    className={`pg-pro-only px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
                       mode === 'arcade_blitz'
                         ? 'bg-amber-500 text-slate-950 shadow'
                         : 'text-amber-300 hover:text-white'
@@ -4086,7 +4086,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       setSessionActive(false);
                       setSessionSummaryOpen(false);
                     }}
-                    className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                    className={`pg-pro-only px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
                       mode === 'custom'
                         ? 'bg-indigo-600 text-white shadow'
                         : 'text-slate-300 hover:text-white'
@@ -4191,8 +4191,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
           {/* Center/Right Context Controls: Multi-Timbre Selector + Audio Options + Primary Action */}
           <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-            {/* Multi-Timbre Studio Selector */}
-            <div className="inline-flex items-center gap-1.5 rounded-lg bg-slate-950 px-2 py-1 border border-slate-700">
+            {/* Multi-Timbre Studio Selector (Pro Studio only) */}
+            <div className="pg-pro-only inline-flex items-center gap-1.5 rounded-lg bg-slate-950 px-2 py-1 border border-slate-700">
               <span className="text-[11px] font-bold text-amber-300">🔊 Timbre:</span>
               <select
                 aria-label="Timbre Profile"
@@ -4875,11 +4875,11 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               </div>
             )}
 
-            {/* Compact 1-Row Collapsible Scoreboard Telemetry Strip (Setup View Only) */}
+            {/* Compact 1-Row Collapsible Scoreboard Telemetry Strip (Pro Studio Setup View Only) */}
             {!earDrillActive && (
               <div
                 data-testid="trainer-compact-scoreboard-strip"
-                className="pt-2 border-t border-slate-800 space-y-2"
+                className="pg-pro-only pt-2 border-t border-slate-800 space-y-2"
               >
               <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs">
                 <div className="flex flex-wrap items-center gap-3">

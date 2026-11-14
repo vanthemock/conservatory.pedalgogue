@@ -23,11 +23,24 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '3.2.0',
-  updatedAt: '2026-11-08',
+  version: '3.3.0',
+  updatedAt: '2026-11-14',
   releaseType: 'minor',
-  releaseTitle: 'True Offline-First PWA & Service Worker Fix (Zero "No Wi-Fi" Interruptions)',
+  releaseTitle: 'Essentials vs. Pro Studio Experience Switch, 4-Job Navigation & Lazy-MIDI Fix',
   changelog: [
+    {
+      version: '3.3.0',
+      date: '2026-11-14',
+      type: 'minor',
+      title: 'Essentials vs. Pro Studio Experience Switch, 4-Job Navigation & Lazy-MIDI Fix',
+      highlights: [
+        'Added the persistent [ Essentials | Pro Studio ] segmented switch in the Global Header (pg_studio_tier), defaulting to Essentials for a calm, uncluttered 12-fret workspace while keeping every Pro Studio control 1 click away',
+        'Reorganized the 8 workstation modes into 4 clear top-level Job tabs — 🔍 Explore (Chords | Scales), 🧪 Workshop (Grip Lab | Progression), 🎯 Practice (Trainer | Picking Drills), and ✍️ Write (Chart Writer | Tab Writer) — with a 2-way sub-mode pill and plain-English summary',
+        'Fixed WebMIDI initialization so navigator.requestMIDIAccess() is never called automatically on page load; browser MIDI permission is requested strictly when clicking 🎹 Connect MIDI',
+        'Streamlined Grip Cards in Essentials to feature 1-click 🔊 Strum auditioning while keeping +Prog, +Tab, and +Chart stamping actions ready in Pro Studio',
+        'Added plain-English 1-line outcome-first empty states across Grip Lab, Progression, and Tab Writer'
+      ]
+    },
     {
       version: '3.2.0',
       date: '2026-11-08',

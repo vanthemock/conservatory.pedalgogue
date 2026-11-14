@@ -478,7 +478,7 @@ export const VerticalGripSlice: React.FC<VerticalGripSliceProps> = ({
                 e.stopPropagation();
                 onStampToTab();
               }}
-              className={`px-1.5 py-0.5 rounded border font-bold shrink-0 cursor-pointer ${
+              className={`pg-pro-only px-1.5 py-0.5 rounded border font-bold shrink-0 cursor-pointer ${
                 paperMode
                   ? 'bg-slate-100 hover:bg-slate-200 border-slate-400 text-slate-900'
                   : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-amber-300'
@@ -496,7 +496,7 @@ export const VerticalGripSlice: React.FC<VerticalGripSliceProps> = ({
                 e.stopPropagation();
                 onStampToChart();
               }}
-              className={`px-1.5 py-0.5 rounded border font-bold shrink-0 cursor-pointer ${
+              className={`pg-pro-only px-1.5 py-0.5 rounded border font-bold shrink-0 cursor-pointer ${
                 paperMode
                   ? 'bg-indigo-50 hover:bg-indigo-100 border-indigo-400 text-indigo-900'
                   : 'bg-slate-800 hover:bg-slate-700 border-indigo-500/40 text-indigo-300'

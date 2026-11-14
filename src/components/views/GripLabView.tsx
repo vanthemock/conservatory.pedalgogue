@@ -409,16 +409,17 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
     if (modId === 'rootless_matches') {
       if (activeEntries.length < 2 || rootlessMatches.length === 0) return null;
       return (
-        <ModularSection
-          key={modId}
-          {...commonProps}
-          title={`Rootless & Implied-Bass Voicings (${rootlessMatches.length})`}
-          accentColor="purple"
-        >
-          <div className="flex flex-wrap gap-3 items-start">
-            {rootlessMatches.slice(0, 8).map((m, mIdx) => renderCompactOrExpandedMatchCard(m, mIdx, true))}
-          </div>
-        </ModularSection>
+        <div key={modId} className="pg-pro-only">
+          <ModularSection
+            {...commonProps}
+            title={`Rootless & Implied-Bass Voicings (${rootlessMatches.length})`}
+            accentColor="purple"
+          >
+            <div className="flex flex-wrap gap-3 items-start">
+              {rootlessMatches.slice(0, 8).map((m, mIdx) => renderCompactOrExpandedMatchCard(m, mIdx, true))}
+            </div>
+          </ModularSection>
+        </div>
       );
     }
 
@@ -480,8 +481,8 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
             </h2>
             <span aria-hidden="true" className="text-slate-600">·</span>
             <span className="text-xs font-mono font-bold text-emerald-400">
-              {activeEntries.length === 0
-                ? 'Tap 2 or more strings on the fingerboard above to analyze any grip'
+              {activeEntries.length < 2
+                ? 'Tap any 2–4 strings on the neck above to name your chord.'
                 : effectiveLens
                 ? `Lens: ${effectiveLens.name}`
                 : 'Lens: Custom Grip'}
@@ -521,7 +522,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               type="button"
               data-testid="grip-lab-nudge-down"
               onClick={() => handleSlideGrip(-1)}
-              className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-sky-300 cursor-pointer"
+              className="pg-pro-only px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-sky-300 cursor-pointer"
               title="Slide selected grip down 1 fret (preserves active pedals across 12th fret)"
             >
               ◄ -1 Fret
@@ -530,7 +531,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               type="button"
               data-testid="grip-lab-nudge-up"
               onClick={() => handleSlideGrip(1)}
-              className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-sky-300 cursor-pointer"
+              className="pg-pro-only px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-sky-300 cursor-pointer"
               title="Slide selected grip up 1 fret (preserves active pedals across 12th fret)"
             >
               +1 Fret ►
@@ -541,7 +542,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               data-testid="grip-lab-implied-bass-toggle"
               data-implied-bass={bassContextRoot || 'None'}
               onClick={() => setShowBassPopover(prev => !prev)}
-              className={`implied-bass-wrapper px-2.5 py-1 rounded-md border text-xs font-bold cursor-pointer transition-colors ${
+              className={`pg-pro-only implied-bass-wrapper px-2.5 py-1 rounded-md border text-xs font-bold cursor-pointer transition-colors ${
                 bassContextRoot || showBassPopover
                   ? 'bg-indigo-600 text-white border-indigo-400'
                   : 'bg-slate-900 hover:bg-slate-800 border-indigo-500/40 text-indigo-300'
@@ -557,7 +558,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               onClick={handleQueueCurrentGrip}
               disabled={!activeGripCandidate}
               title="Save/Queue this grip card to compare sparklines or reorder before stamping to Tab Writer"
-              className="px-2.5 py-1 rounded-md bg-emerald-950/80 hover:bg-emerald-800 disabled:opacity-40 border border-emerald-500/40 text-xs font-bold text-emerald-300 cursor-pointer"
+              className="pg-pro-only px-2.5 py-1 rounded-md bg-emerald-950/80 hover:bg-emerald-800 disabled:opacity-40 border border-emerald-500/40 text-xs font-bold text-emerald-300 cursor-pointer"
             >
               + Queue
             </button>
@@ -565,7 +566,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               type="button"
               data-testid="grip-lab-queue-drawer-toggle"
               onClick={() => setShowQueueDrawer(prev => !prev)}
-              className={`px-2.5 py-1 rounded-md border text-xs font-bold cursor-pointer ${
+              className={`pg-pro-only px-2.5 py-1 rounded-md border text-xs font-bold cursor-pointer ${
                 showQueueDrawer && queuedGrips.length > 0
                   ? 'bg-emerald-600 text-white border-emerald-400'
                   : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-emerald-300'
@@ -580,7 +581,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                 onStampGripToTab(activeGripCandidate, effectiveLens?.name);
               }}
               title="Stamp the selected Grip Lab voicing into the Tab Writer"
-              className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-bold text-amber-300 cursor-pointer"
+              className="pg-pro-only px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-bold text-amber-300 cursor-pointer"
             >
               + Tab
             </button>
@@ -592,7 +593,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                   onStampGripToChart(activeGripCandidate, effectiveLens?.name);
                 }}
                 title="Stamp the selected Grip Lab voicing into the Chart Writer"
-                className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-indigo-500/40 text-xs font-bold text-indigo-300 cursor-pointer"
+                className="pg-pro-only px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-indigo-500/40 text-xs font-bold text-indigo-300 cursor-pointer"
               >
                 + Chart
               </button>
@@ -882,6 +883,16 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* Calm 1-Line Empty State when fewer than 2 strings are tapped */}
+      {activeEntries.length < 2 && (
+        <div
+          data-testid="grip-lab-empty-state"
+          className="px-4 py-3 rounded-xl bg-slate-950/80 border border-slate-800 text-xs font-mono text-slate-300 flex items-center justify-between gap-3"
+        >
+          <span>Tap any 2–4 strings on the neck above to name your chord.</span>
+        </div>
+      )}
 
       {/* Reorderable & Collapsible Grip Lab Modules */}
       <div className="space-y-3">

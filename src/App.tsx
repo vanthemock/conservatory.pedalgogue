@@ -46,6 +46,7 @@ import {
 } from './constants/copedents';
 import { soundEngine } from './services/soundEngine';
 import { PG_VERSION_MANIFEST } from './constants/versionManifest';
+import { initStudioExperienceTiering } from './utils/debloatTierEngine';
 
 import { Header } from './components/Header';
 import { Fretboard } from './components/Fretboard';
@@ -238,6 +239,21 @@ export default function App() {
   const [activeGripOverride, setActiveGripOverride] = React.useState<GripCandidate | null>(null);
   const [fbView, setFbView] = React.useState<FretboardView>('both');
   const [fbMaxFret, setFbMaxFret] = React.useState<number>(12);
+
+  React.useEffect(() => {
+    if (typeof window !== 'undefined') {
+      (window as any).setFretboardSpan = (frets: number) => {
+        setFbMaxFret(frets === 24 ? 24 : 12);
+      };
+      (window as any).showToast = (msg: string) => {
+        showStudioToast(msg, { duration: 2800 });
+      };
+    }
+    initStudioExperienceTiering({
+      onSetFretboardSpan: (frets: number) => setFbMaxFret(frets === 24 ? 24 : 12),
+      onToast: (msg: string) => showStudioToast(msg, { duration: 2800 })
+    });
+  }, []);
 
   // Audio State
   const [audioEnabled, setAudioEnabled] = React.useState<boolean>(true);

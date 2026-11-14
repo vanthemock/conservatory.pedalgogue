@@ -477,7 +477,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
               type="button"
               onClick={() => setView('gallery')}
               title="Permutation Gallery: Browse all 24 4-string and 120 5-string picking patterns to build a custom playlist"
-              className={`px-3 py-1 rounded-sm font-bold cursor-pointer ${
+              className={`pg-pro-only px-3 py-1 rounded-sm font-bold cursor-pointer ${
                 view === 'gallery' ? 'bg-orange-600 text-white shadow' : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -696,7 +696,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
             </div>
 
             <div className="flex flex-col justify-between gap-1.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="pg-pro-only flex items-center justify-between gap-2">
                 <label
                   className="hidden sm:flex items-center gap-1.5 cursor-pointer select-none"
                   title="Display two consecutive permutation cards side-by-side for 2-bar practice"
@@ -753,7 +753,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                   value={metronomeSubdivision}
                   onChange={e => setMetronomeSubdivision(e.target.value as 'quarter' | 'eighth' | 'triplet')}
                   title="Metronome Subdivision Click (Quarter, Eighth, or Triplet)"
-                  className="p-1 rounded bg-slate-800 border border-slate-700 text-[11px] font-mono text-sky-300"
+                  className="pg-pro-only p-1 rounded bg-slate-800 border border-slate-700 text-[11px] font-mono text-sky-300"
                 >
                   <option value="quarter">♩ Quarter</option>
                   <option value="eighth">♫ Eighth</option>

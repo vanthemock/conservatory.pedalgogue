@@ -1798,7 +1798,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
               {/* Unified Send / Stamp Selection Split-Button Cluster */}
               {!isQuizMode && (
-                <div className="relative inline-flex items-center" ref={sendMenuRef}>
+                <div className="pg-pro-only relative inline-flex items-center" ref={sendMenuRef}>
                   <button
                     type="button"
                     onClick={onStampToTab}
@@ -1937,7 +1937,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   type="button"
                   onClick={() => onFbViewChange('interval')}
                   title="Show only Harmonic Interval Roles on fretboard cells (e.g., R, M3, P5, m7)"
-                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`pg-pro-only px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     fbView === 'interval' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -1965,7 +1965,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     type="button"
                     onClick={() => onFbMaxFretChange(24)}
                     title="Full 24-Fret Two-Octave Neck View"
-                    className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`pg-pro-only px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       fbMaxFret === 24 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
@@ -1980,7 +1980,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 onClick={handleToggleSlimNeck}
                 data-testid="fretboard-slim-neck-btn"
                 aria-pressed={effectiveSlimNeck}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`pg-pro-only inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   effectiveSlimNeck
                     ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
                     : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'

@@ -336,36 +336,39 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 role="group"
                 aria-label="Quick Chord Quality Selector"
               >
-                {QUICK_CHORD_PILLS.map(q => (
-                  <button
-                    key={q.id}
-                    type="button"
-                    onClick={() => onChordTypeChange(q.id)}
-                    onTouchStart={() => handleTouchFormulaStart(`${q.label} · ${q.formula}`)}
-                    onTouchEnd={handleTouchFormulaEnd}
-                    onTouchCancel={handleTouchFormulaEnd}
-                    data-testid={`quick-quality-btn-${q.id}`}
-                    data-formula-tooltip={`${q.label} · ${q.formula}`}
-                    data-tooltip={`${q.label} · ${q.formula}`}
-                    aria-label={`${q.label} (${q.formula})`}
-                    title={`${q.tip} (${q.formula})`}
-                    className={`min-h-[42px] min-w-[42px] sm:min-h-0 sm:min-w-0 px-2.5 py-1 rounded text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center touch-manipulation ${
-                      chordType === q.id
-                        ? 'bg-amber-500 text-slate-950 shadow-xs'
-                        : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800'
-                    }`}
-                  >
-                    <span>{q.label}</span>
-                  </button>
-                ))}
+                {QUICK_CHORD_PILLS.map(q => {
+                  const isProChord = q.id === '6' || q.id === 'dom9' || q.id === 'm7b5';
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => onChordTypeChange(q.id)}
+                      onTouchStart={() => handleTouchFormulaStart(`${q.label} · ${q.formula}`)}
+                      onTouchEnd={handleTouchFormulaEnd}
+                      onTouchCancel={handleTouchFormulaEnd}
+                      data-testid={`quick-quality-btn-${q.id}`}
+                      data-formula-tooltip={`${q.label} · ${q.formula}`}
+                      data-tooltip={`${q.label} · ${q.formula}`}
+                      aria-label={`${q.label} (${q.formula})`}
+                      title={`${q.tip} (${q.formula})`}
+                      className={`${isProChord ? 'pg-pro-only ' : ''}min-h-[42px] min-w-[42px] sm:min-h-0 sm:min-w-0 px-2.5 py-1 rounded text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center touch-manipulation ${
+                        chordType === q.id
+                          ? 'bg-amber-500 text-slate-950 shadow-xs'
+                          : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800'
+                      }`}
+                    >
+                      <span>{q.label}</span>
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Compact [ + Extended / Altered ▾ ] Selector */}
+              {/* Compact [ + Extended / Altered ▾ ] Selector (Pro Studio only) */}
               <div
                 id="moreQualitiesPopover"
                 data-formula-tooltip={activeQualityFormula ? `${chordType} · ${activeQualityFormula}` : undefined}
                 data-tooltip={activeQualityFormula ? `${CHORD_TYPES[chordType]?.name || chordType} · Formula: ${activeQualityFormula}` : undefined}
-                className={`relative inline-flex w-full sm:w-auto transition-opacity ${
+                className={`pg-pro-only relative inline-flex w-full sm:w-auto transition-opacity ${
                   isReverseLookup ? 'opacity-40 pointer-events-none' : 'opacity-100'
                 }`}
               >
@@ -408,10 +411,10 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 </select>
               </div>
 
-              {/* Explicit 2-Way Mode Switch: [ 🎹 Chord Grips | 🔍 Fret Lookup ] */}
+              {/* Explicit 2-Way Mode Switch: [ 🎹 Chord Grips | 🔍 Fret Lookup ] (Pro Studio only) */}
               {!isGripMode && (
                 <div
-                  className="inline-flex items-center rounded-lg bg-slate-950 p-0.5 border border-slate-800 font-mono text-xs shrink-0"
+                  className="pg-pro-only inline-flex items-center rounded-lg bg-slate-950 p-0.5 border border-slate-800 font-mono text-xs shrink-0"
                   role="group"
                   aria-label="Chord Explorer Mode Switch"
                   data-testid="chord-explorer-mode-switch"
@@ -470,7 +473,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
             </>
           ) : (
             <div className="flex items-center gap-2 flex-wrap w-full lg:w-auto justify-end">
-              {/* 6 One-Tap Quick Scale Pills */}
+              {/* 6 One-Tap Quick Scale Pills (5 Core in Essentials, +6th-Dim in Pro Studio) */}
               <div
                 id="quickScalePills"
                 className="grid grid-cols-3 sm:inline-flex items-center gap-1 bg-slate-950/90 p-1 rounded-lg border border-slate-800 w-full sm:w-auto"
@@ -481,6 +484,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                   const isActiveQuick =
                     scaleType === sp.id ||
                     (sp.id === 'bhMajor6Dim' && scaleType === 'bhMinor6Dim');
+                  const isProScalePill = sp.id === 'bhMajor6Dim';
                   return (
                     <button
                       key={sp.id}
@@ -496,7 +500,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                       data-formula-tooltip={`${sp.label} · ${sp.formula}`}
                       data-tooltip={`${sp.tip}`}
                       title={sp.tip}
-                      className={`scale-quick-pill min-h-[42px] min-w-[42px] sm:min-h-0 sm:min-w-0 px-2 py-1 rounded text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center touch-manipulation ${
+                      className={`${isProScalePill ? 'pg-pro-only ' : ''}scale-quick-pill min-h-[42px] min-w-[42px] sm:min-h-0 sm:min-w-0 px-2 py-1 rounded text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center touch-manipulation ${
                         isActiveQuick
                           ? 'bg-amber-500 text-slate-950 shadow-xs'
                           : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800'
@@ -508,11 +512,11 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 })}
               </div>
 
-              {/* [+ All Scales (28) ▾] Selector without root-note prefix */}
+              {/* [+ All Scales (28) ▾] Selector without root-note prefix (Pro Studio only) */}
               <div
                 data-formula-tooltip={`${getScaleDisplayName(scaleType)} · ${activeScaleFormula}`}
                 data-tooltip={`${getScaleDisplayName(scaleType)} · Formula: ${activeScaleFormula}`}
-                className="relative inline-flex flex-1 sm:flex-initial"
+                className="pg-pro-only relative inline-flex flex-1 sm:flex-initial"
               >
                 <select
                   id="selectScaleType"
@@ -584,7 +588,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
         </div>
       </div>
 
-      {/* Row 2 for Scales Mode: 5 Top-Level Topology Sub-Tabs */}
+      {/* Row 2 for Scales Mode: 5 Top-Level Topology Sub-Tabs (5-Fret Pockets in Essentials; +4 Pro tabs in Pro Studio) */}
       {isScaleMode && (
         <div className="pt-1.5 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
           <div
@@ -608,7 +612,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               onClick={() => onScaleViewChange('harmonized')}
               data-testid="scale-view-btn-harmonized"
               title="Harmonized 2-String Dyads & 3-String Triad Pathways: Two- and three-string harmonized scale runs across the neck"
-              className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
+              className={`pg-pro-only min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
                 scaleView === 'harmonized' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
@@ -619,7 +623,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               onClick={() => onScaleViewChange('bh4note')}
               data-testid="scale-view-btn-bh4note"
               title="4-String Chord-Scale Harmonizer: Barry Harris 6th-Diminished (8-Step) & Diatonic 7th Chords (7-Step) 4-voice pathways"
-              className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-bold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
+              className={`pg-pro-only min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-bold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
                 scaleView === 'bh4note'
                   ? 'bg-amber-500 text-slate-950 shadow-xs'
                   : 'text-amber-300/90 hover:text-amber-200'
@@ -632,7 +636,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               onClick={() => onScaleViewChange('runs')}
               data-testid="scale-view-btn-runs"
               title="4-Mode Scale Runs Generator: Vertical Box, Horizontal Linear, Diagonal Climb, and Hybrid Permutations with Open vs. Pedal mechanics"
-              className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-bold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
+              className={`pg-pro-only min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-bold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
                 scaleView === 'runs'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-emerald-300/90 hover:text-emerald-200'
@@ -645,7 +649,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               onClick={() => onScaleViewChange('single')}
               data-testid="scale-view-btn-single"
               title="Full-Neck Map Workbench: Interactive scale-degree & skeleton spotlight filter, nut-to-octave diagonal runs, and diatonic chord family"
-              className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
+              className={`pg-pro-only min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
                 scaleView === 'single' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
@@ -655,9 +659,9 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
         </div>
       )}
 
-      {/* Docked 1-Line Collapsible Nashville (1–7) Diatonic Key Ribbon inside Stage 1 (Strictly collapsed behind toggle pill) */}
+      {/* Docked 1-Line Collapsible Nashville (1–7) Diatonic Key Ribbon inside Stage 1 (Pro Studio only) */}
       {!isScaleMode && !isGripMode && (
-        <div className="pt-1.5 border-t border-slate-800/70 flex flex-col gap-1.5 font-mono text-xs">
+        <div className="pg-pro-only pt-1.5 border-t border-slate-800/70 flex flex-col gap-1.5 font-mono text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 flex-wrap">
               <button

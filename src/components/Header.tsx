@@ -29,6 +29,14 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { PG_VERSION_MANIFEST, initPedalgogueVersionBadge } from '../constants/versionManifest';
 import { PG_SYNTH_PATCHES, soundEngine, TimbreProfileId } from '../services/soundEngine';
 import { showStudioToast } from '../utils/studioToast';
+import {
+  JOB_GROUPS,
+  StudioTier,
+  applyStudioTier,
+  connectMidiOnUserClick,
+  getActiveJobGroupForMode,
+  getStoredStudioTier
+} from '../utils/debloatTierEngine';
 
 const QUICK_CHORD_PILLS: { id: string; label: string }[] = [
   { id: 'M', label: 'Maj' },
@@ -241,11 +249,30 @@ export const Header: React.FC<HeaderProps> = ({
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
   const [isSynthPopoverOpen, setIsSynthPopoverOpen] = React.useState(false);
   const [isChangelogOpen, setIsChangelogOpen] = React.useState(false);
+  const [studioTier, setStudioTier] = React.useState<StudioTier>(() => getStoredStudioTier());
   const [activeTimbre, setActiveTimbre] = React.useState<TimbreProfileId>(soundEngine.timbreProfile);
   const [isQuickHarmonyOpen, setIsQuickHarmonyOpen] = React.useState(false);
   const settingsRef = React.useRef<HTMLDivElement | null>(null);
   const synthPopoverRef = React.useRef<HTMLDivElement | null>(null);
   const quickHarmonyRef = React.useRef<HTMLDivElement | null>(null);
+
+  const handleSelectStudioTier = React.useCallback((nextTier: StudioTier) => {
+    const resolved = applyStudioTier(nextTier, false, {
+      onToast: msg => showStudioToast(msg, { duration: 2800 })
+    });
+    setStudioTier(resolved);
+  }, []);
+
+  React.useEffect(() => {
+    const onTierSync = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.tier === 'pro' || detail?.tier === 'essentials') {
+        setStudioTier(detail.tier);
+      }
+    };
+    window.addEventListener('pedalgogue:studio-tier-sync', onTierSync);
+    return () => window.removeEventListener('pedalgogue:studio-tier-sync', onTierSync);
+  }, []);
 
   React.useEffect(() => {
     (window as any).openChangelogModal = () => setIsChangelogOpen(true);
@@ -313,9 +340,19 @@ export const Header: React.FC<HeaderProps> = ({
                   PEDAL<span className="text-amber-400">GOGUE</span>
                 </h1>
               </div>
+              <button
+                type="button"
+                id="pgVersionBadge"
+                data-testid="header-version-pill"
+                onClick={() => setIsChangelogOpen(true)}
+                title={`What's New in Pedalgogue v${PG_VERSION_MANIFEST.version} — ${PG_VERSION_MANIFEST.releaseTitle}`}
+                className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-[10px] font-mono font-extrabold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                v{PG_VERSION_MANIFEST.version}
+              </button>
             </div>
 
-            {/* Neck Selector: C6 / E9 / U12 / Lap */}
+            {/* Neck Selector: C6 / E9 / U12 / Lap (Lap is Pro Studio only) */}
             <div
               className="inline-flex items-center rounded-lg bg-slate-900 p-0.5 border border-slate-800 min-h-[36px] md:min-h-0 shrink-0"
               role="group"
@@ -362,7 +399,7 @@ export const Header: React.FC<HeaderProps> = ({
                 data-testid="header-lap-steel-selector-btn"
                 onClick={() => onNeckChange('lap')}
                 title="Switch to Lap Steel, Dobro & Non-Pedal Console Neck (6, 7, 8, 9, or 10 Strings)"
-                className={`px-1.5 sm:px-2 py-1 rounded-md text-[11px] sm:text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[32px] md:min-h-0 ${
+                className={`pg-pro-only px-1.5 sm:px-2 py-1 rounded-md text-[11px] sm:text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[32px] md:min-h-0 ${
                   currentNeck === 'lap'
                     ? 'bg-emerald-500 text-slate-950 shadow-xs'
                     : 'text-slate-400 hover:text-slate-200'
@@ -372,7 +409,7 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             </div>
 
-            {/* Copedent / Tuning Studio Button (Desktop visible, in ⚙️ Studio Drawer on mobile) */}
+            {/* Copedent / Tuning Studio Button (Pro Studio on Desktop, also in ⚙ Studio Drawer) */}
             <button
               id="btnEditCopedent"
               type="button"
@@ -384,7 +421,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'Open Tuning Studio: Customize open string tunings (6–10 strings) and behind-bar pulls'
                   : 'Open Copedent & Tuning Setup Modal (Customize Strings, Pedals, Knee Levers & Splits)'
               }
-              className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="pg-pro-only hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>{currentNeck === 'lap' ? '🎛️ Tuning' : '🎛️ Copedent'}</span>
             </button>
@@ -517,102 +554,178 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* Center / Dedicated Tier 2 (Desktop & Tablet >= 768px): Grouped Primary Navigation (Explore | Labs | Write) — Clean Single Horizontal Row */}
+          {/* Center / Dedicated Tier 2 (Desktop & Tablet >= 768px): 4 Top-Level Job Tabs + Active 2-Way Sub-Mode Pill & Job Summary */}
           <nav
             id="headerModeNav"
-            className="hidden md:flex order-4 w-full items-center justify-center flex-wrap gap-1.5 pt-1.5 border-t border-slate-800/70 min-w-0"
+            className="hidden md:flex order-4 w-full items-center justify-between flex-wrap gap-2 pt-1.5 border-t border-slate-800/70 min-w-0"
             aria-label="Workstation Mode Navigation"
           >
-            {MODE_GROUPS.map((group, gIdx) => (
-              <React.Fragment key={group.groupId}>
-                {gIdx > 0 && (
-                  <span aria-hidden="true" className="mode-nav-divider hidden sm:inline-block h-5 w-px bg-slate-800 mx-1 self-center shrink-0" />
-                )}
-                <div
-                  className="inline-flex flex-wrap items-center justify-center gap-0.5 bg-slate-900/90 p-0.5 rounded-lg border border-slate-800 max-w-full"
-                  role="group"
-                  aria-label={`${group.groupLabel} Tools`}
-                >
-                  {group.items.map(m => {
-                    const isActive = activeMode === m.id;
-                    const isTab = m.id === 'tabwriter';
-                    const isProg = m.id === 'progression';
-                    const isPulsing = pulsingModeBadge === m.id;
-                    const showProgBadge = isProg && progressionCount > 0 && (progressionCount !== 7 || isPulsing);
+            {/* 4 Top-Level Job Tabs: Explore | Workshop | Practice | Write */}
+            <div
+              className="inline-flex items-center gap-1 bg-slate-900/95 p-0.5 rounded-lg border border-slate-800"
+              role="tablist"
+              aria-label="Primary Studio Jobs"
+            >
+              {JOB_GROUPS.map(job => {
+                const activeJob = getActiveJobGroupForMode(activeMode);
+                const isJobActive = activeJob.id === job.id;
+                const defaultSubMode = job.subModes[0].id;
+                return (
+                  <button
+                    key={job.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isJobActive}
+                    data-testid={`nav-job-${job.id}`}
+                    onClick={() => {
+                      if (!isJobActive) {
+                        onModeChange(defaultSubMode);
+                      }
+                    }}
+                    title={`${job.label}: ${job.summary}`}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                      isJobActive
+                        ? 'bg-amber-500 text-slate-950 shadow-xs'
+                        : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                    }`}
+                  >
+                    <span aria-hidden="true">{job.icon}</span>
+                    <span>{job.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-                    return (
-                      <div key={m.id} className="inline-flex items-center">
-                        <button
-                          type="button"
-                          onClick={() => onModeChange(m.id)}
-                          title={m.tip}
-                          data-testid={`nav-mode-${m.id}`}
-                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                            isActive
-                              ? 'bg-sky-600 text-white shadow-xs'
-                              : isPulsing
-                              ? 'bg-amber-500/25 text-amber-200 ring-2 ring-amber-400 animate-pulse'
-                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-                          }`}
-                        >
-                          <span>{m.label}</span>
-                          {showProgBadge && (
-                            <span
-                              data-testid="nav-progression-count-badge"
-                              className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold tabular-nums transition-transform ${
-                                isPulsing
-                                  ? 'bg-amber-400 text-slate-950 scale-110 ring-2 ring-white'
-                                  : isActive
-                                  ? 'bg-sky-900/90 text-sky-200 border border-sky-300/40'
-                                  : 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 opacity-60'
-                              }`}
-                              title={`${progressionCount} chord slots in Progression Lab`}
-                            >
-                              {progressionCount}
-                            </span>
-                          )}
-                          {isTab && tabCount > 0 && (
-                            <span
-                              data-testid="nav-tab-count-badge"
-                              className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold tabular-nums transition-transform ${
-                                isPulsing
-                                  ? 'bg-amber-400 text-slate-950 scale-110 ring-2 ring-white'
-                                  : isActive
-                                  ? 'bg-amber-400 text-slate-950'
-                                  : 'bg-amber-500/20 text-amber-300 border border-amber-500/40 opacity-60'
-                              }`}
-                              title={`Saved in Browser — ${tabCount} active beat ${tabCount === 1 ? 'step' : 'steps'} in Tab Writer`}
-                            >
-                              {tabCount}
-                            </span>
-                          )}
-                        </button>
-                        {isTab && tabCount > 0 && onClearTab && (
+            {/* Active Job's 2-Way Sub-Mode Pill + Plain-English Job Summary */}
+            {(() => {
+              const activeJob = getActiveJobGroupForMode(activeMode);
+              return (
+                <div className="inline-flex items-center gap-2.5 flex-wrap">
+                  <div
+                    className="inline-flex items-center gap-0.5 bg-slate-900/90 p-0.5 rounded-lg border border-slate-700/80"
+                    role="group"
+                    aria-label={`${activeJob.label} Sub-Modes`}
+                  >
+                    {activeJob.subModes.map(sub => {
+                      const isActive = activeMode === sub.id;
+                      const isTab = sub.id === 'tabwriter';
+                      const isProg = sub.id === 'progression';
+                      const isPulsing = pulsingModeBadge === sub.id;
+                      const showProgBadge =
+                        isProg && progressionCount > 0 && (progressionCount !== 7 || isPulsing);
+
+                      return (
+                        <div key={sub.id} className="inline-flex items-center">
                           <button
                             type="button"
-                            onClick={e => {
-                              e.stopPropagation();
-                              onClearTab();
-                            }}
-                            data-testid="header-clear-tab-btn"
-                            title={`Clear all ${tabCount} steps in Tab Writer and start a fresh blank tab`}
-                            className="ml-0.5 px-1 py-0.5 rounded text-[10px] font-mono text-slate-500 hover:text-rose-300 hover:bg-rose-950/50 transition-colors cursor-pointer"
-                            aria-label="Clear Tab Writer steps"
+                            onClick={() => onModeChange(sub.id)}
+                            data-testid={`nav-mode-${sub.id}`}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                              isActive
+                                ? 'bg-sky-600 text-white shadow-xs'
+                                : isPulsing
+                                ? 'bg-amber-500/25 text-amber-200 ring-2 ring-amber-400 animate-pulse'
+                                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                            }`}
                           >
-                            ×
+                            <span>{sub.label}</span>
+                            {showProgBadge && (
+                              <span
+                                data-testid="nav-progression-count-badge"
+                                className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold tabular-nums transition-transform ${
+                                  isPulsing
+                                    ? 'bg-amber-400 text-slate-950 scale-110 ring-2 ring-white'
+                                    : isActive
+                                    ? 'bg-sky-900/90 text-sky-200 border border-sky-300/40'
+                                    : 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 opacity-60'
+                                }`}
+                                title={`${progressionCount} chord slots in Progression`}
+                              >
+                                {progressionCount}
+                              </span>
+                            )}
+                            {isTab && tabCount > 0 && (
+                              <span
+                                data-testid="nav-tab-count-badge"
+                                className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold tabular-nums transition-transform ${
+                                  isPulsing
+                                    ? 'bg-amber-400 text-slate-950 scale-110 ring-2 ring-white'
+                                    : isActive
+                                    ? 'bg-amber-400 text-slate-950'
+                                    : 'bg-amber-500/20 text-amber-300 border border-amber-500/40 opacity-60'
+                                }`}
+                                title={`Saved in Browser — ${tabCount} active beat ${
+                                  tabCount === 1 ? 'step' : 'steps'
+                                } in Tab Writer`}
+                              >
+                                {tabCount}
+                              </span>
+                            )}
                           </button>
-                        )}
-                      </div>
-                    );
-                  })}
+                          {isTab && tabCount > 0 && onClearTab && (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                onClearTab();
+                              }}
+                              data-testid="header-clear-tab-btn"
+                              title={`Clear all ${tabCount} steps in Tab Writer and start a fresh blank tab`}
+                              className="ml-0.5 px-1 py-0.5 rounded text-[10px] font-mono text-slate-500 hover:text-rose-300 hover:bg-rose-950/50 transition-colors cursor-pointer"
+                              aria-label="Clear Tab Writer steps"
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <span
+                    data-testid="header-job-summary"
+                    className="hidden lg:inline text-[11px] font-mono text-slate-400"
+                  >
+                    {activeJob.summary}
+                  </span>
                 </div>
-              </React.Fragment>
-            ))}
+              );
+            })()}
           </nav>
 
-          {/* Right: Compact icon/shortcut utility pills */}
+          {/* Right: 5 Clean Header Controls ([ Essentials | Pro Studio ], 🔊 Sound, ? Guide, ⚙ Studio + Pro quick-badges) */}
           <div className="order-3 min-[1360px]:order-3 flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {/* Quick Find / Command Palette Button */}
+            {/* [ Essentials | Pro Studio ] Experience Switch */}
+            <div
+              className="pg-tier-switch"
+              role="group"
+              aria-label="Studio Experience Tier"
+              data-testid="studio-tier-switch"
+            >
+              <button
+                type="button"
+                data-set-studio-tier="essentials"
+                data-testid="studio-tier-essentials-btn"
+                aria-pressed={studioTier === 'essentials'}
+                onClick={() => handleSelectStudioTier('essentials')}
+                title="Essentials View: Clean everyday controls (12 frets, core chords & scales, 1-click Strum)"
+                className={`pg-tier-btn ${studioTier === 'essentials' ? 'is-active' : ''}`}
+              >
+                Essentials
+              </button>
+              <button
+                type="button"
+                data-set-studio-tier="pro"
+                data-testid="studio-tier-pro-btn"
+                aria-pressed={studioTier === 'pro'}
+                onClick={() => handleSelectStudioTier('pro')}
+                title="Pro Studio View: Unlock all 31 chord types, 24 frets, Lap Steel, 14 voicing filters & composer tools"
+                className={`pg-tier-btn ${studioTier === 'pro' ? 'is-active' : ''}`}
+              >
+                Pro Studio
+              </button>
+            </div>
+
+            {/* Quick Find / Command Palette Button (Pro Studio only) */}
             {onOpenCommandModal && (
               <button
                 type="button"
@@ -620,14 +733,14 @@ export const Header: React.FC<HeaderProps> = ({
                 data-testid="header-quick-find-btn"
                 aria-label="Quick Find"
                 title="Open Studio Command & Quick-Start Launcher (Ctrl+K / ⌘K): Jump to any chord, scale, fret, copedent preset, or workflow goal"
-                className="inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1 min-h-[36px] md:min-h-0 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-bold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
+                className="pg-pro-only inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1 min-h-[36px] md:min-h-0 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-bold text-amber-300 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">⌘K</span>
               </button>
             )}
 
-            {/* Studio Synth, Tone & Sweetened Tuning Popover Button (#btnHeaderSynth) */}
+            {/* Studio Sound / Synth Button (#btnHeaderSynth) */}
             <div className="relative" ref={synthPopoverRef}>
               <button
                 type="button"
@@ -637,7 +750,7 @@ export const Header: React.FC<HeaderProps> = ({
                 data-tip-key="sound-settings-btn"
                 data-audio-playing={isAudioPlayingPulse ? 'true' : 'false'}
                 aria-expanded={isSynthPopoverOpen}
-                aria-label={audioEnabled ? 'Studio Synth, Tone & Sweetened Tuning' : 'Studio Synth Muted'}
+                aria-label={audioEnabled ? 'Studio Sound & Synth Settings' : 'Studio Sound Muted'}
                 className={`inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1 min-h-[36px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   !audioEnabled
                     ? 'bg-slate-900 text-slate-500 border-slate-800'
@@ -647,30 +760,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 {audioEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                <span className="hidden md:inline">Synth</span>
-                {audioEnabled && (
-                  <span
-                    aria-hidden="true"
-                    className="hidden sm:inline-flex items-end gap-0.5 h-3 ml-0.5"
-                    title={isAudioPlayingPulse ? 'Audio voice active' : 'Audio synth ready'}
-                  >
-                    <span
-                      className={`w-0.5 rounded-full transition-all duration-150 ${
-                        isAudioPlayingPulse ? 'h-3 bg-emerald-300 animate-bounce' : 'h-1.5 bg-emerald-500/60'
-                      }`}
-                    />
-                    <span
-                      className={`w-0.5 rounded-full transition-all duration-150 ${
-                        isAudioPlayingPulse ? 'h-2.5 bg-sky-300 animate-pulse' : 'h-2 bg-emerald-500/60'
-                      }`}
-                    />
-                    <span
-                      className={`w-0.5 rounded-full transition-all duration-150 ${
-                        isAudioPlayingPulse ? 'h-3 bg-amber-300 animate-bounce' : 'h-1 bg-emerald-500/60'
-                      }`}
-                    />
-                  </span>
-                )}
+                <span className="hidden md:inline">Sound</span>
               </button>
 
               {isSynthPopoverOpen && (
@@ -680,7 +770,7 @@ export const Header: React.FC<HeaderProps> = ({
                 >
                   <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                     <span className="font-console font-bold text-white text-sm">
-                      Studio Synth &amp; Sweetened Tuning
+                      Studio Sound &amp; Sweetened Tuning
                     </span>
                     <button
                       type="button"
@@ -781,7 +871,7 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </div>
 
-            {/* Item 15: Global Header MIDI Status & Converter Button (Desktop + Mobile) */}
+            {/* Pro Studio Quick Badges: MIDI, Share, Offline & Tips */}
             <button
               type="button"
               onClick={onToggleMidi}
@@ -792,7 +882,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'MIDI Input Connected — Click to configure hardware MIDI input or convert a .MID file to Pedal Steel Tab'
                   : 'Open Hardware MIDI Input & .MID File-to-Tab Converter'
               }
-              className={`hidden min-[420px]:inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[36px] md:min-h-0 rounded-md border text-xs font-mono font-bold cursor-pointer transition-colors ${
+              className={`pg-pro-only hidden min-[420px]:inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[36px] md:min-h-0 rounded-md border text-xs font-mono font-bold cursor-pointer transition-colors ${
                 isMidiOpen
                   ? 'bg-purple-600 text-white border-purple-400'
                   : hasMidiDevice
@@ -802,31 +892,25 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Piano className="w-3.5 h-3.5" />
               <span className="hidden lg:inline">MIDI</span>
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  hasMidiDevice ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600'
-                }`}
-              />
             </button>
 
-            {/* Item 15: Global Header 1-Click Share Permalink Button */}
             <button
               type="button"
               onClick={onShareLink}
               data-testid="header-share-btn"
               aria-label="Copy Direct Share Permalink"
               title="Copy 1-Click Permalink URL encoding active Neck, Copedent, Root/Chord/Scale, Fret, and engaged Pedals"
-              className="hidden sm:inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[36px] md:min-h-0 rounded-md bg-slate-900 hover:bg-slate-800 border border-sky-500/40 text-xs font-mono font-bold text-sky-300 hover:text-sky-200 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              className="pg-pro-only hidden sm:inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[36px] md:min-h-0 rounded-md bg-slate-900 hover:bg-slate-800 border border-sky-500/40 text-xs font-mono font-bold text-sky-300 hover:text-sky-200 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span className="hidden xl:inline">Share</span>
             </button>
 
-            {/* Compact Offline Badge Slot + In-App PWA Install & Offline Ready Button */}
-            <div id="pg-header-offline-slot" className="inline-flex items-center shrink-0" />
-            <PWAInstallButton variant="header" />
+            <div id="pg-header-offline-slot" className="pg-pro-only inline-flex items-center shrink-0" />
+            <div className="pg-pro-only inline-flex items-center shrink-0">
+              <PWAInstallButton variant="header" />
+            </div>
 
-            {/* Item 6: 1-Click Toggle to Turn Hover Tooltips ON / OFF (💬) */}
             {onToggleTooltips && (
               <button
                 type="button"
@@ -841,7 +925,7 @@ export const Header: React.FC<HeaderProps> = ({
                     ? 'Hover Tooltips: ON — Click to mute hover tooltips across the studio'
                     : 'Hover Tooltips: OFF — Click to re-enable hover tooltips'
                 }
-                className={`hidden sm:inline-flex items-center justify-center gap-1 px-2 py-1 rounded-md border text-xs font-mono font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                className={`pg-pro-only hidden sm:inline-flex items-center justify-center gap-1 px-2 py-1 rounded-md border text-xs font-mono font-extrabold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   tooltipsEnabled
                     ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-300'
                     : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-500 line-through'
@@ -1098,15 +1182,17 @@ export const Header: React.FC<HeaderProps> = ({
                     </div>
                   )}
 
-                  {/* Section 3: MIDI, Share, Clear Tab */}
+                  {/* Section 3: MIDI, Share, Hover Tips & Clear Tab */}
                   <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Hardware MIDI &amp; Session Actions
+                      Hardware MIDI, Permalink &amp; Hover Tips
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       <button
                         type="button"
-                        onClick={() => {
+                        data-testid="studio-popover-connect-midi-btn"
+                        onClick={async () => {
+                          await connectMidiOnUserClick();
                           onToggleMidi();
                           setIsSettingsOpen(false);
                         }}
@@ -1117,12 +1203,12 @@ export const Header: React.FC<HeaderProps> = ({
                         }`}
                       >
                         <Piano className="w-3.5 h-3.5" />
-                        <span>MIDI Converter</span>
-                        {hasMidiDevice && <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />}
+                        <span>🎹 Connect MIDI</span>
                       </button>
 
                       <button
                         type="button"
+                        data-testid="studio-popover-share-btn"
                         onClick={() => {
                           onShareLink();
                           setIsSettingsOpen(false);
@@ -1130,7 +1216,36 @@ export const Header: React.FC<HeaderProps> = ({
                         className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold cursor-pointer"
                       >
                         <Share2 className="w-3.5 h-3.5 text-sky-400" />
-                        <span>Copy Share Link</span>
+                        <span>🔗 Share Permalink</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {onToggleTooltips && (
+                        <button
+                          type="button"
+                          data-testid="studio-popover-tips-toggle-btn"
+                          onClick={onToggleTooltips}
+                          className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
+                            tooltipsEnabled
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                              : 'bg-slate-900 border-slate-800 text-slate-400'
+                          }`}
+                        >
+                          <span>💬 Hover Tips: {tooltipsEnabled ? 'ON' : 'OFF'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        data-testid="studio-popover-copedent-btn"
+                        onClick={() => {
+                          onOpenCopedentStudio();
+                          setIsSettingsOpen(false);
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-300 font-bold cursor-pointer"
+                      >
+                        <Sliders className="w-3.5 h-3.5" />
+                        <span>{currentNeck === 'lap' ? 'Edit Tuning' : 'Edit Copedent'}</span>
                       </button>
                     </div>
 
