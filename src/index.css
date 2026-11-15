@@ -2109,13 +2109,14 @@ body[data-instrument-family="lap"] #pedalLeverBay {
 
 .voicing-card-actions {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  grid-template-columns: 1.35fr 0.95fr 0.8fr 1.05fr;
+  gap: 3px;
 }
 
 .voicing-card-actions button {
-  padding: 5px 2px;
-  font-size: 0.7rem;
+  padding: 4px 2px;
+  font-size: 0.64rem;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

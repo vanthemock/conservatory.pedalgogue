@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   JOB_GROUPS,
   EMPTY_STATE_COPY,
+  PRO_ONLY_SELECTORS_V3_4,
   normalizeStudioTier,
   getStoredStudioTier,
   getActiveJobGroupForMode,
@@ -46,7 +47,7 @@ test('JOB_GROUPS maps all 8 workstation modes into 4 clear top-level jobs with 2
   assert.equal(getActiveJobGroupForMode('tabwriter').id, 'write');
 });
 
-test('applyStudioTier updates storage, triggers 12-fret span in essentials, and emits toast when not silent', () => {
+test('applyStudioTier updates storage, preserves user fret span choice, and emits toast when not silent', () => {
   const stored: Record<string, string> = {};
   let spanSetTo: number | null = null;
   let lastToast: string | null = null;
@@ -67,10 +68,9 @@ test('applyStudioTier updates storage, triggers 12-fret span in essentials, and 
 
   assert.equal(tier1, 'essentials');
   assert.equal(stored.pg_studio_tier, 'essentials');
-  assert.equal(spanSetTo, 12);
+  assert.equal(spanSetTo, null);
   assert.ok(String(lastToast).includes('Essentials view active'));
 
-  spanSetTo = null;
   const tier2 = applyStudioTier('pro', false, {
     storage: {
       setItem: (k, v) => {
@@ -89,6 +89,14 @@ test('applyStudioTier updates storage, triggers 12-fret span in essentials, and 
   assert.equal(stored.pg_studio_tier, 'pro');
   assert.equal(spanSetTo, null);
   assert.ok(String(lastToast).includes('Pro Studio unlocked'));
+});
+
+test('PRO_ONLY_SELECTORS_V3_4 restricts only niche/academic controls rather than core steel mechanics', () => {
+  assert.ok(PRO_ONLY_SELECTORS_V3_4.includes('#btnCommandPaletteKbd'));
+  assert.ok(PRO_ONLY_SELECTORS_V3_4.includes('#filterSectionVoicingTaxonomy14'));
+  assert.ok(PRO_ONLY_SELECTORS_V3_4.includes('#scaleDegreeBitmaskBar'));
+  assert.ok(PRO_ONLY_SELECTORS_V3_4.includes('#tabVoicesLayerBar'));
+  assert.equal(PRO_ONLY_SELECTORS_V3_4.includes('#btnEditCopedent' as any), false);
 });
 
 test('EMPTY_STATE_COPY provides exact plain-English 1-line prompts', () => {

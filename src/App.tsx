@@ -46,7 +46,7 @@ import {
 } from './constants/copedents';
 import { soundEngine } from './services/soundEngine';
 import { PG_VERSION_MANIFEST } from './constants/versionManifest';
-import { initStudioExperienceTiering } from './utils/debloatTierEngine';
+import { initStudioExperienceTiering, getStoredStudioTier } from './utils/debloatTierEngine';
 
 import { Header } from './components/Header';
 import { Fretboard } from './components/Fretboard';
@@ -224,7 +224,9 @@ export default function App() {
   const [scaleType, setScaleType] = React.useState<string>('ionian');
   const [scaleView, setScaleView] = React.useState<ScaleView>('pockets');
   const [harmonizedStrings, setHarmonizedStrings] = React.useState<string>('1,2');
-  const [fourStrEngine, setFourStrEngine] = React.useState<'bh6dim' | 'diatonic7th'>('bh6dim');
+  const [fourStrEngine, setFourStrEngine] = React.useState<'bh6dim' | 'diatonic7th'>(() =>
+    getStoredStudioTier() === 'pro' ? 'bh6dim' : 'diatonic7th'
+  );
   const [bassFilter, setBassFilter] = React.useState<string>('any');
   const [includeSlants, setIncludeSlants] = React.useState<boolean>(false);
   const [maxSlantSpan, setMaxSlantSpan] = React.useState<number>(2);
@@ -253,6 +255,14 @@ export default function App() {
       onSetFretboardSpan: (frets: number) => setFbMaxFret(frets === 24 ? 24 : 12),
       onToast: (msg: string) => showStudioToast(msg, { duration: 2800 })
     });
+    const onTierSync = (ev: Event) => {
+      const nextTier = (ev as CustomEvent)?.detail?.tier;
+      if (nextTier === 'essentials') {
+        setFourStrEngine('diatonic7th');
+      }
+    };
+    window.addEventListener('pedalgogue:studio-tier-sync', onTierSync);
+    return () => window.removeEventListener('pedalgogue:studio-tier-sync', onTierSync);
   }, []);
 
   // Audio State
@@ -2772,7 +2782,14 @@ export default function App() {
                   theme={theme}
                   onAuditionExercise={(ex, drillBpm = 100, subdivision = 'quarter') => {
                     const notesAtFret = psg.getNotesAt(highlightedFret);
-                    const subMult = subdivision === 'triplet' ? 3 : subdivision === 'eighth' ? 2 : 1;
+                    const subMult =
+                      subdivision === 'sixteenth'
+                        ? 4
+                        : subdivision === 'triplet'
+                        ? 3
+                        : subdivision === 'eighth'
+                        ? 2
+                        : 1;
                     const stepSec = 60 / (Math.max(30, drillBpm) * subMult);
                     const events = ex.permutation.map((strNum, idx) => {
                       const sIdx = strNum - 1;

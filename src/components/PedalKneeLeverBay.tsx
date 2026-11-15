@@ -760,6 +760,8 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
 
           {onToggleGlissando && !hideFunctions && (
             <button
+              id="pedalBayGlissToggle"
+              data-pg-keep-pro="1"
               type="button"
               onClick={onToggleGlissando}
               data-testid="pedal-bay-gliss-toggle"
@@ -776,6 +778,8 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
 
           {onToggleJustIntonation && !hideFunctions && (
             <button
+              id="pedalBayTemperamentBadge"
+              data-pg-keep-pro="1"
               type="button"
               onClick={onToggleJustIntonation}
               data-testid="pedal-bay-ji-toggle"
@@ -795,7 +799,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
               type="button"
               data-testid="pedal-bay-edit-btn"
               onClick={onOpenCopedentStudio}
-              className="pg-pro-only inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-semibold cursor-pointer"
               title={
                 isLapNeck
                   ? 'Open Tuning Studio to customize open string tunings (6–10 strings) and behind-bar pulls'

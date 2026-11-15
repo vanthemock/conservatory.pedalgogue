@@ -135,7 +135,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   const [pocketSortBy, setPocketSortBy] = React.useState<'score' | 'fret' | 'pulls'>('score');
 
   // 4-Str Harmonized Engine State ('bh6dim' | 'diatonic7th') synced with Fretboard Docked Sub-Bar
-  const [internalFourStrEngine, setInternalFourStrEngine] = React.useState<'bh6dim' | 'diatonic7th'>('bh6dim');
+  const [internalFourStrEngine, setInternalFourStrEngine] = React.useState<'bh6dim' | 'diatonic7th'>('diatonic7th');
   const fourStrEngine = fourStrEngineProp ?? internalFourStrEngine;
   const setFourStrEngine = (next: 'bh6dim' | 'diatonic7th') => {
     setInternalFourStrEngine(next);
@@ -306,7 +306,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                 type="button"
                 data-testid="toggle-grip-filters-drawer-btn"
                 onClick={() => setShowFiltersDrawer(prev => !prev)}
-                className={`pg-pro-only px-2.5 py-1 rounded-md border text-[11px] font-bold cursor-pointer transition-colors ${
+                className={`px-2.5 py-1 rounded-md border text-[11px] font-bold cursor-pointer transition-colors ${
                   showFiltersDrawer || hasActiveFilterOrGrip
                     ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
                     : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
@@ -374,14 +374,16 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
             </div>
           </div>
 
-          {/* Unified Grip Filter Bar: Voicing Type | Inversion | Pulls | Zone | Bar Slants (Collapsible on mobile, visible on desktop or when expanded) */}
+          {/* Unified Grip Filter Bar: Pulls | Zone | Slants | Inversion + Pro Voicing Taxonomy (Collapsed by default) */}
           <div
-            className={`${showFiltersDrawer ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-2 font-mono text-xs`}
+            className={`${showFiltersDrawer ? 'flex' : 'hidden'} flex-wrap items-center gap-2 font-mono text-xs`}
             data-testid="stage3-unified-grip-filter-bar"
           >
-            {/* 1. Voicing Type Dropdown (#selectVoicingType) + Compact [ⓘ] Spec Pill */}
+            {/* 1. Voicing Type Dropdown (#selectVoicingType) + Compact [ⓘ] Spec Pill (Pro Studio 14-type academic taxonomy) */}
             <div
-              className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800"
+              id="filterSectionVoicingTaxonomy14"
+              data-pg-keep-pro="1"
+              className="pg-pro-only inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800"
               role="group"
               aria-label="Voicing Type Filter"
               data-testid="filter-group-voicing-size"
@@ -2064,7 +2066,7 @@ const GripCard: React.FC<{
             className="flex-1 min-h-[34px] sm:min-h-0 px-1.5 py-0.5 rounded bg-sky-600/90 hover:bg-sky-500 font-bold text-white text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
             title="Strum & latch this grip on the neck"
           >
-            🔊 Strum
+            ▶ Strum
           </button>
           <button
             type="button"
@@ -2073,7 +2075,7 @@ const GripCard: React.FC<{
               onSendGripToProgression?.(grip, chordTitle);
             }}
             disabled={!onSendGripToProgression}
-            className="pg-pro-only flex-1 min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-cyan-500/40 font-bold text-cyan-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
+            className="flex-1 min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-cyan-500/40 font-bold text-cyan-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
             title="Append this chord to Progression Lab"
           >
             +Prog
@@ -2084,7 +2086,7 @@ const GripCard: React.FC<{
               e.stopPropagation();
               onStampGripToTab(grip, chordTitle);
             }}
-            className="pg-pro-only flex-1 min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-amber-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
+            className="flex-1 min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-amber-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
             title="Stamp this chord voicing into the active beat column of the Tab Writer"
           >
             +Tab
@@ -2096,7 +2098,7 @@ const GripCard: React.FC<{
               onStampGripToChart?.(grip, chordTitle);
             }}
             disabled={!onStampGripToChart}
-            className="pg-pro-only flex-1 min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-indigo-500/40 font-bold text-indigo-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
+            className="flex-1 min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-indigo-500/40 font-bold text-indigo-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
             title="Stamp this chord voicing into the active measure of Chart Writer"
           >
             +Chart

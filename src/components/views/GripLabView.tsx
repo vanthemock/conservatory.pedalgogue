@@ -409,7 +409,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
     if (modId === 'rootless_matches') {
       if (activeEntries.length < 2 || rootlessMatches.length === 0) return null;
       return (
-        <div key={modId} className="pg-pro-only">
+        <div key={modId}>
           <ModularSection
             {...commonProps}
             title={`Rootless & Implied-Bass Voicings (${rootlessMatches.length})`}
@@ -522,7 +522,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               type="button"
               data-testid="grip-lab-nudge-down"
               onClick={() => handleSlideGrip(-1)}
-              className="pg-pro-only px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-sky-300 cursor-pointer"
+              className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-sky-300 cursor-pointer"
               title="Slide selected grip down 1 fret (preserves active pedals across 12th fret)"
             >
               ◄ -1 Fret
@@ -531,7 +531,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               type="button"
               data-testid="grip-lab-nudge-up"
               onClick={() => handleSlideGrip(1)}
-              className="pg-pro-only px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-sky-300 cursor-pointer"
+              className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-sky-300 cursor-pointer"
               title="Slide selected grip up 1 fret (preserves active pedals across 12th fret)"
             >
               +1 Fret ►
@@ -542,7 +542,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               data-testid="grip-lab-implied-bass-toggle"
               data-implied-bass={bassContextRoot || 'None'}
               onClick={() => setShowBassPopover(prev => !prev)}
-              className={`pg-pro-only implied-bass-wrapper px-2.5 py-1 rounded-md border text-xs font-bold cursor-pointer transition-colors ${
+              className={`implied-bass-wrapper px-2.5 py-1 rounded-md border text-xs font-bold cursor-pointer transition-colors ${
                 bassContextRoot || showBassPopover
                   ? 'bg-indigo-600 text-white border-indigo-400'
                   : 'bg-slate-900 hover:bg-slate-800 border-indigo-500/40 text-indigo-300'
@@ -552,28 +552,30 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               🎸 Implied Bass: {bassContextRoot || 'None'} {showBassPopover ? '▴' : '▾'}
             </button>
 
-            <button
-              type="button"
-              data-testid="grip-lab-queue-grip-btn"
-              onClick={handleQueueCurrentGrip}
-              disabled={!activeGripCandidate}
-              title="Save/Queue this grip card to compare sparklines or reorder before stamping to Tab Writer"
-              className="pg-pro-only px-2.5 py-1 rounded-md bg-emerald-950/80 hover:bg-emerald-800 disabled:opacity-40 border border-emerald-500/40 text-xs font-bold text-emerald-300 cursor-pointer"
-            >
-              + Queue
-            </button>
-            <button
-              type="button"
-              data-testid="grip-lab-queue-drawer-toggle"
-              onClick={() => setShowQueueDrawer(prev => !prev)}
-              className={`pg-pro-only px-2.5 py-1 rounded-md border text-xs font-bold cursor-pointer ${
-                showQueueDrawer && queuedGrips.length > 0
-                  ? 'bg-emerald-600 text-white border-emerald-400'
-                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-emerald-300'
-              }`}
-            >
-              📋 Grip Queue ({queuedGrips.length}) {showQueueDrawer ? '▴' : '▾'}
-            </button>
+            <span id="gripQueueDrawerWrapper" data-pg-keep-pro="1" className="pg-pro-only inline-flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="grip-lab-queue-grip-btn"
+                onClick={handleQueueCurrentGrip}
+                disabled={!activeGripCandidate}
+                title="Save/Queue this grip card to compare sparklines or reorder before stamping to Tab Writer"
+                className="px-2.5 py-1 rounded-md bg-emerald-950/80 hover:bg-emerald-800 disabled:opacity-40 border border-emerald-500/40 text-xs font-bold text-emerald-300 cursor-pointer"
+              >
+                + Queue
+              </button>
+              <button
+                type="button"
+                data-testid="grip-lab-queue-drawer-toggle"
+                onClick={() => setShowQueueDrawer(prev => !prev)}
+                className={`px-2.5 py-1 rounded-md border text-xs font-bold cursor-pointer ${
+                  showQueueDrawer && queuedGrips.length > 0
+                    ? 'bg-emerald-600 text-white border-emerald-400'
+                    : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-emerald-300'
+                }`}
+              >
+                📋 Grip Queue ({queuedGrips.length}) {showQueueDrawer ? '▴' : '▾'}
+              </button>
+            </span>
             <button
               type="button"
               onClick={() => {
@@ -581,7 +583,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                 onStampGripToTab(activeGripCandidate, effectiveLens?.name);
               }}
               title="Stamp the selected Grip Lab voicing into the Tab Writer"
-              className="pg-pro-only px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-bold text-amber-300 cursor-pointer"
+              className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-bold text-amber-300 cursor-pointer"
             >
               + Tab
             </button>
@@ -593,7 +595,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                   onStampGripToChart(activeGripCandidate, effectiveLens?.name);
                 }}
                 title="Stamp the selected Grip Lab voicing into the Chart Writer"
-                className="pg-pro-only px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-indigo-500/40 text-xs font-bold text-indigo-300 cursor-pointer"
+                className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-indigo-500/40 text-xs font-bold text-indigo-300 cursor-pointer"
               >
                 + Chart
               </button>
@@ -800,7 +802,8 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
         {queuedGrips.length > 0 && showQueueDrawer && (
           <div
             data-testid="grip-lab-saved-queue"
-            className="pt-2.5 border-t border-slate-800/80 space-y-2 font-mono text-xs"
+            data-pg-keep-pro="1"
+            className="pg-pro-only pt-2.5 border-t border-slate-800/80 space-y-2 font-mono text-xs"
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="text-[11px] font-bold uppercase text-emerald-300">

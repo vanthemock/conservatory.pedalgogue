@@ -1798,7 +1798,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
               {/* Unified Send / Stamp Selection Split-Button Cluster */}
               {!isQuizMode && (
-                <div className="pg-pro-only relative inline-flex items-center" ref={sendMenuRef}>
+                <div className="relative inline-flex items-center" ref={sendMenuRef}>
                   <button
                     type="button"
                     onClick={onStampToTab}
@@ -1937,7 +1937,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   type="button"
                   onClick={() => onFbViewChange('interval')}
                   title="Show only Harmonic Interval Roles on fretboard cells (e.g., R, M3, P5, m7)"
-                  className={`pg-pro-only px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     fbView === 'interval' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -1953,6 +1953,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 >
                   <button
                     type="button"
+                    data-fret-span="12"
                     onClick={() => onFbMaxFretChange(12)}
                     title="12-Fret First Octave View (wider cells, ideal for standard positions and touch screens)"
                     className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
@@ -1963,9 +1964,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-fret-span="24"
                     onClick={() => onFbMaxFretChange(24)}
                     title="Full 24-Fret Two-Octave Neck View"
-                    className={`pg-pro-only px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       fbMaxFret === 24 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
@@ -1980,7 +1982,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 onClick={handleToggleSlimNeck}
                 data-testid="fretboard-slim-neck-btn"
                 aria-pressed={effectiveSlimNeck}
-                className={`pg-pro-only inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   effectiveSlimNeck
                     ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
                     : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
@@ -2168,8 +2170,12 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       })}
                     </div>
 
-                    {/* Individual Scale Degree Toggles */}
-                    <div className="flex flex-wrap items-center gap-1">
+                    {/* Individual Scale Degree Toggles (Pro Studio bitmask bar) */}
+                    <div
+                      id="scaleDegreeBitmaskBar"
+                      data-pg-keep-pro="1"
+                      className="pg-pro-only flex flex-wrap items-center gap-1"
+                    >
                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-0.5">
                         Degrees:
                       </span>
@@ -2849,12 +2855,13 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       <div className="inline-flex items-center gap-0.5 p-0.5 rounded bg-slate-900 border border-slate-800">
                         <button
                           type="button"
+                          data-pg-keep-pro="1"
                           data-testid="fb-bh-engine-bh6dim"
                           onClick={() => {
                             onFourStrEngineChange?.('bh6dim');
                             if (activeGripOverride) onClearGrip?.();
                           }}
-                          className={`px-2 py-0.5 rounded text-[10.5px] font-bold cursor-pointer ${
+                          className={`pg-pro-only px-2 py-0.5 rounded text-[10.5px] font-bold cursor-pointer ${
                             fourStrEngine === 'bh6dim'
                               ? 'bg-amber-500 text-slate-950 font-extrabold'
                               : 'text-slate-300 hover:text-white'

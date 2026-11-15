@@ -4035,7 +4035,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       setSessionActive(false);
                       setSessionSummaryOpen(false);
                     }}
-                    className={`pg-pro-only px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
                       mode === 'ear_classic'
                         ? 'bg-emerald-600 text-white shadow'
                         : 'text-emerald-300 hover:text-white'
@@ -4069,7 +4069,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       setSessionActive(false);
                       setSessionSummaryOpen(false);
                     }}
-                    className={`pg-pro-only px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
                       mode === 'arcade_blitz'
                         ? 'bg-amber-500 text-slate-950 shadow'
                         : 'text-amber-300 hover:text-white'
@@ -4079,6 +4079,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   </button>
                   <button
                     type="button"
+                    data-trainer-tab="custom"
+                    data-pg-keep-pro="1"
                     data-testid="trainer-mode-custom"
                     onClick={() => {
                       soundEngine.stopAllVoices();
@@ -4191,8 +4193,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
           {/* Center/Right Context Controls: Multi-Timbre Selector + Audio Options + Primary Action */}
           <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-            {/* Multi-Timbre Studio Selector (Pro Studio only) */}
-            <div className="pg-pro-only inline-flex items-center gap-1.5 rounded-lg bg-slate-950 px-2 py-1 border border-slate-700">
+            {/* Multi-Timbre Studio Quick Pill (Pro Studio only; also available inside ⚙ Audio / Options ▾) */}
+            <div data-pg-keep-pro="1" className="pg-pro-only inline-flex items-center gap-1.5 rounded-lg bg-slate-950 px-2 py-1 border border-slate-700">
               <span className="text-[11px] font-bold text-amber-300">🔊 Timbre:</span>
               <select
                 aria-label="Timbre Profile"
@@ -4240,6 +4242,25 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     >
                       ✕
                     </button>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-bold uppercase text-amber-300">
+                      Instrument Timbre Patch
+                    </label>
+                    <select
+                      aria-label="Audio Popover Timbre Profile"
+                      data-testid="trainer-popover-timbre-select"
+                      value={selectedTimbre}
+                      onChange={e => handleSelectTimbre(e.target.value as TimbreProfileId)}
+                      className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white font-bold text-xs"
+                    >
+                      {TIMBRE_PROFILES_META.map(t => (
+                        <option key={t.id} value={t.id}>
+                          {t.icon} {t.shortLabel}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div className="space-y-1">
@@ -4875,11 +4896,11 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               </div>
             )}
 
-            {/* Compact 1-Row Collapsible Scoreboard Telemetry Strip (Pro Studio Setup View Only) */}
+            {/* Compact 1-Row Collapsible Scoreboard Telemetry Strip (Setup View) */}
             {!earDrillActive && (
               <div
                 data-testid="trainer-compact-scoreboard-strip"
-                className="pg-pro-only pt-2 border-t border-slate-800 space-y-2"
+                className="pt-2 border-t border-slate-800 space-y-2"
               >
               <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs">
                 <div className="flex flex-wrap items-center gap-3">

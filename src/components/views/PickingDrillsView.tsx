@@ -23,7 +23,7 @@ interface PickingDrillsViewProps {
   psg: PedalSteelGuitar;
   highlightedFret: number;
   theme: 'light' | 'dark';
-  onAuditionExercise: (ex: RightHandExercise, bpm?: number, subdivision?: 'quarter' | 'eighth' | 'triplet') => void;
+  onAuditionExercise: (ex: RightHandExercise, bpm?: number, subdivision?: 'quarter' | 'eighth' | 'triplet' | 'sixteenth') => void;
   onStampExerciseToTab: (ex: RightHandExercise) => void;
   onStampExerciseToChart?: (ex: RightHandExercise) => void;
   onPlayMetronomeTick: () => void;
@@ -47,7 +47,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
   const [multiPerm, setMultiPerm] = React.useState<boolean>(false);
   const [autoAudition, setAutoAudition] = React.useState<boolean>(false);
   const [metronome, setMetronome] = React.useState<boolean>(false);
-  const [metronomeSubdivision, setMetronomeSubdivision] = React.useState<'quarter' | 'eighth' | 'triplet'>('quarter');
+  const [metronomeSubdivision, setMetronomeSubdivision] = React.useState<'quarter' | 'eighth' | 'triplet' | 'sixteenth'>('quarter');
   const [bpm, setBpm] = React.useState<number>(100);
   const [gallerySet, setGallerySet] = React.useState<string>('4str');
   const [customPlaylist, setCustomPlaylist] = React.useState<RightHandExercise[]>([]);
@@ -117,10 +117,17 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
     }
   }, [buildList, isRunning]);
 
-  // Metronome Timer with Subdivision Support (Quarter = 1, Eighth = 2, Triplet = 3)
+  // Metronome Timer with Subdivision Support (Quarter = 1, Eighth = 2, Triplet = 3, Sixteenth = 4)
   React.useEffect(() => {
     if (!isRunning || isPaused || !metronome) return;
-    const subMult = metronomeSubdivision === 'triplet' ? 3 : metronomeSubdivision === 'eighth' ? 2 : 1;
+    const subMult =
+      metronomeSubdivision === 'sixteenth'
+        ? 4
+        : metronomeSubdivision === 'triplet'
+        ? 3
+        : metronomeSubdivision === 'eighth'
+        ? 2
+        : 1;
     const beatMs = (60 / Math.max(40, Math.min(240, bpm))) * 1000;
     const intervalMs = Math.max(45, Math.round(beatMs / subMult));
     let subStep = 0;
@@ -477,7 +484,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
               type="button"
               onClick={() => setView('gallery')}
               title="Permutation Gallery: Browse all 24 4-string and 120 5-string picking patterns to build a custom playlist"
-              className={`pg-pro-only px-3 py-1 rounded-sm font-bold cursor-pointer ${
+              className={`px-3 py-1 rounded-sm font-bold cursor-pointer ${
                 view === 'gallery' ? 'bg-orange-600 text-white shadow' : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -696,7 +703,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
             </div>
 
             <div className="flex flex-col justify-between gap-1.5">
-              <div className="pg-pro-only flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
                 <label
                   className="hidden sm:flex items-center gap-1.5 cursor-pointer select-none"
                   title="Display two consecutive permutation cards side-by-side for 2-bar practice"
@@ -751,13 +758,14 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                 <select
                   data-testid="picking-metronome-subdivision"
                   value={metronomeSubdivision}
-                  onChange={e => setMetronomeSubdivision(e.target.value as 'quarter' | 'eighth' | 'triplet')}
-                  title="Metronome Subdivision Click (Quarter, Eighth, or Triplet)"
-                  className="pg-pro-only p-1 rounded bg-slate-800 border border-slate-700 text-[11px] font-mono text-sky-300"
+                  onChange={e => setMetronomeSubdivision(e.target.value as 'quarter' | 'eighth' | 'triplet' | 'sixteenth')}
+                  title="Metronome Subdivision Click (Quarter, Eighth, Triplet, or Sixteenth)"
+                  className="p-1 rounded bg-slate-800 border border-slate-700 text-[11px] font-mono text-sky-300"
                 >
                   <option value="quarter">♩ Quarter</option>
-                  <option value="eighth">♫ Eighth</option>
+                  <option value="eighth">♪ Eighth</option>
                   <option value="triplet">³ Triplet</option>
+                  <option value="sixteenth">♬ Sixteenth</option>
                 </select>
               </div>
             </div>

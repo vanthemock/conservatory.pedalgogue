@@ -399,7 +399,7 @@ export const Header: React.FC<HeaderProps> = ({
                 data-testid="header-lap-steel-selector-btn"
                 onClick={() => onNeckChange('lap')}
                 title="Switch to Lap Steel, Dobro & Non-Pedal Console Neck (6, 7, 8, 9, or 10 Strings)"
-                className={`pg-pro-only px-1.5 sm:px-2 py-1 rounded-md text-[11px] sm:text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[32px] md:min-h-0 ${
+                className={`px-1.5 sm:px-2 py-1 rounded-md text-[11px] sm:text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[32px] md:min-h-0 ${
                   currentNeck === 'lap'
                     ? 'bg-emerald-500 text-slate-950 shadow-xs'
                     : 'text-slate-400 hover:text-slate-200'
@@ -409,7 +409,7 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             </div>
 
-            {/* Copedent / Tuning Studio Button (Pro Studio on Desktop, also in ⚙ Studio Drawer) */}
+            {/* Copedent / Tuning Studio Button */}
             <button
               id="btnEditCopedent"
               type="button"
@@ -421,7 +421,7 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'Open Tuning Studio: Customize open string tunings (6–10 strings) and behind-bar pulls'
                   : 'Open Copedent & Tuning Setup Modal (Customize Strings, Pedals, Knee Levers & Splits)'
               }
-              className="pg-pro-only hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>{currentNeck === 'lap' ? '🎛️ Tuning' : '🎛️ Copedent'}</span>
             </button>
@@ -718,7 +718,7 @@ export const Header: React.FC<HeaderProps> = ({
                 data-testid="studio-tier-pro-btn"
                 aria-pressed={studioTier === 'pro'}
                 onClick={() => handleSelectStudioTier('pro')}
-                title="Pro Studio View: Unlock all 31 chord types, 24 frets, Lap Steel, 14 voicing filters & composer tools"
+                title="Pro Studio View: Unlock deep 14-type voicing taxonomy, Barry Harris 6th-Dim, multi-voice V1–V4 tab layers, ⌘K & temperament tools"
                 className={`pg-tier-btn ${studioTier === 'pro' ? 'is-active' : ''}`}
               >
                 Pro Studio
@@ -728,6 +728,8 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Quick Find / Command Palette Button (Pro Studio only) */}
             {onOpenCommandModal && (
               <button
+                id="btnCommandPaletteKbd"
+                data-pg-keep-pro="1"
                 type="button"
                 onClick={onOpenCommandModal}
                 data-testid="header-quick-find-btn"
@@ -871,8 +873,10 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </div>
 
-            {/* Pro Studio Quick Badges: MIDI, Share, Offline & Tips */}
+            {/* Pro Studio Quick MIDI & Diagnostics + Visible Share Button */}
             <button
+              id="btnHeaderMidiQuick"
+              data-pg-keep-pro="1"
               type="button"
               onClick={onToggleMidi}
               data-testid="header-midi-btn"
@@ -900,14 +904,14 @@ export const Header: React.FC<HeaderProps> = ({
               data-testid="header-share-btn"
               aria-label="Copy Direct Share Permalink"
               title="Copy 1-Click Permalink URL encoding active Neck, Copedent, Root/Chord/Scale, Fret, and engaged Pedals"
-              className="pg-pro-only hidden sm:inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[36px] md:min-h-0 rounded-md bg-slate-900 hover:bg-slate-800 border border-sky-500/40 text-xs font-mono font-bold text-sky-300 hover:text-sky-200 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              className="hidden sm:inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[36px] md:min-h-0 rounded-md bg-slate-900 hover:bg-slate-800 border border-sky-500/40 text-xs font-mono font-bold text-sky-300 hover:text-sky-200 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span className="hidden xl:inline">Share</span>
             </button>
 
-            <div id="pg-header-offline-slot" className="pg-pro-only inline-flex items-center shrink-0" />
-            <div className="pg-pro-only inline-flex items-center shrink-0">
+            <div id="pg-header-offline-slot" data-pg-keep-pro="1" className="pg-pro-only inline-flex items-center shrink-0" />
+            <div data-pg-keep-pro="1" className="pg-pro-only inline-flex items-center shrink-0">
               <PWAInstallButton variant="header" />
             </div>
 
@@ -915,6 +919,7 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 id="btnHeaderTipsToggle"
+                data-pg-keep-pro="1"
                 onClick={onToggleTooltips}
                 data-testid="header-tooltips-toggle-btn"
                 data-tip-key="tooltips-mute-toggle"

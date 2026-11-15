@@ -23,11 +23,24 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '3.3.0',
+  version: '3.4.0',
   updatedAt: '2026-11-14',
   releaseType: 'minor',
-  releaseTitle: 'Essentials vs. Pro Studio Experience Switch, 4-Job Navigation & Lazy-MIDI Fix',
+  releaseTitle: 'Essentials Musical Muscle Rebalance — Full Instrument Power With Clean Progressive Disclosure',
   changelog: [
+    {
+      version: '3.4.0',
+      date: '2026-11-14',
+      type: 'minor',
+      title: 'Essentials Musical Muscle Rebalance — Full Instrument Power With Clean Progressive Disclosure',
+      highlights: [
+        'Restored full pedal steel capability to Essentials mode across all 8 views: Lap Steel, 🎛️ Copedent, 🔗 Share, ROLES display, non-locking 12/24 Frets, and ↕ Slim Neck remain immediately accessible',
+        'Restored core Chord Explorer tools (6, 9, dim7, + More (31) ▾, 🔍 Fret Lookup, collapsed-by-default 🎛 Filters ▾ with Pulls/Zone/Slants, and full +Prog/+Tab/+Chart card actions) and all 5 Scale Explorer sub-modes & scale selector',
+        'Restored Grip Lab (-1/+1 Fret nudge, 🎸 Implied Bass, Matched Chord/Inversion Cards, +Tab/+Chart), Progression Fret Zone & Cadence Assistant, and Trainer Applied Steel / Ear Easy & Classic / Arcade Blitz / Lifetime Proficiency stats',
+        'Restored Picking Drills (Workout/Gallery, Quarter/Eighth/Triplet/Sixteenth subdivisions, Dual Card 2x, Auto-Hear), Chart Writer (🪄 Auto-Grip, Paper, ⛶ Stand Mode, 1·2·3·4 Count-In, -> Prog Lab / -> Tab), and core Tab Writer tools (Pluck/Slide/Bend/Rel/Tie, Stack/Auto-Adv, Carry, Morph, 📂 Load .MID, ⛶ Stand Mode, + Stamp to Chart)',
+        'Focused Pro Studio strictly on deep academic/engraving micro-controls: 14-type Voicing Taxonomy filters, Key-of-C Diatonic bar, custom Scale Degree bitmasks, Barry Harris 6th-Dim, Grip Queue scratchpad, Custom Trainer matrix, V1–V4 multi-voice tab layers, ⌘K search, and temperament/gliss tweaks'
+      ]
+    },
     {
       version: '3.3.0',
       date: '2026-11-14',

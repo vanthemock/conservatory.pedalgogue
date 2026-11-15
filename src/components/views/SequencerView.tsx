@@ -379,7 +379,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               </select>
             </div>
 
-            <div className="pg-pro-only md:col-span-4">
+            <div className="md:col-span-4">
               <label className="block text-xs font-semibold text-amber-400 mb-1.5">
                 Fret Zone
               </label>
@@ -398,66 +398,70 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               </select>
             </div>
 
-            <div className="pg-pro-only md:col-span-4 flex flex-col justify-between gap-1.5">
-              <span className="block text-xs font-semibold text-emerald-400">
-                Voicing Type
-              </span>
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <select
-                  id="selectVoicingType"
-                  data-testid="progression-select-voicing-type"
-                  value={grabFilter}
-                  onChange={e => {
-                    const nextV = e.target.value;
-                    onGrabFilterChange(nextV);
-                    const spec = VOICING_TYPE_CATALOG[nextV as VoicingTypeId];
-                    if (spec && nextV !== 'all') {
-                      showStudioToast(
-                        `Voicing: ${spec.shortBadge} — Formula: ${spec.formula} (${spec.description})`,
-                        { icon: '🎛', durationMs: 3800 }
-                      );
-                    }
-                  }}
-                  title="Filter each progression step across all 14 pedal steel voicing architectures"
-                  className="flex-1 min-w-[160px] p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono text-xs"
-                >
-                  {VOICING_CATEGORY_GROUPS.map(group => (
-                    <optgroup key={group.category} label={group.category}>
-                      {group.items.map(spec => (
-                        <option key={spec.id} value={spec.id}>
-                          {spec.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                  <optgroup label="Note-Count Presets">
-                    <option value="4">4-Note Grips (Any)</option>
-                    <option value="3">3-Note Triads/Shells (Any)</option>
-                  </optgroup>
-                </select>
-                {VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId] && grabFilter !== 'all' && (
-                  <span
-                    data-testid="progression-voicing-spec-badge"
-                    title={`${VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].shortBadge} [${VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].formula}]: ${VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].description}`}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-950/70 border border-indigo-500/40 text-[10px] font-mono font-bold text-amber-300 cursor-help"
+            <div className="md:col-span-4 flex flex-col justify-between gap-1.5">
+              <div id="progVoicingTaxonomySelect" data-pg-keep-pro="1" className="pg-pro-only flex flex-col gap-1.5">
+                <span className="block text-xs font-semibold text-emerald-400">
+                  Voicing Type
+                </span>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <select
+                    id="selectVoicingType"
+                    data-testid="progression-select-voicing-type"
+                    value={grabFilter}
+                    onChange={e => {
+                      const nextV = e.target.value;
+                      onGrabFilterChange(nextV);
+                      const spec = VOICING_TYPE_CATALOG[nextV as VoicingTypeId];
+                      if (spec && nextV !== 'all') {
+                        showStudioToast(
+                          `Voicing: ${spec.shortBadge} — Formula: ${spec.formula} (${spec.description})`,
+                          { icon: '🎛', durationMs: 3800 }
+                        );
+                      }
+                    }}
+                    title="Filter each progression step across all 14 pedal steel voicing architectures"
+                    className="flex-1 min-w-[160px] p-1.5 rounded-md bg-slate-900 border border-slate-700 text-white font-mono text-xs"
                   >
-                    <span>{VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].shortBadge}</span>
-                    <span className="text-indigo-300">ⓘ</span>
-                  </span>
-                )}
-                <label
-                  className="flex items-center gap-1.5 cursor-pointer select-none text-xs text-slate-300"
-                  title="Automatically mark common-tone strings as tied or pedal-bent when exporting to the Tab Writer"
-                >
-                  <input
-                    type="checkbox"
-                    checked={exportTies}
-                    onChange={e => onExportTiesChange(e.target.checked)}
-                    className="rounded text-amber-500"
-                  />
-                  <span className="font-semibold text-amber-300">Auto-Tie in Tab</span>
-                </label>
+                    {VOICING_CATEGORY_GROUPS.map(group => (
+                      <optgroup key={group.category} label={group.category}>
+                        {group.items.map(spec => (
+                          <option key={spec.id} value={spec.id}>
+                            {spec.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                    <optgroup label="Note-Count Presets">
+                      <option value="4">4-Note Grips (Any)</option>
+                      <option value="3">3-Note Triads/Shells (Any)</option>
+                    </optgroup>
+                  </select>
+                  {VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId] && grabFilter !== 'all' && (
+                    <span
+                      data-testid="progression-voicing-spec-badge"
+                      title={`${VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].shortBadge} [${VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].formula}]: ${VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].description}`}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-950/70 border border-indigo-500/40 text-[10px] font-mono font-bold text-amber-300 cursor-help"
+                    >
+                      <span>{VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId].shortBadge}</span>
+                      <span className="text-indigo-300">ⓘ</span>
+                    </span>
+                  )}
+                </div>
               </div>
+              <label
+                id="progAutoTieCheckboxWrap"
+                data-pg-keep-pro="1"
+                className="pg-pro-only flex items-center gap-1.5 cursor-pointer select-none text-xs text-slate-300"
+                title="Automatically mark common-tone strings as tied or pedal-bent when exporting to the Tab Writer"
+              >
+                <input
+                  type="checkbox"
+                  checked={exportTies}
+                  onChange={e => onExportTiesChange(e.target.checked)}
+                  className="rounded text-amber-500"
+                />
+                <span className="font-semibold text-amber-300">Auto-Tie in Tab</span>
+              </label>
             </div>
           </div>
 
@@ -1227,7 +1231,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
       const refConcert = formatConcertChordSlot(refSlot);
       const nextSugs = getFunctionalChordSuggestions(refNns.degree, refNns.quality);
       return (
-        <div key={modId} className="pg-pro-only">
+        <div key={modId}>
           <ModularSection
             {...commonProps}
             title="Cadence Assistant"

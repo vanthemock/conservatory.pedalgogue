@@ -1961,7 +1961,11 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
         </div>
 
         {/* Center: Condensed Multi-Voice Separation & Ergonomic Solver Pills (Pro Studio only) */}
-        <div className={`pg-pro-only ${mobileShowStaffOptions ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1 min-w-0`}>
+        <div
+          id="tabVoicesLayerBar"
+          data-pg-keep-pro="1"
+          className={`pg-pro-only ${mobileShowStaffOptions ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1 min-w-0`}
+        >
           <span className="text-[10px] font-bold uppercase text-sky-400 mr-0.5">
             Voices:
           </span>
@@ -2059,10 +2063,12 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           </div>
         </div>
 
-        {/* Right: Scroll/Page Toggle + Range Selector + Stamp to Chart (Pro Studio only) */}
-        <div className="pg-pro-only flex flex-wrap items-center gap-1.5 min-w-0">
+        {/* Right: Range Selector & Stamp to Chart (Scroll/Page layout in Pro Studio) */}
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
           <div
-            className="inline-flex rounded bg-slate-950 p-0.5 border border-slate-700 text-[10px]"
+            id="tabRawScrollLayoutGroup"
+            data-pg-keep-pro="1"
+            className="pg-pro-only inline-flex rounded bg-slate-950 p-0.5 border border-slate-700 text-[10px]"
             title="Switch between Horizontal Scroll View and Paginated 4-Bar System Sheet View"
           >
             <button
@@ -2991,7 +2997,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
 
           {/* Right: Studio Utilities (Unified MIDI Split Action, Export/Print, Maximize) */}
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            <div className="pg-pro-only inline-flex rounded border border-emerald-500/50 overflow-hidden">
+            <div className="inline-flex rounded border border-emerald-500/50 overflow-hidden">
               <button
                 type="button"
                 data-testid="upload-midi-file-btn"
@@ -3002,6 +3008,8 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 📂 Load .MID
               </button>
               <button
+                id="tabSamplesAndTimingBtn"
+                data-pg-keep-pro="1"
                 type="button"
                 data-testid="tab-midi-samples-drawer-toggle"
                 onClick={() => {
@@ -3012,7 +3020,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                   });
                 }}
                 title="Open MIDI Presets, Track Filter, Transpose & Downbeat Alignment Drawer"
-                className={`px-2 py-0.5 text-[10.5px] font-bold border-l border-emerald-400/40 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`pg-pro-only px-2 py-0.5 text-[10.5px] font-bold border-l border-emerald-400/40 transition-colors cursor-pointer whitespace-nowrap ${
                   showMidiSamplesDrawer || Boolean(loadedMidiBytes)
                     ? 'bg-emerald-950 text-emerald-300'
                     : 'bg-slate-900 text-emerald-300 hover:bg-slate-800'
@@ -3048,7 +3056,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 data-testid="tab-maximize-sheet-btn"
                 onClick={onToggleSheetView}
                 title="Stand Mode (F / Esc): Hide top chrome and Fretboard to fill the viewport with the Score Canvas"
-                className={`pg-pro-only inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
                   isSheetView
                     ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
                     : 'bg-slate-900 text-amber-300 border-amber-500/40 hover:bg-slate-800'
@@ -3167,7 +3175,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               </button>
             </div>
 
-            {/* Explicit 2-Segment Toggle Pill for Stack vs Auto-Adv (Pro Studio only) */}
+            {/* Explicit 2-Segment Toggle Pill for Stack vs Auto-Adv */}
             <div
               data-testid="tab-nudge-input-mode-btn"
               onClick={() =>
@@ -3177,7 +3185,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 })
               }
               title="Toggle between Stack Mode (chord building on current beat) and Auto-Advance Mode (melodic single-note entry)"
-              className="pg-pro-only inline-flex rounded bg-slate-900 p-0.5 border border-slate-700 text-[10px] cursor-pointer"
+              className="inline-flex rounded bg-slate-900 p-0.5 border border-slate-700 text-[10px] cursor-pointer"
             >
               <span
                 className={`px-1 py-0.5 rounded font-extrabold transition-colors ${
@@ -3202,7 +3210,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             <button
               type="button"
               onClick={handleCarryTiedBeat}
-              className="pg-pro-only px-1.5 py-0.5 rounded bg-emerald-600/90 hover:bg-emerald-500 text-[10px] font-extrabold text-white shadow cursor-pointer whitespace-nowrap"
+              className="px-1.5 py-0.5 rounded bg-emerald-600/90 hover:bg-emerald-500 text-[10px] font-extrabold text-white shadow cursor-pointer whitespace-nowrap"
               title="Copy current beat into the next beat column as Partial Ties (+Pedal Morph) (Key: T)"
             >
               Carry
@@ -3369,8 +3377,8 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             </button>
           </div>
 
-          {/* Group 3: Segmented Articulation Strip, Per-Note Accidental Override Pills, Chord Input & Morph (Pro Studio only) */}
-          <div className={`pg-pro-only ${mobileShowNoteTools ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1 min-w-0`}>
+          {/* Group 3: Segmented Articulation Strip, Per-Note Accidental Override Pills, Chord Input & Morph */}
+          <div className={`${mobileShowNoteTools ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1 min-w-0`}>
             <div className="inline-flex rounded bg-slate-900 p-0.5 border border-slate-700 text-[10px]">
               {[
                 { id: 'pluck', label: 'Pluck', tip: 'Standard right-hand pick attack' },

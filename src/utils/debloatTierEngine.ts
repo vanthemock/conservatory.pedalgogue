@@ -87,6 +87,57 @@ export function getActiveJobGroupForMode(mode: WorkstationMode): TopJobGroupMeta
   );
 }
 
+export const PRO_ONLY_SELECTORS_V3_4 = [
+  // 1. Global Header & Neck (Only deep diagnostics/shortcuts hidden in Essentials)
+  '#btnCommandPaletteKbd',          // ⌘K power search
+  '#btnHeaderMidiQuick',            // MIDI status pill (stays in ⚙ Studio menu)
+  '#pedalBayTemperamentBadge',      // ET 440Hz / Sweetened micro-offset toggle
+  '#pedalBayGlissToggle',           // Gliss ON/OFF synth tweak (stays in ⚙ Studio)
+
+  // 2. Chords (Keep 6, 9, dim7, +More, Fret Lookup, and Filters button VISIBLE in Essentials!)
+  '#chordDiatonicKeyBar',           // Secondary Key-of-C Diatonic filter bar
+  '#filterSectionVoicingTaxonomy14', // 14-type academic jazz voicing taxonomy inside Filters
+
+  // 3. Scales (Keep ALL 5 scale sub-modes & scale dropdown VISIBLE in Essentials!)
+  '#scaleDegreeBitmaskBar',         // Raw 1-2-3-4-5-6-7 degree bitmask filter row
+
+  // 4. Grip Lab (Keep Implied Bass, -1/+1 Fret, +Tab/+Chart & Match Cards VISIBLE in Essentials!)
+  '#gripQueueDrawerWrapper',        // Multi-slot Grip Comparison Queue scratchpad
+
+  // 5. Progression Lab (Keep Fret Zone & Parser VISIBLE in Essentials!)
+  '#progVoicingTaxonomySelect',     // 14-type academic voicing dropdown
+  '#progAutoTieCheckboxWrap',       // Auto-Tie in Tab micro-option
+
+  // 6. Trainer (Keep Applied Steel, Ear Easy/Classic, Blitz & Proficiency Stats VISIBLE!)
+  '[data-trainer-tab="custom"]',    // Custom & Programs matrix builder
+
+  // 7. Tab Writer (Keep Slide/Bend/Rel/Tie, Stack/Auto-Adv, Carry, Morph, Load .MID VISIBLE!)
+  '#tabVoicesLayerBar',             // Multi-voice polyphonic V1-V4 engraving strip
+  '#tabSamplesAndTimingBtn',        // Micro-timing & sample offset modal
+  '#tabRawScrollLayoutGroup',       // Raw / Scroll debug layout pills
+] as const;
+
+export function rebalanceEssentialsVisibility(doc?: Document | null): void {
+  const targetDoc = doc ?? (typeof document !== 'undefined' ? document : null);
+  if (!targetDoc) return;
+
+  targetDoc.querySelectorAll('.pg-pro-only').forEach((el) => {
+    if (!el.hasAttribute('data-pg-keep-pro')) {
+      el.classList.remove('pg-pro-only');
+    }
+  });
+
+  PRO_ONLY_SELECTORS_V3_4.forEach((selector) => {
+    targetDoc.querySelectorAll(selector).forEach((el) => {
+      el.classList.add('pg-pro-only');
+    });
+  });
+
+  targetDoc.querySelectorAll('[data-fret-span="24"]').forEach((btn) => {
+    btn.classList.remove('pg-pro-only');
+  });
+}
+
 export function applyStudioTier(
   tier: string,
   silent = false,
@@ -111,18 +162,12 @@ export function applyStudioTier(
   }
 
   if (doc) {
+    rebalanceEssentialsVisibility(doc);
     doc.querySelectorAll('[data-set-studio-tier]').forEach((btn) => {
       const isSelected = btn.getAttribute('data-set-studio-tier') === normalized;
       btn.classList.toggle('is-active', isSelected);
       btn.setAttribute('aria-pressed', String(isSelected));
     });
-  }
-
-  const setSpan =
-    options?.onSetFretboardSpan ??
-    (typeof window !== 'undefined' ? (window as any).setFretboardSpan : undefined);
-  if (normalized === 'essentials' && typeof setSpan === 'function') {
-    setSpan(12);
   }
 
   if (!silent) {
@@ -131,8 +176,8 @@ export function applyStudioTier(
       (typeof window !== 'undefined' ? (window as any).showToast : undefined);
     const message =
       normalized === 'pro'
-        ? '🎛️ Pro Studio unlocked — all 31 chord types, 24 frets, voicing filters & composer tools visible'
-        : '✨ Essentials view active — clean everyday controls (switch to Pro Studio anytime)';
+        ? '🎛️ Pro Studio unlocked — deep 14-type voicing taxonomy, Barry Harris 6th-Dim, multi-voice V1–V4 tab & shortcuts visible'
+        : '✨ Essentials view active — full musical controls with clean progressive disclosure';
     if (typeof notify === 'function') {
       notify(message);
     } else if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
@@ -165,6 +210,7 @@ export function initStudioExperienceTiering(options?: {
   if (typeof window !== 'undefined') {
     (window as any).applyStudioTier = (tier: string, silent = false) =>
       applyStudioTier(tier, silent, options);
+    (window as any).rebalanceEssentialsVisibility = () => rebalanceEssentialsVisibility();
     (window as any).connectMidiOnUserClick = connectMidiOnUserClick;
   }
 
