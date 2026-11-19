@@ -23,11 +23,23 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '3.4.0',
-  updatedAt: '2026-11-14',
+  version: '3.5.0',
+  updatedAt: '2026-11-19',
   releaseType: 'minor',
-  releaseTitle: 'Essentials Musical Muscle Rebalance — Full Instrument Power With Clean Progressive Disclosure',
+  releaseTitle: 'Multi-Neck Voice-Leading Ruler, Physically Accurate String Pulls & Studio Core Modernization',
   changelog: [
+    {
+      version: '3.5.0',
+      date: '2026-11-19',
+      type: 'minor',
+      title: 'Multi-Neck Voice-Leading Ruler, Physically Accurate String Pulls & Studio Core Modernization',
+      highlights: [
+        'Eliminated fretboard vertical layout shifts when engaging pedals/knee levers and calibrated string-pull animations to match physical pedal steel mechanics (shifting right on lowers, left on raises)',
+        'De-hardcoded Chart Writer Voice-Leading Ruler from E9-only assumptions—now dynamically resolves home frets and authentic pedal/bar pivots for C6 (P5/P6/P7/RKL), U12, E9, and Lap Steel',
+        'Upgraded Share Links (#studio=) to compact UTF-8 URL-safe encoding (omitting unmodified stock copedents while remaining backward-compatible with legacy links)',
+        'Adopted React StrictMode, pure non-mutating PedalSteelGuitar pedal state, lookahead audio accompaniment scheduling, lazy-loaded views/modals, and moved the version badge cleanly to the bottom footer'
+      ]
+    },
     {
       version: '3.4.0',
       date: '2026-11-14',
@@ -243,17 +255,6 @@ export function initPedalgogueVersionBadge(
   showStudioToast?: (msg: string, opts?: { actionLabel?: string; onAction?: () => void }) => void,
   onOpenChangelog?: () => void
 ) {
-  if (typeof document !== 'undefined') {
-    const badgeEl = document.getElementById('pgVersionBadge');
-    if (badgeEl) {
-      badgeEl.textContent = `v${PG_VERSION_MANIFEST.version}`;
-      badgeEl.setAttribute(
-        'data-tip',
-        `${PG_VERSION_MANIFEST.releaseTitle} (${PG_VERSION_MANIFEST.updatedAt}) — Click for What's New`
-      );
-    }
-  }
-
   if (typeof localStorage !== 'undefined') {
     const lastSeen = localStorage.getItem('pg_last_seen_version');
     if (lastSeen && lastSeen !== PG_VERSION_MANIFEST.version && typeof showStudioToast === 'function') {
@@ -262,8 +263,7 @@ export function initPedalgogueVersionBadge(
         {
           actionLabel: "What's New",
           onAction: () => {
-            if (onOpenChangelog) onOpenChangelog();
-            else (window as any).openChangelogModal?.();
+            onOpenChangelog?.();
           }
         }
       );

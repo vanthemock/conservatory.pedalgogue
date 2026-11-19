@@ -13,6 +13,7 @@ import {
   ModuleLayoutConfig
 } from '../ModularSection';
 import { soundEngine } from '../../services/soundEngine';
+import { useStudioActionRegistry } from '../../contexts/StudioContexts';
 
 const DEFAULT_PICKING_LAYOUT: ModuleLayoutConfig[] = [
   { id: 'workout_config', title: 'Right-Hand Picking Workout Configuration & Gallery Switcher', defaultCollapsed: false },
@@ -38,6 +39,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
   onStampExerciseToChart,
   onPlayMetronomeTick
 }) => {
+  const actionRegistry = useStudioActionRegistry();
   const [view, setView] = React.useState<'setup' | 'gallery'>('setup');
   const [mode, setMode] = React.useState<string>('seq4');
   const [stringGroup, setStringGroup] = React.useState<string>('8,7,6,5');
@@ -187,8 +189,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
   const ex2 = multiPerm && currentIdx + 1 < workoutList.length ? workoutList[currentIdx + 1] : null;
 
   React.useEffect(() => {
-    if (typeof window === 'undefined') return;
-    (window as any).pgPickingDrillsActions = {
+    actionRegistry.current.pickingDrills = {
       auditionDrill: (patternId?: number, halfSpeed?: boolean) => {
         const targetEx =
           patternId !== undefined
@@ -201,6 +202,20 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
         setMetronomeSubdivision(sub);
       },
       reversePickingRoll: () => {
+        setWorkoutList(prev => {
+          const next = [...prev];
+          const cur = next[currentIdx];
+          if (cur) {
+            next[currentIdx] = {
+              ...cur,
+              permutation: [...cur.permutation].reverse(),
+              fingering: [...cur.fingering].reverse()
+            };
+          }
+          return next;
+        });
+      },
+      invertDirection: () => {
         setWorkoutList(prev => {
           const next = [...prev];
           const cur = next[currentIdx];
@@ -280,6 +295,61 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
       nudgeBpm: (delta: number) => {
         setBpm(prev => Math.max(40, Math.min(240, prev + delta)));
       },
+      selectPattern: (patternId: string | number) => {
+        const idx = workoutList.findIndex(e => String(e.exerciseNumber) === String(patternId));
+        if (idx >= 0) {
+          setCurrentIdx(idx);
+          setRemainingSec(timePerDrillSec);
+        }
+      },
+      startDrill: () => {
+        setIsRunning(true);
+        setIsPaused(false);
+        setIsMobileSetupOpen(false);
+        if (autoAudition) onAuditionExercise(ex1, bpm, metronomeSubdivision);
+      },
+      stopDrill: () => {
+        setIsRunning(false);
+        setIsPaused(false);
+      },
+      shiftStringGroup: (delta: number) => {
+        const presets = ['4,3,2,1', '5,4,3,2', '6,5,4,3', '7,6,5,4', '8,7,6,5', '10,8,6,5'];
+        const curIdx = presets.indexOf(queuedStringGroup || stringGroup);
+        const nextIdx = Math.max(
+          0,
+          Math.min(presets.length - 1, (curIdx >= 0 ? curIdx : 4) + (delta < 0 ? -1 : 1))
+        );
+        const nextVal = presets[nextIdx];
+        if (isRunning && !isPaused) {
+          setQueuedStringGroup(nextVal === stringGroup ? null : nextVal);
+        } else {
+          setQueuedStringGroup(null);
+          setStringGroup(nextVal);
+        }
+      },
+      toggleTimer: () => {
+        if (!isRunning) {
+          setIsRunning(true);
+          setIsPaused(false);
+        } else {
+          setIsPaused(p => !p);
+        }
+      },
+      resetTimer: () => {
+        setRemainingSec(timePerDrillSec);
+        setIsRunning(false);
+        setIsPaused(false);
+      },
+      setTimerMinutes: (sec: number) => {
+        const s = Math.max(5, Math.round(sec));
+        setRemainingSec(s);
+        setTotalMins(Math.max(1, Math.round((s * numDrills) / 60)));
+      },
+      skipNextStep: () => {
+        const step = multiPerm ? 2 : 1;
+        setCurrentIdx(ci => (ci + step < workoutList.length ? ci + step : 0));
+        setRemainingSec(timePerDrillSec);
+      },
       startTimerSec: (sec: number) => {
         setRemainingSec(sec);
         setIsRunning(true);
@@ -291,6 +361,9 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
             ? workoutList.find(e => e.exerciseNumber === patternId) || ex1
             : ex1;
         onStampExerciseToTab(targetEx);
+      },
+      exportPatternToTab: () => {
+        onStampExerciseToTab(ex1);
       },
       stampActiveDrillToChart: (patternId?: number) => {
         const targetEx =
@@ -310,7 +383,33 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
         inPlaylist: customPlaylist.some(p => p.exerciseNumber === ex1.exerciseNumber)
       })
     };
-  }, [ex1, ex2, workoutList, currentIdx, bpm, metronomeSubdivision, multiPerm, remainingSec, timePerDrillSec, customPlaylist, psg]);
+  }, [
+    actionRegistry,
+    ex1,
+    ex2,
+    workoutList,
+    currentIdx,
+    bpm,
+    metronomeSubdivision,
+    multiPerm,
+    remainingSec,
+    timePerDrillSec,
+    customPlaylist,
+    psg,
+    isRunning,
+    isPaused,
+    stringGroup,
+    queuedStringGroup,
+    numDrills,
+    autoAudition
+  ]);
+
+  React.useEffect(
+    () => () => {
+      actionRegistry.current.pickingDrills = undefined;
+    },
+    [actionRegistry]
+  );
 
   const renderSvgStaff = (ex: RightHandExercise, compact = false) => {
     const numStrings = psg.notes.length;

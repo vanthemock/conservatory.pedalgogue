@@ -38,6 +38,8 @@ import {
 import { soundEngine } from '../services/soundEngine';
 import { COPEDENT_PRESETS } from '../constants/copedents';
 import { useViewportClampedPopover } from '../utils/popoverPosition';
+import { LiveAudioStatusPill } from './LiveAudioStatusPill';
+import { useStudioActionRegistry } from '../contexts/StudioContexts';
 import {
   buildCopedentMechanicalRack,
   resolveRackMechanismToggleKey
@@ -90,7 +92,7 @@ interface FretboardProps {
   progressionCount?: number;
   tabStepCount?: number;
   isAudioPlayingPulse?: boolean;
-  liveAudioText: string;
+  liveAudioText?: string;
   isCollapsed?: boolean;
   onToggleCollapsed?: () => void;
   progressionSteps?: ProgressionPathStep[];
@@ -154,7 +156,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
   progressionCount = 0,
   tabStepCount = 0,
   isAudioPlayingPulse = false,
-  liveAudioText,
+  liveAudioText: _liveAudioText = '',
   isCollapsed = false,
   onToggleCollapsed,
   progressionSteps,
@@ -187,6 +189,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
   onSendGripToProgression,
   onPlayHarmonizedPathway
 }) => {
+  const actionRegistry = useStudioActionRegistry();
   const isGripAnalyzer = activeMode === 'gripanalyzer';
   const isProgressionMode = activeMode === 'progression';
   const isChartMode = activeMode === 'nnschart';
@@ -1468,20 +1471,30 @@ export const Fretboard: React.FC<FretboardProps> = ({
   };
 
   React.useEffect(() => {
-    if (typeof window === 'undefined') return;
-    (window as any).computeActiveStringPitchAtFret = (stringNum: number, fretNum: number) => {
+    actionRegistry.current.computeActiveStringPitchAtFret = (stringNum: number, fretNum: number) => {
       const sIdx = Math.max(0, Math.min(psg.notes.length - 1, Number(stringNum) - 1));
       const fIdx = Math.max(0, Math.min(24, Number(fretNum) || 0));
       const cellD = psg.getNoteAt(sIdx, fIdx);
       const { role } = resolveCellRoleAndBass(sIdx, fIdx, cellD);
+      const midi = cellD.note ? cellD.note.num : 60;
+      const roleStr = role ? String(role) : 'Tone';
       return {
         noteName: cellD.note ? cellD.note.getNameWithOctave() : 'C4',
         shortNoteName: cellD.note ? cellD.note.getName() : 'C',
-        midi: cellD.note ? cellD.note.num : 60,
-        role: role ? String(role) : 'Tone'
+        midi,
+        midiPitch: midi,
+        role: roleStr,
+        intervalRole: roleStr
       };
     };
-  }, [psg, musicalObject, effectiveGripOverride, activeMode, isQuizMode, quizConfig]);
+  }, [actionRegistry, psg, musicalObject, effectiveGripOverride, activeMode, isQuizMode, quizConfig]);
+
+  React.useEffect(
+    () => () => {
+      actionRegistry.current.computeActiveStringPitchAtFret = undefined;
+    },
+    [actionRegistry]
+  );
 
   // Determine Fret Window (Pocket vs Full)
   const quizBadgeFrets = (quizConfig?.cellBadges || []).map(b => b.fret);
@@ -1719,30 +1732,12 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 ))}
               </div>
 
-              {/* Live Audio & Pulled String Readout */}
-              {(liveAudioText || (!isBlindQuiz && pulledStringsCount > 0)) && (
-                <div className="hidden md:flex items-center gap-2 text-xs font-mono text-slate-400 tabular-nums">
-                  <span aria-hidden="true" className="text-slate-700">|</span>
-                  {liveAudioText && (
-                    <span
-                      data-testid="fretboard-live-audio-status"
-                      className={`transition-colors ${
-                        activeAudioGlow ? 'text-emerald-300 font-bold' : 'text-sky-300'
-                      }`}
-                    >
-                      {liveAudioText}
-                    </span>
-                  )}
-                  {!isBlindQuiz && pulledStringsCount > 0 && (
-                    <>
-                      {liveAudioText && <span aria-hidden="true" className="text-slate-700">·</span>}
-                      <span className="text-amber-300 font-semibold">
-                        {pulledStringsCount} {pulledStringsCount === 1 ? 'string' : 'strings'} pulled
-                      </span>
-                    </>
-                  )}
-                </div>
-              )}
+              {/* Live Audio Readout (isolated subscription so plucks never re-render Fretboard or wrap header) */}
+              <LiveAudioStatusPill
+                activeMode={activeMode}
+                isBlindQuiz={isBlindQuiz}
+                isStrummingVisual={isStrummingVisual}
+              />
             </>
           )}
         </div>
@@ -2380,9 +2375,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           onClick={() => {
                             soundEngine.init();
                             const events = activeDiagonalRun.steps.map((st: any, idx: number) => ({
-                              offsetSec: idx * 0.22,
+                              stepIndex: idx,
+                              timeOffsetSec: idx * 0.22,
                               durationSec: 0.42,
-                              onAudio: (audioTime: number) => {
+                              triggerAudio: (audioTime: number) => {
                                 const tempPsg = psg.getCopy();
                                 const act: Record<string, boolean> = {};
                                 (st.mechList || []).forEach((m: string) => {
@@ -2392,18 +2388,23 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                 const cellD = tempPsg.getNoteAt(st.sIdx, st.fret);
                                 if (cellD?.note) {
                                   soundEngine.playNote(cellD.note, {
+                                    startNote: cellD.openFretNote,
                                     stringIdx: st.sIdx,
                                     fret: st.fret,
                                     duration: 0.42,
-                                    startTime: audioTime
+                                    audioTime
                                   });
                                 }
-                              },
-                              onVisual: () => {
-                                setSelectedScalePathStepIdx(idx);
                               }
                             }));
-                            soundEngine.startSequenceScheduler(events);
+                            soundEngine.startSequenceScheduler({
+                              events,
+                              totalDurationSec: activeDiagonalRun.steps.length * 0.22 + 0.25,
+                              loop: false,
+                              onVisualStepChange: (stepIdx: number) => {
+                                setSelectedScalePathStepIdx(stepIdx);
+                              }
+                            });
                           }}
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10.5px] font-bold cursor-pointer"
                         >
@@ -3717,7 +3718,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     >
                       <div className="fb-sticky-str-inner flex items-center justify-between w-full gap-0.5">
                         <span
-                          className={`font-mono font-bold transition-transform ${
+                          className={`font-mono font-bold transition-transform whitespace-nowrap ${
                             isMuted
                               ? 'line-through text-red-400'
                               : isTargetStringRow
@@ -3730,7 +3731,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           S{s + 1}
                         </span>
                         <span
-                          className={`px-1 sm:px-1.5 py-0.2 rounded text-[9.5px] sm:text-[10px] font-mono transition-all duration-200 ${
+                          className={`px-1 sm:px-1.5 py-0.2 rounded text-[9.5px] sm:text-[10px] font-mono transition-colors duration-200 whitespace-nowrap shrink-0 ${
                             isTargetStringRow && isBlindQuiz
                               ? 'bg-amber-500 text-slate-950 font-extrabold'
                               : isBlindQuiz

@@ -400,7 +400,6 @@ export function isLapSteelKey(key: string | null | undefined): boolean {
 
 export function buildCopedentFromLapTuning(
   tuning: LapSteelTuningSpec,
-  activeSlantMode: 'straight' | 'forward_1' | 'forward_2' | 'reverse_1' | 'reverse_2' | 'pull_1' = 'straight',
   customOpenStrings?: string[]
 ): CopedentData {
   const openStrings =

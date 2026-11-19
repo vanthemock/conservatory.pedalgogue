@@ -1,4 +1,5 @@
 import { WorkstationMode } from '../types/pedalSteel';
+import { showStudioToast } from './studioToast';
 
 export type StudioTier = 'essentials' | 'pro';
 
@@ -196,8 +197,7 @@ export function applyStudioTier(
 
   if (!silent) {
     const notify =
-      options?.onToast ??
-      (typeof window !== 'undefined' ? (window as any).showToast : undefined);
+      options?.onToast ?? ((msg: string) => showStudioToast(msg, { duration: 2800 }));
     const message =
       normalized === 'pro'
         ? '🎛️ Pro Studio unlocked — deep 14-type voicing taxonomy, Barry Harris 6th-Dim, multi-voice V1–V4 tab & shortcuts visible'
@@ -245,8 +245,7 @@ export function initStudioExperienceTiering(options?: {
 
 export async function connectMidiOnUserClick(): Promise<MIDIAccess | null> {
   if (typeof navigator === 'undefined' || typeof navigator.requestMIDIAccess !== 'function') {
-    const notify = typeof window !== 'undefined' ? (window as any).showToast : undefined;
-    notify?.('WebMIDI is not supported in this browser');
+    showStudioToast('WebMIDI is not supported in this browser', { duration: 2800 });
     return null;
   }
   try {
@@ -256,12 +255,10 @@ export async function connectMidiOnUserClick(): Promise<MIDIAccess | null> {
     } catch {
       // ignore
     }
-    const notify = typeof window !== 'undefined' ? (window as any).showToast : undefined;
-    notify?.('🎹 MIDI controller connected');
+    showStudioToast('🎹 MIDI controller connected', { duration: 2800 });
     return midiAccess;
   } catch {
-    const notify = typeof window !== 'undefined' ? (window as any).showToast : undefined;
-    notify?.('MIDI access declined');
+    showStudioToast('MIDI access declined', { duration: 2800 });
     return null;
   }
 }

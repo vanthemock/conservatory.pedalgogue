@@ -24,6 +24,7 @@ import { COPEDENT_PRESETS } from '../constants/copedents';
 import { ConsoleLayoutMode } from '../utils/workspaceUxEngine';
 import { soundEngine } from '../services/soundEngine';
 import { showStudioToast } from '../utils/studioToast';
+import { useStudioTier } from '../contexts/StudioContexts';
 
 interface ThreeBayConsoleProps {
   currentNeck: NeckType;
@@ -139,6 +140,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
   const [showDiatonicRibbon, setShowDiatonicRibbon] = React.useState<boolean>(false);
   const [isSongKeyLocked, setIsSongKeyLocked] = React.useState<boolean>(false);
   const [lockedSongKeyRoot, setLockedSongKeyRoot] = React.useState<string>(rootNote);
+  const studioTier = useStudioTier();
 
   React.useEffect(() => {
     if (!isSongKeyLocked) {
@@ -660,7 +662,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
       )}
 
       {/* Docked 1-Line Collapsible Nashville (1–7) Diatonic Key Ribbon inside Stage 1 (Pro Studio only) */}
-      {!isScaleMode && !isGripMode && (
+      {!isScaleMode && !isGripMode && studioTier === 'pro' && (
         <div id="chordDiatonicKeyBar" data-pg-keep-pro="1" className="pg-pro-only pt-1.5 border-t border-slate-800/70 flex flex-col gap-1.5 font-mono text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 flex-wrap">

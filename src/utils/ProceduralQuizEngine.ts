@@ -50,28 +50,17 @@ export const FLAT_TO_SHARP_MAP: Record<string, string> = {
   Bb: 'A#'
 };
 
-export const FUNCTION_NAME_MAP_V2: Record<string, string> = {
-  R: 'Root',
-  m2: 'Minor 2nd',
-  M2: 'Major 2nd',
-  m3: 'Minor 3rd',
-  M3: 'Major 3rd',
-  P4: 'Perfect 4th',
-  d5: 'Diminished 5th',
-  P5: 'Perfect 5th',
-  A5: 'Augmented 5th',
-  m6: 'Minor 6th',
-  M6: 'Major 6th',
-  d7: 'Diminished 7th',
-  m7: 'Minor 7th',
-  M7: 'Major 7th',
-  b9: 'Flat 9th',
-  M9: 'Major 9th',
-  s9: 'Sharp 9th',
-  P11: '11th',
-  s11: 'Sharp 11th',
-  M13: 'Major 13th'
-};
+const STANDARD_FUNCTION_KEYS = [
+  'R', 'm2', 'M2', 'm3', 'M3', 'P4', 'd5', 'P5', 'A5', 'm6',
+  'M6', 'd7', 'm7', 'M7', 'b9', 'M9', 's9', 'P11', 's11', 'M13'
+] as const;
+
+export const FUNCTION_NAME_MAP_V2: Record<string, string> = Object.fromEntries(
+  STANDARD_FUNCTION_KEYS.map(key => [
+    key,
+    key === 'd5' ? 'Diminished 5th' : key === 'P11' ? '11th' : FUNCTION_NAMES[key]
+  ])
+);
 
 export const QUIZ_CATEGORIES_V2_META: QuizCategoryMetaV2[] = [
   // Part A: 6 Upgraded Legacy Categories from quizv4.html
@@ -195,7 +184,6 @@ export const ROOT_MOTION_SEQUENCES: Record<Exclude<RootMotionCycle, 'random'>, s
 };
 
 const MASTERY_LEDGER_STORAGE_KEY = 'psg_quiz_engine_v2_mastery_ledger';
-const EPHEMERAL_SIGHTREAD_HASH_KEY = 'psg_quiz_v2_sightread_hashes';
 
 /**
  * Returns the next key center in the chosen RootMotionCycle.
@@ -1115,7 +1103,7 @@ export function generateProceduralQuizQuestion(params: {
     }
 
     let targetSpec = candidateTargets[0];
-    let chosenTarget: ErgonomicQuizChordVoicing | undefined;
+    let chosenTarget: ErgonomicChordPositionV2 | undefined;
 
     for (const candSpec of candidateTargets) {
       const allTargetPos = findErgonomicQuizChordPositions(candSpec.chord, psg, 12);

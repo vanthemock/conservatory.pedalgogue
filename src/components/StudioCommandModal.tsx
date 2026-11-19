@@ -18,7 +18,6 @@ interface StudioCommandModalProps {
   densityMode: WorkspaceDensityMode;
   consoleLayoutMode: ConsoleLayoutMode;
   isFretboardCollapsed: boolean;
-  showPipelineBar: boolean;
   pedalDockVisible: boolean;
   showQuickStartBanner: boolean;
   onSelectGoal: (goal: QuickStartGoalPreset) => void;
@@ -26,7 +25,6 @@ interface StudioCommandModalProps {
   onChangeDensityMode: (density: WorkspaceDensityMode) => void;
   onChangeConsoleLayoutMode: (mode: ConsoleLayoutMode) => void;
   onToggleFretboardCollapsed: () => void;
-  onTogglePipelineBar: () => void;
   onTogglePedalDock: () => void;
   onToggleQuickStartBanner: () => void;
 }
@@ -39,7 +37,6 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
   densityMode,
   consoleLayoutMode,
   isFretboardCollapsed,
-  showPipelineBar,
   pedalDockVisible,
   showQuickStartBanner,
   onSelectGoal,
@@ -47,7 +44,6 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
   onChangeDensityMode,
   onChangeConsoleLayoutMode,
   onToggleFretboardCollapsed,
-  onTogglePipelineBar,
   onTogglePedalDock,
   onToggleQuickStartBanner
 }) => {
@@ -293,17 +289,6 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
                     <span className="text-slate-200">Interactive Neck Fretboard</span>
                     <span className={!isFretboardCollapsed ? 'text-emerald-400 font-bold' : 'text-slate-500'}>
                       {!isFretboardCollapsed ? 'Visible' : 'Collapsed'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onTogglePipelineBar}
-                    className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 flex items-center justify-between cursor-pointer"
-                  >
-                    <span className="text-slate-200">Cross-Mode Workflow Pipeline Bar</span>
-                    <span className={showPipelineBar ? 'text-emerald-400 font-bold' : 'text-slate-500'}>
-                      {showPipelineBar ? 'Visible' : 'Hidden'}
                     </span>
                   </button>
 

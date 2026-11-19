@@ -1,4 +1,5 @@
 import React from 'react';
+import { useStudioTier, useStudioActionRegistry } from '../../contexts/StudioContexts';
 import { TabStep, TabWriterState, NotationStampLayerMode } from '../../types/pedalSteel';
 import {
   Note,
@@ -103,7 +104,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   onToggleSheetView,
   onAutoCollapseFretboard
 }) => {
+  const actionRegistry = useStudioActionRegistry();
   const [history, setHistory] = React.useState<string[]>([]);
+  const studioTier = useStudioTier();
   const [redoStack, setRedoStack] = React.useState<string[]>([]);
   const [beamGroups, setBeamGroups] = React.useState<boolean>(true);
   const [showFigureDrawer, setShowFigureDrawer] = React.useState<boolean>(false);
@@ -1216,8 +1219,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   };
 
   React.useEffect(() => {
-    if (typeof window === 'undefined') return;
-    (window as any).pgTabWriterActions = {
+    actionRegistry.current.tabWriter = {
       setCellFret: (stepIdx: number, stringIdx: number, fret: number) => {
         handleInCellSetFret(stepIdx, stringIdx, fret);
       },
@@ -1499,6 +1501,13 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
       }
     };
   });
+
+  React.useEffect(
+    () => () => {
+      actionRegistry.current.tabWriter = undefined;
+    },
+    [actionRegistry]
+  );
 
   // Intuitive Tab Writer Keyboard Shortcuts + Direct In-Cell Tablature Entry
   React.useEffect(() => {
@@ -1961,11 +1970,12 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
         </div>
 
         {/* Center: Condensed Multi-Voice Separation & Ergonomic Solver Pills (Pro Studio only) */}
-        <div
-          id="tabVoicesLayerBar"
-          data-pg-keep-pro="1"
-          className={`pg-pro-only ${mobileShowStaffOptions ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1 min-w-0`}
-        >
+        {studioTier === 'pro' && (
+          <div
+            id="tabVoicesLayerBar"
+            data-pg-keep-pro="1"
+            className={`pg-pro-only ${mobileShowStaffOptions ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1 min-w-0`}
+          >
           <span className="text-[10px] font-bold uppercase text-sky-400 mr-0.5">
             Voices:
           </span>
@@ -2062,40 +2072,43 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             </button>
           </div>
         </div>
+        )}
 
         {/* Right: Range Selector & Stamp to Chart (Scroll/Page layout in Pro Studio) */}
         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-          <div
-            id="tabRawScrollLayoutGroup"
-            data-pg-keep-pro="1"
-            className="pg-pro-only inline-flex rounded bg-slate-950 p-0.5 border border-slate-700 text-[10px]"
-            title="Switch between Horizontal Scroll View and Paginated 4-Bar System Sheet View"
-          >
-            <button
-              type="button"
-              data-testid="tab-view-mode-scroll"
-              onClick={() => setViewLayoutMode('scroll')}
-              className={`px-2 py-0.5 rounded-xs font-bold cursor-pointer whitespace-nowrap ${
-                viewLayoutMode === 'scroll'
-                  ? 'bg-sky-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
+          {studioTier === 'pro' && (
+            <div
+              id="tabRawScrollLayoutGroup"
+              data-pg-keep-pro="1"
+              className="pg-pro-only inline-flex rounded bg-slate-950 p-0.5 border border-slate-700 text-[10px]"
+              title="Switch between Horizontal Scroll View and Paginated 4-Bar System Sheet View"
             >
-              ⇄ Scroll
-            </button>
-            <button
-              type="button"
-              data-testid="tab-view-mode-page"
-              onClick={() => setViewLayoutMode('page')}
-              className={`px-2 py-0.5 rounded-xs font-bold cursor-pointer whitespace-nowrap ${
-                viewLayoutMode === 'page'
-                  ? 'bg-amber-500 text-slate-950 shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              📄 Page ({totalPages}p)
-            </button>
-          </div>
+              <button
+                type="button"
+                data-testid="tab-view-mode-scroll"
+                onClick={() => setViewLayoutMode('scroll')}
+                className={`px-2 py-0.5 rounded-xs font-bold cursor-pointer whitespace-nowrap ${
+                  viewLayoutMode === 'scroll'
+                    ? 'bg-sky-600 text-white shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                ⇄ Scroll
+              </button>
+              <button
+                type="button"
+                data-testid="tab-view-mode-page"
+                onClick={() => setViewLayoutMode('page')}
+                className={`px-2 py-0.5 rounded-xs font-bold cursor-pointer whitespace-nowrap ${
+                  viewLayoutMode === 'page'
+                    ? 'bg-amber-500 text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                📄 Page ({totalPages}p)
+              </button>
+            </div>
+          )}
 
           <button
             type="button"

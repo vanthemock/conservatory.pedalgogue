@@ -35,6 +35,7 @@ import { convertTabStepsToEngravedBeats } from '../../utils/notationEngravingEng
 import { Star, Check, X, RotateCcw } from 'lucide-react';
 import { validateSameFretVoiceLeadingPivot } from '../../utils/ProceduralQuizEngine';
 import { showStudioToast } from '../../utils/studioToast';
+import { useStudioActionRegistry } from '../../contexts/StudioContexts';
 import { useViewportClampedPopover } from '../../utils/popoverPosition';
 import {
   TrainerGripDifficultyLevel,
@@ -1673,6 +1674,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   quizInteractionRef,
   onRequestFretboardCollapsed
 }) => {
+  const actionRegistry = useStudioActionRegistry();
   // Default landing track: 'levels' (🎸 Applied Steel) with Slim Neck & Pedal Bay expanded
   const [mode, setMode] = React.useState<
     'levels' | 'ear_classic' | 'ear_easy' | 'arcade_blitz' | 'custom' | 'ear_academy'
@@ -2054,7 +2056,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     setSessionActive(true);
     showStudioToast('🎯 Blind Quiz Active — Note names & pull functions masked', {
       icon: '🎯',
-      durationMs: 2800
+      duration: 2800
     });
   };
 
@@ -2267,16 +2269,15 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   const currentQ = questions[currentIdx];
 
   React.useEffect(() => {
-    if (typeof window === 'undefined') return;
-    (window as any).pgTrainerState = {
+    actionRegistry.current.trainerState = {
       sessionActive: Boolean(sessionActive || earDrillActive),
       isQuestionGraded: Boolean(sessionActive ? answeredCurrent : false),
       currentQuestion: currentQ || null,
       difficultyTier: gripDifficulty
     };
-    (window as any).pgTrainerActions = {
+    actionRegistry.current.trainer = {
       startQuick10: (moduleId: string = 'grip-chord-id') => {
-        (window as any).pgTrainerActions.startModuleQuiz(moduleId, 'standard', 10);
+        actionRegistry.current.trainer?.startModuleQuiz(moduleId, 'standard', 10);
       },
       startModuleQuiz: (moduleId: string, format: 'standard' | 'blitz', countOrSec: number) => {
         setMode('levels');
@@ -2364,7 +2365,15 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         }
       }
     };
-  }, [sessionActive, earDrillActive, answeredCurrent, currentQ, gripDifficulty, currentIdx, questions.length]);
+  }, [actionRegistry, sessionActive, earDrillActive, answeredCurrent, currentQ, gripDifficulty, currentIdx, questions.length]);
+
+  React.useEffect(
+    () => () => {
+      actionRegistry.current.trainerState = undefined;
+      actionRegistry.current.trainer = undefined;
+    },
+    [actionRegistry]
+  );
 
   const evaluatePedalBaySelection = React.useCallback(
     (engagedMap: Record<string, boolean>, q: QuizQuestion) => {

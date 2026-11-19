@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  PWA_CORE_ASSET_URLS,
-  PWA_OFFLINE_CACHE_NAME,
   detectPlatformInstallGuide,
   evaluateOfflineShellCacheUrls,
-  extractSameOriginBundleAssetsFromHtml,
   PlatformInstallGuide,
 } from '../utils/pwaHelpers';
 import { showStudioToast } from '../utils/studioToast';
@@ -74,76 +71,22 @@ export function usePWAInstall() {
       if (typeof window === 'undefined' || !('caches' in window)) return 0;
       setIsWarmingCache(true);
       try {
-        const sameOriginUrls = new Set<string>(PWA_CORE_ASSET_URLS);
-        const externalFontUrls = new Set<string>();
-
-        // 1. Collect loaded scripts, stylesheets, and icons from the live DOM,
-        //    strictly separating same-origin assets from external Google Fonts CDNs.
-        document
-          .querySelectorAll<HTMLScriptElement | HTMLLinkElement>(
-            'script[src], link[rel="stylesheet"][href], link[rel="icon"][href], link[rel="apple-touch-icon"][href]'
-          )
-          .forEach(el => {
-            const rawUrl = (el as HTMLScriptElement).src || (el as HTMLLinkElement).href;
-            if (!rawUrl) return;
-            try {
-              const parsed = new URL(rawUrl, window.location.origin);
-              if (parsed.origin === window.location.origin) {
-                sameOriginUrls.add(parsed.pathname + parsed.search);
-              } else if (
-                parsed.hostname.includes('fonts.googleapis.com') ||
-                parsed.hostname.includes('fonts.gstatic.com')
-              ) {
-                externalFontUrls.add(parsed.href);
-              }
-            } catch {}
-          });
-
-        // 2. Fetch /index.html and discover any built /assets/* JS & CSS bundles
-        try {
-          const indexRes = await fetch('/index.html', { cache: 'no-cache' });
-          if (indexRes.ok) {
-            const htmlText = await indexRes.text();
-            for (const bundlePath of extractSameOriginBundleAssetsFromHtml(htmlText)) {
-              sameOriginUrls.add(bundlePath);
-            }
-          }
-        } catch {}
-
-        const cache = await window.caches.open(PWA_OFFLINE_CACHE_NAME);
-        let storedCount = 0;
-
-        // 3. Cache same-origin app shell & bundles first so a CDN hiccup can NEVER abort core caching
-        await Promise.all(
-          Array.from(sameOriginUrls).map(async urlPath => {
-            try {
-              const res = await fetch(urlPath, { cache: 'no-cache' });
-              if (res.ok && res.type !== 'opaque') {
-                await cache.put(urlPath, res.clone());
-                storedCount += 1;
-              }
-            } catch {}
-          })
-        );
-
-        // 4. Independently cache Google Fonts using explicit CORS mode (never storing opaque status 0 responses!)
-        for (const fontUrl of externalFontUrls) {
+        if ('serviceWorker' in navigator) {
           try {
-            const res = await fetch(fontUrl, { mode: 'cors', credentials: 'omit' });
-            if (res.ok && res.type !== 'opaque') {
-              await cache.put(fontUrl, res.clone());
-              storedCount += 1;
+            const reg = await navigator.serviceWorker.getRegistration();
+            if (reg) {
+              setIsServiceWorkerReady(true);
+              await reg.update().catch(() => {});
             }
-          } catch {
-            // Ignore font CDN errors offline or under strict firewall; system fonts act as fallback
-          }
+          } catch {}
         }
 
-        const totalCount = (await inspectCacheStorageCount()) || storedCount;
-        setIsServiceWorkerReady(true);
+        const totalCount = await inspectCacheStorageCount();
         if (!silent) {
           showStudioToast(
-            `✓ Offline Ready (${totalCount} verified studio assets, copedents & synth engine stored locally)`
+            totalCount > 0
+              ? `✓ Offline Ready (${totalCount} Workbox-cached studio resources verified locally)`
+              : '✓ Workbox offline check complete (production builds precache automatically)'
           );
         }
         return totalCount;
@@ -192,8 +135,6 @@ export function usePWAInstall() {
         .then(reg => {
           if (reg) {
             setIsServiceWorkerReady(true);
-          } else if (navigator.onLine) {
-            navigator.serviceWorker.register('/sw.js').catch(() => {});
           }
         })
         .catch(() => {});
@@ -206,18 +147,13 @@ export function usePWAInstall() {
         .catch(() => {});
     }
 
-    // Verify existing cache on mount; if online and shell isn't cached yet, warm same-origin shell silently
-    inspectCacheStorageCount().then(count => {
-      if (navigator.onLine && count === 0) {
-        warmOfflineCache(true).catch(() => {});
-      }
-    });
+    inspectCacheStorageCount();
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
-  }, [inspectCacheStorageCount, warmOfflineCache]);
+  }, [inspectCacheStorageCount]);
 
   const install = useCallback(async () => {
     if (!deferredPrompt) return false;

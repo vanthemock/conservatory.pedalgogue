@@ -7,6 +7,7 @@ import { VerticalGripSlice } from '../VerticalGripSlice';
 import { ModularSection, useModuleLayout } from '../ModularSection';
 import { analyzeGripChordCandidates } from '../../utils/workspaceUxEngine';
 import { showStudioToast } from '../../utils/studioToast';
+import { useStudioTier, useStudioActionRegistry } from '../../contexts/StudioContexts';
 
 interface GripLabViewProps {
   psg: PedalSteelGuitar;
@@ -40,6 +41,8 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
   onStampGripToChart
 }) => {
   const [gripKeyCenter, setGripKeyCenter] = React.useState<string>('G');
+  const studioTier = useStudioTier();
+  const actionRegistry = useStudioActionRegistry();
   const [bassContextRoot, setBassContextRoot] = React.useState<string | null>(null);
   const [rhythmChordType, setRhythmChordType] = React.useState<string>('M');
   const [playBassRootWithGrip, setPlayBassRootWithGrip] = React.useState<boolean>(true);
@@ -218,7 +221,6 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
 
   // Nudge fret -1f / +1f smoothly across the 12th-fret boundary (0..24) while preserving actuated pedals/levers
   const handleSlideGrip = (delta: number) => {
-    const preservedActuated = { ...psg.actuated };
     const nextFret = Math.max(0, Math.min(24, highlightedFret + delta));
     if (sKeys.length > 0) {
       const nextMap: Record<number, number> = {};
@@ -227,7 +229,6 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
       });
       onSelectStrings(nextMap);
     }
-    psg.applyActuatedState(preservedActuated);
     onFretChange(nextFret);
   };
 
@@ -427,14 +428,20 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
   };
 
   React.useEffect(() => {
-    if (typeof window === 'undefined') return;
-    (window as any).pgGripLabActions = {
+    actionRegistry.current.gripLab = {
       slideGrip: (delta: number) => handleSlideGrip(delta),
       queueCurrentGrip: () => handleQueueCurrentGrip(),
       clearGrip: () => onSelectStrings({}),
+      clearSelectedStrings: () => onSelectStrings({}),
       setImpliedBassRoot: (root: string | null) => {
         setBassContextRoot(root);
         if (root) setShowBassPopover(true);
+      },
+      setImpliedBassNote: (root: string) => {
+        setBassContextRoot(root);
+      },
+      disableImpliedBass: () => {
+        setBassContextRoot(null);
       },
       setBassToLowestSelected: () => {
         if (activeEntries.length === 0) return;
@@ -456,6 +463,22 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
           auditionGripWithOptionalBass(activeGripCandidate);
         }
       },
+      strumActiveGrip: () => {
+        if (activeGripCandidate) {
+          auditionGripWithOptionalBass(activeGripCandidate);
+        }
+      },
+      arpeggiateActiveGrip: () => {
+        if (!activeGripCandidate) return;
+        soundEngine.init();
+        const notesAtFret = activeGripCandidate.notesData || psg.getNotesAt(activeGripCandidate.fret);
+        const notes = activeGripCandidate.strings
+          .map(sIdx => notesAtFret[sIdx]?.note)
+          .filter((n): n is Note => Boolean(n));
+        notes.forEach((n, idx) => {
+          soundEngine.playNote(n, { delay: idx * 0.14, duration: 0.65 });
+        });
+      },
       getState: () => ({
         lensName: effectiveLens?.name || 'No notes selected',
         bassContextRoot,
@@ -463,7 +486,14 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
         selectedCount: activeEntries.length
       })
     };
-  }, [activeEntries, activeGripCandidate, bassContextRoot, effectiveLens]);
+  }, [actionRegistry, activeEntries, activeGripCandidate, bassContextRoot, effectiveLens, psg]);
+
+  React.useEffect(
+    () => () => {
+      actionRegistry.current.gripLab = undefined;
+    },
+    [actionRegistry]
+  );
 
   return (
     <div className="space-y-3">
@@ -552,7 +582,8 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               🎸 Implied Bass: {bassContextRoot || 'None'} {showBassPopover ? '▴' : '▾'}
             </button>
 
-            <span id="gripQueueDrawerWrapper" data-pg-keep-pro="1" className="pg-pro-only inline-flex items-center gap-2">
+            {studioTier === 'pro' && (
+              <span id="gripQueueDrawerWrapper" data-pg-keep-pro="1" className="pg-pro-only inline-flex items-center gap-2">
               <button
                 type="button"
                 data-testid="grip-lab-queue-grip-btn"
@@ -575,7 +606,8 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               >
                 📋 Grip Queue ({queuedGrips.length}) {showQueueDrawer ? '▴' : '▾'}
               </button>
-            </span>
+              </span>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -799,7 +831,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
         )}
 
         {/* Saved / Queued Grips Tray with 10-Line Sparkline & Drag-and-Drop Reordering */}
-        {queuedGrips.length > 0 && showQueueDrawer && (
+        {studioTier === 'pro' && queuedGrips.length > 0 && showQueueDrawer && (
           <div
             data-testid="grip-lab-saved-queue"
             data-pg-keep-pro="1"

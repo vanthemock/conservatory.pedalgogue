@@ -38,6 +38,7 @@ import {
   getStoredStudioTier
 } from '../utils/debloatTierEngine';
 import { useViewportClampedPopover } from '../utils/popoverPosition';
+import { useStudioActionRegistry } from '../contexts/StudioContexts';
 
 const QUICK_CHORD_PILLS: { id: string; label: string }[] = [
   { id: 'M', label: 'Maj' },
@@ -193,6 +194,55 @@ const PALETTE_OPTIONS: { id: ThemePalette; label: string; dotClass: string; tip:
   { id: 'studio', label: 'Studio', dotClass: 'bg-slate-300', tip: 'Nashville Studio Brushed Aluminum & Slate' }
 ];
 
+const HeaderSynthTriggerButton: React.FC<{
+  audioEnabled: boolean;
+  isSynthPopoverOpen: boolean;
+  externalPulse?: boolean;
+  onToggle: () => void;
+}> = ({ audioEnabled, isSynthPopoverOpen, externalPulse = false, onToggle }) => {
+  const [localPulse, setLocalPulse] = React.useState(false);
+  const pulseTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    const unsub = soundEngine.subscribeAudioPulse((durationMs: number) => {
+      setLocalPulse(true);
+      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
+      pulseTimerRef.current = setTimeout(() => {
+        setLocalPulse(false);
+      }, durationMs);
+    });
+    return () => {
+      unsub();
+      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
+    };
+  }, []);
+
+  const isPulsing = localPulse || externalPulse;
+
+  return (
+    <button
+      type="button"
+      id="btnHeaderSynth"
+      onClick={onToggle}
+      data-testid="header-synth-toggle-btn"
+      data-tip-key="sound-settings-btn"
+      data-audio-playing={isPulsing ? 'true' : 'false'}
+      aria-expanded={isSynthPopoverOpen}
+      aria-label={audioEnabled ? 'Studio Sound & Synth Settings' : 'Studio Sound Muted'}
+      className={`inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1 min-h-[36px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+        !audioEnabled
+          ? 'bg-slate-900 text-slate-500 border-slate-800'
+          : isPulsing
+          ? 'bg-emerald-500/30 text-emerald-200 border-emerald-400 ring-2 ring-emerald-400/50 shadow-[0_0_12px_rgba(16,185,129,0.35)]'
+          : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25'
+      }`}
+    >
+      {audioEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+      <span className="hidden md:inline">Sound</span>
+    </button>
+  );
+};
+
 export const Header: React.FC<HeaderProps> = ({
   currentNeck,
   onNeckChange,
@@ -247,6 +297,7 @@ export const Header: React.FC<HeaderProps> = ({
   tooltipsEnabled = true,
   onToggleTooltips
 }) => {
+  const actionRegistry = useStudioActionRegistry();
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
   const [isSynthPopoverOpen, setIsSynthPopoverOpen] = React.useState(false);
   const [isChangelogOpen, setIsChangelogOpen] = React.useState(false);
@@ -278,7 +329,7 @@ export const Header: React.FC<HeaderProps> = ({
   }, []);
 
   React.useEffect(() => {
-    (window as any).openChangelogModal = () => setIsChangelogOpen(true);
+    actionRegistry.current.openChangelogModal = () => setIsChangelogOpen(true);
     initPedalgogueVersionBadge(
       (msg, opts) => {
         showStudioToast(msg, {
@@ -290,7 +341,10 @@ export const Header: React.FC<HeaderProps> = ({
       },
       () => setIsChangelogOpen(true)
     );
-  }, []);
+    return () => {
+      actionRegistry.current.openChangelogModal = undefined;
+    };
+  }, [actionRegistry]);
 
   React.useEffect(() => {
     if (!isSettingsOpen && !isQuickHarmonyOpen && !isSynthPopoverOpen) return;
@@ -343,16 +397,6 @@ export const Header: React.FC<HeaderProps> = ({
                   PEDAL<span className="text-amber-400">GOGUE</span>
                 </h1>
               </div>
-              <button
-                type="button"
-                id="pgVersionBadge"
-                data-testid="header-version-pill"
-                onClick={() => setIsChangelogOpen(true)}
-                title={`What's New in Pedalgogue v${PG_VERSION_MANIFEST.version} — ${PG_VERSION_MANIFEST.releaseTitle}`}
-                className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-[10px] font-mono font-extrabold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                v{PG_VERSION_MANIFEST.version}
-              </button>
             </div>
 
             {/* Neck Selector: C6 / E9 / U12 / Lap (Lap is Pro Studio only) */}
@@ -620,32 +664,18 @@ export const Header: React.FC<HeaderProps> = ({
 
             {/* Studio Sound / Synth Button (#btnHeaderSynth) */}
             <div className="relative" ref={synthPopoverRef}>
-              <button
-                type="button"
-                id="btnHeaderSynth"
-                onClick={() => {
+              <HeaderSynthTriggerButton
+                audioEnabled={audioEnabled}
+                isSynthPopoverOpen={isSynthPopoverOpen}
+                externalPulse={isAudioPlayingPulse}
+                onToggle={() => {
                   setIsSynthPopoverOpen(prev => {
                     const next = !prev;
                     if (next) setIsSettingsOpen(false);
                     return next;
                   });
                 }}
-                data-testid="header-synth-toggle-btn"
-                data-tip-key="sound-settings-btn"
-                data-audio-playing={isAudioPlayingPulse ? 'true' : 'false'}
-                aria-expanded={isSynthPopoverOpen}
-                aria-label={audioEnabled ? 'Studio Sound & Synth Settings' : 'Studio Sound Muted'}
-                className={`inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 py-1 min-h-[36px] md:min-h-0 rounded-md border text-xs font-mono font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                  !audioEnabled
-                    ? 'bg-slate-900 text-slate-500 border-slate-800'
-                    : isAudioPlayingPulse
-                    ? 'bg-emerald-500/30 text-emerald-200 border-emerald-400 ring-2 ring-emerald-400/50 shadow-[0_0_12px_rgba(16,185,129,0.35)]'
-                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25'
-                }`}
-              >
-                {audioEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                <span className="hidden md:inline">Sound</span>
-              </button>
+              />
 
               {isSynthPopoverOpen && (
                 <div

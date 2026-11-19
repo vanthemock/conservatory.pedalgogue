@@ -22,6 +22,7 @@ interface MidiConverterDrawerProps {
   includeSlants: boolean;
   maxSlantSpan: number;
   onApplyCandidate: (candidate: GripCandidate, target: MidiRoutingTarget) => void;
+  onMidiDeviceStatusChange?: (connected: boolean) => void;
 }
 
 const SEMITONE_ROLE_MAP: Record<number, string> = {
@@ -48,7 +49,8 @@ export const MidiConverterDrawer: React.FC<MidiConverterDrawerProps> = ({
   mutedStrings,
   includeSlants,
   maxSlantSpan,
-  onApplyCandidate
+  onApplyCandidate,
+  onMidiDeviceStatusChange
 }) => {
   const [deviceList, setDeviceList] = React.useState<{ id: string; name: string }[]>([]);
   const [selectedDevice, setSelectedDevice] = React.useState<string>('all');
@@ -148,6 +150,7 @@ export const MidiConverterDrawer: React.FC<MidiConverterDrawerProps> = ({
         }
         const inputs = Array.from(access.inputs.values());
         setDeviceList(inputs.map(i => ({ id: i.id, name: i.name || `MIDI Input ${i.id}` })));
+        onMidiDeviceStatusChange?.(inputs.length > 0);
         if (inputs.length > 0) {
           setStatusText(`Connected: ${inputs.map(i => i.name).join(', ')}`);
         } else {
@@ -157,6 +160,7 @@ export const MidiConverterDrawer: React.FC<MidiConverterDrawerProps> = ({
         access.onstatechange = () => {
           const updatedInputs = Array.from(access.inputs.values());
           setDeviceList(updatedInputs.map(i => ({ id: i.id, name: i.name || `MIDI Input ${i.id}` })));
+          onMidiDeviceStatusChange?.(updatedInputs.length > 0);
           if (updatedInputs.length > 0) {
             setStatusText(`Connected: ${updatedInputs.map(i => i.name).join(', ')}`);
           } else {

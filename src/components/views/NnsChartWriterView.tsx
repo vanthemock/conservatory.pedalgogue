@@ -73,6 +73,7 @@ import {
 } from '../../utils/chartStudioEngine';
 import { convertTabStepsToEngravedBeats } from '../../utils/notationEngravingEngine';
 import { soundEngine } from '../../services/soundEngine';
+import { useStudioActionRegistry } from '../../contexts/StudioContexts';
 import { VerticalGripSlice } from '../VerticalGripSlice';
 import {
   EngravedRhythmSvg,
@@ -94,7 +95,7 @@ export interface ChartFretboardExternalCommands {
   selectMeasureIdx: (idx: number) => void;
   togglePlay: () => void;
   toggleVoiceAtCell: (stringIdx: number, fret: number) => void;
-  applyPedalChange: () => void;
+  applyPedalChange: (overridePsg?: PedalSteelGuitar) => void;
   slideToFret: (targetFret: number) => void;
 }
 
@@ -306,6 +307,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
   externalCommandRef,
   onSyncChartFretboardState
 }) => {
+  const actionRegistry = useStudioActionRegistry();
   const [doc, setDoc] = React.useState<NnsChartDocument>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY_NNS);
@@ -1874,20 +1876,21 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
           })
         );
       },
-      applyPedalChange: () => {
+      applyPedalChange: (overridePsg?: PedalSteelGuitar) => {
+        const activePsg = overridePsg || psg;
         applyFrozenChartVoicingMutation((currentGrip, currentSlot, prevSlot, nextSlot) => {
           const rawGrip = applyPedalChangeToProgressionGrip({
             currentGrip,
             slot: currentSlot,
-            psg,
+            psg: activePsg,
             keyRoot: doc.keyRoot,
             prevSlot,
             nextSlot
           });
           return syncSlotChordFromAlteredGrip({
             grip: rawGrip,
-            currentSlot,
-            psg,
+            slot: currentSlot,
+            psg: activePsg,
             keyRoot: doc.keyRoot,
             prevSlot,
             nextSlot
@@ -1907,7 +1910,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
           });
           return syncSlotChordFromAlteredGrip({
             grip: rawGrip,
-            currentSlot,
+            slot: currentSlot,
             psg,
             keyRoot: doc.keyRoot,
             prevSlot,
@@ -2012,7 +2015,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
       };
     };
 
-    (window as any).pgChartWriterActions = {
+    actionRegistry.current.chartWriter = {
       getBarPayload: (barNumber: number) => {
         const entry = resolveBarEntry(barNumber);
         if (!entry) return null;
@@ -2326,6 +2329,13 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
       }
     };
   });
+
+  React.useEffect(
+    () => () => {
+      actionRegistry.current.chartWriter = undefined;
+    },
+    [actionRegistry]
+  );
 
   // Stamp current Tab Writer steps directly onto the selected Measure Frame
   const handleStampTabToMeasureFrame = () => {
@@ -3577,7 +3587,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             </span>
           </div>
           <div className="flex items-center gap-1.5 overflow-x-auto studio-scroll pb-1">
-            {computeVoiceLeadingRuler(doc).map((step, idx) => {
+            {computeVoiceLeadingRuler(doc, doc.keyRoot, { neck: currentNeck, psg }).map((step, idx) => {
               const isStepSel = step.chordId === selectedChordId;
               return (
                 <button

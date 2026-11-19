@@ -169,14 +169,19 @@ interface ActiveSynthVoice {
   startedAt: number;
   stopTime: number;
   stringIdx: number | null;
-  oscMain: OscillatorNode;
-  oscBody: OscillatorNode;
-  vibratoOsc: OscillatorNode;
+  oscs: OscillatorNode[];
   ampEnv: GainNode;
   cleanup: () => void;
 }
 
-export class SoundEngine {
+export interface LiveNoteEvent {
+  noteName: string;
+  freq: number;
+  stringIdx?: number | null;
+  fret?: number | null;
+}
+
+class SoundEngine {
   public static readonly MAX_POLYPHONY = 24;
 
   private ctx: AudioContext | null = null;
@@ -195,7 +200,7 @@ export class SoundEngine {
   private droneOscs: OscillatorNode[] = [];
   private droneGain: GainNode | null = null;
   private droneKeyCenter: string | null = null;
-  private accompanimentTimer: ReturnType<typeof setInterval> | null = null;
+  private accompanimentScheduler: PgTransportScheduler | null = null;
   private accompanimentActive = false;
 
   // Monophonic Microphone YIN Pitch Stream State
@@ -226,7 +231,27 @@ export class SoundEngine {
   public timbreProfile: TimbreProfileId = 'pedal_steel';
   public autoRotateTimbre: AutoRotateTimbreMode = 'off';
   public sustainMode: SustainMode = 'natural';
-  public onLiveNoteCallback: ((info: { noteName: string; freq: number; stringIdx?: number | null; fret?: number | null }) => void) | null = null;
+  public onLiveNoteCallback: ((info: LiveNoteEvent) => void) | null = null;
+  private liveNoteListeners = new Set<(info: LiveNoteEvent) => void>();
+  private audioPulseListeners = new Set<(durationMs: number) => void>();
+
+  public subscribeLiveNote(listener: (info: LiveNoteEvent) => void): () => void {
+    this.liveNoteListeners.add(listener);
+    return () => {
+      this.liveNoteListeners.delete(listener);
+    };
+  }
+
+  public subscribeAudioPulse(listener: (durationMs: number) => void): () => void {
+    this.audioPulseListeners.add(listener);
+    return () => {
+      this.audioPulseListeners.delete(listener);
+    };
+  }
+
+  public emitAudioPulse(durationMs: number = 650): void {
+    this.audioPulseListeners.forEach(listener => listener(durationMs));
+  }
 
   public rotateTimbreIfNeeded(questionCount: number, isDrillStart = false): TimbreProfileId {
     if (this.autoRotateTimbre === 'off') return this.timbreProfile;
@@ -309,6 +334,27 @@ export class SoundEngine {
     this.scheduledTimers = [];
   }
 
+  private registerVoice(
+    startedAt: number,
+    stopTime: number,
+    stringIdx: number | null,
+    oscs: OscillatorNode[],
+    ampEnv: GainNode,
+    cleanup: () => void
+  ): number {
+    const id = this.nextVoiceId++;
+    this.activeVoices.push({
+      id,
+      startedAt,
+      stopTime,
+      stringIdx,
+      oscs,
+      ampEnv,
+      cleanup
+    });
+    return id;
+  }
+
   private pruneExpiredVoices(): void {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -329,9 +375,11 @@ export class SoundEngine {
       try {
         voice.ampEnv.gain.cancelScheduledValues(now);
         voice.ampEnv.gain.setValueAtTime(0.0001, now);
-        voice.oscMain.stop(voice.startedAt);
-        voice.oscBody.stop(voice.startedAt);
-        voice.vibratoOsc.stop(voice.startedAt);
+        for (const osc of voice.oscs) {
+          try {
+            osc.stop(voice.startedAt);
+          } catch (e) {}
+        }
       } catch (e) {}
       voice.cleanup();
       return;
@@ -340,9 +388,11 @@ export class SoundEngine {
       voice.ampEnv.gain.cancelScheduledValues(now);
       voice.ampEnv.gain.setValueAtTime(Math.max(0.0001, voice.ampEnv.gain.value || 0.02), now);
       voice.ampEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
-      voice.oscMain.stop(now + 0.018);
-      voice.oscBody.stop(now + 0.018);
-      voice.vibratoOsc.stop(now + 0.018);
+      for (const osc of voice.oscs) {
+        try {
+          osc.stop(now + 0.018);
+        } catch (e) {}
+      }
     } catch (e) {
       voice.cleanup();
     }
@@ -353,6 +403,7 @@ export class SoundEngine {
    */
   public stopAllVoices(): void {
     this.stopSequenceScheduler();
+    this.stopAccompanimentLoop();
     this.clearScheduledTimeouts();
     const copy = [...this.activeVoices];
     this.activeVoices = [];
@@ -525,7 +576,7 @@ export class SoundEngine {
     const targetFreq = Math.max(30, Math.min(8000, this.resolveNoteFrequency(noteObj, totalCents)));
     const hasPullSlide = startNote && startNote.num !== noteObj.num;
     const startFreq =
-      (this.bendGlissando || activeTimbreId === 'pedal_steel') && this.bendGlissando && hasPullSlide
+      this.bendGlissando && hasPullSlide
         ? Math.max(30, Math.min(8000, this.resolveNoteFrequency(startNote, totalCents)))
         : targetFreq;
 
@@ -690,7 +741,7 @@ export class SoundEngine {
     }
 
     const stopTime = now + noteDuration + 0.03;
-    const voiceId = this.nextVoiceId++;
+    let voiceId = 0;
     let cleanedUp = false;
 
     const cleanup = () => {
@@ -722,17 +773,14 @@ export class SoundEngine {
 
     oscMain.onended = cleanup;
 
-    this.activeVoices.push({
-      id: voiceId,
-      startedAt: now,
+    voiceId = this.registerVoice(
+      now,
       stopTime,
       stringIdx,
-      oscMain,
-      oscBody,
-      vibratoOsc,
+      [oscMain, oscBody, vibratoOsc, ...extraOscs],
       ampEnv,
       cleanup
-    });
+    );
 
     oscMain.start(now);
     oscBody.start(now);
@@ -748,13 +796,16 @@ export class SoundEngine {
     oscBody.stop(stopTime);
     vibratoOsc.stop(stopTime);
 
-    if (delay === 0 && this.onLiveNoteCallback) {
-      this.onLiveNoteCallback({
+    if (delay === 0) {
+      const payload: LiveNoteEvent = {
         noteName: this.resolveNoteNameWithOctave(noteObj),
         freq: targetFreq,
         stringIdx,
         fret
-      });
+      };
+      this.onLiveNoteCallback?.(payload);
+      this.liveNoteListeners.forEach(listener => listener(payload));
+      this.emitAudioPulse(650);
     }
   }
 
@@ -948,10 +999,14 @@ export class SoundEngine {
   /**
    * Voice 1 (Harmonic Pad): Warm triangle/sine Rhodes-style polyphonic chord voicing with low-pass filtering.
    */
-  public playRhodesPadVoicing(midiNotes: number[], durationSec: number) {
+  public playRhodesPadVoicing(midiNotes: number[], durationSec: number, audioTime?: number) {
     if (!this.audioEnabled || !this.ctx || midiNotes.length === 0) return;
-    const now = this.ctx.currentTime + 0.005;
+    const now =
+      typeof audioTime === 'number'
+        ? Math.max(this.ctx.currentTime + 0.002, audioTime)
+        : this.ctx.currentTime + 0.005;
     const safeDur = Math.max(0.25, Math.min(4.0, durationSec));
+    const stopTime = now + safeDur + 0.02;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -972,6 +1027,7 @@ export class SoundEngine {
       env.connect(this.ctx.destination);
     }
 
+    const oscs: OscillatorNode[] = [];
     midiNotes.slice(0, 5).forEach(midi => {
       if (!this.ctx) return;
       const osc = this.ctx.createOscillator();
@@ -979,18 +1035,45 @@ export class SoundEngine {
       osc.frequency.setValueAtTime(new Note(midi).getFrequency(), now);
       osc.connect(filter);
       osc.start(now);
-      osc.stop(now + safeDur + 0.02);
+      osc.stop(stopTime);
+      oscs.push(osc);
     });
+
+    if (oscs.length > 0) {
+      let voiceId = 0;
+      let cleanedUp = false;
+      const cleanup = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        this.activeVoices = this.activeVoices.filter(v => v.id !== voiceId);
+        try {
+          env.disconnect();
+          filter.disconnect();
+          oscs.forEach(o => {
+            try {
+              o.disconnect();
+            } catch (e) {}
+          });
+        } catch (e) {}
+      };
+      oscs[0].onended = cleanup;
+      voiceId = this.registerVoice(now, stopTime, null, oscs, env, cleanup);
+    }
   }
 
   /**
    * Voice 2 (Bass Ground): Plucked low-register fundamental playing roots, 5ths, or walking bass lines.
    */
-  public playWalkingBassNote(midiNote: number, durationSec: number) {
+  public playWalkingBassNote(midiNote: number | NoteLike, durationSec: number, audioTime?: number) {
     if (!this.audioEnabled || !this.ctx) return;
-    const now = this.ctx.currentTime + 0.004;
+    const rawMidi = typeof midiNote === 'number' ? midiNote : midiNote?.num ?? 48;
+    const now =
+      typeof audioTime === 'number'
+        ? Math.max(this.ctx.currentTime + 0.002, audioTime)
+        : this.ctx.currentTime + 0.004;
     const safeDur = Math.max(0.18, Math.min(1.5, durationSec));
-    const freq = new Note(Math.max(28, Math.min(60, midiNote))).getFrequency();
+    const stopTime = now + safeDur + 0.02;
+    const freq = new Note(Math.max(28, Math.min(60, rawMidi))).getFrequency();
 
     const osc = this.ctx.createOscillator();
     osc.type = 'sine';
@@ -1019,19 +1102,39 @@ export class SoundEngine {
       env.connect(this.ctx.destination);
     }
 
+    let voiceId = 0;
+    let cleanedUp = false;
+    const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      this.activeVoices = this.activeVoices.filter(v => v.id !== voiceId);
+      try {
+        env.disconnect();
+        filter.disconnect();
+        osc.disconnect();
+        subHarm.disconnect();
+      } catch (e) {}
+    };
+    osc.onended = cleanup;
+    voiceId = this.registerVoice(now, stopTime, null, [osc, subHarm], env, cleanup);
+
     osc.start(now);
     subHarm.start(now);
-    osc.stop(now + safeDur + 0.02);
-    subHarm.stop(now + safeDur + 0.02);
+    osc.stop(stopTime);
+    subHarm.stop(stopTime);
   }
 
   /**
    * Voice 3 (Rhythmic Pulse): Filtered woodblock/hi-hat click providing metrical stress
    * (beats 2 & 4 for Swing, or 1, 2, 3, 4 with drop-out bar support).
    */
-  public playRhythmicPulseClick(accent: boolean) {
+  public playRhythmicPulseClick(accent: boolean, audioTime?: number) {
     if (!this.audioEnabled || !this.ctx) return;
-    const now = this.ctx.currentTime;
+    const now =
+      typeof audioTime === 'number'
+        ? Math.max(this.ctx.currentTime + 0.001, audioTime)
+        : this.ctx.currentTime;
+    const stopTime = now + 0.036;
     const osc = this.ctx.createOscillator();
     const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
@@ -1050,8 +1153,23 @@ export class SoundEngine {
     filter.connect(gain);
     gain.connect(this.ctx.destination);
 
+    let voiceId = 0;
+    let cleanedUp = false;
+    const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      this.activeVoices = this.activeVoices.filter(v => v.id !== voiceId);
+      try {
+        gain.disconnect();
+        filter.disconnect();
+        osc.disconnect();
+      } catch (e) {}
+    };
+    osc.onended = cleanup;
+    voiceId = this.registerVoice(now, stopTime, null, [osc], gain, cleanup);
+
     osc.start(now);
-    osc.stop(now + 0.036);
+    osc.stop(stopTime);
   }
 
   public isAccompanimentLooping(): boolean {
@@ -1059,7 +1177,8 @@ export class SoundEngine {
   }
 
   /**
-   * Starts the 3-Voice Procedural Accompaniment Loop (Pad + Bass + Rhythmic Pulse).
+   * Starts the 3-Voice Procedural Accompaniment Loop (Pad + Bass + Rhythmic Pulse)
+   * using the unified WebAudio lookahead PgTransportScheduler.
    */
   public startAccompanimentLoop(
     spec: AccompanimentSpec,
@@ -1072,74 +1191,102 @@ export class SoundEngine {
     this.stopAccompanimentLoop();
     if (!this.ctx || !spec.chords || spec.chords.length === 0) return;
 
+    const beats: Array<{
+      chordIndex: number;
+      beatInChord: number;
+      durationBeats: number;
+      voicingMidi: number[];
+      bassLineMidi: number[];
+      romanNns: string;
+      concertSymbol: string;
+    }> = [];
+
+    spec.chords.forEach((ch, chordIndex) => {
+      const durationBeats = Math.max(1, ch.durationBeats || 4);
+      for (let b = 0; b < durationBeats; b++) {
+        beats.push({
+          chordIndex,
+          beatInChord: b,
+          durationBeats,
+          voicingMidi: ch.voicingMidi,
+          bassLineMidi: ch.bassLineMidi,
+          romanNns: ch.romanNns,
+          concertSymbol: ch.concertSymbol
+        });
+      }
+    });
+
+    if (beats.length === 0) return;
+
     this.accompanimentActive = true;
     const bpm = Math.max(45, Math.min(220, spec.tempoBpm || 108));
-    const beatMs = Math.round((60 / bpm) * 1000);
     const beatSec = 60 / bpm;
+    let scheduledBeatCount = 0;
+    let visualBeatCount = 0;
 
-    let chordIdx = 0;
-    let beatInChord = 0;
-    let barCount = 0;
+    this.accompanimentScheduler = new PgTransportScheduler({
+      getAudioCtx: () => this.ctx,
+      onScheduleAudioStep: (stepIdx, stepTime) => {
+        if (!this.accompanimentActive) return;
+        const beat = beats[stepIdx % beats.length];
+        const barIdx = Math.floor(scheduledBeatCount / 4);
+        scheduledBeatCount += 1;
+        const isDropOutBar = Boolean(options.dropOutEveryFourthBar && barIdx % 4 === 3);
 
-    const tick = () => {
-      if (!this.accompanimentActive) return;
-      const activeChord = spec.chords[chordIdx % spec.chords.length];
-      const durBeats = Math.max(1, activeChord.durationBeats || 4);
-      const isDropOutBar = Boolean(options.dropOutEveryFourthBar && barCount % 4 === 3);
-
-      if (beatInChord === 0 && !isDropOutBar) {
-        this.playRhodesPadVoicing(activeChord.voicingMidi, durBeats * beatSec * 0.92);
-      }
-
-      if (!isDropOutBar) {
-        const bassMidi =
-          activeChord.bassLineMidi[beatInChord % activeChord.bassLineMidi.length] || 48;
-        if (
-          spec.style === 'western_swing' ||
-          spec.style === 'bebop_2_5_1' ||
-          beatInChord % 2 === 0
-        ) {
-          this.playWalkingBassNote(bassMidi, beatSec * 0.85);
+        if (beat.beatInChord === 0 && !isDropOutBar) {
+          this.playRhodesPadVoicing(beat.voicingMidi, beat.durationBeats * beatSec * 0.92, stepTime);
         }
-      }
 
-      // Voice 3: Rhythmic Pulse (beats 2 & 4 in Swing/Bebop, or 1..4 in Shuffle/Ballad)
-      const isSwingBackbeat = spec.style === 'western_swing' || spec.style === 'bebop_2_5_1';
-      if (!isDropOutBar) {
-        if (isSwingBackbeat) {
-          if (beatInChord % 2 === 1) {
-            this.playRhythmicPulseClick(true);
+        if (!isDropOutBar) {
+          const bassMidi =
+            beat.bassLineMidi[beat.beatInChord % Math.max(1, beat.bassLineMidi.length)] || 48;
+          if (
+            spec.style === 'western_swing' ||
+            spec.style === 'bebop_2_5_1' ||
+            beat.beatInChord % 2 === 0
+          ) {
+            this.playWalkingBassNote(bassMidi, beatSec * 0.85, stepTime);
           }
-        } else {
-          this.playRhythmicPulseClick(beatInChord === 0);
         }
+
+        const isSwingBackbeat = spec.style === 'western_swing' || spec.style === 'bebop_2_5_1';
+        if (!isDropOutBar) {
+          if (isSwingBackbeat) {
+            if (beat.beatInChord % 2 === 1) {
+              this.playRhythmicPulseClick(true, stepTime);
+            }
+          } else {
+            this.playRhythmicPulseClick(beat.beatInChord === 0, stepTime);
+          }
+        }
+      },
+      onRenderPlayheadStep: stepIdx => {
+        if (!this.accompanimentActive) return;
+        const beat = beats[stepIdx % beats.length];
+        const barCount = Math.floor(visualBeatCount / 4);
+        visualBeatCount += 1;
+        options.onBeat?.({
+          chordIndex: beat.chordIndex,
+          beatInChord: beat.beatInChord,
+          barCount,
+          romanNns: beat.romanNns,
+          concertSymbol: beat.concertSymbol
+        });
       }
+    });
 
-      options.onBeat?.({
-        chordIndex: chordIdx % spec.chords.length,
-        beatInChord,
-        barCount,
-        romanNns: activeChord.romanNns,
-        concertSymbol: activeChord.concertSymbol
-      });
-
-      beatInChord++;
-      if (beatInChord >= durBeats) {
-        beatInChord = 0;
-        chordIdx = (chordIdx + 1) % spec.chords.length;
-        barCount++;
-      }
-    };
-
-    tick();
-    this.accompanimentTimer = setInterval(tick, beatMs);
+    this.accompanimentScheduler.start({
+      totalSteps: beats.length,
+      getStepDurationSec: () => beatSec,
+      loop: true
+    });
   }
 
   public stopAccompanimentLoop() {
     this.accompanimentActive = false;
-    if (this.accompanimentTimer) {
-      clearInterval(this.accompanimentTimer);
-      this.accompanimentTimer = null;
+    if (this.accompanimentScheduler) {
+      this.accompanimentScheduler.stop();
+      this.accompanimentScheduler = null;
     }
   }
 
@@ -1231,12 +1378,19 @@ export class SoundEngine {
    * Plays a crisp woodblock/rim metronome click with optional subdivision accent
    * (downbeat = 1180Hz, quarter beat = 880Hz, eighth/triplet subdivision = 640Hz softer).
    */
-  public playMetronomeSubdivisionClick(kind: 'downbeat' | 'beat' | 'subdivision' = 'beat') {
+  public playMetronomeSubdivisionClick(
+    kind: 'downbeat' | 'beat' | 'subdivision' = 'beat',
+    audioTime?: number
+  ) {
     if (!this.audioEnabled) return;
     this.init();
     if (!this.ctx) return;
 
-    const now = this.ctx.currentTime;
+    const now =
+      typeof audioTime === 'number'
+        ? Math.max(this.ctx.currentTime + 0.001, audioTime)
+        : this.ctx.currentTime;
+    const stopTime = now + 0.038;
     const osc = this.ctx.createOscillator();
     const env = this.ctx.createGain();
     osc.type = 'triangle';
@@ -1255,8 +1409,23 @@ export class SoundEngine {
     } else {
       env.connect(this.ctx.destination);
     }
+
+    let voiceId = 0;
+    let cleanedUp = false;
+    const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      this.activeVoices = this.activeVoices.filter(v => v.id !== voiceId);
+      try {
+        env.disconnect();
+        osc.disconnect();
+      } catch (e) {}
+    };
+    osc.onended = cleanup;
+    voiceId = this.registerVoice(now, stopTime, null, [osc], env, cleanup);
+
     osc.start(now);
-    osc.stop(now + 0.038);
+    osc.stop(stopTime);
   }
 
   /**
@@ -1450,10 +1619,19 @@ export const soundEngine = new SoundEngine();
 export function initIpadOsAudioSessionUnlock(getAudioContext: () => AudioContext | null) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   let isUnlocked = false;
+  const INPUT_EVENTS = ['pointerdown', 'touchstart', 'touchend', 'keydown', 'click'] as const;
 
   // Silent 10ms mono PCM WAV data URI to wake the iOS Media Playback channel
   const SILENT_WAV_URI =
     'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+  const detachInputListeners = () => {
+    if (isUnlocked) return;
+    isUnlocked = true;
+    INPUT_EVENTS.forEach(evt => {
+      window.removeEventListener(evt, unlockAudio, { capture: true });
+    });
+  };
 
   const unlockAudio = () => {
     try {
@@ -1465,7 +1643,14 @@ export function initIpadOsAudioSessionUnlock(getAudioContext: () => AudioContext
       // 2. Resume or rebuild WebAudio context
       const ctx = getAudioContext();
       if (ctx && (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted')) {
-        ctx.resume().catch(() => {});
+        ctx
+          .resume()
+          .then(() => {
+            if (ctx.state === 'running') {
+              detachInputListeners();
+            }
+          })
+          .catch(() => {});
       }
 
       if (!isUnlocked && ctx) {
@@ -1485,7 +1670,7 @@ export function initIpadOsAudioSessionUnlock(getAudioContext: () => AudioContext
         }).catch(() => {});
 
         if (ctx.state === 'running') {
-          isUnlocked = true;
+          detachInputListeners();
         }
       }
     } catch (_) {
@@ -1493,15 +1678,18 @@ export function initIpadOsAudioSessionUnlock(getAudioContext: () => AudioContext
     }
   };
 
-  ['pointerdown', 'touchstart', 'touchend', 'keydown', 'click'].forEach(evt => {
+  INPUT_EVENTS.forEach(evt => {
     window.addEventListener(evt, unlockAudio, { passive: true, capture: true });
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') unlockAudio();
+    if (document.visibilityState === 'visible') {
+      const ctx = getAudioContext();
+      if (ctx && (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted')) {
+        ctx.resume().catch(() => {});
+      }
+    }
   });
-  window.addEventListener('pageshow', unlockAudio);
-  window.addEventListener('focus', unlockAudio);
 }
 
 /**

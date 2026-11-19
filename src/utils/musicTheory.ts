@@ -937,8 +937,8 @@ export class PedalSteelGuitar {
     });
   }
 
-  pedalToggle(mech: string) {
-    if (!(mech in this.pedals)) return;
+  computeToggledActuatedState(mech: string): Record<string, boolean> {
+    if (!(mech in this.pedals)) return { ...this.actuated };
     const next = { ...this.actuated };
     if (!next[mech]) {
       (this.exclusivityRules[mech] || []).forEach(c => {
@@ -946,7 +946,18 @@ export class PedalSteelGuitar {
       });
     }
     next[mech] = !next[mech];
-    this.applyActuatedState(next);
+    return next;
+  }
+
+  withActuatedState(actuatedMap: Record<string, boolean>): PedalSteelGuitar {
+    const copy = new PedalSteelGuitar(this.copedentData, this.exclusivityRules);
+    copy.applyActuatedState(actuatedMap);
+    return copy;
+  }
+
+  pedalToggle(mech: string) {
+    if (!(mech in this.pedals)) return;
+    this.applyActuatedState(this.computeToggledActuatedState(mech));
   }
 
   getNoteAt(stringIdx: number, fret: number): NoteCellData {

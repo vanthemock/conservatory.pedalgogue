@@ -1,6 +1,0 @@
-{
-  "name": "Pedalgogue — C6, E9 & U12 Pedal Steel Suite",
-  "description": "Professional C6, E9, and U12 universal pedal steel guitar explorer, copedent studio, 10/12-string tab score composer, voice-leading sequencer, right-hand drills, and ear trainer.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

@@ -15,6 +15,7 @@ import {
   getKeySignatureSpec,
   staffLineOffsetToMidi
 } from '../utils/notationEngravingEngine';
+import { useIsLightTheme } from '../contexts/StudioContexts';
 
 /**
  * Converts Chart Writer Engraver events (`NnsMelodyNoteEvent[]`) into `EngravedRhythmEvent[]`
@@ -309,21 +310,7 @@ export const EngravedRhythmFigureSvg: React.FC<EngravedRhythmFigureSvgProps> = (
   onSelectEvent,
   onAddBeatClick
 }) => {
-  const [domThemeLight, setDomThemeLight] = React.useState<boolean>(() =>
-    typeof document !== 'undefined'
-      ? document.documentElement.classList.contains('theme-light')
-      : false
-  );
-
-  React.useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const sync = () =>
-      setDomThemeLight(document.documentElement.classList.contains('theme-light'));
-    sync();
-    const obs = new MutationObserver(sync);
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    return () => obs.disconnect();
-  }, []);
+  const domThemeLight = useIsLightTheme();
 
   if (!events || events.length === 0) return null;
 
@@ -637,21 +624,7 @@ export const EngravedTabStepRhythmSvg: React.FC<EngravedTabStepRhythmSvgProps> =
   beamInfo,
   isPaper = false
 }) => {
-  const [domThemeLight, setDomThemeLight] = React.useState<boolean>(() =>
-    typeof document !== 'undefined'
-      ? document.documentElement.classList.contains('theme-light')
-      : false
-  );
-
-  React.useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const sync = () =>
-      setDomThemeLight(document.documentElement.classList.contains('theme-light'));
-    sync();
-    const obs = new MutationObserver(sync);
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    return () => obs.disconnect();
-  }, []);
+  const domThemeLight = useIsLightTheme();
 
   const isLight = isPaper || domThemeLight;
   const noteStroke = isLight ? '#000000' : '#38bdf8';
@@ -1566,21 +1539,7 @@ export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetS
     offset: number;
   } | null>(null);
 
-  const [domThemeLight, setDomThemeLight] = React.useState<boolean>(() =>
-    typeof document !== 'undefined'
-      ? document.documentElement.classList.contains('theme-light')
-      : false
-  );
-
-  React.useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const sync = () =>
-      setDomThemeLight(document.documentElement.classList.contains('theme-light'));
-    sync();
-    const obs = new MutationObserver(sync);
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    return () => obs.disconnect();
-  }, []);
+  const domThemeLight = useIsLightTheme();
 
   if (tokens.length === 0 && !interactive) return null;
 

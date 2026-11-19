@@ -6,6 +6,7 @@ import {
 } from '../types/pedalSteel';
 import { Note, PedalSteelGuitar } from '../utils/musicTheory';
 import { soundEngine } from '../services/soundEngine';
+import { useStudioActionRegistry } from '../contexts/StudioContexts';
 import {
   CLASSIC_EAR_CHAPTERS,
   EASY_EAR_CHAPTERS,
@@ -77,6 +78,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
   onActiveDrillChange,
   externalResumeTriggerRef
 }) => {
+  const actionRegistry = useStudioActionRegistry();
   const [progressMap, setProgressMap] = useState<Record<string, EarDrillProgressRecord>>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY_PROGRESS);
@@ -605,18 +607,24 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
     </span>
   );
 
-  // Sync window.pgTrainerState when Ear Training gameplay is active
+  // Sync StudioActionRegistry trainerState when Ear Training gameplay is active
   useEffect(() => {
-    if (typeof window === 'undefined') return;
     if (screenState === 'active_gameplay' && activeDrill && currentQ) {
-      (window as any).pgTrainerState = {
+      actionRegistry.current.trainerState = {
         sessionActive: true,
         isQuestionGraded: Boolean(isAnswered),
         currentQuestion: currentQ,
         difficultyTier: 1
       };
     }
-  }, [screenState, activeDrill, currentQ, isAnswered]);
+  }, [actionRegistry, screenState, activeDrill, currentQ, isAnswered]);
+
+  useEffect(
+    () => () => {
+      actionRegistry.current.trainerState = undefined;
+    },
+    [actionRegistry]
+  );
 
   // ============================================================================
   // STATE 2: ACTIVE GAMEPLAY VIEW (Strict State-Machine Isolation)

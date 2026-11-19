@@ -12,7 +12,6 @@ import {
   ProgressionPathStep,
   QuizFretboardConfig,
   QuizPedalBayPrompt,
-  RightHandExercise,
   ScaleView,
   TabStep,
   TabWriterState,
@@ -46,7 +45,28 @@ import {
 } from './constants/copedents';
 import { soundEngine } from './services/soundEngine';
 import { PG_VERSION_MANIFEST } from './constants/versionManifest';
-import { initStudioExperienceTiering, getStoredStudioTier } from './utils/debloatTierEngine';
+import { initStudioExperienceTiering, getStoredStudioTier, StudioTier } from './utils/debloatTierEngine';
+import {
+  ThemeContext,
+  StudioTierContext,
+  StudioActionRegistry,
+  StudioActionRegistryContext
+} from './contexts/StudioContexts';
+import { usePersistedState } from './hooks/usePersistedState';
+import {
+  loadStoredCopedent,
+  persistCopedentForNeck,
+  removeStoredCopedentForNeck,
+  gripCandidateToTabNotes,
+  computeUpdatedProgressionSlot
+} from './utils/appWorkbenchHelpers';
+import { routeStudioContextAction } from './utils/studioContextActionRouter';
+import {
+  buildCompactStudioSharePayload,
+  decodeStudioSharePayload,
+  encodeStudioSharePayload,
+  resolveSharedCopedentMap
+} from './utils/studioShareCodec';
 
 import { Header } from './components/Header';
 import { Fretboard } from './components/Fretboard';
@@ -54,41 +74,65 @@ import { PedalKneeLeverBay } from './components/PedalKneeLeverBay';
 import { ThreeBayConsole } from './components/ThreeBayConsole';
 import { MobilePedalDock } from './components/MobilePedalDock';
 import { ChordsAndScalesView } from './components/views/ChordsAndScalesView';
-import { GripLabView } from './components/views/GripLabView';
-import { SequencerView } from './components/views/SequencerView';
-import { TabScoreView } from './components/views/TabScoreView';
-import { NnsChartWriterView, DEFAULT_CHART, ChartFretboardExternalCommands } from './components/views/NnsChartWriterView';
-import { PickingDrillsView } from './components/views/PickingDrillsView';
-import {
-  TrainerQuizView,
-  QuizExternalInteractionHandlers,
-  QuizNeckSyncPayload
-} from './components/views/TrainerQuizView';
+import type { ChartFretboardExternalCommands } from './components/views/NnsChartWriterView';
+import type { QuizExternalInteractionHandlers, QuizNeckSyncPayload } from './components/views/TrainerQuizView';
 
-import { CopedentStudioModal } from './components/modals/CopedentStudioModal';
-import { MidiConverterDrawer } from './components/modals/MidiConverterDrawer';
-import { PrintSheetModal } from './components/modals/PrintSheetModal';
-import { HandbookModal } from './components/modals/HandbookModal';
 import { ModeSplashAndTooltipHost } from './components/modals/ModeSplashModal';
 import {
   CanonicalOnboardingModeId,
   canonicalToWorkstationMode,
   normalizeOnboardingModeKey
 } from './utils/onboardingAndTooltips';
-import { TermsModal } from './components/modals/TermsModal';
-import { StudioCommandModal } from './components/StudioCommandModal';
-import { InteractiveStudioTourModal, TourLiveDemoPayload } from './components/modals/InteractiveStudioTourModal';
-import { ChartStampTargetModal, UniversalChartStampPayload } from './components/modals/ChartStampTargetModal';
-import { WorkflowPipelineBar } from './components/WorkflowPipelineBar';
+import type { TourLiveDemoPayload } from './components/modals/InteractiveStudioTourModal';
+import type { UniversalChartStampPayload } from './components/modals/ChartStampTargetModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { StudioContextMenu } from './components/StudioContextMenu';
-import {
-  PG_LAP_STEEL_TUNINGS,
-  buildCopedentFromLapTuning
-} from './constants/lapSteelTunings';
+
+const GripLabView = React.lazy(() =>
+  import('./components/views/GripLabView').then(m => ({ default: m.GripLabView }))
+);
+const SequencerView = React.lazy(() =>
+  import('./components/views/SequencerView').then(m => ({ default: m.SequencerView }))
+);
+const TabScoreView = React.lazy(() =>
+  import('./components/views/TabScoreView').then(m => ({ default: m.TabScoreView }))
+);
+const NnsChartWriterView = React.lazy(() =>
+  import('./components/views/NnsChartWriterView').then(m => ({ default: m.NnsChartWriterView }))
+);
+const PickingDrillsView = React.lazy(() =>
+  import('./components/views/PickingDrillsView').then(m => ({ default: m.PickingDrillsView }))
+);
+const TrainerQuizView = React.lazy(() =>
+  import('./components/views/TrainerQuizView').then(m => ({ default: m.TrainerQuizView }))
+);
+
+const CopedentStudioModal = React.lazy(() =>
+  import('./components/modals/CopedentStudioModal').then(m => ({ default: m.CopedentStudioModal }))
+);
+const MidiConverterDrawer = React.lazy(() =>
+  import('./components/modals/MidiConverterDrawer').then(m => ({ default: m.MidiConverterDrawer }))
+);
+const PrintSheetModal = React.lazy(() =>
+  import('./components/modals/PrintSheetModal').then(m => ({ default: m.PrintSheetModal }))
+);
+const HandbookModal = React.lazy(() =>
+  import('./components/modals/HandbookModal').then(m => ({ default: m.HandbookModal }))
+);
+const TermsModal = React.lazy(() =>
+  import('./components/modals/TermsModal').then(m => ({ default: m.TermsModal }))
+);
+const StudioCommandModal = React.lazy(() =>
+  import('./components/StudioCommandModal').then(m => ({ default: m.StudioCommandModal }))
+);
+const InteractiveStudioTourModal = React.lazy(() =>
+  import('./components/modals/InteractiveStudioTourModal').then(m => ({ default: m.InteractiveStudioTourModal }))
+);
+const ChartStampTargetModal = React.lazy(() =>
+  import('./components/modals/ChartStampTargetModal').then(m => ({ default: m.ChartStampTargetModal }))
+);
 import {
   ConsoleLayoutMode,
-  QUICK_START_GOALS,
   QuickStartGoalPreset,
   StudioCommandItem,
   WorkspaceDensityMode,
@@ -98,16 +142,9 @@ import {
   buildChordSlotFromGripCandidate,
   buildGripCandidateFromTabStep,
   toggleProgressionStepVoiceAtCell,
-  applyPedalChangeToProgressionGrip,
-  slideProgressionGripToFret,
-  syncSlotChordFromAlteredGrip,
   analyzeGripChordCandidates
 } from './utils/workspaceUxEngine';
 
-const STORAGE_KEY_C6 = 'user_copedent_c6';
-const STORAGE_KEY_E9 = 'user_copedent_e9';
-const STORAGE_KEY_U12 = 'user_copedent_u12';
-const STORAGE_KEY_LAP = 'user_copedent_lap';
 const STORAGE_KEY_THEME = 'pedalgogue_theme';
 const STORAGE_KEY_PALETTE = 'pedalgogue_palette_v1';
 const STORAGE_KEY_MARKER = 'pedalgogue_marker_style_v1';
@@ -115,27 +152,6 @@ const STORAGE_KEY_TAB = 'pedalgogue_tabwriter_v1';
 const STORAGE_KEY_TUTORIAL = 'psg_tutorial_dismissed_v1';
 const STORAGE_KEY_DENSITY = 'pedalgogue_density_v1';
 const STORAGE_KEY_SLIM_NECK = 'pedalgogue_slim_neck';
-
-function loadStoredCopedent(neck: NeckType, fallback: CopedentData): CopedentData {
-  try {
-    const key =
-      neck === 'c6'
-        ? STORAGE_KEY_C6
-        : neck === 'u12'
-        ? STORAGE_KEY_U12
-        : neck === 'lap'
-        ? STORAGE_KEY_LAP
-        : STORAGE_KEY_E9;
-    const raw = localStorage.getItem(key);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.openStrings) && parsed.mechanisms) {
-        return parsed;
-      }
-    }
-  } catch (e) {}
-  return JSON.parse(JSON.stringify(fallback));
-}
 
 function loadStoredTabState(): TabWriterState {
   try {
@@ -182,16 +198,18 @@ function loadStoredTabState(): TabWriterState {
 }
 
 export default function App() {
+  const actionRegistryRef = React.useRef<StudioActionRegistry>({});
   // Navigation & Neck State
   const [currentNeck, setCurrentNeck] = React.useState<NeckType>('c6');
   const [activeMode, setActiveMode] = React.useState<WorkstationMode>('chord');
-  const [tooltipsEnabled, setTooltipsEnabled] = React.useState<boolean>(() => {
-    try {
-      return localStorage.getItem('pg_tooltips_enabled') !== '0';
-    } catch (e) {
-      return true;
+  const [tooltipsEnabled, setTooltipsEnabled] = usePersistedState<boolean>(
+    'pg_tooltips_enabled',
+    true,
+    {
+      parse: raw => raw !== '0',
+      serialize: value => (value ? '1' : '0')
     }
-  });
+  );
 
   React.useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -200,13 +218,22 @@ export default function App() {
   }, [tooltipsEnabled]);
 
   // Theme, Aesthetic Palette, Marker Style & Mobile State
-  const [theme, setTheme] = React.useState<'light' | 'dark'>(() => {
-    return (localStorage.getItem(STORAGE_KEY_THEME) as 'light' | 'dark') || 'dark';
+  const [theme, setTheme] = usePersistedState<'light' | 'dark'>(STORAGE_KEY_THEME, 'dark', {
+    parse: raw => (raw === 'light' ? 'light' : 'dark'),
+    serialize: value => value
   });
-  const [palette, setPalette] = React.useState<ThemePalette>(() => {
-    return (localStorage.getItem(STORAGE_KEY_PALETTE) as ThemePalette) || 'pool';
+  const [palette, setPalette] = usePersistedState<ThemePalette>(STORAGE_KEY_PALETTE, 'pool', {
+    parse: raw => (raw as ThemePalette) || 'pool',
+    serialize: value => value
   });
-  const [markerStyle, setMarkerStyle] = React.useState<MarkerStyle>('suits');
+  const [markerStyle, setMarkerStyle] = usePersistedState<MarkerStyle>(
+    STORAGE_KEY_MARKER,
+    'suits',
+    {
+      parse: raw => (raw === 'dots' || raw === 'suits' ? raw : 'suits'),
+      serialize: value => value
+    }
+  );
   const [isMobileMode, setIsMobileMode] = React.useState<boolean>(() => {
     return typeof window !== 'undefined' && window.innerWidth < 768;
   });
@@ -243,20 +270,15 @@ export default function App() {
   const [fbMaxFret, setFbMaxFret] = React.useState<number>(12);
 
   React.useEffect(() => {
-    if (typeof window !== 'undefined') {
-      (window as any).setFretboardSpan = (frets: number) => {
-        setFbMaxFret(frets === 24 ? 24 : 12);
-      };
-      (window as any).showToast = (msg: string) => {
-        showStudioToast(msg, { duration: 2800 });
-      };
-    }
     initStudioExperienceTiering({
       onSetFretboardSpan: (frets: number) => setFbMaxFret(frets === 24 ? 24 : 12),
       onToast: (msg: string) => showStudioToast(msg, { duration: 2800 })
     });
     const onTierSync = (ev: Event) => {
       const nextTier = (ev as CustomEvent)?.detail?.tier;
+      if (nextTier === 'essentials' || nextTier === 'pro') {
+        setStudioTier(nextTier);
+      }
       if (nextTier === 'essentials') {
         setFourStrEngine('diatonic7th');
       }
@@ -265,17 +287,17 @@ export default function App() {
     return () => window.removeEventListener('pedalgogue:studio-tier-sync', onTierSync);
   }, []);
 
+  const [studioTier, setStudioTier] = React.useState<StudioTier>(() => getStoredStudioTier());
+
   // Audio State
   const [audioEnabled, setAudioEnabled] = React.useState<boolean>(true);
   const [bendGlissando, setBendGlissando] = React.useState<boolean>(false);
   const [useJustIntonation, setUseJustIntonation] = React.useState<boolean>(false);
-  const [liveAudioText, setLiveAudioText] = React.useState<string>('');
-  const [isAudioPlayingPulse, setIsAudioPlayingPulse] = React.useState<boolean>(false);
-  const audioPulseTimerRef = React.useRef<any>(null);
 
   // Modals & Drawers
   const [isCopedentStudioOpen, setIsCopedentStudioOpen] = React.useState<boolean>(false);
   const [isMidiOpen, setIsMidiOpen] = React.useState<boolean>(false);
+  const [hasMidiDevice, setHasMidiDevice] = React.useState<boolean>(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = React.useState<boolean>(false);
   const [isHandbookOpen, setIsHandbookOpen] = React.useState<boolean>(false);
   const [handbookInitialChapter, setHandbookInitialChapter] = React.useState<string | null>(null);
@@ -300,22 +322,26 @@ export default function App() {
     },
     []
   );
-  const [densityMode, setDensityMode] = React.useState<WorkspaceDensityMode>(() => {
-    return (localStorage.getItem(STORAGE_KEY_DENSITY) as WorkspaceDensityMode) || 'focused';
-  });
-  const [consoleLayoutMode, setConsoleLayoutMode] = React.useState<ConsoleLayoutMode>(() => {
-    const initDensity = (localStorage.getItem(STORAGE_KEY_DENSITY) as WorkspaceDensityMode) || 'focused';
-    return getRecommendedLayoutForMode('chord', initDensity).consoleMode;
-  });
-  const [showPipelineBar, setShowPipelineBar] = React.useState<boolean>(true);
+  const [densityMode, setDensityMode] = usePersistedState<WorkspaceDensityMode>(
+    STORAGE_KEY_DENSITY,
+    'focused',
+    {
+      parse: raw => (raw as WorkspaceDensityMode) || 'focused',
+      serialize: value => value
+    }
+  );
+  const [consoleLayoutMode, setConsoleLayoutMode] = React.useState<ConsoleLayoutMode>(() =>
+    getRecommendedLayoutForMode('chord', densityMode).consoleMode
+  );
   const [isFretboardCollapsed, setIsFretboardCollapsed] = React.useState<boolean>(false);
-  const [isSlimNeck, setIsSlimNeck] = React.useState<boolean>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY_SLIM_NECK);
-      if (raw !== null) return raw === '1' || raw === 'true';
-    } catch (e) {}
-    return typeof window !== 'undefined' && window.innerWidth < 1024;
-  });
+  const [isSlimNeck, setIsSlimNeck] = usePersistedState<boolean>(
+    STORAGE_KEY_SLIM_NECK,
+    () => typeof window !== 'undefined' && window.innerWidth < 1024,
+    {
+      parse: raw => raw === '1' || raw === 'true',
+      serialize: value => (value ? '1' : '0')
+    }
+  );
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   const [toastAction, setToastAction] = React.useState<{
     label: string;
@@ -432,22 +458,9 @@ export default function App() {
     lap: new Set<number>()
   });
 
-  // Active PSG instance
-  const [psg, setPsg] = React.useState<PedalSteelGuitar>(() => {
-    return new PedalSteelGuitar(
-      copedentMap[currentNeck],
-      currentNeck === 'c6'
-        ? C6_EXCLUSIVITY
-        : currentNeck === 'u12'
-        ? U12_EXCLUSIVITY
-        : currentNeck === 'lap'
-        ? LAP_EXCLUSIVITY
-        : E9_EXCLUSIVITY
-    );
-  });
-
-  // Rebuild PSG on neck or copedent/tuning change
-  React.useEffect(() => {
+  // Pure Actuated Pedal/Lever State + Memoized PedalSteelGuitar Instance
+  const [actuated, setActuated] = React.useState<Record<string, boolean>>({});
+  const basePsg = React.useMemo(() => {
     const rules =
       currentNeck === 'c6'
         ? C6_EXCLUSIVITY
@@ -456,8 +469,23 @@ export default function App() {
         : currentNeck === 'lap'
         ? LAP_EXCLUSIVITY
         : E9_EXCLUSIVITY;
-    const newPsg = new PedalSteelGuitar(copedentMap[currentNeck], rules);
-    setPsg(newPsg);
+    return new PedalSteelGuitar(copedentMap[currentNeck], rules);
+  }, [currentNeck, copedentMap]);
+
+  const psg = React.useMemo(() => basePsg.withActuatedState(actuated), [basePsg, actuated]);
+
+  const commitActuatedState = React.useCallback(
+    (nextAct: Record<string, boolean>): PedalSteelGuitar => {
+      const normalized = { ...nextAct };
+      setActuated(normalized);
+      return basePsg.withActuatedState(normalized);
+    },
+    [basePsg]
+  );
+
+  // Reset neck-specific UI controls on neck or copedent/tuning change
+  React.useEffect(() => {
+    setActuated({});
     setActiveGripOverride(null);
     if (currentNeck === 'lap') {
       setIncludeSlants(true);
@@ -478,13 +506,7 @@ export default function App() {
       root.classList.remove(`palette-${p}`);
     });
     root.classList.add(`palette-${palette}`);
-    localStorage.setItem(STORAGE_KEY_THEME, theme);
-    localStorage.setItem(STORAGE_KEY_PALETTE, palette);
   }, [theme, palette]);
-
-  React.useEffect(() => {
-    localStorage.setItem(STORAGE_KEY_MARKER, markerStyle);
-  }, [markerStyle]);
 
   // Handle matchMedia breakpoint listeners & body classes for responsive mobile / Music Stand layout
   React.useEffect(() => {
@@ -603,51 +625,69 @@ export default function App() {
 
   const handleSyncQuizNeckState = React.useCallback(
     (payload: QuizNeckSyncPayload) => {
-      setHighlightedFret(payload.highlightedFret);
-      setActiveGripOverride(payload.activeGripOverride);
-      setQuizNeckState({
-        quizFretboardConfig: payload.quizFretboardConfig,
-        quizInteractivePrompt: payload.quizInteractivePrompt
-      });
-      const currentActKeys = Object.keys(psg.actuated)
-        .filter(k => psg.actuated[k])
-        .sort()
-        .join(',');
-      const nextActKeys = Object.keys(payload.actuated)
-        .filter(k => payload.actuated[k])
-        .sort()
-        .join(',');
-      if (currentActKeys !== nextActKeys) {
-        psg.applyActuatedState(payload.actuated);
-        setPsg(psg.getCopy());
+      if (payload.highlightedFret !== undefined) {
+        setHighlightedFret(payload.highlightedFret);
+      }
+      if (payload.activeGripOverride !== undefined) {
+        setActiveGripOverride(payload.activeGripOverride);
+      }
+      if (
+        payload.quizFretboardConfig !== undefined ||
+        payload.quizInteractivePrompt !== undefined
+      ) {
+        setQuizNeckState(prev => ({
+          quizFretboardConfig:
+            payload.quizFretboardConfig !== undefined
+              ? payload.quizFretboardConfig
+              : prev.quizFretboardConfig,
+          quizInteractivePrompt:
+            payload.quizInteractivePrompt !== undefined
+              ? payload.quizInteractivePrompt
+              : prev.quizInteractivePrompt
+        }));
+      }
+      if (payload.actuated) {
+        const nextActuated = payload.actuated;
+        const currentActKeys = Object.keys(actuated)
+          .filter(k => actuated[k])
+          .sort()
+          .join(',');
+        const nextActKeys = Object.keys(nextActuated)
+          .filter(k => nextActuated[k])
+          .sort()
+          .join(',');
+        if (currentActKeys !== nextActKeys) {
+          setActuated({ ...nextActuated });
+        }
       }
     },
-    [psg]
+    [actuated]
   );
 
-  const triggerAudioVisualPulse = React.useCallback(() => {
-    setIsAudioPlayingPulse(true);
-    if (audioPulseTimerRef.current) clearTimeout(audioPulseTimerRef.current);
-    audioPulseTimerRef.current = setTimeout(() => {
-      setIsAudioPlayingPulse(false);
-    }, 650);
+  const triggerAudioVisualPulse = React.useCallback((durationMs: number = 650) => {
+    soundEngine.emitAudioPulse(durationMs);
   }, []);
 
-  // Audio callback
+  // Audio settings sync (live audio readout & pulse isolated inside HeaderSynthTriggerButton & LiveAudioStatusPill)
   React.useEffect(() => {
     soundEngine.audioEnabled = audioEnabled;
     soundEngine.bendGlissando = bendGlissando;
     soundEngine.useJustIntonation = useJustIntonation;
-    soundEngine.onLiveNoteCallback = ({ noteName, freq, stringIdx, fret }) => {
-      triggerAudioVisualPulse();
-      if (activeMode === 'quiz') return;
-      const loc = stringIdx !== null && stringIdx !== undefined && fret !== null && fret !== undefined
-        ? `S${stringIdx + 1} F${fret} `
-        : '';
-      const nextText = `♪ ${loc}(${noteName}) • ${freq.toFixed(1)} Hz`;
-      setLiveAudioText(prev => (prev === nextText ? prev : nextText));
-    };
-  }, [audioEnabled, bendGlissando, useJustIntonation, activeMode, triggerAudioVisualPulse]);
+  }, [audioEnabled, bendGlissando, useJustIntonation]);
+
+  const tabPersistMountedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!tabPersistMountedRef.current) {
+      tabPersistMountedRef.current = true;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY_TAB, JSON.stringify(tabWriterState));
+      } catch (e) {}
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [tabWriterState]);
 
   const [toastCustomCallback, setToastCustomCallback] = React.useState<{ label: string; onAction: () => void } | null>(null);
   const gripLabToastShownRef = React.useRef(false);
@@ -705,33 +745,42 @@ export default function App() {
       steps: [{ type: 'note', duration: tabWriterState.duration || 'q', notes: {} }]
     };
     setTabWriterState(freshTab);
-    try {
-      localStorage.setItem(STORAGE_KEY_TAB, JSON.stringify(freshTab));
-    } catch (e) {}
     showToast('Cleared Tab Writer scratchpad — ready for a fresh arrangement!');
   };
 
-  // Strum active fret / grip (supports targetFret and overrideGrip to eliminate double-click delay)
-  const handleStrumActive = (targetFret?: number, overrideGrip?: GripCandidate | null) => {
+  // Strum active fret / grip (supports targetFret, overrideGrip, and synchronous psgOverride)
+  const handleStrumActive = (
+    targetFret?: number,
+    overrideGrip?: GripCandidate | null,
+    psgOverride?: PedalSteelGuitar
+  ) => {
+    const activePsg = psgOverride || psg;
     triggerAudioVisualPulse();
     const activeFret = targetFret !== undefined ? targetFret : highlightedFret;
     const gripToUse = overrideGrip !== undefined ? overrideGrip : (targetFret !== undefined ? null : activeGripOverride);
     const muted = mutedStringsMap[currentNeck];
 
     // P4.2: In Trainer mode, Strum plays ONLY the highlighted query notes on the Fretboard
-    if (activeMode === 'quiz' && quizConfig?.cellBadges) {
-      const badgeKeys = Object.keys(quizConfig.cellBadges);
-      if (badgeKeys.length > 0) {
-        const queryCells = badgeKeys
-          .map(key => {
-            const [sRaw, fRaw] = key.split('-').map(Number);
-            if (Number.isNaN(sRaw) || Number.isNaN(fRaw)) return null;
-            const d = psg.getNoteAt(sRaw, fRaw);
-            return d?.note ? { sIdx: sRaw, fret: fRaw, cell: d, midi: d.note.num } : null;
-          })
-          .filter((x): x is NonNullable<typeof x> => x !== null)
-          .sort((a, b) => a.midi - b.midi);
+    const activeQuizConfig = activeMode === 'quiz' ? quizNeckState.quizFretboardConfig : null;
+    if (Array.isArray(activeQuizConfig?.cellBadges) && activeQuizConfig.cellBadges.length > 0) {
+      const seenCells = new Set<string>();
+      const queryCells = activeQuizConfig.cellBadges
+        .map(badge => {
+          const sRaw = badge.stringIdx;
+          const fRaw = badge.fret;
+          if (typeof sRaw !== 'number' || typeof fRaw !== 'number' || Number.isNaN(sRaw) || Number.isNaN(fRaw)) {
+            return null;
+          }
+          const cellKey = `${sRaw}-${fRaw}`;
+          if (seenCells.has(cellKey)) return null;
+          seenCells.add(cellKey);
+          const d = activePsg.getNoteAt(sRaw, fRaw);
+          return d?.note ? { sIdx: sRaw, fret: fRaw, cell: d, midi: d.note.num } : null;
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null)
+        .sort((a, b) => a.midi - b.midi);
 
+      if (queryCells.length > 0) {
         queryCells.forEach((item, idx) => {
           soundEngine.playNote(item.cell.note, {
             startNote: item.cell.openFretNote,
@@ -748,12 +797,12 @@ export default function App() {
     if (activeMode === 'gripanalyzer') {
       const sKeys = Object.keys(selectedGripStrings).map(Number);
       if (sKeys.length > 0) {
-        const notesData = Array(psg.notes.length).fill(null);
-        const mask = Array(psg.notes.length).fill(0);
+        const notesData = Array(activePsg.notes.length).fill(null);
+        const mask = Array(activePsg.notes.length).fill(0);
         sKeys.forEach(sIdx => {
           if (!muted.has(sIdx)) {
             const f = selectedGripStrings[sIdx];
-            notesData[sIdx] = psg.getNoteAt(sIdx, f);
+            notesData[sIdx] = activePsg.getNoteAt(sIdx, f);
             mask[sIdx] = 'R';
           }
         });
@@ -763,18 +812,18 @@ export default function App() {
     }
 
     if (gripToUse && Array.isArray(gripToUse.strings)) {
-      const notesData = Array.from({ length: psg.notes.length }, (_, sIdx) => {
+      const notesData = Array.from({ length: activePsg.notes.length }, (_, sIdx) => {
         if (!gripToUse.strings[sIdx]) return null;
         const sFret = (gripToUse.stringFrets && gripToUse.stringFrets[sIdx] !== null)
           ? gripToUse.stringFrets[sIdx]!
           : gripToUse.fret;
-        return gripToUse.notesData?.[sIdx] || psg.getNoteAt(sIdx, sFret);
+        return gripToUse.notesData?.[sIdx] || activePsg.getNoteAt(sIdx, sFret);
       });
       soundEngine.strumGrip(notesData, gripToUse.strings);
       return;
     }
 
-    const notesAtFret = psg.getNotesAt(activeFret);
+    const notesAtFret = activePsg.getNotesAt(activeFret);
     if (activeMode === 'scale') {
       const sc = new Scale(rootNote, scaleType);
       const mask = notesAtFret.map((d, sIdx) => (!muted.has(sIdx) && d?.note) ? sc.contains(d) : 0);
@@ -818,23 +867,7 @@ export default function App() {
   // Stamp grip to tab scratchpad
   const handleStampGripToTab = (entry: GripCandidate, label?: string) => {
     const nextSteps = [...tabWriterState.steps];
-    const notesMap: Record<number, any> = {};
-    (entry.strings || []).forEach((role, sIdx) => {
-      if (!role) return;
-      const fretForStr = (entry.stringFrets && entry.stringFrets[sIdx] !== null)
-        ? entry.stringFrets[sIdx]!
-        : entry.fret;
-      const mechs = (entry.mechList || []).filter(m => psg.pedals[m]?.[sIdx]);
-      const d = entry.notesData?.[sIdx] || psg.getNoteAt(sIdx, fretForStr);
-      const custom = entry.customNoteMeta?.[sIdx] || {};
-      notesMap[sIdx] = {
-        fret: fretForStr,
-        mechs,
-        art: custom.art || 'pluck',
-        tie: !!custom.tie,
-        midi: d?.note?.num || 60
-      };
-    });
+    const notesMap = gripCandidateToTabNotes(entry, psg, { preserveCustomMeta: true });
 
     const noteCount = Object.keys(notesMap).length;
     if (noteCount === 0) {
@@ -866,9 +899,6 @@ export default function App() {
       cursorIdx: nextSteps.length - 1
     };
     setTabWriterState(nextState);
-    try {
-      localStorage.setItem(STORAGE_KEY_TAB, JSON.stringify(nextState));
-    } catch (e) {}
     showToast(
       `Stamped ${resolvedLabel} (${noteCount} ${noteCount === 1 ? 'note' : 'notes'} @ Fret ${entry.fret}) to Tab Writer`,
       { label: 'Open Tab Writer →', targetMode: 'tabwriter' }
@@ -885,23 +915,7 @@ export default function App() {
 
     items.forEach((item, idx) => {
       const entry = item.grip;
-      const notesMap: Record<number, any> = {};
-      (entry.strings || []).forEach((role, sIdx) => {
-        if (!role) return;
-        const fretForStr =
-          entry.stringFrets && entry.stringFrets[sIdx] !== null
-            ? entry.stringFrets[sIdx]!
-            : entry.fret;
-        const mechs = (entry.mechList || []).filter(m => psg.pedals[m]?.[sIdx]);
-        const d = entry.notesData?.[sIdx] || psg.getNoteAt(sIdx, fretForStr);
-        notesMap[sIdx] = {
-          fret: fretForStr,
-          mechs,
-          art: 'pluck',
-          tie: false,
-          midi: d?.note?.num || 60
-        };
-      });
+      const notesMap = gripCandidateToTabNotes(entry, psg);
       if (Object.keys(notesMap).length === 0) return;
 
       const curr = nextSteps[tabWriterState.cursorIdx];
@@ -930,9 +944,6 @@ export default function App() {
       cursorIdx: nextSteps.length - 1
     };
     setTabWriterState(nextState);
-    try {
-      localStorage.setItem(STORAGE_KEY_TAB, JSON.stringify(nextState));
-    } catch (e) {}
     showToast(`✓ Stamped ${summaryToastLabel} to Tab Writer`, {
       label: 'Open Tab Writer →',
       targetMode: 'tabwriter'
@@ -950,24 +961,43 @@ export default function App() {
   };
 
   // Strum scale run
-  const handlePlayHarmonizedPathway = (steps: any[], scaleObj: Scale) => {
-    steps.forEach((st, idx) => {
-      setTimeout(() => {
-        const act: Record<string, boolean> = {};
-        (st.mechList || []).forEach((m: string) => { act[m] = true; });
-        psg.applyActuatedState(act);
-        setHighlightedFret(st.fret);
+  const handlePlayHarmonizedPathway = (steps: any[], _scaleObj: Scale) => {
+    if (!Array.isArray(steps) || steps.length === 0) return;
+    soundEngine.init();
+    const stepDurationSec = 0.48;
+    const events = steps.map((st, idx) => ({
+      stepIndex: idx,
+      timeOffsetSec: idx * stepDurationSec,
+      durationSec: stepDurationSec,
+      triggerAudio: (audioTime: number) => {
         (st.cellNotes || []).forEach((c: any) => {
           if (c.data?.note) {
             soundEngine.playNote(c.data.note, {
               startNote: c.data.openFretNote,
+              audioTime,
               duration: 0.65,
               stringIdx: c.sIdx,
               fret: st.fret
             });
           }
         });
-      }, idx * 480);
+      }
+    }));
+
+    soundEngine.startSequenceScheduler({
+      events,
+      totalDurationSec: steps.length * stepDurationSec + 0.25,
+      loop: false,
+      onVisualStepChange: (stepIdx: number) => {
+        const st = steps[stepIdx];
+        if (!st) return;
+        const act: Record<string, boolean> = {};
+        (st.mechList || []).forEach((m: string) => {
+          act[m] = true;
+        });
+        setHighlightedFret(st.fret);
+        setActuated(act);
+      }
     });
   };
 
@@ -975,7 +1005,7 @@ export default function App() {
   const computedProgressionPath = React.useMemo(() => {
     return computeProgressionVoiceLeading(
       progressionSlots,
-      psg,
+      basePsg,
       progAnchorZone,
       progGrabFilter,
       progAnchorZone === 'locked' ? highlightedFret : 0,
@@ -983,7 +1013,7 @@ export default function App() {
     );
   }, [
     progressionSlots,
-    psg.notes.join(','),
+    basePsg,
     progAnchorZone,
     progGrabFilter,
     progAnchorZone === 'locked' ? highlightedFret : 0,
@@ -1007,8 +1037,8 @@ export default function App() {
     (step.mechList || []).forEach(m => {
       act[m] = true;
     });
-    const currentActKeys = Object.keys(psg.actuated)
-      .filter(k => psg.actuated[k])
+    const currentActKeys = Object.keys(actuated)
+      .filter(k => actuated[k])
       .sort()
       .join(',');
     const nextActKeys = (step.mechList || [])
@@ -1018,8 +1048,7 @@ export default function App() {
     setHighlightedFret(step.fret);
     setActiveGripOverride(step);
     if (currentActKeys !== nextActKeys) {
-      psg.applyActuatedState(act);
-      setPsg(psg.getCopy());
+      setActuated(act);
     }
   }, [activeMode, safeProgSlotIdx, computedProgressionPath, progPlaying]);
 
@@ -1033,7 +1062,7 @@ export default function App() {
     const steps: ProgressionPathStep[] = entries.map((item, beatIdx) => {
       const cand = buildGripCandidateFromTabStep({
         step: item.st,
-        psg,
+        psg: basePsg,
         defaultFret: runningFret,
         activeChord: fallbackChord
       });
@@ -1043,7 +1072,7 @@ export default function App() {
       if (!displayLabel && noteKeys.length > 0) {
         const matches = analyzeGripChordCandidates({
           grip: cand,
-          psg,
+          psg: basePsg,
           keyRoot: rootNote
         });
         displayLabel = matches[0]?.chordSymbol || `Beat ${beatIdx + 1}`;
@@ -1091,7 +1120,7 @@ export default function App() {
     tabWriterState.cursorIdx,
     tabWriterState.playingIdx,
     isTabPlaying,
-    psg.notes.join(','),
+    basePsg,
     rootNote,
     chordType,
     bassFilter
@@ -1106,8 +1135,8 @@ export default function App() {
     (step.mechList || []).forEach(m => {
       act[m] = true;
     });
-    const currentActKeys = Object.keys(psg.actuated)
-      .filter(k => psg.actuated[k])
+    const currentActKeys = Object.keys(actuated)
+      .filter(k => actuated[k])
       .sort()
       .join(',');
     const nextActKeys = (step.mechList || [])
@@ -1117,8 +1146,7 @@ export default function App() {
     setHighlightedFret(step.fret);
     setActiveGripOverride(step);
     if (currentActKeys !== nextActKeys) {
-      psg.applyActuatedState(act);
-      setPsg(psg.getCopy());
+      setActuated(act);
     }
   }, [activeMode, activeTabRibbonIdx, tabFretboardSteps, isTabPlaying]);
 
@@ -1279,95 +1307,97 @@ export default function App() {
   // Share Link generator
   const handleShareLink = () => {
     try {
-      const payload = {
-        v: 3,
-        n: currentNeck,
-        m: activeMode,
-        r: rootNote,
-        ct: chordType,
-        st: scaleType,
-        bf: bassFilter,
-        sl: includeSlants,
-        hf: highlightedFret,
-        pk: selectedPresetKeys,
-        c6: copedentMap.c6,
-        e9: copedentMap.e9,
-        u12: copedentMap.u12,
-        act: psg.actuated,
-        ga: selectedGripStrings,
-        pr: progressionSlots,
-        tw: {
+      const payload = buildCompactStudioSharePayload({
+        currentNeck,
+        activeMode,
+        rootNote,
+        chordType,
+        scaleType,
+        bassFilter,
+        includeSlants,
+        highlightedFret,
+        selectedPresetKeys,
+        copedentMap,
+        actuated,
+        selectedGripStrings,
+        progressionSlots,
+        tabWriter: {
           title: tabWriterState.title,
           bpm: tabWriterState.bpm,
           timeSig: tabWriterState.timeSig,
           steps: tabWriterState.steps
         }
-      };
-      const jsonStr = JSON.stringify(payload);
-      const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
-      const baseUrl = window.location.href.split('#')[0];
-      const fullUrl = `${baseUrl}#studio=${b64}`;
-      try { window.history.replaceState(null, '', `#studio=${b64}`); } catch (e) {}
-
-      navigator.clipboard?.writeText(fullUrl).then(() => {
-        showToast('🔗 Copied Shareable Studio Link to Clipboard!');
-      }).catch(() => {
-        showToast('Link created in address bar!');
       });
+      const encoded = encodeStudioSharePayload(payload);
+      const baseUrl = window.location.href.split('#')[0];
+      const fullUrl = `${baseUrl}#studio=${encoded}`;
+      try {
+        window.history.replaceState(null, '', `#studio=${encoded}`);
+      } catch (e) {}
+
+      navigator.clipboard
+        ?.writeText(fullUrl)
+        .then(() => {
+          showToast('🔗 Copied Shareable Studio Link to Clipboard!');
+        })
+        .catch(() => {
+          showToast('Link created in address bar!');
+        });
     } catch (e) {
       showToast('Could not encode share link');
     }
   };
 
-  // Restore State from Hash on Mount
+  // Restore State from Hash on Mount (supports URL-safe TextEncoder & legacy base64 links)
   React.useEffect(() => {
-    try {
-      const hash = window.location.hash || '';
-      if (!hash.startsWith('#studio=')) return;
-      const b64 = hash.slice(8);
-      const jsonStr = decodeURIComponent(escape(atob(b64)));
-      const data = JSON.parse(jsonStr);
-      if (!data) return;
+    const hash = window.location.hash || '';
+    if (!hash.startsWith('#studio=')) return;
+    const data = decodeStudioSharePayload(hash);
+    if (!data) return;
 
-      if (data.c6 && data.e9 && data.u12) {
-        setCopedentMap(prev => ({
-          ...prev,
-          c6: data.c6,
-          e9: data.e9,
-          u12: data.u12,
-          ...(data.lap ? { lap: data.lap } : {})
-        }));
-      }
-      if (data.n) setCurrentNeck(data.n);
-      if (data.m) setActiveMode(data.m);
-      if (data.r) setRootNote(data.r);
-      if (data.ct) setChordType(data.ct);
-      if (data.st) setScaleType(data.st);
-      if (data.bf) setBassFilter(data.bf);
-      if (typeof data.sl === 'boolean') setIncludeSlants(data.sl);
-      if (typeof data.hf === 'number') setHighlightedFret(data.hf);
-      if (data.ga) setSelectedGripStrings(data.ga);
-      if (Array.isArray(data.pr)) setProgressionSlots(data.pr);
-      if (data.tw && Array.isArray(data.tw.steps)) {
-        setTabWriterState(prev => ({
-          ...prev,
-          title: data.tw.title || prev.title,
-          bpm: data.tw.bpm || prev.bpm,
-          timeSig: data.tw.timeSig || prev.timeSig,
-          steps: data.tw.steps
-        }));
-      }
-      showToast('Restored shared Pedal Steel state from link!');
-    } catch (e) {}
+    if (data.pk) {
+      setSelectedPresetKeys(prev => ({ ...prev, ...data.pk }));
+    }
+    setCopedentMap(prev => resolveSharedCopedentMap(data, prev, COPEDENT_PRESETS));
+    if (data.n) setCurrentNeck(data.n);
+    if (data.m) setActiveMode(data.m);
+    if (data.r) setRootNote(data.r);
+    if (data.ct) setChordType(data.ct);
+    if (data.st) setScaleType(data.st);
+    if (data.bf) setBassFilter(data.bf);
+    if (typeof data.sl === 'boolean') setIncludeSlants(data.sl);
+    if (typeof data.hf === 'number') setHighlightedFret(data.hf);
+    if (data.act) {
+      setTimeout(() => setActuated(data.act!), 0);
+    }
+    if (data.ga) setSelectedGripStrings(data.ga);
+    if (Array.isArray(data.pr)) setProgressionSlots(data.pr);
+    if (data.tw && Array.isArray(data.tw.steps)) {
+      setTabWriterState(prev => ({
+        ...prev,
+        title: data.tw?.title || prev.title,
+        bpm: data.tw?.bpm || prev.bpm,
+        timeSig: data.tw?.timeSig || prev.timeSig,
+        steps: data.tw!.steps!
+      }));
+    }
+    showToast('Restored shared Pedal Steel state from link!');
   }, []);
 
   // Synchronize system-wide flat vs sharp note spelling based on the active Smart Key Signature
-  Note.setGlobalPreferFlats(
-    isSmartFlatKey(rootNote, activeMode === 'scale' ? scaleType : chordType)
-  );
+  const preferFlats = isSmartFlatKey(rootNote, activeMode === 'scale' ? scaleType : chordType);
+  Note.setGlobalPreferFlats(preferFlats);
 
-  const activeChord = new Chord(rootNote, chordType, bassFilter);
-  const activeScale = new Scale(rootNote, scaleType);
+  const activeChord = React.useMemo(() => {
+    Note.setGlobalPreferFlats(preferFlats);
+    return new Chord(rootNote, chordType, bassFilter);
+  }, [rootNote, chordType, bassFilter, preferFlats]);
+
+  const activeScale = React.useMemo(() => {
+    Note.setGlobalPreferFlats(preferFlats);
+    return new Scale(rootNote, scaleType);
+  }, [rootNote, scaleType, preferFlats]);
+
   const activeMusicalObj = activeMode === 'scale' ? activeScale : activeChord;
   const activeMechsList = Object.keys(psg.actuated).filter(m => psg.actuated[m]);
   const engagedMechsLabel = activeMechsList.length > 0 ? activeMechsList.join(' + ') : 'Open';
@@ -1381,9 +1411,6 @@ export default function App() {
     soundEngine.stopAllVoices();
     setIsTabPlaying(false);
     setProgPlaying(false);
-    if (mode === 'quiz') {
-      setLiveAudioText('');
-    }
     if (mode !== 'scale') setHighlightedPocketFrets([]);
     // When switching to Grip Lab via mode tabs, keep selection clean unless explicitly sent via pipeline, and show once-per-session toast
     if (mode === 'gripanalyzer' && !gripLabToastShownRef.current) {
@@ -1401,9 +1428,6 @@ export default function App() {
     );
     if (mode === 'quiz' || mode === 'tabwriter') {
       setIsSlimNeck(true);
-      try {
-        localStorage.setItem(STORAGE_KEY_SLIM_NECK, '1');
-      } catch (e) {}
     }
     if (mode === 'righthand' || mode === 'quiz' || mode === 'nnschart' || mode === 'tabwriter') {
       setMobileActiveBay('none');
@@ -1417,9 +1441,6 @@ export default function App() {
     const resolved: WorkspaceDensityMode =
       nextDensity || (densityMode === 'focused' ? 'studio' : 'focused');
     setDensityMode(resolved);
-    try {
-      localStorage.setItem(STORAGE_KEY_DENSITY, resolved);
-    } catch (e) {}
     const rec = getRecommendedLayoutForMode(activeMode, resolved);
     setConsoleLayoutMode(rec.consoleMode);
     setIsFretboardCollapsed(rec.fretboardCollapsed);
@@ -1482,8 +1503,7 @@ export default function App() {
     (cand.mechList || []).forEach(m => {
       act[m] = true;
     });
-    psg.applyActuatedState(act);
-    setPsg(psg.getCopy());
+    setActuated(act);
     setHighlightedFret(cand.fret);
     setSelectedGripStrings(gripMap);
     if (cand.chord) {
@@ -1506,8 +1526,7 @@ export default function App() {
     (cand.mechList || []).forEach(m => {
       act[m] = true;
     });
-    psg.applyActuatedState(act);
-    setPsg(psg.getCopy());
+    setActuated(act);
     setHighlightedFret(cand.fret);
     if (cand.chord?.rootName) {
       setRootNote(cand.chord.rootName);
@@ -1549,8 +1568,7 @@ export default function App() {
       (cand.mechList || []).forEach(m => {
         act[m] = true;
       });
-      psg.applyActuatedState(act);
-      setPsg(psg.getCopy());
+      setActuated(act);
       setHighlightedFret(cand.fret);
       setActiveGripOverride(cand);
       setActiveMode('progression');
@@ -1567,7 +1585,8 @@ export default function App() {
   };
 
   // Shared Pedal / Lever handlers that support Frozen Voice/Pedal Editing in Progression Lab, Chart Writer, and Tab Writer
-  const applyPedalStateToActiveTabBeat = () => {
+  const applyPedalStateToActiveTabBeat = (psgOverride?: PedalSteelGuitar) => {
+    const activePsg = psgOverride || psg;
     if (isTabPlaying) setIsTabPlaying(false);
     const nextSteps = [...tabWriterState.steps];
     const currIdx = tabWriterState.cursorIdx;
@@ -1578,8 +1597,10 @@ export default function App() {
     const updatedNotes: Record<number, any> = {};
     Object.entries(curr.notes).forEach(([sKey, nInfo]) => {
       const sIdx = parseInt(sKey, 10);
-      const mechs = Object.keys(psg.actuated).filter(m => psg.actuated[m] && psg.pedals[m]?.[sIdx]);
-      const midi = getTabNoteSoundingMidi(psg, sIdx, nInfo.fret, mechs);
+      const mechs = Object.keys(activePsg.actuated).filter(
+        m => activePsg.actuated[m] && activePsg.pedals[m]?.[sIdx]
+      );
+      const midi = getTabNoteSoundingMidi(activePsg, sIdx, nInfo.fret, mechs);
       updatedNotes[sIdx] = {
         ...nInfo,
         mechs,
@@ -1592,13 +1613,13 @@ export default function App() {
     };
     const cand = buildGripCandidateFromTabStep({
       step: updatedStep,
-      psg,
+      psg: activePsg,
       defaultFret: highlightedFret,
       activeChord
     });
     const matches = analyzeGripChordCandidates({
       grip: cand,
-      psg,
+      psg: activePsg,
       keyRoot: rootNote
     });
     if (matches[0]) {
@@ -1611,21 +1632,18 @@ export default function App() {
       steps: nextSteps
     };
     setTabWriterState(nextTabState);
-    try {
-      localStorage.setItem(STORAGE_KEY_TAB, JSON.stringify(nextTabState));
-    } catch (e) {}
     setActiveGripOverride(cand);
-    setPsg(psg.getCopy());
-    handleStrumActive(cand.fret, cand);
+    handleStrumActive(cand.fret, cand, activePsg);
     return true;
   };
 
-  const handlePedalToggle = (mech: string) => {
-    psg.pedalToggle(mech);
+  const propagateActuatedChangeToMode = (
+    nextPsg: PedalSteelGuitar,
+    nextActuated: Record<string, boolean>,
+    quizMech: string
+  ) => {
     if (activeMode === 'quiz') {
-      const nextActuated = { ...psg.actuated };
-      setPsg(psg.getCopy());
-      quizInteractionRef.current?.onPedalToggle?.(mech, nextActuated);
+      quizInteractionRef.current?.onPedalToggle?.(quizMech, { ...nextActuated });
       return;
     }
     if (activeMode === 'progression') {
@@ -1633,23 +1651,14 @@ export default function App() {
       const currentSlot = progressionSlots[safeProgSlotIdx];
       const currentGrip = activeGripOverride || computedProgressionPath[safeProgSlotIdx];
       if (currentSlot && currentGrip) {
-        const prevSlot = progressionSlots[safeProgSlotIdx - 1] || null;
-        const nextSlotAdj = progressionSlots[safeProgSlotIdx + 1] || null;
-        const rawGrip = applyPedalChangeToProgressionGrip({
+        const synced = computeUpdatedProgressionSlot({
+          kind: 'pedal',
           currentGrip,
           slot: currentSlot,
-          psg,
+          psg: nextPsg,
           keyRoot: rootNote,
-          prevSlot,
-          nextSlot: nextSlotAdj
-        });
-        const synced = syncSlotChordFromAlteredGrip({
-          grip: rawGrip,
-          currentSlot,
-          psg,
-          keyRoot: rootNote,
-          prevSlot,
-          nextSlot: nextSlotAdj
+          prevSlot: progressionSlots[safeProgSlotIdx - 1] || undefined,
+          nextSlot: progressionSlots[safeProgSlotIdx + 1] || undefined
         });
         setProgressionSlots(prev => {
           const next = [...prev];
@@ -1659,72 +1668,27 @@ export default function App() {
           return next;
         });
         setActiveGripOverride(synced.nextGrip);
-        setPsg(psg.getCopy());
-        handleStrumActive(synced.nextGrip.fret, synced.nextGrip);
+        handleStrumActive(synced.nextGrip.fret, synced.nextGrip, nextPsg);
         return;
       }
     } else if (activeMode === 'nnschart' && chartCommandRef.current) {
-      setPsg(psg.getCopy());
-      chartCommandRef.current.applyPedalChange();
+      chartCommandRef.current.applyPedalChange(nextPsg);
       return;
     } else if (activeMode === 'tabwriter') {
-      if (applyPedalStateToActiveTabBeat()) return;
+      if (applyPedalStateToActiveTabBeat(nextPsg)) return;
     }
     setActiveGripOverride(null);
-    setPsg(psg.getCopy());
+  };
+
+  const handlePedalToggle = (mech: string) => {
+    const nextActuated = psg.computeToggledActuatedState(mech);
+    const nextPsg = commitActuatedState(nextActuated);
+    propagateActuatedChangeToMode(nextPsg, nextActuated, mech);
   };
 
   const handleReleaseAllMechs = () => {
-    psg.resetStrings();
-    if (activeMode === 'quiz') {
-      setPsg(psg.getCopy());
-      quizInteractionRef.current?.onPedalToggle?.('', {});
-      return;
-    }
-    if (activeMode === 'progression') {
-      if (progPlaying) setProgPlaying(false);
-      const currentSlot = progressionSlots[safeProgSlotIdx];
-      const currentGrip = activeGripOverride || computedProgressionPath[safeProgSlotIdx];
-      if (currentSlot && currentGrip) {
-        const prevSlot = progressionSlots[safeProgSlotIdx - 1] || null;
-        const nextSlotAdj = progressionSlots[safeProgSlotIdx + 1] || null;
-        const rawGrip = applyPedalChangeToProgressionGrip({
-          currentGrip,
-          slot: currentSlot,
-          psg,
-          keyRoot: rootNote,
-          prevSlot,
-          nextSlot: nextSlotAdj
-        });
-        const synced = syncSlotChordFromAlteredGrip({
-          grip: rawGrip,
-          currentSlot,
-          psg,
-          keyRoot: rootNote,
-          prevSlot,
-          nextSlot: nextSlotAdj
-        });
-        setProgressionSlots(prev => {
-          const next = [...prev];
-          if (next[safeProgSlotIdx]) {
-            next[safeProgSlotIdx] = synced.nextSlot;
-          }
-          return next;
-        });
-        setActiveGripOverride(synced.nextGrip);
-        setPsg(psg.getCopy());
-        handleStrumActive(synced.nextGrip.fret, synced.nextGrip);
-        return;
-      }
-    } else if (activeMode === 'nnschart' && chartCommandRef.current) {
-      setPsg(psg.getCopy());
-      chartCommandRef.current.applyPedalChange();
-      return;
-    } else if (activeMode === 'tabwriter') {
-      if (applyPedalStateToActiveTabBeat()) return;
-    }
-    setActiveGripOverride(null);
-    setPsg(psg.getCopy());
+    const nextPsg = commitActuatedState({});
+    propagateActuatedChangeToMode(nextPsg, {}, '');
   };
 
   const tabNoteStepCount = tabWriterState.steps.filter(
@@ -1732,7 +1696,10 @@ export default function App() {
   ).length;
 
   return (
-    <div id="top" className="min-h-screen text-slate-100 font-sans antialiased pb-28 lg:pb-12">
+    <StudioActionRegistryContext.Provider value={actionRegistryRef}>
+    <ThemeContext.Provider value={theme}>
+      <StudioTierContext.Provider value={studioTier}>
+        <div id="top" className="min-h-screen text-slate-100 font-sans antialiased pb-28 lg:pb-12">
       {/* Offline Connectivity Banner */}
       <OfflineIndicator />
 
@@ -1803,9 +1770,6 @@ export default function App() {
         onToggleTooltips={() => {
           const next = !tooltipsEnabled;
           setTooltipsEnabled(next);
-          try {
-            localStorage.setItem('pg_tooltips_enabled', next ? '1' : '0');
-          } catch (e) {}
           if (typeof document !== 'undefined') {
             document.body.dataset.tooltips = next ? 'on' : 'off';
           }
@@ -1819,7 +1783,6 @@ export default function App() {
         tabCount={tabNoteStepCount}
         progressionCount={progressionSlots.length}
         pulsingModeBadge={pulsingModeBadge}
-        isAudioPlayingPulse={isAudioPlayingPulse}
         onClearTab={handleClearTabScratchpad}
         onStartTour={() => {
           setTourStep(0);
@@ -1843,7 +1806,7 @@ export default function App() {
           soundEngine.init();
           setIsMidiOpen(!isMidiOpen);
         }}
-        hasMidiDevice={false}
+        hasMidiDevice={hasMidiDevice}
         audioEnabled={audioEnabled}
         onToggleAudio={() => setAudioEnabled(!audioEnabled)}
         onTogglePedalDock={() => setPedalDockVisible(!pedalDockVisible)}
@@ -1853,7 +1816,6 @@ export default function App() {
         activeContextLabel={activeMode === 'scale' ? `${activeScale.rootName} ${getScaleDisplayName(activeScale.type)}` : activeChord.name}
         highlightedFret={highlightedFret}
         engagedMechsLabel={engagedMechsLabel}
-        liveAudioText={liveAudioText}
         isConsoleCompact={isConsoleCompact}
         onToggleConsoleCompact={() => {
           setConsoleLayoutMode(prev => (prev === 'compact' ? 'three_bay' : 'compact'));
@@ -1897,8 +1859,10 @@ export default function App() {
 
       <main id="appWorkspace" className="max-w-[1640px] mx-auto px-4 sm:px-6 pt-2.5 space-y-2.5">
         {/* MIDI Converter Drawer */}
-        <MidiConverterDrawer
-          isOpen={isMidiOpen}
+        {isMidiOpen && (
+          <React.Suspense fallback={null}>
+            <MidiConverterDrawer
+              isOpen={isMidiOpen}
           onClose={() => setIsMidiOpen(false)}
           psg={psg}
           activeMode={activeMode}
@@ -1906,14 +1870,14 @@ export default function App() {
           mutedStrings={mutedStringsMap[currentNeck]}
           includeSlants={includeSlants}
           maxSlantSpan={maxSlantSpan}
+          onMidiDeviceStatusChange={setHasMidiDevice}
           onApplyCandidate={(cand, target) => {
             const act: Record<string, boolean> = {};
             cand.mechList.forEach(m => { act[m] = true; });
-            psg.applyActuatedState(act);
+            const nextPsg = commitActuatedState(act);
             setHighlightedFret(cand.fret);
             setActiveGripOverride(cand);
-            setPsg(psg.getCopy());
-            soundEngine.strumGrip(cand.notesData || psg.getNotesAt(cand.fret), cand.strings);
+            soundEngine.strumGrip(cand.notesData || nextPsg.getNotesAt(cand.fret), cand.strings);
             triggerAudioVisualPulse(850);
 
             const activeStrMap: Record<number, number> = {};
@@ -1942,6 +1906,8 @@ export default function App() {
             }
           }}
         />
+          </React.Suspense>
+        )}
 
         {/* Unified Workstation Surface (Top-to-Bottom Mental Workflow: Step 1 Target Harmony -> Step 2 Neck & Pedals -> Step 3 Active Tool) */}
         <div className="space-y-2.5">
@@ -2073,12 +2039,11 @@ export default function App() {
                     (step.mechList || []).forEach(m => {
                       act[m] = true;
                     });
-                    psg.applyActuatedState(act);
+                    const nextPsg = commitActuatedState(act);
                     setHighlightedFret(step.fret);
                     setActiveGripOverride(step);
-                    soundEngine.strumGrip(step.notesData || psg.getNotesAt(step.fret), step.strings);
+                    soundEngine.strumGrip(step.notesData || nextPsg.getNotesAt(step.fret), step.strings);
                     triggerAudioVisualPulse(700);
-                    setPsg(psg.getCopy());
                   }
                 }
                 return;
@@ -2091,12 +2056,11 @@ export default function App() {
                 (step.mechList || []).forEach(m => {
                   act[m] = true;
                 });
-                psg.applyActuatedState(act);
+                const nextPsg = commitActuatedState(act);
                 setHighlightedFret(step.fret);
                 setActiveGripOverride(step);
-                soundEngine.strumGrip(step.notesData || psg.getNotesAt(step.fret), step.strings);
+                soundEngine.strumGrip(step.notesData || nextPsg.getNotesAt(step.fret), step.strings);
                 triggerAudioVisualPulse(700);
-                setPsg(psg.getCopy());
               }
             }}
             onToggleProgressionPlay={() => {
@@ -2121,24 +2085,15 @@ export default function App() {
                 const currentSlot = progressionSlots[safeProgSlotIdx];
                 const currentGrip = activeGripOverride || computedProgressionPath[safeProgSlotIdx];
                 if (currentSlot && currentGrip) {
-                  const prevSlot = progressionSlots[safeProgSlotIdx - 1] || null;
-                  const nextSlotAdj = progressionSlots[safeProgSlotIdx + 1] || null;
-                  const rawGrip = slideProgressionGripToFret({
+                  const synced = computeUpdatedProgressionSlot({
+                    kind: 'slide',
+                    targetFret: f,
                     currentGrip,
                     slot: currentSlot,
-                    targetFret: f,
                     psg,
                     keyRoot: rootNote,
-                    prevSlot,
-                    nextSlot: nextSlotAdj
-                  });
-                  const synced = syncSlotChordFromAlteredGrip({
-                    grip: rawGrip,
-                    currentSlot,
-                    psg,
-                    keyRoot: rootNote,
-                    prevSlot,
-                    nextSlot: nextSlotAdj
+                    prevSlot: progressionSlots[safeProgSlotIdx - 1] || undefined,
+                    nextSlot: progressionSlots[safeProgSlotIdx + 1] || undefined
                   });
                   setProgressionSlots(prev => {
                     const next = [...prev];
@@ -2327,9 +2282,6 @@ export default function App() {
                   cursorIdx: formatted.cursorIdx
                 };
                 setTabWriterState(nextTabState);
-                try {
-                  localStorage.setItem(STORAGE_KEY_TAB, JSON.stringify(nextTabState));
-                } catch (e) {}
               }
             }}
             onToggleStringMute={s => {
@@ -2361,8 +2313,6 @@ export default function App() {
             }}
             progressionCount={progressionSlots.length}
             tabStepCount={tabNoteStepCount}
-            isAudioPlayingPulse={isAudioPlayingPulse}
-            liveAudioText={liveAudioText}
             isCollapsed={isFretboardCollapsed}
             onToggleCollapsed={() => setIsFretboardCollapsed(prev => !prev)}
             activePresetKey={selectedPresetKeys[currentNeck]}
@@ -2379,13 +2329,7 @@ export default function App() {
             onOpenCopedentStudio={() => setIsCopedentStudioOpen(true)}
             isSlimNeck={isSlimNeck}
             onToggleSlimNeck={() => {
-              setIsSlimNeck(prev => {
-                const next = !prev;
-                try {
-                  localStorage.setItem(STORAGE_KEY_SLIM_NECK, next ? '1' : '0');
-                } catch (e) {}
-                return next;
-              });
+              setIsSlimNeck(prev => !prev);
             }}
             onClearPocketSpotlight={() => setHighlightedPocketFrets([])}
             scaleSpotlightRoles={scaleSpotlightRoles}
@@ -2401,12 +2345,11 @@ export default function App() {
               if (!validGrip || !Array.isArray(validGrip.strings)) return;
               const act: Record<string, boolean> = {};
               (validGrip.mechList || []).forEach((m: string) => { act[m] = true; });
-              psg.applyActuatedState(act);
+              const nextPsg = commitActuatedState(act);
               setHighlightedFret(validGrip.fret);
               setHighlightedPocketFrets([]);
               setActiveGripOverride(validGrip);
-              soundEngine.strumGrip(validGrip.notesData || psg.getNotesAt(validGrip.fret), validGrip.strings);
-              setPsg(psg.getCopy());
+              soundEngine.strumGrip(validGrip.notesData || nextPsg.getNotesAt(validGrip.fret), validGrip.strings);
             }}
             onStampGripToTab={handleStampGripToTab}
             onStampScaleRunToTab={handleStampScaleRunToTab}
@@ -2510,26 +2453,24 @@ export default function App() {
                     if (!validGrip || !Array.isArray(validGrip.strings)) return;
                     const act: Record<string, boolean> = {};
                     (validGrip.mechList || []).forEach((m: string) => { act[m] = true; });
-                    psg.applyActuatedState(act);
+                    const nextPsg = commitActuatedState(act);
                     setHighlightedFret(validGrip.fret);
                     setHighlightedPocketFrets([]);
                     setActiveGripOverride(validGrip);
-                    soundEngine.strumGrip(validGrip.notesData || psg.getNotesAt(validGrip.fret), validGrip.strings);
-                    setPsg(psg.getCopy());
+                    soundEngine.strumGrip(validGrip.notesData || nextPsg.getNotesAt(validGrip.fret), validGrip.strings);
                   }}
                   onSelectScalePocket={(fret, validFrets, mechList, scaleObj) => {
                     const act: Record<string, boolean> = {};
                     mechList.forEach(m => { act[m] = true; });
-                    psg.applyActuatedState(act);
+                    const nextPsg = commitActuatedState(act);
                     setHighlightedFret(fret);
                     setHighlightedPocketFrets(validFrets);
                     setActiveGripOverride(null);
-                    setPsg(psg.getCopy());
 
                     const scaleNotes: any[] = [];
                     const seenMidi = new Set<number>();
                     validFrets.forEach(f => {
-                      psg.getNotesAt(f).forEach(d => {
+                      nextPsg.getNotesAt(f).forEach(d => {
                         if (d?.note && scaleObj.contains(d) && !seenMidi.has(d.note.num)) {
                           seenMidi.add(d.note.num);
                           scaleNotes.push(d.note);
@@ -2547,7 +2488,15 @@ export default function App() {
                   onSendGripToProgression={handleSendChordOrGripToProgression}
                   onPlayHarmonizedPathway={handlePlayHarmonizedPathway}
                 />
-              ) : activeMode === 'gripanalyzer' ? (
+              ) : (
+                <React.Suspense
+                  fallback={
+                    <div className="p-6 text-center text-xs font-mono text-slate-400">
+                      Loading studio module...
+                    </div>
+                  }
+                >
+                  {activeMode === 'gripanalyzer' ? (
                 <GripLabView
                   psg={psg}
                   selectedStrings={selectedGripStrings}
@@ -2594,31 +2543,12 @@ export default function App() {
                   onStampGripToTab={handleStampGripToTab}
                   onStampGripToChart={handleStampGripToChart}
                   onExportToTab={path => {
-                    const nextSteps: TabStep[] = [];
-                    path.forEach((entry, idx) => {
-                      const notesMap: Record<number, any> = {};
-                      (entry.strings || []).forEach((role, sIdx) => {
-                        if (!role) return;
-                        const fretForStr = (entry.stringFrets && entry.stringFrets[sIdx] !== null)
-                          ? entry.stringFrets[sIdx]!
-                          : entry.fret;
-                        const mechs = (entry.mechList || []).filter(m => psg.pedals[m]?.[sIdx]);
-                        const d = entry.notesData?.[sIdx] || psg.getNoteAt(sIdx, fretForStr);
-                        notesMap[sIdx] = {
-                          fret: fretForStr,
-                          mechs,
-                          art: 'pluck',
-                          tie: false,
-                          midi: d?.note?.num || 60
-                        };
-                      });
-                      nextSteps.push({
-                        type: 'note',
-                        duration: 'q',
-                        chordLabel: entry.chord?.name || `Step ${idx + 1}`,
-                        notes: notesMap
-                      });
-                    });
+                    const nextSteps: TabStep[] = path.map((entry, idx) => ({
+                      type: 'note',
+                      duration: 'q',
+                      chordLabel: entry.chord?.name || `Step ${idx + 1}`,
+                      notes: gripCandidateToTabNotes(entry, psg)
+                    }));
                     const formatted = tabWriterState.autoBar
                       ? applyAutoBarlines(nextSteps, nextSteps.length - 1, tabWriterState.timeSig, true, Boolean(tabWriterState.rhythmEnabled))
                       : { steps: nextSteps, cursorIdx: nextSteps.length - 1 };
@@ -2628,9 +2558,6 @@ export default function App() {
                       cursorIdx: 0
                     };
                     setTabWriterState(nextState);
-                    try {
-                      localStorage.setItem(STORAGE_KEY_TAB, JSON.stringify(nextState));
-                    } catch (e) {}
                     setActiveMode('tabwriter');
                     showToast('Exported voice-led progression to Tab Writer!');
                   }}
@@ -2647,11 +2574,10 @@ export default function App() {
                   onSelectGrip={g => {
                     const act: Record<string, boolean> = {};
                     (g.mechList || []).forEach(m => { act[m] = true; });
-                    psg.applyActuatedState(act);
+                    const nextPsg = commitActuatedState(act);
                     setHighlightedFret(g.fret);
                     setActiveGripOverride(g);
-                    soundEngine.strumGrip(g.notesData || psg.getNotesAt(g.fret), g.strings);
-                    setPsg(psg.getCopy());
+                    soundEngine.strumGrip(g.notesData || nextPsg.getNotesAt(g.fret), g.strings);
                   }}
                 />
               ) : activeMode === 'nnschart' ? (
@@ -2673,9 +2599,6 @@ export default function App() {
                       bpm: bpm || tabWriterState.bpm
                     };
                     setTabWriterState(nextTab);
-                    try {
-                      localStorage.setItem(STORAGE_KEY_TAB, JSON.stringify(nextTab));
-                    } catch (e) {}
                     setActiveMode('tabwriter');
                     showToast('Exported Nashville Chart to Tab Writer!');
                   }}
@@ -2691,8 +2614,8 @@ export default function App() {
                     (g.mechList || []).forEach(m => {
                       act[m] = true;
                     });
-                    const currentActKeys = Object.keys(psg.actuated)
-                      .filter(k => psg.actuated[k])
+                    const currentActKeys = Object.keys(actuated)
+                      .filter(k => actuated[k])
                       .sort()
                       .join(',');
                     const nextActKeys = (g.mechList || [])
@@ -2702,8 +2625,7 @@ export default function App() {
                     setHighlightedFret(g.fret);
                     setActiveGripOverride(g);
                     if (currentActKeys !== nextActKeys) {
-                      psg.applyActuatedState(act);
-                      setPsg(psg.getCopy());
+                      setActuated(act);
                     }
                   }}
                   externalCommandRef={chartCommandRef}
@@ -2717,9 +2639,6 @@ export default function App() {
                   onGlobalRootNoteChange={nextRoot => setRootNote(nextRoot)}
                   onTabStateChange={next => {
                     setTabWriterState(next);
-                    try {
-                      localStorage.setItem(STORAGE_KEY_TAB, JSON.stringify(next));
-                    } catch (e) {}
                   }}
                   isPlaying={isTabPlaying}
                   onTogglePlay={() => {
@@ -2885,7 +2804,9 @@ export default function App() {
                   quizInteractionRef={quizInteractionRef}
                   onRequestFretboardCollapsed={setIsFretboardCollapsed}
                 />
-              ) : null}
+                  ) : null}
+                </React.Suspense>
+              )}
             </div>
         </div>
       </main>
@@ -2905,7 +2826,7 @@ export default function App() {
               id="pgVersionBadge"
               data-testid="pg-version-badge"
               data-tip-key="version-badge-btn"
-              onClick={() => (window as any).openChangelogModal?.()}
+              onClick={() => actionRegistryRef.current.openChangelogModal?.()}
               data-tip={`${PG_VERSION_MANIFEST.releaseTitle} (${PG_VERSION_MANIFEST.updatedAt}) — Click for What's New`}
               title={`${PG_VERSION_MANIFEST.releaseTitle} (${PG_VERSION_MANIFEST.updatedAt}) — Click for What's New`}
               className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-amber-500/40 font-mono font-bold text-amber-300 text-[11px] transition-colors cursor-pointer"
@@ -2954,24 +2875,15 @@ export default function App() {
               const currentSlot = progressionSlots[safeProgSlotIdx];
               const currentGrip = activeGripOverride || computedProgressionPath[safeProgSlotIdx];
               if (currentSlot && currentGrip) {
-                const prevSlot = progressionSlots[safeProgSlotIdx - 1] || null;
-                const nextSlotAdj = progressionSlots[safeProgSlotIdx + 1] || null;
-                const rawGrip = slideProgressionGripToFret({
+                const synced = computeUpdatedProgressionSlot({
+                  kind: 'slide',
+                  targetFret: next,
                   currentGrip,
                   slot: currentSlot,
-                  targetFret: next,
                   psg,
                   keyRoot: rootNote,
-                  prevSlot,
-                  nextSlot: nextSlotAdj
-                });
-                const synced = syncSlotChordFromAlteredGrip({
-                  grip: rawGrip,
-                  currentSlot,
-                  psg,
-                  keyRoot: rootNote,
-                  prevSlot,
-                  nextSlot: nextSlotAdj
+                  prevSlot: progressionSlots[safeProgSlotIdx - 1] || undefined,
+                  nextSlot: progressionSlots[safeProgSlotIdx + 1] || undefined
                 });
                 setProgressionSlots(prev => {
                   const arr = [...prev];
@@ -3006,9 +2918,24 @@ export default function App() {
         />
       )}
 
-      {/* Modals */}
-      <CopedentStudioModal
-        isOpen={isCopedentStudioOpen}
+      {/* Global Splash & Tooltip Host (eagerly mounted) */}
+      <ModeSplashAndTooltipHost
+        activeSplashModeId={activeSplashModeId}
+        onCloseSplash={() => setActiveSplashModeId(null)}
+        onOpenManualChapter={chapterId => {
+          setHandbookInitialChapter(chapterId);
+          setIsHandbookOpen(true);
+        }}
+        onTriggerSplash={(modeKey, force) => triggerModeSplash(modeKey, force)}
+        psg={psg}
+        tipLensActive={tipLensActive}
+      />
+
+      {/* Lazy-Loaded Modals */}
+      <React.Suspense fallback={null}>
+        {isCopedentStudioOpen && (
+          <CopedentStudioModal
+            isOpen={isCopedentStudioOpen}
         onClose={() => setIsCopedentStudioOpen(false)}
         neck={currentNeck}
         copedentData={copedentMap[currentNeck]}
@@ -3016,17 +2943,7 @@ export default function App() {
         onSaveCopedent={(n, d) => {
           setCopedentMap(prev => ({ ...prev, [n]: d }));
           setSelectedPresetKeys(prev => ({ ...prev, [n]: 'custom' }));
-          try {
-            const key =
-              n === 'c6'
-                ? STORAGE_KEY_C6
-                : n === 'u12'
-                ? STORAGE_KEY_U12
-                : n === 'lap'
-                ? STORAGE_KEY_LAP
-                : STORAGE_KEY_E9;
-            localStorage.setItem(key, JSON.stringify(d));
-          } catch (e) {}
+          persistCopedentForNeck(n, d);
         }}
         onResetCopedent={n => {
           const fallback =
@@ -3047,72 +2964,57 @@ export default function App() {
               : 'e9_default';
           setCopedentMap(prev => ({ ...prev, [n]: JSON.parse(JSON.stringify(fallback)) }));
           setSelectedPresetKeys(prev => ({ ...prev, [n]: defaultKey }));
-          try {
-            const key =
-              n === 'c6'
-                ? STORAGE_KEY_C6
-                : n === 'u12'
-                ? STORAGE_KEY_U12
-                : n === 'lap'
-                ? STORAGE_KEY_LAP
-                : STORAGE_KEY_E9;
-            localStorage.removeItem(key);
-          } catch (e) {}
+          removeStoredCopedentForNeck(n);
         }}
-      />
+          />
+        )}
 
-      <PrintSheetModal
-        isOpen={isPrintModalOpen}
-        onClose={() => setIsPrintModalOpen(false)}
-        neck={currentNeck}
-        psg={psg}
-        tabState={tabWriterState}
-      />
+      {isPrintModalOpen && (
+        <PrintSheetModal
+          isOpen={isPrintModalOpen}
+          onClose={() => setIsPrintModalOpen(false)}
+          neck={currentNeck}
+          psg={psg}
+          tabState={tabWriterState}
+        />
+      )}
 
-      <HandbookModal
-        isOpen={isHandbookOpen}
-        onClose={() => setIsHandbookOpen(false)}
-        initialChapterId={handbookInitialChapter}
-        onReplayModeSplash={modeKey => {
-          triggerModeSplash(modeKey, true);
-        }}
-        onJumpToMode={modeKey => {
-          const wsMode = canonicalToWorkstationMode(modeKey);
-          handleWorkstationModeChange(wsMode);
-        }}
-        onRestoreWelcomeTip={() => {
-          localStorage.removeItem(STORAGE_KEY_TUTORIAL);
-          setShowTutorialBanner(true);
-          setIsHandbookOpen(false);
-        }}
-      />
+      {isHandbookOpen && (
+        <HandbookModal
+          isOpen={isHandbookOpen}
+          onClose={() => setIsHandbookOpen(false)}
+          initialChapterId={handbookInitialChapter}
+          onReplayModeSplash={modeKey => {
+            triggerModeSplash(modeKey, true);
+          }}
+          onJumpToMode={modeKey => {
+            const wsMode = canonicalToWorkstationMode(modeKey);
+            handleWorkstationModeChange(wsMode);
+          }}
+          onRestoreWelcomeTip={() => {
+            localStorage.removeItem(STORAGE_KEY_TUTORIAL);
+            setShowTutorialBanner(true);
+            setIsHandbookOpen(false);
+          }}
+        />
+      )}
 
-      <ModeSplashAndTooltipHost
-        activeSplashModeId={activeSplashModeId}
-        onCloseSplash={() => setActiveSplashModeId(null)}
-        onOpenManualChapter={chapterId => {
-          setHandbookInitialChapter(chapterId);
-          setIsHandbookOpen(true);
-        }}
-        onTriggerSplash={(modeKey, force) => triggerModeSplash(modeKey, force)}
-        psg={psg}
-        tipLensActive={tipLensActive}
-      />
+      {isTermsOpen && (
+        <TermsModal
+          isOpen={isTermsOpen}
+          onClose={() => setIsTermsOpen(false)}
+        />
+      )}
 
-      <TermsModal
-        isOpen={isTermsOpen}
-        onClose={() => setIsTermsOpen(false)}
-      />
-
-      <StudioCommandModal
-        isOpen={isCommandModalOpen}
+      {isCommandModalOpen && (
+        <StudioCommandModal
+          isOpen={isCommandModalOpen}
         onClose={() => setIsCommandModalOpen(false)}
         currentNeck={currentNeck}
         activeMode={activeMode}
         densityMode={densityMode}
         consoleLayoutMode={consoleLayoutMode}
         isFretboardCollapsed={isFretboardCollapsed}
-        showPipelineBar={showPipelineBar}
         pedalDockVisible={pedalDockVisible}
         showQuickStartBanner={showTutorialBanner}
         onSelectGoal={handleSelectQuickStartGoal}
@@ -3120,14 +3022,14 @@ export default function App() {
         onChangeDensityMode={d => handleToggleDensityMode(d)}
         onChangeConsoleLayoutMode={setConsoleLayoutMode}
         onToggleFretboardCollapsed={() => setIsFretboardCollapsed(prev => !prev)}
-        onTogglePipelineBar={() => setShowPipelineBar(prev => !prev)}
         onTogglePedalDock={() => setPedalDockVisible(prev => !prev)}
         onToggleQuickStartBanner={() => {
           setIsCommandModalOpen(false);
           setTourStep(0);
           setShowTutorialBanner(true);
         }}
-      />
+        />
+      )}
 
       {chartStampModalPayload && (
         <ChartStampTargetModal
@@ -3148,8 +3050,9 @@ export default function App() {
         />
       )}
 
-      <InteractiveStudioTourModal
-        isOpen={showTutorialBanner}
+      {showTutorialBanner && (
+        <InteractiveStudioTourModal
+          isOpen={showTutorialBanner}
         onClose={() => {
           setShowTutorialBanner(false);
           localStorage.setItem(STORAGE_KEY_TUTORIAL, '1');
@@ -3179,1025 +3082,74 @@ export default function App() {
             setHighlightedFret(payload.fret);
             setActiveGripOverride(null);
           }
+          let nextPsgForStrum: PedalSteelGuitar | undefined;
           if (Array.isArray(payload.mechs)) {
             const act: Record<string, boolean> = {};
             payload.mechs.forEach(m => {
               act[m] = true;
             });
-            psg.applyActuatedState(act);
-            setPsg(psg.getCopy());
+            nextPsgForStrum = commitActuatedState(act);
           }
           if (payload.strum) {
             setTimeout(() => {
-              handleStrumActive(targetFret, null);
+              handleStrumActive(targetFret, null, nextPsgForStrum);
             }, 60);
           }
           if (payload.toastText) {
             showToast(payload.toastText);
           }
         }}
-      />
+        />
+      )}
+      </React.Suspense>
 
       <StudioContextMenu
         activeTab={activeMode}
         highlightedFret={highlightedFret}
         actuated={psg.actuated}
         keyRoot={rootNote}
-        onExecuteAction={(actionId, target, extra) => {
-          soundEngine.init();
-
-          // Fix #1: Deterministic Fretboard Cell Pluck (Never undefined)
-          if (actionId === 'pluck_cell') {
-            const sIdx = typeof target.stringIdx === 'number' ? target.stringIdx : 0;
-            const fIdx = typeof target.fret === 'number' ? target.fret : highlightedFret;
-            const cellD = psg.getNoteAt(sIdx, fIdx);
-            const noteObj = cellD?.note || (target.midi ? new Note(target.midi) : new Note(60));
-            const resolvedNoteName =
-              target.noteName && target.noteName !== 'undefined'
-                ? target.noteName
-                : noteObj.getNameWithOctave();
-            soundEngine.playNote(noteObj, {
-              startNote: cellD?.openFretNote,
-              stringIdx: sIdx,
-              fret: fIdx,
-              duration: 0.9
-            });
-            showStudioToast(`Plucked S${sIdx + 1} @ Fret ${fIdx} (${resolvedNoteName})`, {
-              icon: '🔊',
-              durationMs: 1800
-            });
-            return;
-          }
-
-          if (
-            actionId === 'audition' ||
-            actionId === 'strum_grip' ||
-            actionId === 'strum_fret' ||
-            actionId === 'strum_degree_chord' ||
-            actionId === 'play_scale_preview'
-          ) {
-            if (target.grip && Array.isArray(target.grip.strings)) {
-              soundEngine.strumGrip(
-                target.grip.notesData || psg.getNotesAt(target.grip.fret ?? highlightedFret),
-                target.grip.strings
-              );
-            } else {
-              handleStrumActive(target.fret ?? highlightedFret, null);
-            }
-            return;
-          }
-
-          if (actionId === 'arpeggiate_grip') {
-            const fIdx = target.grip?.fret ?? target.fret ?? highlightedFret;
-            const notesData = target.grip?.notesData || psg.getNotesAt(fIdx);
-            const activeIndices: number[] = Array.isArray(target.grip?.strings)
-              ? target.grip!.strings
-                  .map((r, idx) => (r ? idx : -1))
-                  .filter(idx => idx >= 0)
-              : [5, 4, 3, 2].filter(idx => idx < notesData.length);
-            activeIndices.forEach((sIdx, idx) => {
-              const cellD = notesData[sIdx];
-              if (cellD?.note) {
-                soundEngine.playNote(cellD.note, {
-                  startNote: cellD.openFretNote,
-                  stringIdx: sIdx,
-                  fret: fIdx,
-                  delay: idx * 0.11,
-                  duration: 0.75
-                });
-              }
-            });
-            showStudioToast('Arpeggiated active voicing', { icon: '🎶', durationMs: 1800 });
-            return;
-          }
-
-          // Fretboard Cell & Fret Header Actions
-          if (actionId === 'snap_bar_to_fret' || actionId === 'set_bar_fret') {
-            const targetF = typeof target.fret === 'number' ? target.fret : highlightedFret;
-            setHighlightedFret(targetF);
-            setActiveGripOverride(null);
-            setIsFretboardCollapsed(false);
-            handleStrumActive(targetF, null);
-            showStudioToast(`Bar positioned at Fret ${targetF}`, { icon: '🎯', durationMs: 1800 });
-            return;
-          }
-
-          if (actionId === 'release_all_pedals_at_fret') {
-            const targetF = typeof target.fret === 'number' ? target.fret : highlightedFret;
-            handleReleaseAllMechs();
-            setHighlightedFret(targetF);
-            setActiveGripOverride(null);
-            handleStrumActive(targetF, null);
-            showStudioToast(`Snapped Bar to Fret ${targetF} (Open)`, { icon: '🔓', durationMs: 1800 });
-            return;
-          }
-
-          if (actionId === 'toggle_string_mute') {
-            const sIdx = typeof target.stringIdx === 'number' ? target.stringIdx : 0;
-            setMutedStringsMap(prev => {
-              const cur = new Set(prev[currentNeck]);
-              if (cur.has(sIdx)) cur.delete(sIdx);
-              else cur.add(sIdx);
-              return { ...prev, [currentNeck]: cur };
-            });
-            showStudioToast(`Toggled Mute on String S${sIdx + 1}`, { icon: '🔇', durationMs: 1800 });
-            return;
-          }
-
-          if (actionId === 'unmute_all_strings') {
-            setMutedStringsMap(prev => ({ ...prev, [currentNeck]: new Set() }));
-            showStudioToast('Unmuted All Strings', { icon: '🔊', durationMs: 1800 });
-            return;
-          }
-
-          if (actionId === 'toggle_cell_in_grip' || actionId === 'toggle_grip_pin') {
-            if (typeof target.stringIdx === 'number' && typeof target.fret === 'number') {
-              setSelectedGripStrings(prev => {
-                const next = { ...prev };
-                if (next[target.stringIdx!] === target.fret) {
-                  delete next[target.stringIdx!];
-                } else {
-                  next[target.stringIdx!] = target.fret!;
-                }
-                return next;
-              });
-              showStudioToast(
-                `Toggled S${target.stringIdx + 1} @ Fret ${target.fret} in Grip selection`,
-                { icon: '🔒', durationMs: 1800 }
-              );
-            }
-            return;
-          }
-
-          if (actionId === 'set_note_as_key_root' || actionId === 'set_root_note') {
-            const raw = (
-              extra?.pitchClass ||
-              target.pitchClass ||
-              target.chordRoot ||
-              target.noteName ||
-              'C'
-            )
-              .replace(/[0-9]/g, '')
-              .trim();
-            const cleanRoot = normalizeSmartKeyRoot(raw || 'C');
-            setRootNote(cleanRoot);
-            setActiveGripOverride(null);
-            showStudioToast(`Set Tonic / Key Root to ${cleanRoot}`, { icon: '🎸', durationMs: 1800 });
-            return;
-          }
-
-          if (actionId === 'set_note_as_implied_bass') {
-            const raw = (extra?.pitchClass || target.pitchClass || target.noteName || 'C')
-              .replace(/[0-9]/g, '')
-              .trim();
-            const cleanRoot = normalizeSmartKeyRoot(raw || 'C');
-            (window as any).pgGripLabActions?.setImpliedBassNote?.(cleanRoot);
-            setActiveMode('gripanalyzer');
-            showStudioToast(`Set ${cleanRoot} as Implied Bass in Grip Lab`, {
-              icon: '🔊',
-              durationMs: 2000
-            });
-            return;
-          }
-
-          if (actionId === 'find_chords_with_note') {
-            const cleanRoot = normalizeSmartKeyRoot(
-              (extra?.pitchClass || target.pitchClass || target.noteName || rootNote).replace(/[0-9]/g, '')
-            );
-            if (typeof extra?.fret === 'number') setHighlightedFret(extra.fret);
-            setRootNote(cleanRoot);
-            setActiveMode('chord');
-            showStudioToast(`Searching Chords containing ${cleanRoot} @ Fret ${extra?.fret ?? highlightedFret}`, {
-              icon: '🔍',
-              durationMs: 2000
-            });
-            return;
-          }
-
-          if (actionId === 'highlight_scale_from_note') {
-            const cleanRoot = normalizeSmartKeyRoot(
-              (extra?.pitchClass || target.pitchClass || target.noteName || rootNote).replace(/[0-9]/g, '')
-            );
-            setRootNote(cleanRoot);
-            setScaleType('major');
-            setActiveMode('scale');
-            showStudioToast(`Highlighted ${cleanRoot} Major Scale across Neck`, {
-              icon: '🎼',
-              durationMs: 2000
-            });
-            return;
-          }
-
-          if (
-            actionId === 'send_neck_to_grip_lab' ||
-            actionId === 'open_grip_in_grip_lab' ||
-            actionId === 'send_mech_voicing_to_grip_lab' ||
-            actionId === 'send_to_grip_lab'
-          ) {
-            const candidate =
-              target.grip && Array.isArray(target.grip.strings) && target.grip.strings.some(Boolean)
-                ? target.grip
-                : getCurrentHighlightedFretboardGrip();
-            setSelectedGripStrings(extractGripStringsMapFromCandidate(candidate));
-            setActiveMode('gripanalyzer');
-            showStudioToast(`Opened ${target.chordName || 'voicing'} in Grip Lab`, {
-              icon: '🧪',
-              durationMs: 2000
-            });
-            return;
-          }
-
-          if (actionId === 'stamp_neck_to_progression') {
-            const candidate = getCurrentHighlightedFretboardGrip();
-            handleSendChordOrGripToProgression(candidate, target.chordName, false);
-            return;
-          }
-
-          if (actionId === 'stamp_cell_to_tab_beat') {
-            const sIdx = typeof target.stringIdx === 'number' ? target.stringIdx : 3;
-            const fIdx = typeof target.fret === 'number' ? target.fret : highlightedFret;
-            const cellD = psg.getNoteAt(sIdx, fIdx);
-            const activeMechs = Object.keys(psg.actuated || {}).filter(
-              m => psg.actuated[m] && psg.pedals[m]?.[sIdx]
-            );
-            setTabState(prev => {
-              const nextSteps = [...prev.steps];
-              const curIdx = Math.min(prev.cursorIdx, Math.max(0, nextSteps.length - 1));
-              const curStep = nextSteps[curIdx] || { type: 'note', duration: 'q', notes: {} };
-              nextSteps[curIdx] = {
-                ...curStep,
-                type: 'note',
-                notes: {
-                  ...(curStep.notes || {}),
-                  [sIdx]: {
-                    fret: fIdx,
-                    mechs: activeMechs,
-                    art: 'pluck',
-                    tie: false,
-                    midi: cellD?.note?.num || 60
-                  }
-                }
-              };
-              return { ...prev, steps: nextSteps };
-            });
-            showStudioToast(`Stamped S${sIdx + 1}:F${fIdx} to Active Tab Beat`, {
-              icon: '✍️',
-              durationMs: 2000,
-              actionLabel: 'Open Tab Writer ➔',
-              onAction: () => setActiveMode('tab')
-            });
-            return;
-          }
-
-          if (actionId === 'stamp_fret_grip_to_tab' || actionId === 'stamp_grip_to_tab' || actionId === 'stamp_to_tab') {
-            const candidate =
-              target.grip && Array.isArray(target.grip.strings) && target.grip.strings.some(Boolean)
-                ? target.grip
-                : getCurrentHighlightedFretboardGrip();
-            handleStampGripToTab(candidate);
-            return;
-          }
-
-          if (actionId === 'stamp_grip_to_chart' || actionId === 'stamp_to_chart') {
-            const candidate =
-              target.grip && Array.isArray(target.grip.strings) && target.grip.strings.some(Boolean)
-                ? target.grip
-                : getActiveContextualSelectionCandidate();
-            handleStampGripToChart(candidate, target.chordName);
-            return;
-          }
-
-          // Fix #2: Correct argument order for handleSendChordOrGripToProgression(grip, label, switchToProgression)
-          if (actionId === 'add_to_progression') {
-            const candidate =
-              target.grip && Array.isArray(target.grip.strings) && target.grip.strings.some(Boolean)
-                ? target.grip
-                : getActiveContextualSelectionCandidate();
-            handleSendChordOrGripToProgression(candidate, target.chordName, false);
-            return;
-          }
-
-          if (actionId === 'find_grips_in_chords') {
-            if (target.chordRoot) {
-              setRootNote(normalizeSmartKeyRoot(target.chordRoot));
-            } else if (target.chordName) {
-              const m = target.chordName.match(/^([A-G][#b]?)/);
-              if (m) setRootNote(normalizeSmartKeyRoot(m[1]));
-            }
-            if (target.chordQuality) {
-              setChordType(target.chordQuality);
-            }
-            handleTransportToChords(
-              target.grip && Array.isArray(target.grip.strings) ? target.grip : undefined
-            );
-            return;
-          }
-
-          // Pedal & Knee Lever Actions (Fix #3)
-          if (actionId === 'toggle_mech' && target.mechId) {
-            handlePedalToggle(target.mechId);
-            return;
-          }
-          if (actionId === 'solo_mech' && target.mechId) {
-            psg.applyActuatedState({ [target.mechId]: true });
-            setPsg(psg.getCopy());
-            handleStrumActive(highlightedFret, null);
-            showStudioToast(`Soloed ${target.mechId}`, { icon: '🎯', durationMs: 1800 });
-            return;
-          }
-          if (actionId === 'release_all_mechs') {
-            handleReleaseAllMechs();
-            showStudioToast('Released all pedals & knee levers (Open Neck)', {
-              icon: '🔓',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'open_copedent_for_mech' || actionId === 'open_copedent_modal') {
-            setIsCopedentStudioOpen(true);
-            return;
-          }
-          if (actionId === 'filter_chords_by_mech') {
-            setActiveMode('chord');
-            showStudioToast(`Filtering Chords using ${target.mechId || 'selected pull'}`, {
-              icon: '🔍',
-              durationMs: 2000
-            });
-            return;
-          }
-          if (actionId === 'launch_trainer_for_mech' || actionId === 'practice_chord_in_trainer') {
-            setActiveMode('quiz');
-            setTimeout(() => {
-              (window as any).pgTrainerActions?.startModuleQuiz?.(
-                actionId === 'launch_trainer_for_mech' ? 'copedent-mech' : 'grip-chord-id',
-                'standard',
-                10
-              );
-            }, 60);
-            return;
-          }
-
-          // Scale Explorer Actions (Gap 2: 4B & 4C)
-          if (actionId === 'play_scale_run') {
-            if (target.scaleType) setScaleType(target.scaleType);
-            handleStrumActive(highlightedFret, null);
-            showStudioToast(`Playing ${rootNote} ${target.scaleLabel || 'Major'} Scale`, {
-              icon: '▶',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'set_scale_pocket_mode') {
-            const m = String(extra?.mode || '');
-            if (m.includes('Pocket')) setScaleView('pockets');
-            else if (m.includes('Pedals')) setScaleView('harmonized');
-            else setScaleView('map');
-            setActiveMode('scale');
-            showStudioToast(`Scale View set to ${m}`, { icon: '🎼', durationMs: 1800 });
-            return;
-          }
-          if (actionId === 'lock_scale_overlay') {
-            if (target.scaleType) setScaleType(target.scaleType);
-            setIsFretboardCollapsed(false);
-            showStudioToast(`Locked ${rootNote} ${target.scaleLabel || 'Scale'} on Fingerboard`, {
-              icon: '🎯',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'switch_relative_scale') {
-            setScaleType(prev => (prev === 'natural_minor' ? 'major' : 'natural_minor'));
-            showStudioToast('Switched to Relative Major / Minor Scale', {
-              icon: '🔀',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'compare_parallel_mode') {
-            setScaleType(prev => (prev === 'major' ? 'natural_minor' : 'major'));
-            showStudioToast(`Toggled Parallel Mode (${rootNote} Major ↔ Minor)`, {
-              icon: '🎹',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'view_diatonic_chords_for_scale') {
-            setActiveMode('scale');
-            setScaleView('harmonized');
-            showStudioToast(`Showing Diatonic Chord Family for ${rootNote}`, {
-              icon: '🎸',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'send_scale_run_to_tab') {
-            const candidate = getCurrentHighlightedFretboardGrip();
-            handleStampGripToTab(candidate);
-            return;
-          }
-          if (
-            actionId === 'highlight_degree_chord_tones' ||
-            actionId === 'find_closest_degree_grip' ||
-            actionId === 'preview_pedal_pivot_to_degree'
-          ) {
-            if (target.chordRoot) setRootNote(normalizeSmartKeyRoot(target.chordRoot));
-            if (target.chordQuality) setChordType(target.chordQuality);
-            handleStrumActive(target.fret ?? highlightedFret, null);
-            showStudioToast(`Highlighted ${target.chordName || 'Degree'} on Fingerboard`, {
-              icon: '🎯',
-              durationMs: 1800
-            });
-            return;
-          }
-
-          // Grip Lab Actions (Gap 3: 5A, 5B, 5C)
-          if (actionId === 'griplab_strum_active') {
-            (window as any).pgGripLabActions?.strumActiveGrip?.();
-            return;
-          }
-          if (actionId === 'griplab_arp_active') {
-            (window as any).pgGripLabActions?.arpeggiateActiveGrip?.();
-            return;
-          }
-          if (actionId === 'griplab_set_lens_filter') {
-            showStudioToast(`Grip Lab Lens set to ${extra?.lens || 'Exact'}`, {
-              icon: '🧪',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'griplab_cycle_inversion' || actionId === 'griplab_promote_card') {
-            handleStrumActive(target.fret ?? highlightedFret, target.grip || null);
-            showStudioToast(`Promoted ${target.chordName || 'Voicing'} in Grip Lab`, {
-              icon: '⭐',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'griplab_clear_strings') {
-            (window as any).pgGripLabActions?.clearSelectedStrings?.();
-            setSelectedGripStrings({});
-            showStudioToast('Cleared Picked Strings in Grip Lab', { icon: '🧹', durationMs: 1800 });
-            return;
-          }
-          if (actionId === 'griplab_lock_strings' || actionId === 'griplab_highlight_guide_tones') {
-            handleStrumActive(target.fret ?? highlightedFret, target.grip || null);
-            showStudioToast('Locked Guide Tones on Fingerboard', { icon: '🔒', durationMs: 1800 });
-            return;
-          }
-          if (actionId === 'griplab_audition_with_bass') {
-            const bRoot = extra?.root || target.chordRoot || rootNote;
-            (window as any).pgGripLabActions?.setImpliedBassNote?.(bRoot);
-            (window as any).pgGripLabActions?.strumActiveGrip?.();
-            showStudioToast(`Auditioning with Implied Bass (${bRoot}1)`, {
-              icon: '🔊',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'griplab_set_implied_bass') {
-            const note = extra?.note || 'Off';
-            if (note === 'Off') {
-              (window as any).pgGripLabActions?.disableImpliedBass?.();
-              showStudioToast('Disabled Implied Bass', { icon: '❌', durationMs: 1800 });
-            } else {
-              (window as any).pgGripLabActions?.setImpliedBassNote?.(note);
-              showStudioToast(`Implied Bass set to ${note}`, { icon: '🎸', durationMs: 1800 });
-            }
-            return;
-          }
-          if (actionId === 'griplab_snap_bass_lowest' || actionId === 'griplab_cycle_slash_bass') {
-            (window as any).pgGripLabActions?.setImpliedBassNote?.(rootNote);
-            showStudioToast(`Snapped Implied Bass to ${rootNote}`, { icon: '🎯', durationMs: 1800 });
-            return;
-          }
-
-          // Picking Drills Actions (Gap 1: 7A, 7B, 7C, 7D)
-          if (actionId === 'picking_drill_start') {
-            if (target.drillPatternId) {
-              (window as any).pgPickingDrillsActions?.selectPattern?.(target.drillPatternId);
-            }
-            (window as any).pgPickingDrillsActions?.startDrill?.();
-            showStudioToast(`Started Picking Drill (${target.drillTitle || 'Active Pattern'})`, {
-              icon: '▶',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'picking_drill_stop') {
-            (window as any).pgPickingDrillsActions?.stopDrill?.();
-            showStudioToast('Stopped Picking Drill', { icon: '⏹', durationMs: 1600 });
-            return;
-          }
-          if (actionId === 'picking_set_bpm') {
-            const bpm = Number(extra?.bpm ?? 100);
-            (window as any).pgPickingDrillsActions?.setBpm?.(bpm);
-            showStudioToast(`Picking Drill Tempo set to ${bpm} BPM`, {
-              icon: '⏱',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'picking_shift_strings') {
-            const delta = Number(extra?.delta ?? 1);
-            (window as any).pgPickingDrillsActions?.shiftStringGroup?.(delta);
-            showStudioToast(
-              `Shifted Picking String Group ${delta < 0 ? 'Up (Toward S1)' : 'Down (Toward S10)'}`,
-              { icon: '🔄', durationMs: 1800 }
-            );
-            return;
-          }
-          if (actionId === 'picking_invert_direction') {
-            (window as any).pgPickingDrillsActions?.invertDirection?.();
-            showStudioToast('Inverted Picking Pattern Direction', { icon: '🔀', durationMs: 1800 });
-            return;
-          }
-          if (actionId === 'picking_export_to_tab') {
-            (window as any).pgPickingDrillsActions?.exportPatternToTab?.();
-            showStudioToast('Exported 1-Bar Picking Pattern to Tab Writer', {
-              icon: '✍️',
-              durationMs: 2000
-            });
-            return;
-          }
-          if (actionId === 'picking_timer_toggle') {
-            (window as any).pgPickingDrillsActions?.toggleTimer?.();
-            return;
-          }
-          if (actionId === 'picking_timer_reset' || actionId === 'picking_reset_workout') {
-            (window as any).pgPickingDrillsActions?.resetTimer?.();
-            showStudioToast('Reset Practice Timer', { icon: '↺', durationMs: 1600 });
-            return;
-          }
-          if (actionId === 'picking_set_timer') {
-            (window as any).pgPickingDrillsActions?.setTimerMinutes?.(Number(extra?.sec ?? 180));
-            return;
-          }
-          if (actionId === 'picking_next_step') {
-            (window as any).pgPickingDrillsActions?.skipNextStep?.();
-            return;
-          }
-          if (actionId === 'picking_set_finger') {
-            showStudioToast(
-              `Assigned Finger ${extra?.finger || 'T'} to Pluck Step #${extra?.stepNum ?? 1}`,
-              { icon: '🖐', durationMs: 1600 }
-            );
-            return;
-          }
-
-          // Trainer Actions (Fix #4 & Gap 4: 8A, 8B)
-          if (actionId === 'trainer_start_module') {
-            setActiveMode('quiz');
-            setTimeout(() => {
-              (window as any).pgTrainerActions?.startModuleQuiz?.(
-                extra?.moduleId || target.moduleId || 'grip-chord-id',
-                extra?.format || 'standard',
-                extra?.count || 10
-              );
-            }, 40);
-            return;
-          }
-          if (actionId === 'trainer_set_difficulty') {
-            (window as any).pgTrainerActions?.setDifficultyTier?.(extra?.tier || 'Easy');
-            showStudioToast(`Trainer Difficulty set to ${extra?.tier || 'Easy'}`, {
-              icon: '🎯',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'trainer_reset_module_stats') {
-            (window as any).pgTrainerActions?.resetModuleStats?.(
-              extra?.moduleId || target.moduleId || ''
-            );
-            showStudioToast(`Reset Proficiency Stats for ${extra?.moduleTitle || 'Module'}`, {
-              icon: '🗑',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'trainer_strum_prompt') {
-            (window as any).pgTrainerActions?.strumTargetPrompt?.();
-            return;
-          }
-          if (actionId === 'trainer_hear_slow_arp') {
-            (window as any).pgTrainerActions?.hearSlowArpeggio?.();
-            showStudioToast('Playing Slow Arpeggio (Low → High)', {
-              icon: '🎶',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'trainer_reveal_hint') {
-            const hintMsg =
-              (window as any).pgTrainerActions?.revealHint?.() ||
-              `Hint: Target is near Fret ${highlightedFret}`;
-            showStudioToast(hintMsg, { icon: '💡', durationMs: 2600 });
-            return;
-          }
-          if (actionId === 'trainer_skip_question') {
-            (window as any).pgTrainerActions?.skipQuestion?.();
-            return;
-          }
-
-          // Chart Writer Actions (Fix #2 & Gap 5: 9A, 9B)
-          if (actionId === 'chart_strum_bar') {
-            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
-            const g = (window as any).pgChartWriterActions?.strumBar?.(bNum);
-            const cName = target.chordName || 'Chord';
-            const fVal = g?.fret ?? target.fret ?? highlightedFret;
-            const pLabel = g?.mechLabel || 'Open';
-            showStudioToast(`Strummed Bar #${bNum}: ${cName} (Fret ${fVal} · ${pLabel})`, {
-              icon: '🔊',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'chart_play_from_bar') {
-            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
-            (window as any).pgChartWriterActions?.playFromBar?.(bNum);
-            return;
-          }
-          if (actionId === 'chart_set_bar_split') {
-            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
-            const modeLabel = String(extra?.modeLabel || '1 Chord');
-            (window as any).pgChartWriterActions?.setBarSplitOrArticulation?.(bNum, modeLabel);
-            showStudioToast(`Updated Bar #${bNum} (${modeLabel})`, {
-              icon: '📄',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'chart_stamp_current_grip') {
-            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
-            const stamped = (window as any).pgChartWriterActions?.stampCurrentGripToBar?.(bNum);
-            showStudioToast(
-              `Stamped Fret ${stamped?.fret ?? highlightedFret} (${stamped?.mechLabel || 'Open'}) to Bar #${bNum}`,
-              { icon: '🪄', durationMs: 1800 }
-            );
-            return;
-          }
-          if (actionId === 'chart_cycle_closest_grip') {
-            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
-            const nextG = (window as any).pgChartWriterActions?.cycleClosestGripForBar?.(bNum);
-            showStudioToast(
-              `Cycled Bar #${bNum} Grip → Fret ${nextG?.fret ?? highlightedFret} (${nextG?.mechLabel || 'Open'})`,
-              { icon: '🔄', durationMs: 1800 }
-            );
-            return;
-          }
-          if (actionId === 'chart_suggest_turnaround') {
-            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
-            (window as any).pgChartWriterActions?.suggestTurnaroundIntoNextBar?.(bNum);
-            showStudioToast(`Stamped V7 Turnaround Cadence into Bar #${bNum + 1}`, {
-              icon: '🔮',
-              durationMs: 2000
-            });
-            return;
-          }
-          if (actionId === 'chart_insert_bar_before') {
-            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
-            (window as any).pgChartWriterActions?.insertEmptyBarBefore?.(bNum);
-            showStudioToast(`Inserted Empty Bar before Bar #${bNum}`, {
-              icon: '➕',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'chart_duplicate_bar') {
-            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
-            (window as any).pgChartWriterActions?.duplicateBar?.(bNum);
-            showStudioToast(`Duplicated Bar #${bNum}`, { icon: '📋', durationMs: 1800 });
-            return;
-          }
-          if (actionId === 'chart_delete_bar') {
-            const bNum = Number(extra?.barNumber ?? target.barNumber ?? 1);
-            (window as any).pgChartWriterActions?.deleteBar?.(bNum);
-            showStudioToast(`Deleted Bar #${bNum}`, { icon: '🗑', durationMs: 1800 });
-            return;
-          }
-          if (actionId === 'chart_play_section') {
-            (window as any).pgChartWriterActions?.playSection?.(Number(extra?.sectionIdx ?? 0));
-            return;
-          }
-          if (actionId === 'chart_rename_section') {
-            (window as any).pgChartWriterActions?.renameSection?.(
-              Number(extra?.sectionIdx ?? 0),
-              String(extra?.badge || 'V')
-            );
-            showStudioToast(`Renamed Section to ${extra?.badge || 'Verse'}`, {
-              icon: '🏷',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'chart_insert_row_below') {
-            (window as any).pgChartWriterActions?.insert4BarRowBelow?.(
-              Number(extra?.sectionIdx ?? 0)
-            );
-            showStudioToast('Inserted 4-Bar Phrase Row Below', { icon: '➕', durationMs: 1800 });
-            return;
-          }
-          if (actionId === 'chart_duplicate_section') {
-            (window as any).pgChartWriterActions?.duplicateSectionRow?.(
-              Number(extra?.sectionIdx ?? 0)
-            );
-            showStudioToast('Duplicated Section Row', { icon: '📋', durationMs: 1800 });
-            return;
-          }
-          if (actionId === 'chart_autostamp_section_grips') {
-            (window as any).pgChartWriterActions?.autoStampGripsForSection?.(
-              Number(extra?.sectionIdx ?? 0)
-            );
-            showStudioToast('Auto-Stamped Voice-Led Steel Grips Across Section', {
-              icon: '🪄',
-              durationMs: 2000
-            });
-            return;
-          }
-          if (actionId === 'chart_delete_section_row') {
-            (window as any).pgChartWriterActions?.deleteSectionRow?.(
-              Number(extra?.sectionIdx ?? 0)
-            );
-            showStudioToast('Deleted Chart Section Row', { icon: '🗑', durationMs: 1800 });
-            return;
-          }
-          if (actionId === 'chart_export_section_to_prog') {
-            (window as any).pgChartWriterActions?.exportSectionToProgressionLab?.(
-              Number(extra?.sectionIdx ?? 0)
-            );
-            return;
-          }
-          if (actionId === 'chart_export_section_to_tab') {
-            (window as any).pgChartWriterActions?.exportSectionToTabWriter?.(
-              Number(extra?.sectionIdx ?? 0)
-            );
-            return;
-          }
-
-          // Tab Writer Actions (Fix #5 & Gap 6: 10A, 10B, 10C, 10D)
-          if (actionId === 'tab_play_beat') {
-            (window as any).pgTabWriterActions?.playBeat?.(Number(extra?.stepIdx ?? target.stepIndex ?? 0));
-            return;
-          }
-          if (actionId === 'tab_play_from_beat') {
-            (window as any).pgTabWriterActions?.playFromBeat?.(
-              Number(extra?.stepIdx ?? target.stepIndex ?? 0)
-            );
-            return;
-          }
-          if (actionId === 'tab_set_cell_articulation') {
-            (window as any).pgTabWriterActions?.setCellArticulation?.(
-              Number(extra?.stepIdx ?? target.stepIndex ?? 0),
-              Number(extra?.stringIdx ?? target.stringIdx ?? 3),
-              String(extra?.artLabel || 'Pluck')
-            );
-            showStudioToast(`Set Articulation: ${extra?.artLabel || 'Pluck'}`, {
-              icon: '✍️',
-              durationMs: 1600
-            });
-            return;
-          }
-          if (actionId === 'tab_set_cell_pull') {
-            (window as any).pgTabWriterActions?.setCellPull?.(
-              Number(extra?.stepIdx ?? target.stepIndex ?? 0),
-              Number(extra?.stringIdx ?? target.stringIdx ?? 3),
-              String(extra?.pullLabel || 'Open')
-            );
-            showStudioToast(
-              `Toggled ${extra?.pullLabel || 'Open'} on S${Number(extra?.stringIdx ?? 3) + 1}`,
-              { icon: '⚡', durationMs: 1600 }
-            );
-            return;
-          }
-          if (actionId === 'tab_morph_beat') {
-            (window as any).pgTabWriterActions?.morphBeat?.(
-              Number(extra?.stepIdx ?? target.stepIndex ?? 0)
-            );
-            showStudioToast('Morphed Beat into Next Column', { icon: '🔄', durationMs: 1800 });
-            return;
-          }
-          if (actionId === 'tab_stamp_fretboard_grip') {
-            (window as any).pgTabWriterActions?.stampFretboardGripToBeat?.(
-              Number(extra?.stepIdx ?? target.stepIndex ?? 0)
-            );
-            showStudioToast(`Stamped Fret ${highlightedFret} Grip onto Beat`, {
-              icon: '🎸',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'tab_set_beat_duration') {
-            (window as any).pgTabWriterActions?.setBeatDuration?.(
-              Number(extra?.stepIdx ?? target.stepIndex ?? 0),
-              String(extra?.durLabel || '1/8')
-            );
-            showStudioToast(`Updated Beat Duration (${extra?.durLabel || '1/8'})`, {
-              icon: '⏱',
-              durationMs: 1600
-            });
-            return;
-          }
-          if (actionId === 'tab_insert_beat_before') {
-            (window as any).pgTabWriterActions?.insertBeatBefore?.(
-              Number(extra?.stepIdx ?? target.stepIndex ?? 0)
-            );
-            showStudioToast('Inserted Beat Column', { icon: '➕', durationMs: 1600 });
-            return;
-          }
-          if (actionId === 'tab_duplicate_beat') {
-            (window as any).pgTabWriterActions?.duplicateBeat?.(
-              Number(extra?.stepIdx ?? target.stepIndex ?? 0)
-            );
-            showStudioToast('Duplicated Beat Column', { icon: '📋', durationMs: 1600 });
-            return;
-          }
-          if (actionId === 'tab_clear_cell') {
-            (window as any).pgTabWriterActions?.clearCell?.(
-              Number(extra?.stepIdx ?? target.stepIndex ?? 0),
-              Number(extra?.stringIdx ?? target.stringIdx ?? 0)
-            );
-            showStudioToast(`Cleared S${Number(extra?.stringIdx ?? 0) + 1}`, {
-              icon: '⌫',
-              durationMs: 1600
-            });
-            return;
-          }
-          if (actionId === 'tab_clear_beat_notes') {
-            (window as any).pgTabWriterActions?.clearBeatNotes?.(
-              Number(extra?.stepIdx ?? target.stepIndex ?? 0)
-            );
-            showStudioToast('Cleared All Notes in Beat', { icon: '🗑', durationMs: 1600 });
-            return;
-          }
-          if (actionId === 'tab_nudge_midi_bar1') {
-            (window as any).pgTabWriterActions?.nudgeMidiBar1?.(Number(extra?.deltaBeats ?? 1));
-            showStudioToast('Shifted MIDI Bar 1 Downbeat Alignment', {
-              icon: '🎯',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'tab_set_bar1_downbeat') {
-            (window as any).pgTabWriterActions?.setBeatAsBar1Downbeat?.(
-              Number(extra?.stepIdx ?? target.stepIndex ?? 0)
-            );
-            showStudioToast('Anchored Measure #1 Beat #1 at Selected Downbeat', {
-              icon: '🎯',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'tab_insert_measure_before') {
-            (window as any).pgTabWriterActions?.insertEmptyMeasureBefore?.(
-              Number(extra?.measureIdx ?? target.measureIdx ?? 0)
-            );
-            showStudioToast('Inserted Empty Measure', { icon: '➕', durationMs: 1800 });
-            return;
-          }
-          if (actionId === 'tab_duplicate_measure') {
-            (window as any).pgTabWriterActions?.duplicateMeasure?.(
-              Number(extra?.measureIdx ?? target.measureIdx ?? 0)
-            );
-            showStudioToast('Duplicated Measure', { icon: '📋', durationMs: 1800 });
-            return;
-          }
-          if (actionId === 'tab_delete_measure') {
-            (window as any).pgTabWriterActions?.deleteMeasure?.(
-              Number(extra?.measureIdx ?? target.measureIdx ?? 0)
-            );
-            showStudioToast('Deleted Measure', { icon: '🗑', durationMs: 1800 });
-            return;
-          }
-          if (actionId === 'staff_pluck_note') {
-            (window as any).pgTabWriterActions?.pluckStaffNote?.(
-              Number(extra?.stepIdx ?? 0),
-              Number(extra?.stringIdx ?? 3),
-              Number(extra?.midi ?? 64)
-            );
-            showStudioToast(`Plucked Staff Note (${target.noteName || 'Note'})`, {
-              icon: '🔊',
-              durationMs: 1600
-            });
-            return;
-          }
-          if (actionId === 'staff_set_voice_or_spelling') {
-            (window as any).pgTabWriterActions?.setStaffNoteVoiceOrSpelling?.(
-              Number(extra?.stepIdx ?? 0),
-              Number(extra?.stringIdx ?? 3),
-              String(extra?.pillLabel || 'Auto Spell')
-            );
-            showStudioToast(`Staff Note set to ${extra?.pillLabel || 'Auto Spell'}`, {
-              icon: '🎼',
-              durationMs: 1600
-            });
-            return;
-          }
-          if (actionId === 'staff_cycle_position') {
-            (window as any).pgTabWriterActions?.cycleStaffNotePosition?.(
-              Number(extra?.stepIdx ?? 0),
-              Number(extra?.stringIdx ?? 3)
-            );
-            showStudioToast('Reassigned Notehead to Alternative String/Fret', {
-              icon: '🔄',
-              durationMs: 1800
-            });
-            return;
-          }
-          if (actionId === 'staff_transpose_octave') {
-            (window as any).pgTabWriterActions?.transposeStaffNoteOctave?.(
-              Number(extra?.stepIdx ?? 0),
-              Number(extra?.stringIdx ?? 3),
-              Number(extra?.deltaSemitones ?? 12)
-            );
-            showStudioToast(
-              `Transposed Note ${Number(extra?.deltaSemitones) > 0 ? '+1' : '-1'} Octave`,
-              { icon: '🎹', durationMs: 1800 }
-            );
-            return;
-          }
-          if (actionId === 'staff_delete_note') {
-            (window as any).pgTabWriterActions?.deleteStaffNote?.(
-              Number(extra?.stepIdx ?? 0),
-              Number(extra?.stringIdx ?? 3)
-            );
-            showStudioToast('Deleted Staff Notehead', { icon: '⌫', durationMs: 1600 });
-            return;
-          }
-
-          // Chord Card & Progression Slot Actions
-          if (actionId === 'snap_grip_to_neck' || actionId === 'spotlight_grip_on_neck') {
-            const rawGrip = (target.grip as any)?.grip ? (target.grip as any).grip : target.grip;
-            const validGrip = rawGrip && Array.isArray(rawGrip.strings) ? rawGrip : null;
-            if (validGrip) {
-              const act: Record<string, boolean> = {};
-              (validGrip.mechList || []).forEach((m: string) => {
-                act[m] = true;
-              });
-              psg.applyActuatedState(act);
-              setActiveGripOverride(validGrip);
-              if (typeof validGrip.fret === 'number') setHighlightedFret(validGrip.fret);
-              setPsg(psg.getCopy());
-            } else if (typeof target.fret === 'number') {
-              setHighlightedFret(target.fret);
-            }
-            setIsFretboardCollapsed(false);
-            handleStrumActive(validGrip?.fret ?? target.fret ?? highlightedFret, validGrip);
-            showStudioToast(`Snapped Fingerboard to ${target.chordName || 'Voicing'}`, {
-              icon: '🎯',
-              durationMs: 1800
-            });
-            return;
-          }
-
-          if (actionId === 'cycle_next_voicing') {
-            handleStrumActive(target.fret ?? highlightedFret, target.grip || null);
-            showStudioToast('Auditioned Next Voicing', { icon: '🔄', durationMs: 1600 });
-            return;
-          }
-
-          if (actionId === 'duplicate_progression_slot' && typeof target.slotIndex === 'number') {
-            setProgressionSlots(prev => {
-              const idx = Math.max(0, Math.min(prev.length - 1, target.slotIndex!));
-              const copy = [...prev];
-              copy.splice(idx + 1, 0, { ...copy[idx] });
-              return copy;
-            });
-            showStudioToast(`Duplicated Progression Slot #${target.slotIndex + 1}`, {
-              icon: '📋',
-              durationMs: 1800
-            });
-            return;
-          }
-
-          if (actionId === 'remove_progression_slot' && typeof target.slotIndex === 'number') {
-            setProgressionSlots(prev => {
-              if (prev.length <= 1) return prev;
-              return prev.filter((_, i) => i !== target.slotIndex);
-            });
-            showStudioToast(`Removed Progression Slot #${target.slotIndex + 1}`, {
-              icon: '🗑',
-              durationMs: 1800
-            });
-            return;
-          }
-
-          if (actionId === 'set_copedent_pull' && target.mechId && typeof target.stringIdx === 'number') {
-            const delta = Number(extra ?? 0);
-            if (!psg.pedals[target.mechId]) psg.pedals[target.mechId] = {};
-            if (delta === 0) {
-              delete psg.pedals[target.mechId][target.stringIdx];
-            } else {
-              psg.pedals[target.mechId][target.stringIdx] = delta;
-            }
-            setPsg(psg.getCopy());
-            showStudioToast(
-              `Set ${target.mechId} on S${target.stringIdx + 1} to ${delta > 0 ? `+${delta}` : delta}`,
-              { icon: '🔧', durationMs: 1800 }
-            );
-            return;
-          }
-        }}
+        onExecuteAction={(actionId, target, extra) =>
+          routeStudioContextAction(actionId, target, extra, {
+            psg,
+            commitActuatedState,
+            currentNeck,
+            highlightedFret,
+            setHighlightedFret,
+            rootNote,
+            setRootNote,
+            scaleType,
+            setScaleType,
+            setScaleView,
+            setChordType,
+            setActiveMode,
+            handleWorkstationModeChange,
+            setActiveGripOverride,
+            setIsFretboardCollapsed,
+            setIsCopedentStudioOpen,
+            setMutedStringsMap,
+            setSelectedGripStrings,
+            setTabWriterState,
+            setProgressionSlots,
+            copedentMap,
+            setCopedentMap,
+            setSelectedPresetKeys,
+            actionRegistry: actionRegistryRef,
+            handleStrumActive,
+            handleReleaseAllMechs,
+            handlePedalToggle,
+            getCurrentHighlightedFretboardGrip,
+            getActiveContextualSelectionCandidate,
+            extractGripStringsMapFromCandidate,
+            handleSendChordOrGripToProgression,
+            handleStampGripToTab,
+            handleStampGripToChart,
+            handleTransportToChords
+          })
+        }
       />
-    </div>
+        </div>
+      </StudioTierContext.Provider>
+    </ThemeContext.Provider>
+    </StudioActionRegistryContext.Provider>
   );
 }

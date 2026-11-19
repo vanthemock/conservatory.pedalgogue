@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { GripCandidate } from '../types/pedalSteel';
 import { shouldSuppressFretboardTouchContextMenu } from '../utils/fretboardCameraEngine';
+import { StudioActionRegistry, useStudioActionRegistry } from '../contexts/StudioContexts';
 
 export type ContextTargetCategory =
   | 'fretboard-cell'
@@ -133,7 +134,10 @@ export function hideSmartTooltipImmediately(): void {
  * Fix #1: Deterministic Fretboard Cell Pitch & Role Resolver
  * Guarantees noteName and midiPitch are never undefined.
  */
-export function resolveFretboardCellPayload(cellEl: HTMLElement | null): {
+export function resolveFretboardCellPayload(
+  cellEl: HTMLElement | null,
+  actionRegistry?: StudioActionRegistry
+): {
   s: number;
   f: number;
   noteName: string;
@@ -169,10 +173,9 @@ export function resolveFretboardCellPayload(cellEl: HTMLElement | null): {
       (m ? m[2] : 0)
   );
 
-  const computed =
-    typeof window !== 'undefined' && typeof (window as any).computeActiveStringPitchAtFret === 'function'
-      ? (window as any).computeActiveStringPitchAtFret(s, f)
-      : null;
+  const computed = actionRegistry?.computeActiveStringPitchAtFret
+    ? actionRegistry.computeActiveStringPitchAtFret(s, f)
+    : null;
 
   const badgeEl = cellEl.querySelector('.note-pill, .cell-note, [data-note]');
   const badgeText = badgeEl?.textContent?.trim() || '';
@@ -193,6 +196,7 @@ export function resolveFretboardCellPayload(cellEl: HTMLElement | null): {
     cellEl.dataset.midi ??
       rawPayload.midi ??
       computed?.midiPitch ??
+      computed?.midi ??
       60
   );
 
@@ -200,6 +204,7 @@ export function resolveFretboardCellPayload(cellEl: HTMLElement | null): {
     cellEl.dataset.role ||
     rawPayload.intervalRole ||
     computed?.intervalRole ||
+    computed?.role ||
     '';
 
   return {
@@ -216,7 +221,10 @@ export function resolveFretboardCellPayload(cellEl: HTMLElement | null): {
  * Fix #2: Clean Nashville Chart Bar & Playable Grip Resolver
  * Never scrapes raw measureEl.textContent (which mangles split badges and U+FFFD).
  */
-export function resolveChartMeasurePayload(measureEl: HTMLElement | null): {
+export function resolveChartMeasurePayload(
+  measureEl: HTMLElement | null,
+  actionRegistry?: StudioActionRegistry
+): {
   barNumber: number;
   measureIdx: number;
   nnsToken: string;
@@ -245,10 +253,9 @@ export function resolveChartMeasurePayload(measureEl: HTMLElement | null): {
   );
   const measureIdx = Math.max(0, barNumber - 1);
 
-  const liveBarData =
-    typeof window !== 'undefined' && (window as any).pgChartWriterActions?.getBarPayload
-      ? (window as any).pgChartWriterActions.getBarPayload(barNumber)
-      : null;
+  const liveBarData = actionRegistry?.chartWriter?.getBarPayload
+    ? actionRegistry.chartWriter.getBarPayload(barNumber)
+    : null;
 
   const nnsToken = sanitizeContextLabel(
     measureEl?.dataset.nns ||
@@ -526,6 +533,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
   keyRoot,
   onExecuteAction
 }) => {
+  const actionRegistry = useStudioActionRegistry();
   const [menuState, setMenuState] = useState<{
     visible: boolean;
     x: number;
@@ -557,7 +565,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
     // Ignore clicks inside the context menu itself
     if (el.closest('#pgContextMenu')) return null;
 
-    const trainerState = typeof window !== 'undefined' ? (window as any).pgTrainerState : null;
+    const trainerState = actionRegistry.current.trainerState ?? null;
     const isTrainerUngradedActive =
       activeTab === 'quiz' &&
       Boolean(trainerState?.sessionActive) &&
@@ -886,7 +894,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
     // -------------------------------------------------------------------------
     const scalePillEl = el.closest('.scale-quick-pill, [data-scale-type]') as HTMLElement | null;
     if (scalePillEl) {
-      const scaleType = sanitizeContextLabel(scalePillEl.dataset.scaleType || 'major');
+      const scaleType = sanitizeContextLabel(scalePillEl.dataset.scaleType || 'ionian');
       const scaleLabel = sanitizeContextLabel(
         scalePillEl.dataset.scaleLabel || scalePillEl.textContent || 'Major'
       );
@@ -938,7 +946,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       '[data-testid^="nns-measure-cell-"], [data-pg-context-type="chart-bar"]'
     ) as HTMLElement | null;
     if (chartBarEl) {
-      const resolved = resolveChartMeasurePayload(chartBarEl);
+      const resolved = resolveChartMeasurePayload(chartBarEl, actionRegistry.current);
       return {
         category: 'chart-bar',
         title: `BAR #${resolved.barNumber} · NNS: ${resolved.nnsToken} (${resolved.chordSymbol})`,
@@ -995,7 +1003,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
             fret: highlightedFret
           };
         }
-        const resolvedCell = resolveFretboardCellPayload(explicitEl);
+        const resolvedCell = resolveFretboardCellPayload(explicitEl, actionRegistry.current);
         return {
           category: 'fretboard-cell',
           title: `S${resolvedCell.s} · FRET ${resolvedCell.f} · ${resolvedCell.noteName}${
@@ -1155,7 +1163,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
           fret: highlightedFret
         };
       }
-      const resolvedCell = resolveFretboardCellPayload(cellEl);
+      const resolvedCell = resolveFretboardCellPayload(cellEl, actionRegistry.current);
       return {
         category: 'fretboard-cell',
         title: `S${resolvedCell.s} · FRET ${resolvedCell.f} · ${resolvedCell.noteName}${
@@ -1209,7 +1217,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
               `[data-testid="fretboard-cell-s${sNum}-f${highlightedFret}"], [data-testid="fret-cell-s${sNum}-f${highlightedFret}"]`
             ) as HTMLElement | null)
           : null;
-      const resolvedCell = resolveFretboardCellPayload(cellAtActiveFret);
+      const resolvedCell = resolveFretboardCellPayload(cellAtActiveFret, actionRegistry.current);
       return {
         category: 'fretboard-string-header',
         title: `STRING S${sNum} · ${resolvedCell.noteName}`,
@@ -1554,7 +1562,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       window.removeEventListener('mousedown', handlePointerDownOutside);
       window.removeEventListener('scroll', handleScroll, true);
     };
-  }, [activeTab, highlightedFret, actuated, keyRoot]);
+  }, [actionRegistry, activeTab, highlightedFret, actuated, keyRoot]);
 
   if (!menuState.visible || !menuState.target) return null;
 
@@ -2326,7 +2334,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
     }
 
     case 'trainer-active-prompt': {
-      const trainerState = typeof window !== 'undefined' ? (window as any).pgTrainerState : null;
+      const trainerState = actionRegistry.current.trainerState ?? null;
       const isGraded = Boolean(trainerState?.isQuestionGraded);
       const revealedName = t.chordName || 'Target Voicing';
       headerAudioButtons = [

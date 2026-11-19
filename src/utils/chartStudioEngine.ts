@@ -1,3 +1,6 @@
+import { NeckType } from '../types/pedalSteel';
+import { Note, PedalSteelGuitar } from './musicTheory';
+
 export interface ChromaticDegreeMeta {
   degree: string;
   baseDegreeNum: number; // 1..7
@@ -238,16 +241,6 @@ export function getChromaticDegreeMeta(degree: string, quality: string = ''): Ch
   };
 }
 
-const NOTE_SEMITONE_MAP: Record<string, number> = {
-  C: 0, 'C#': 1, Db: 1,
-  D: 2, 'D#': 3, Eb: 3,
-  E: 4,
-  F: 5, 'F#': 6, Gb: 6,
-  G: 7, 'G#': 8, Ab: 8,
-  A: 9, 'A#': 10, Bb: 10,
-  B: 11
-};
-
 const SEMITONE_TO_DEGREE: Record<number, string> = {
   0: '1',
   1: 'b2',
@@ -272,8 +265,8 @@ export function getChordDegreeMetaInKey(
   chordType: string,
   keyRoot: string = 'C'
 ): ChromaticDegreeMeta {
-  const keyPC = NOTE_SEMITONE_MAP[keyRoot] ?? 0;
-  const rootPC = NOTE_SEMITONE_MAP[chordRoot] ?? 0;
+  const keyPC = Note.pitchClassFromName(keyRoot || 'C');
+  const rootPC = Note.pitchClassFromName(chordRoot || 'C');
   const relSemis = ((rootPC - keyPC) % 12 + 12) % 12;
   const deg = SEMITONE_TO_DEGREE[relSemis] || '1';
   const normalizedQual =
@@ -680,6 +673,18 @@ export const CADENCE_MACROS: CadenceMacroPreset[] = [
   }
 ];
 
+const SHARED_RHYTHM_EVENTS = {
+  dottedQuarterEighth: [
+    { kind: 'note', duration: 'q', dotted: true },
+    { kind: 'note', duration: '8' }
+  ] as EngravedRhythmEvent[],
+  tripletGroup: (beamGroup: number): EngravedRhythmEvent[] => [
+    { kind: 'note', duration: '8', triplet: true, beamGroup },
+    { kind: 'note', duration: '8', triplet: true, beamGroup },
+    { kind: 'note', duration: '8', triplet: true, beamGroup }
+  ]
+};
+
 export const ENGRAVED_RHYTHM_PRESETS: EngravedRhythmFigurePreset[] = [
   {
     id: 'r_four_floor',
@@ -715,8 +720,7 @@ export const ENGRAVED_RHYTHM_PRESETS: EngravedRhythmFigurePreset[] = [
     boxedDefault: true,
     textSummary: '♩.  ♪ ♩  ♩',
     events: [
-      { kind: 'note', duration: 'q', dotted: true },
-      { kind: 'note', duration: '8' },
+      ...SHARED_RHYTHM_EVENTS.dottedQuarterEighth,
       { kind: 'note', duration: 'q' },
       { kind: 'note', duration: 'q' }
     ]
@@ -808,12 +812,8 @@ export const ENGRAVED_RHYTHM_PRESETS: EngravedRhythmFigurePreset[] = [
     boxedDefault: true,
     textSummary: '[3:♪♪♪] [3:♪♪♪] ♩ ♩',
     events: [
-      { kind: 'note', duration: '8', triplet: true, beamGroup: 1 },
-      { kind: 'note', duration: '8', triplet: true, beamGroup: 1 },
-      { kind: 'note', duration: '8', triplet: true, beamGroup: 1 },
-      { kind: 'note', duration: '8', triplet: true, beamGroup: 2 },
-      { kind: 'note', duration: '8', triplet: true, beamGroup: 2 },
-      { kind: 'note', duration: '8', triplet: true, beamGroup: 2 },
+      ...SHARED_RHYTHM_EVENTS.tripletGroup(1),
+      ...SHARED_RHYTHM_EVENTS.tripletGroup(2),
       { kind: 'note', duration: 'q' },
       { kind: 'note', duration: 'q' }
     ]
@@ -1217,10 +1217,7 @@ export const RHYTHM_FIGURE_STAMPS: RhythmFigureStamp[] = [
     category: 'Syncopated',
     glyphText: '♩. ♪',
     description: 'Dotted quarter followed by a single-flagged eighth note',
-    events: [
-      { kind: 'note', duration: 'q', dotted: true },
-      { kind: 'note', duration: '8' }
-    ]
+    events: [...SHARED_RHYTHM_EVENTS.dottedQuarterEighth]
   },
   {
     id: 'r_eighth_pair',
@@ -1276,11 +1273,7 @@ export const RHYTHM_FIGURE_STAMPS: RhythmFigureStamp[] = [
     category: 'Subdivision',
     glyphText: '[3:♪♪♪]',
     description: 'Three beamed eighth-note triplets with numeral 3',
-    events: [
-      { kind: 'note', duration: '8', triplet: true, beamGroup: 1 },
-      { kind: 'note', duration: '8', triplet: true, beamGroup: 1 },
-      { kind: 'note', duration: '8', triplet: true, beamGroup: 1 }
-    ]
+    events: SHARED_RHYTHM_EVENTS.tripletGroup(1)
   },
   {
     id: 'r_rest_half',
@@ -1376,6 +1369,79 @@ export interface VoiceLeadingRulerStep {
   pivotType: string;
 }
 
+export interface VoiceLeadingRulerOptions {
+  neck?: NeckType;
+  psg?: PedalSteelGuitar | null;
+}
+
+/**
+ * Derives the open tuning's tonic pitch class (0..11, where C = 0, E = 4)
+ * dynamically from the active `PedalSteelGuitar` open strings or neck type.
+ */
+export function resolveOpenTuningHomePitchClass(
+  psg?: PedalSteelGuitar | null,
+  neck?: NeckType
+): number {
+  const stringPcs = (psg?.notes || [])
+    .filter((n): n is string => Boolean(n && n.trim().length > 0))
+    .map(n => Note.pitchClassFromName(n));
+
+  if (stringPcs.length > 0) {
+    const pcCounts = new Array<number>(12).fill(0);
+    stringPcs.forEach(pc => {
+      pcCounts[pc] += 1;
+    });
+    const lowestStringPc = stringPcs[stringPcs.length - 1];
+
+    let bestRoot = neck === 'c6' || neck === 'lap' ? 0 : 4;
+    let bestScore = -1;
+
+    for (let r = 0; r < 12; r++) {
+      const rootCount = pcCounts[r];
+      if (rootCount === 0) continue;
+      const thirdCount = pcCounts[(r + 4) % 12];
+      const fifthCount = pcCounts[(r + 7) % 12];
+      const sixthCount = pcCounts[(r + 9) % 12];
+      const triadStrings = rootCount + thirdCount + fifthCount;
+      const fullTriadBonus = thirdCount > 0 && fifthCount > 0 ? 100 : 0;
+      const lowestBonus = lowestStringPc === r ? 4 : 0;
+      const score =
+        fullTriadBonus +
+        triadStrings * 10 +
+        rootCount * 5 +
+        (sixthCount > 0 ? 2 : 0) +
+        lowestBonus;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestRoot = r;
+      }
+    }
+
+    if (bestScore >= 0) return bestRoot;
+  }
+
+  return neck === 'c6' || neck === 'lap' ? 0 : 4;
+}
+
+function resolveRulerNeckFamily(
+  psg?: PedalSteelGuitar | null,
+  neck?: NeckType
+): 'e9_u12' | 'c6' | 'lap' {
+  if (neck === 'lap') return 'lap';
+  if (neck === 'c6') return 'c6';
+  if (neck === 'e9' || neck === 'u12') return 'e9_u12';
+
+  const mechs = psg?.allMechanisms || [];
+  if (psg && mechs.length === 0) return 'lap';
+  const hasC6Pedals =
+    mechs.includes('P5') || mechs.includes('P6') || mechs.includes('P7');
+  const hasE9Pedals =
+    mechs.includes('A') || mechs.includes('B') || mechs.includes('P1') || mechs.includes('P2');
+  if (hasC6Pedals && !hasE9Pedals) return 'c6';
+  return 'e9_u12';
+}
+
 export function computeVoiceLeadingRuler(
   input:
     | {
@@ -1395,7 +1461,8 @@ export function computeVoiceLeadingRuler(
       }
     | null
     | undefined,
-  keyRoot?: string
+  keyRoot?: string,
+  options?: VoiceLeadingRulerOptions
 ): VoiceLeadingRulerStep[] {
   if (!input) return [];
 
@@ -1412,10 +1479,26 @@ export function computeVoiceLeadingRuler(
     ? input.rows.flatMap(r => (Array.isArray(r?.measures) ? r.measures : []))
     : [];
 
-  const keySemi = NOTE_SEMITONE_MAP[resolvedKeyRoot] ?? 0;
-  // On standard E9th (Open = E = 4 semitones), compute open tonic home fret
-  const openE9Root = 4;
-  const homeFret = ((keySemi - openE9Root) % 12 + 12) % 12;
+  const psg = options?.psg;
+  const neck = options?.neck;
+  const keySemi = Note.pitchClassFromName(resolvedKeyRoot || 'C');
+  const openHomeRoot = resolveOpenTuningHomePitchClass(psg, neck);
+  const homeFret = ((keySemi - openHomeRoot) % 12 + 12) % 12;
+  const neckFamily = resolveRulerNeckFamily(psg, neck);
+  const mechList = psg?.allMechanisms || [];
+  const hasMech = (id: string) => mechList.includes(id);
+
+  // Resolve standard pedal naming on E9/U12 presets (A/B/C vs P1/P2/P3)
+  const pA = hasMech('A') || !hasMech('P1') ? 'A' : 'P1';
+  const pB = hasMech('B') || !hasMech('P2') ? 'B' : 'P2';
+  const pC = hasMech('C') || !hasMech('P3') ? 'C' : 'P3';
+
+  const openStringPcs = new Set(
+    (psg?.notes || [])
+      .filter((n): n is string => Boolean(n && n.trim().length > 0))
+      .map(n => Note.pitchClassFromName(n))
+  );
+  const hasMajor6InOpen = openStringPcs.has((openHomeRoot + 9) % 12);
 
   const steps: VoiceLeadingRulerStep[] = [];
   let prevFret = homeFret;
@@ -1432,37 +1515,88 @@ export function computeVoiceLeadingRuler(
       } else {
         const cleanDeg = (ch.degree || '1').trim();
         const isMinor = ch.quality.startsWith('-') || ch.quality.startsWith('m');
-        if (cleanDeg === '1' && !isMinor) {
-          estFret = homeFret;
-          mechSummary = ch.quality === '7' ? 'LKR' : 'Open';
-        } else if (cleanDeg === '4' && !isMinor) {
-          estFret = homeFret;
-          mechSummary = 'A+B';
-        } else if (cleanDeg === '4' && isMinor) {
-          estFret = homeFret;
-          mechSummary = 'B+LKR';
-        } else if (cleanDeg === '5') {
-          estFret = (homeFret + 2) % 12;
-          mechSummary = 'A+B';
-        } else if (cleanDeg === '6' && isMinor) {
-          estFret = homeFret;
-          mechSummary = 'A';
-        } else if (cleanDeg === '2' && isMinor) {
-          estFret = homeFret;
-          mechSummary = 'A+LKR';
-        } else if (cleanDeg === '2' && !isMinor) {
-          estFret = (homeFret + 2) % 12;
-          mechSummary = 'Open';
-        } else if (cleanDeg === '3' && isMinor) {
-          estFret = homeFret;
-          mechSummary = 'B+C';
-        } else if (cleanDeg === 'b7') {
-          estFret = (homeFret + 10) % 12;
-          mechSummary = 'Open';
+        const degSemis = SCALE_DEGREE_SEMITONES[cleanDeg] ?? 0;
+
+        if (neckFamily === 'lap') {
+          const openLabel = homeFret === 0 ? 'Open' : 'Straight Bar';
+          if (cleanDeg === '1' && !isMinor) {
+            estFret = homeFret;
+            mechSummary = openLabel;
+          } else if (cleanDeg === '6' && isMinor) {
+            estFret = hasMajor6InOpen ? homeFret : (homeFret + 9) % 12;
+            mechSummary = hasMajor6InOpen ? 'Straight Bar (Rel. 6th)' : 'Bar Slant';
+          } else if (isMinor) {
+            estFret = hasMajor6InOpen ? (homeFret + degSemis + 3) % 12 : (homeFret + degSemis) % 12;
+            mechSummary = hasMajor6InOpen ? 'Straight Bar (Rel. 6th)' : 'Bar Slant';
+          } else {
+            estFret = (homeFret + degSemis) % 12;
+            mechSummary = estFret === 0 ? 'Open' : 'Straight Bar';
+          }
+        } else if (neckFamily === 'c6') {
+          if (cleanDeg === '1' && !isMinor) {
+            estFret = homeFret;
+            mechSummary = ch.quality === '7' ? 'RKL' : 'Open';
+          } else if (cleanDeg === '4' && !isMinor) {
+            estFret = homeFret;
+            mechSummary = 'P6';
+          } else if (cleanDeg === '4' && isMinor) {
+            estFret = (homeFret + 8) % 12;
+            mechSummary = 'Open (Rel 6th)';
+          } else if (cleanDeg === '5') {
+            estFret = homeFret;
+            mechSummary = 'P7';
+          } else if (cleanDeg === '6' && isMinor) {
+            estFret = homeFret;
+            mechSummary = 'Open';
+          } else if (cleanDeg === '2' && isMinor) {
+            estFret = (homeFret + 5) % 12;
+            mechSummary = 'Open (Rel 6th)';
+          } else if (cleanDeg === '2' && !isMinor) {
+            estFret = homeFret;
+            mechSummary = 'P5';
+          } else if (cleanDeg === '3' && isMinor) {
+            estFret = (homeFret + 7) % 12;
+            mechSummary = 'Open (Rel 6th)';
+          } else if (cleanDeg === 'b7') {
+            estFret = (homeFret + 10) % 12;
+            mechSummary = 'Open';
+          } else {
+            estFret = isMinor ? (homeFret + degSemis + 3) % 12 : (homeFret + degSemis) % 12;
+            mechSummary = isMinor ? 'Open (Rel 6th)' : 'Open';
+          }
         } else {
-          const degSemis = SCALE_DEGREE_SEMITONES[cleanDeg] ?? 0;
-          estFret = (homeFret + degSemis) % 12;
-          mechSummary = isMinor ? 'A' : 'Open';
+          // E9 / Universal U12 neck family
+          if (cleanDeg === '1' && !isMinor) {
+            estFret = homeFret;
+            mechSummary = ch.quality === '7' ? 'LKR' : 'Open';
+          } else if (cleanDeg === '4' && !isMinor) {
+            estFret = homeFret;
+            mechSummary = `${pA}+${pB}`;
+          } else if (cleanDeg === '4' && isMinor) {
+            estFret = homeFret;
+            mechSummary = `${pB}+LKR`;
+          } else if (cleanDeg === '5') {
+            estFret = (homeFret + 2) % 12;
+            mechSummary = `${pA}+${pB}`;
+          } else if (cleanDeg === '6' && isMinor) {
+            estFret = homeFret;
+            mechSummary = pA;
+          } else if (cleanDeg === '2' && isMinor) {
+            estFret = homeFret;
+            mechSummary = `${pA}+LKR`;
+          } else if (cleanDeg === '2' && !isMinor) {
+            estFret = (homeFret + 2) % 12;
+            mechSummary = 'Open';
+          } else if (cleanDeg === '3' && isMinor) {
+            estFret = homeFret;
+            mechSummary = `${pB}+${pC}`;
+          } else if (cleanDeg === 'b7') {
+            estFret = (homeFret + 10) % 12;
+            mechSummary = 'Open';
+          } else {
+            estFret = (homeFret + degSemis) % 12;
+            mechSummary = isMinor ? pA : 'Open';
+          }
         }
       }
 

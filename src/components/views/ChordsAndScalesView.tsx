@@ -1,5 +1,6 @@
 import React from 'react';
 import { Plus, Play, Volume2 } from 'lucide-react';
+import { useStudioTier } from '../../contexts/StudioContexts';
 import {
   FretboardView,
   GrabFilter,
@@ -130,6 +131,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
 
   // 5-Fret Pockets Filter & Sort State
   const [showPocketFiltersDrawer, setShowPocketFiltersDrawer] = React.useState<boolean>(false);
+  const studioTier = useStudioTier();
   const [pocketMechFilter, setPocketMechFilter] = React.useState<'all' | 'open' | 'single' | 'active'>('all');
   const [pocketZoneFilter, setPocketZoneFilter] = React.useState<'all' | 'low' | 'mid' | 'octave'>('all');
   const [pocketSortBy, setPocketSortBy] = React.useState<'score' | 'fret' | 'pulls'>('score');
@@ -380,10 +382,11 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
             data-testid="stage3-unified-grip-filter-bar"
           >
             {/* 1. Voicing Type Dropdown (#selectVoicingType) + Compact [ⓘ] Spec Pill (Pro Studio 14-type academic taxonomy) */}
-            <div
-              id="filterSectionVoicingTaxonomy14"
-              data-pg-keep-pro="1"
-              className="pg-pro-only inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800"
+            {studioTier === 'pro' && (
+              <div
+                id="filterSectionVoicingTaxonomy14"
+                data-pg-keep-pro="1"
+                className="pg-pro-only inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800"
               role="group"
               aria-label="Voicing Type Filter"
               data-testid="filter-group-voicing-size"
@@ -445,6 +448,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                 </button>
               )}
             </div>
+            )}
 
             {/* 2. Inversion / Bass Filter (Relocated from Stage 1) */}
             {onBassFilterChange && (

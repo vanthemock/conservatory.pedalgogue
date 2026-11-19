@@ -11,11 +11,18 @@ import {
   computeTabRhythmBeams,
   RHYTHM_FIGURE_STAMPS,
   computeVoiceLeadingRuler,
+  resolveOpenTuningHomePitchClass,
   pushHistoryState,
   undoHistoryState,
   redoHistoryState
 } from './chartStudioEngine.ts';
-import { COPEDENT_PRESETS } from '../constants/copedents.ts';
+import {
+  COPEDENT_PRESETS,
+  DEFAULT_C6_COPEDENT,
+  DEFAULT_LAP_COPEDENT,
+  DEFAULT_U12_COPEDENT
+} from '../constants/copedents.ts';
+import { PedalSteelGuitar } from './musicTheory.ts';
 
 test('getChromaticDegreeMeta assigns chromatic colors and functional roles accurately', () => {
   const tonic = getChromaticDegreeMeta('1', '');
@@ -166,6 +173,61 @@ test('computeVoiceLeadingRuler computes fret positions and 0-fret pedal pivots f
   assert.equal(docSteps[0].measureNumber, 1);
   assert.equal(docSteps[1].suggestedFret, 3);
   assert.equal(docSteps[1].fretDelta, 0);
+});
+
+test('computeVoiceLeadingRuler adapts home fret and mechanisms dynamically for C6, U12, and Lap Steel', () => {
+  const c6Psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT);
+  assert.equal(resolveOpenTuningHomePitchClass(c6Psg, 'c6'), 0); // Open C6 = C (0)
+
+  const c6Steps = computeVoiceLeadingRuler(
+    [
+      { id: 'm1', chords: [{ id: 'c1', degree: '1', quality: '' }] },
+      { id: 'm2', chords: [{ id: 'c2', degree: '4', quality: '' }] },
+      { id: 'm3', chords: [{ id: 'c3', degree: '5', quality: '7' }] },
+      { id: 'm4', chords: [{ id: 'c4', degree: '6', quality: '-' }] }
+    ],
+    'C',
+    { neck: 'c6', psg: c6Psg }
+  );
+  assert.equal(c6Steps[0].suggestedFret, 0);
+  assert.equal(c6Steps[0].mechSummary, 'Open');
+  assert.equal(c6Steps[1].suggestedFret, 0);
+  assert.equal(c6Steps[1].fretDelta, 0);
+  assert.equal(c6Steps[1].mechSummary, 'P6');
+  assert.equal(c6Steps[2].suggestedFret, 0);
+  assert.equal(c6Steps[2].mechSummary, 'P7');
+  assert.equal(c6Steps[3].suggestedFret, 0);
+  assert.equal(c6Steps[3].mechSummary, 'Open');
+
+  const u12Psg = new PedalSteelGuitar(DEFAULT_U12_COPEDENT);
+  assert.equal(resolveOpenTuningHomePitchClass(u12Psg, 'u12'), 4); // Open U12 = E (4)
+  const u12Steps = computeVoiceLeadingRuler(
+    [
+      { id: 'm1', chords: [{ id: 'c1', degree: '1', quality: '' }] },
+      { id: 'm2', chords: [{ id: 'c2', degree: '4', quality: '' }] }
+    ],
+    'E',
+    { neck: 'u12', psg: u12Psg }
+  );
+  assert.equal(u12Steps[0].suggestedFret, 0);
+  assert.equal(u12Steps[1].mechSummary, 'A+B');
+
+  const lapPsg = new PedalSteelGuitar(DEFAULT_LAP_COPEDENT);
+  assert.equal(resolveOpenTuningHomePitchClass(lapPsg, 'lap'), 0); // Open C6 Lap = C (0)
+  const lapSteps = computeVoiceLeadingRuler(
+    [
+      { id: 'm1', chords: [{ id: 'c1', degree: '1', quality: '' }] },
+      { id: 'm2', chords: [{ id: 'c2', degree: '6', quality: '-' }] },
+      { id: 'm3', chords: [{ id: 'c3', degree: '5', quality: '7' }] }
+    ],
+    'C',
+    { neck: 'lap', psg: lapPsg }
+  );
+  assert.equal(lapSteps[0].suggestedFret, 0);
+  assert.equal(lapSteps[0].mechSummary, 'Open');
+  assert.equal(lapSteps[1].suggestedFret, 0);
+  assert.match(lapSteps[1].mechSummary, /Straight Bar/);
+  assert.equal(lapSteps.some(s => /\b(A|B|C|P\d|LKR)\b/.test(s.mechSummary)), false);
 });
 
 test('parseMelodyDegreeTokens and Undo/Redo stack work deterministically', () => {

@@ -25,6 +25,7 @@ import {
   applyGripChordOptionToSlotAndGrip
 } from '../../utils/workspaceUxEngine';
 import { showStudioToast } from '../../utils/studioToast';
+import { useStudioTier } from '../../contexts/StudioContexts';
 
 const DEFAULT_SEQ_MODULES = [
   {
@@ -103,6 +104,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
   const [chartInput, setChartInput] = React.useState('');
   const [internalStepOverrides, setInternalStepOverrides] = React.useState<Record<number, number>>({});
   const [internalFocusedSlotIdx, setInternalFocusedSlotIdx] = React.useState<number | null>(0);
+  const studioTier = useStudioTier();
   const [mutedSlotSet, setMutedSlotSet] = React.useState<Set<number>>(new Set());
   const [soloSlotSet, setSoloSlotSet] = React.useState<Set<number>>(new Set());
   const [editingSlotPopoverIdx, setEditingSlotPopoverIdx] = React.useState<number | null>(null);
@@ -399,7 +401,8 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
             </div>
 
             <div className="md:col-span-4 flex flex-col justify-between gap-1.5">
-              <div id="progVoicingTaxonomySelect" data-pg-keep-pro="1" className="pg-pro-only flex flex-col gap-1.5">
+              {studioTier === 'pro' && (
+                <div id="progVoicingTaxonomySelect" data-pg-keep-pro="1" className="pg-pro-only flex flex-col gap-1.5">
                 <span className="block text-xs font-semibold text-emerald-400">
                   Voicing Type
                 </span>
@@ -415,7 +418,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                       if (spec && nextV !== 'all') {
                         showStudioToast(
                           `Voicing: ${spec.shortBadge} — Formula: ${spec.formula} (${spec.description})`,
-                          { icon: '🎛', durationMs: 3800 }
+                          { icon: '🎛', duration: 3800 }
                         );
                       }
                     }}
@@ -448,6 +451,7 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                   )}
                 </div>
               </div>
+              )}
               <label
                 id="progAutoTieCheckboxWrap"
                 data-pg-keep-pro="1"
