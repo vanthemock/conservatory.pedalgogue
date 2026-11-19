@@ -37,6 +37,7 @@ import {
 } from '../utils/musicTheory';
 import { soundEngine } from '../services/soundEngine';
 import { COPEDENT_PRESETS } from '../constants/copedents';
+import { useViewportClampedPopover } from '../utils/popoverPosition';
 import {
   buildCopedentMechanicalRack,
   resolveRackMechanismToggleKey
@@ -197,6 +198,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
   const [isSendMenuOpen, setIsSendMenuOpen] = React.useState(false);
   const sendMenuRef = React.useRef<HTMLDivElement | null>(null);
+  const sendMenuPopoverStyle = useViewportClampedPopover(sendMenuRef, isSendMenuOpen, 256, 12, 'right');
   const [pluckedCellKey, setPluckedCellKey] = React.useState<string | null>(null);
   const [isStrummingVisual, setIsStrummingVisual] = React.useState<boolean>(false);
   const [internalSlimNeck, setInternalSlimNeck] = React.useState<boolean>(() => {
@@ -1827,6 +1829,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   {isSendMenuOpen && (
                     <div
                       data-testid="fretboard-send-selection-popover"
+                      style={sendMenuPopoverStyle}
                       className="absolute right-0 top-full mt-1.5 w-64 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl p-2 z-50 space-y-1 text-xs font-mono"
                     >
                       <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800">
@@ -1917,7 +1920,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   type="button"
                   onClick={() => onFbViewChange('both')}
                   title="Show both Pitch Name and Harmonic Interval Role on each fretboard cell (e.g., E·M3)"
-                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-1.5 sm:px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     fbView === 'both' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -1927,7 +1930,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   type="button"
                   onClick={() => onFbViewChange('note')}
                   title="Show only Pitch Names on fretboard cells (e.g., C, E, G)"
-                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-1.5 sm:px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     fbView === 'note' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -1937,7 +1940,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   type="button"
                   onClick={() => onFbViewChange('interval')}
                   title="Show only Harmonic Interval Roles on fretboard cells (e.g., R, M3, P5, m7)"
-                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-1.5 sm:px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     fbView === 'interval' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -1982,7 +1985,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 onClick={handleToggleSlimNeck}
                 data-testid="fretboard-slim-neck-btn"
                 aria-pressed={effectiveSlimNeck}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   effectiveSlimNeck
                     ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
                     : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
@@ -2000,14 +2003,15 @@ export const Fretboard: React.FC<FretboardProps> = ({
               type="button"
               data-testid="fretboard-collapse-toggle-btn"
               onClick={onToggleCollapsed}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isCollapsed
                   ? 'bg-sky-950/80 hover:bg-sky-900 border-sky-500/50 text-sky-300'
                   : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
               }`}
               title={isCollapsed ? 'Expand full interactive Pedal Steel Neck Fretboard' : 'Collapse Neck Fretboard to maximize workspace below'}
             >
-              <span>{isCollapsed ? '▼ Show Neck' : '▲ Collapse Neck'}</span>
+              <span className="sm:hidden">{isCollapsed ? '▼ Neck' : '▲ Hide'}</span>
+              <span className="hidden sm:inline">{isCollapsed ? '▼ Show Neck' : '▲ Collapse Neck'}</span>
             </button>
           )}
         </div>

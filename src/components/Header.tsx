@@ -37,6 +37,7 @@ import {
   getActiveJobGroupForMode,
   getStoredStudioTier
 } from '../utils/debloatTierEngine';
+import { useViewportClampedPopover } from '../utils/popoverPosition';
 
 const QUICK_CHORD_PILLS: { id: string; label: string }[] = [
   { id: 'M', label: 'Maj' },
@@ -255,6 +256,8 @@ export const Header: React.FC<HeaderProps> = ({
   const settingsRef = React.useRef<HTMLDivElement | null>(null);
   const synthPopoverRef = React.useRef<HTMLDivElement | null>(null);
   const quickHarmonyRef = React.useRef<HTMLDivElement | null>(null);
+  const settingsPopoverStyle = useViewportClampedPopover(settingsRef, isSettingsOpen, 384, 12, 'right');
+  const synthPopoverStyle = useViewportClampedPopover(synthPopoverRef, isSynthPopoverOpen, 340, 12, 'right');
 
   const handleSelectStudioTier = React.useCallback((nextTier: StudioTier) => {
     const resolved = applyStudioTier(nextTier, false, {
@@ -421,137 +424,10 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'Open Tuning Studio: Customize open string tunings (6–10 strings) and behind-bar pulls'
                   : 'Open Copedent & Tuning Setup Modal (Customize Strings, Pedals, Knee Levers & Splits)'
               }
-              className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-mono font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-[11px] sm:text-xs font-mono font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[34px] md:min-h-0"
             >
               <span>{currentNeck === 'lap' ? '🎛️ Tuning' : '🎛️ Copedent'}</span>
             </button>
-          </div>
-
-          {/* Center (Mobile < 768px): Active Root & Target Readout Pill -> Opens Quick Root & Harmony Sheet */}
-          <div className="md:hidden order-2 relative flex-1 flex justify-center min-w-0" ref={quickHarmonyRef}>
-            <button
-              type="button"
-              data-testid="mobile-quick-harmony-pill"
-              onClick={() => setIsQuickHarmonyOpen(prev => !prev)}
-              aria-expanded={isQuickHarmonyOpen}
-              title="Tap to open Quick Root, Chord & Scale Sheet from anywhere on the page"
-              className="inline-flex items-center justify-center gap-1 px-2 py-1 min-h-[36px] max-w-full min-w-0 rounded-full bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-[11px] font-mono font-extrabold text-amber-300 truncate shadow-xs cursor-pointer"
-            >
-              <span className="truncate min-w-0">
-                <strong className="text-white">{shortTargetReadout}</strong> · Fret {highlightedFret}
-              </span>
-              {engagedMechsLabel && engagedMechsLabel !== 'Open' && (
-                <span className="hidden min-[380px]:inline-block px-1 py-0.2 rounded bg-amber-500 text-slate-950 text-[9.5px] font-black shrink-0 max-w-[64px] truncate">
-                  {engagedMechsLabel}
-                </span>
-              )}
-              <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
-            </button>
-
-            {isQuickHarmonyOpen && (
-              <div
-                data-testid="quick-root-harmony-sheet"
-                className="fixed inset-x-2 top-[56px] z-50 rounded-2xl bg-slate-950/98 border border-amber-500/50 shadow-2xl p-3.5 space-y-3 font-mono text-xs max-h-[80dvh] overflow-y-auto"
-              >
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                  <span className="font-console font-bold text-white text-sm">
-                    Quick Root &amp; Harmony Sheet
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setIsQuickHarmonyOpen(false)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 font-bold cursor-pointer"
-                  >
-                    Done
-                  </button>
-                </div>
-
-                {/* 6x2 Root Note Grid */}
-                <div className="space-y-1">
-                  <div className="text-[10px] font-bold uppercase text-amber-400">
-                    Root Key (6 × 2 Touch Grid)
-                  </div>
-                  <div className="grid grid-cols-6 gap-1.5">
-                    {CHROMATIC_SMART.map(n => {
-                      const active = rootNote === n;
-                      return (
-                        <button
-                          key={n}
-                          type="button"
-                          onClick={() => onRootNoteChange?.(n)}
-                          className={`min-h-[42px] rounded-lg font-extrabold text-xs border transition-all cursor-pointer ${
-                            active
-                              ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
-                              : 'bg-slate-900 text-slate-200 border-slate-700'
-                          }`}
-                        >
-                          {n}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* 4x2 Quick Chord Quality Grid */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase text-sky-400">
-                      Chord Quality (4 × 2 Quick Grid)
-                    </span>
-                    <select
-                      aria-label="All 30 Chord Qualities"
-                      value={chordType}
-                      onChange={e => onChordTypeChange?.(e.target.value)}
-                      className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-amber-300 font-bold"
-                    >
-                      {Object.keys(CHORD_TYPES).map(k => (
-                        <option key={k} value={k}>
-                          {k} — {CHORD_TYPES[k].name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {QUICK_CHORD_PILLS.map(p => {
-                      const active = chordType === p.id;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => onChordTypeChange?.(p.id)}
-                          className={`min-h-[40px] rounded-lg font-bold text-xs border transition-all cursor-pointer ${
-                            active
-                              ? 'bg-sky-600 text-white border-sky-300 shadow'
-                              : 'bg-slate-900 text-slate-300 border-slate-700'
-                          }`}
-                        >
-                          {p.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Scale Selector */}
-                <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase text-emerald-400">
-                    Scale / Mode Formula
-                  </span>
-                  <select
-                    aria-label="Quick Scale Formula"
-                    value={scaleType}
-                    onChange={e => onScaleTypeChange?.(e.target.value)}
-                    className="w-full p-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white"
-                  >
-                    {Object.keys(SCALE_TYPES).map(s => (
-                      <option key={s} value={s}>
-                        {getScaleDisplayName(s)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Center / Dedicated Tier 2 (Desktop & Tablet >= 768px): 4 Top-Level Job Tabs + Active 2-Way Sub-Mode Pill & Job Summary */}
@@ -747,7 +623,13 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 id="btnHeaderSynth"
-                onClick={() => setIsSynthPopoverOpen(prev => !prev)}
+                onClick={() => {
+                  setIsSynthPopoverOpen(prev => {
+                    const next = !prev;
+                    if (next) setIsSettingsOpen(false);
+                    return next;
+                  });
+                }}
                 data-testid="header-synth-toggle-btn"
                 data-tip-key="sound-settings-btn"
                 data-audio-playing={isAudioPlayingPulse ? 'true' : 'false'}
@@ -768,7 +650,8 @@ export const Header: React.FC<HeaderProps> = ({
               {isSynthPopoverOpen && (
                 <div
                   data-testid="header-synth-popover"
-                  className="absolute right-0 mt-2 w-[min(92vw,340px)] rounded-xl bg-slate-950 border border-emerald-500/50 shadow-2xl p-3.5 z-50 space-y-3 font-mono text-xs"
+                  style={synthPopoverStyle}
+                  className="absolute right-0 mt-2 w-[min(92vw,340px)] max-h-[82dvh] overflow-y-auto rounded-xl bg-slate-950 border border-emerald-500/50 shadow-2xl p-3.5 z-50 space-y-3 font-mono text-xs"
                 >
                   <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                     <span className="font-console font-bold text-white text-sm">
@@ -960,7 +843,13 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 id="btnStudioOptions"
                 type="button"
-                onClick={() => setIsSettingsOpen(prev => !prev)}
+                onClick={() => {
+                  setIsSettingsOpen(prev => {
+                    const next = !prev;
+                    if (next) setIsSynthPopoverOpen(false);
+                    return next;
+                  });
+                }}
                 data-testid="header-settings-menu-btn"
                 aria-expanded={isSettingsOpen}
                 aria-label="Studio Options"
@@ -977,6 +866,7 @@ export const Header: React.FC<HeaderProps> = ({
               {isSettingsOpen && (
                 <div
                   data-testid="header-settings-popover"
+                  style={settingsPopoverStyle}
                   className="
                     absolute right-0 mt-2 w-[min(92vw,384px)] rounded-xl bg-slate-950 border border-slate-700
                     shadow-2xl p-3.5 z-50 space-y-3.5 font-mono text-xs max-h-[82dvh] overflow-y-auto

@@ -35,6 +35,7 @@ import { convertTabStepsToEngravedBeats } from '../../utils/notationEngravingEng
 import { Star, Check, X, RotateCcw } from 'lucide-react';
 import { validateSameFretVoiceLeadingPivot } from '../../utils/ProceduralQuizEngine';
 import { showStudioToast } from '../../utils/studioToast';
+import { useViewportClampedPopover } from '../../utils/popoverPosition';
 import {
   TrainerGripDifficultyLevel,
   TrainerIntervalDifficultyLevel,
@@ -1692,6 +1693,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   );
   const [notationSystem, setNotationSystem] = React.useState<NotationSystemId>('english');
   const [audioPopoverOpen, setAudioPopoverOpen] = React.useState<boolean>(false);
+  const audioPopoverRef = React.useRef<HTMLDivElement | null>(null);
+  const audioPopoverStyle = useViewportClampedPopover(audioPopoverRef, audioPopoverOpen, 320, 12, 'right');
   const [earDrillActive, setEarDrillActive] = React.useState<boolean>(false);
   const [continueBannerLabel, setContinueBannerLabel] = React.useState<string>(
     'Ch 1.1 · Open Consonances (P4, P5, P8)'
@@ -4212,7 +4215,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
             </div>
 
             {/* Audio / Options Popover Button */}
-            <div className="relative">
+            <div className="relative" ref={audioPopoverRef}>
               <button
                 type="button"
                 data-testid="trainer-audio-options-btn"
@@ -4229,6 +4232,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               {audioPopoverOpen && (
                 <div
                   data-testid="trainer-audio-options-popover"
+                  style={audioPopoverStyle}
                   className="absolute right-0 mt-1.5 w-80 p-3.5 rounded-2xl bg-slate-950 border-2 border-slate-700 shadow-2xl z-50 space-y-3 text-xs font-mono"
                 >
                   <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">

@@ -680,8 +680,8 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
       data-testid="pedal-knee-lever-bay"
       data-instrument-family={isLapNeck ? 'lap' : 'pedal'}
     >
-      {/* Top Control & Status Bar */}
-      <div className="px-3.5 py-2 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2 bg-slate-950/60">
+      {/* Top Control & Status Bar (Desktop >= 768px) */}
+      <div className="hidden md:flex px-3.5 py-2 border-b border-slate-800/80 flex-wrap items-center justify-between gap-2 bg-slate-950/60">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="font-console text-xs font-bold text-amber-400 tracking-wide">
             {isLapNeck ? 'Bar, Slants & Pulls' : 'Pedals & Levers'}
@@ -747,7 +747,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
             type="button"
             onClick={onReleaseAllMechs}
             disabled={rack.engagedCount === 0}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+            className={`release-all-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
               rack.engagedCount > 0
                 ? 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/50 text-amber-200 cursor-pointer'
                 : 'bg-slate-900/60 border-slate-800 text-slate-500 cursor-not-allowed'
@@ -861,9 +861,9 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
         </div>
       )}
 
-      {/* Unified Physical Stage */}
-      {!isCollapsed && (
-        isLapNeck ? (
+      {/* Unified Physical Stage (Mobile 1-line strip always visible; Desktop collapsible) */}
+      {isLapNeck ? (
+        !isCollapsed && (
           <>
             <div id="pedalAndLeverGrid" style={{ display: 'none' }} aria-hidden="true" />
             <div
@@ -965,32 +965,56 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
               </div>
             </div>
           </>
-        ) : (
-          <div id="pedalAndLeverGrid">
-            {/* Compact 2-Row Mobile Strip (< 768px) */}
-            <div
-              className="md:hidden px-2 py-1.5 console-well m-1.5 space-y-1"
-              data-testid="mobile-compact-pedal-lever-strip"
-            >
-              <div className="pg-pedal-row">
-                <span className="text-[9.5px] font-mono font-extrabold uppercase text-amber-400 shrink-0 px-1">
-                  Pedals
+        )
+      ) : (
+        <div id="pedalAndLeverGrid">
+          {/* Docked 1-Line Mobile Touch Strip Directly Under the Fingerboard (< 768px) */}
+          <div
+            className="contents md:hidden"
+            data-testid="mobile-compact-pedal-lever-strip"
+          >
+            {rack.pedals.map(item => {
+              const isFull = item.actuationState === 'full';
+              const isHalf = item.actuationState === 'half';
+              return (
+                <button
+                  key={item.baseId}
+                  type="button"
+                  data-testid={`mobile-pedal-pill-${item.baseId}`}
+                  onClick={() => onPedalToggle(resolveRackMechanismToggleKey(item, 'cycle'))}
+                  className={`pedal-btn pg-pedal-pill font-mono border transition-colors cursor-pointer ${
+                    isFull
+                      ? 'bg-orange-500 border-orange-300 text-slate-950 shadow'
+                      : isHalf
+                      ? 'bg-amber-400 border-amber-200 text-slate-950 shadow'
+                      : 'bg-slate-900 border-slate-700 text-slate-100'
+                  }`}
+                  title={`${item.displayLabel}: ${item.pullSummary || 'None'}`}
+                >
+                  <span>{item.shortCode}{isHalf ? '½' : ''}</span>
+                </button>
+              );
+            })}
+            {rack.levers.length > 0 && (
+              <>
+                <span aria-hidden="true" className="text-slate-500 font-mono font-bold text-xs px-0.5 select-none">
+                  ·
                 </span>
-                {rack.pedals.map(item => {
+                {rack.levers.map(item => {
                   const isFull = item.actuationState === 'full';
                   const isHalf = item.actuationState === 'half';
                   return (
                     <button
                       key={item.baseId}
                       type="button"
-                      data-testid={`mobile-pedal-pill-${item.baseId}`}
+                      data-testid={`mobile-lever-pill-${item.baseId}`}
                       onClick={() => onPedalToggle(resolveRackMechanismToggleKey(item, 'cycle'))}
-                      className={`pg-pedal-pill font-mono ${
+                      className={`lever-btn pg-lever-pill font-mono border transition-colors cursor-pointer ${
                         isFull
                           ? 'bg-orange-500 border-orange-300 text-slate-950 shadow'
                           : isHalf
                           ? 'bg-amber-400 border-amber-200 text-slate-950 shadow'
-                          : 'bg-slate-900 border-slate-700 text-slate-100'
+                          : 'bg-slate-900 border-slate-700 text-sky-200'
                       }`}
                       title={`${item.displayLabel}: ${item.pullSummary || 'None'}`}
                     >
@@ -998,39 +1022,28 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
                     </button>
                   );
                 })}
-              </div>
-              {rack.levers.length > 0 && (
-                <div className="pg-lever-row">
-                  <span className="text-[9.5px] font-mono font-extrabold uppercase text-sky-400 shrink-0 px-1">
-                    Levers
-                  </span>
-                  {rack.levers.map(item => {
-                    const isFull = item.actuationState === 'full';
-                    const isHalf = item.actuationState === 'half';
-                    return (
-                      <button
-                        key={item.baseId}
-                        type="button"
-                        data-testid={`mobile-lever-pill-${item.baseId}`}
-                        onClick={() => onPedalToggle(resolveRackMechanismToggleKey(item, 'cycle'))}
-                        className={`pg-lever-pill font-mono ${
-                          isFull
-                            ? 'bg-orange-500 border-orange-300 text-slate-950 shadow'
-                            : isHalf
-                            ? 'bg-amber-400 border-amber-200 text-slate-950 shadow'
-                            : 'bg-slate-900 border-slate-700 text-sky-200'
-                        }`}
-                        title={`${item.displayLabel}: ${item.pullSummary || 'None'}`}
-                      >
-                        <span>{item.shortCode}{isHalf ? '½' : ''}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+              </>
+            )}
+            <span aria-hidden="true" className="text-slate-500 font-mono font-bold text-xs px-0.5 select-none">
+              ·
+            </span>
+            <button
+              type="button"
+              data-testid="mobile-pedal-release-all-btn"
+              onClick={onReleaseAllMechs}
+              className={`release-all-btn font-mono inline-flex items-center justify-center gap-1 border transition-colors cursor-pointer ${
+                rack.engagedCount > 0
+                  ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                  : 'bg-slate-900 border-slate-700 text-slate-300'
+              }`}
+              title="Release all engaged pedals and knee levers (Open Neck)"
+            >
+              <span>🔄 Open{rack.engagedCount > 0 ? ` (${rack.engagedCount})` : ''}</span>
+            </button>
+          </div>
 
-            {/* Full Physical Stage (Desktop >= 768px) */}
+          {/* Full Physical Stage (Desktop >= 768px) */}
+          {!isCollapsed && (
             <div className="hidden md:block px-3 py-2 sm:px-6 sm:py-2.5 console-well m-2 overflow-x-auto">
               <div className="min-w-[680px] flex flex-col gap-1.5">
               {/* UPPER TIER: KNEE LEVERS (Left Knee Cluster towards Left, Right Knee Cluster towards Right) */}
@@ -1161,8 +1174,8 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
               )}
             </div>
           </div>
-          </div>
-        )
+          )}
+        </div>
       )}
     </section>
   );

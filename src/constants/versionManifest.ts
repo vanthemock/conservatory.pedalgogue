@@ -38,7 +38,8 @@ export const PG_VERSION_MANIFEST: PgVersionManifest = {
         'Restored core Chord Explorer tools (6, 9, dim7, + More (31) ▾, 🔍 Fret Lookup, collapsed-by-default 🎛 Filters ▾ with Pulls/Zone/Slants, and full +Prog/+Tab/+Chart card actions) and all 5 Scale Explorer sub-modes & scale selector',
         'Restored Grip Lab (-1/+1 Fret nudge, 🎸 Implied Bass, Matched Chord/Inversion Cards, +Tab/+Chart), Progression Fret Zone & Cadence Assistant, and Trainer Applied Steel / Ear Easy & Classic / Arcade Blitz / Lifetime Proficiency stats',
         'Restored Picking Drills (Workout/Gallery, Quarter/Eighth/Triplet/Sixteenth subdivisions, Dual Card 2x, Auto-Hear), Chart Writer (🪄 Auto-Grip, Paper, ⛶ Stand Mode, 1·2·3·4 Count-In, -> Prog Lab / -> Tab), and core Tab Writer tools (Pluck/Slide/Bend/Rel/Tie, Stack/Auto-Adv, Carry, Morph, 📂 Load .MID, ⛶ Stand Mode, + Stamp to Chart)',
-        'Focused Pro Studio strictly on deep academic/engraving micro-controls: 14-type Voicing Taxonomy filters, Key-of-C Diatonic bar, custom Scale Degree bitmasks, Barry Harris 6th-Dim, Grip Queue scratchpad, Custom Trainer matrix, V1–V4 multi-voice tab layers, ⌘K search, and temperament/gliss tweaks'
+        'Focused Pro Studio strictly on deep academic/engraving micro-controls: 14-type Voicing Taxonomy filters, Key-of-C Diatonic bar, custom Scale Degree bitmasks, Barry Harris 6th-Dim, Grip Queue scratchpad, Custom Trainer matrix, V1–V4 multi-voice tab layers, ⌘K search, and temperament/gliss tweaks',
+        'Removed the confusing mobile "Pedals ▾" dropdown next to Root & Harmony and redundant mobile bottom pedal deck, keeping Pedals & Knee Levers docked directly under the Fingerboard as an always-visible 1-line 36px touch strip'
       ]
     },
     {

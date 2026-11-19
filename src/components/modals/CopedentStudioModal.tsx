@@ -173,10 +173,10 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
   const presetsForNeck = Object.entries(COPEDENT_PRESETS).filter(([, p]) => p.neck === modalNeck);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6">
-      <div className="bg-slate-900 border border-sky-500/40 rounded-2xl shadow-[0_0_40px_rgba(14,165,233,0.2)] w-full max-w-4xl max-h-[90dvh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-6">
+      <div className="bg-slate-900 border border-sky-500/40 rounded-2xl shadow-[0_0_40px_rgba(14,165,233,0.2)] w-full max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
           <div className="flex items-center gap-3">
             <h2 className="text-base font-extrabold text-white" data-testid="copedent-studio-modal-title">
               {isLapNeck ? 'Tuning' : 'Copedent'}
@@ -221,11 +221,11 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
               </button>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
             <select
               value=""
               onChange={e => handlePresetChange(e.target.value)}
-              className="p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-sky-300 font-semibold max-w-[260px]"
+              className="p-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-sky-300 font-semibold min-w-0 flex-1 sm:flex-none sm:max-w-[260px]"
             >
               <option value="">
                 {isLapNeck ? '— Load Lap Steel / Dobro Tuning —' : '— Load Artist Preset —'}
@@ -249,7 +249,7 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto studio-scroll space-y-4 flex-1">
+        <div className="p-3.5 sm:p-5 overflow-y-auto studio-scroll space-y-4 flex-1">
           {toastMsg && (
             <div className="fixed bottom-5 right-5 z-50 pointer-events-none px-4 py-2.5 rounded-xl bg-slate-950/95 border border-sky-500/60 text-sky-200 text-xs font-mono font-bold shadow-2xl">
               {toastMsg}
@@ -285,10 +285,7 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
                 </div>
               )}
             </div>
-            <div
-              className="grid gap-1.5"
-              style={{ gridTemplateColumns: `repeat(${Math.min(numStrings, 12)}, minmax(0, 1fr))` }}
-            >
+            <div className="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-10 gap-1.5">
               {openStrings.map((n, i) => (
                 <div key={i}>
                   <label className="block text-[10px] font-bold text-sky-300 text-center mb-0.5">

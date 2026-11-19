@@ -2019,11 +2019,19 @@ body.is-stand-fullscreen #lapSteelSlantStrip {
    ========================================================================== */
 
 /* Item 2: Mode Navigation Bar Vertical Dividers */
-#headerModeNav {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+@media (min-width: 768px) {
+  #headerModeNav {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 767px) {
+  #headerModeNav {
+    display: none !important;
+  }
 }
 
 .mode-nav-divider {
@@ -2066,26 +2074,56 @@ body.is-stand-fullscreen #lapSteelSlantStrip {
   }
 }
 
-/* Item 4: Pedal & Knee Lever Bay Mobile 2-Row Strip & Lap Steel Auto-Hide */
-@media (max-width: 768px) {
+/* ==========================================================================
+   MOBILE ROOT/HARMONY BAR + DOCKED FINGERBOARD PEDAL STRIP
+   ========================================================================== */
+@media (max-width: 767px) {
+  /* 1. Never show a "Pedals" dropdown pill next to Root & Harmony */
+  #mobilePedalsDropdownBtn,
+  [data-mobile-sheet="pedals"],
+  [data-mobile-dropdown="pedals"],
+  .mobile-pedals-pill {
+    display: none !important;
+  }
+
+  /* 2. Make the Root + Harmony bar a clean 2-pill + Filter row */
+  .mobile-root-harmony-bar {
+    display: grid !important;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr) auto !important;
+    gap: 6px !important;
+    align-items: center;
+  }
+
+  .mobile-root-harmony-bar > * {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  /* 3. Keep the actual Pedals & Levers docked directly under the Fretboard as a 1-line touch strip */
+  #pedalLeverBay {
+    padding: 6px 8px !important;
+    background: #0b111e;
+    border-top: 1px solid rgba(148, 163, 184, 0.2);
+  }
+
   #pedalAndLeverGrid {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 6px 8px;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center;
+    gap: 5px !important;
   }
-  .pg-pedal-row,
-  .pg-lever-row {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 4px;
-  }
-  .pg-pedal-pill,
-  .pg-lever-pill {
-    min-height: 36px;
-    padding: 2px 4px;
-    font-size: 0.72rem;
-    line-height: 1.1;
+
+  #pedalAndLeverGrid .pedal-btn,
+  #pedalAndLeverGrid .lever-btn,
+  #pedalLeverBay .release-all-btn {
+    min-height: 36px !important;
+    height: 36px !important;
+    padding: 0 10px !important;
+    font-size: 0.78rem !important;
+    font-weight: 700 !important;
+    border-radius: 7px !important;
+    flex: 1 1 auto;
   }
 }
 

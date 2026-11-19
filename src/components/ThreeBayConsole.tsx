@@ -952,77 +952,6 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
     </section>
   );
 
-  const renderMobileCopedentAndPullsBay = () => {
-    const neckPresets = Object.entries(COPEDENT_PRESETS).filter(([, p]) => p.neck === currentNeck);
-    return (
-      <section
-        className="console-unit p-3 space-y-2.5 border-amber-500/30 shadow-md font-mono text-xs"
-        aria-label="Copedent Preset and Active Pulls Bay"
-        data-testid="mobile-copedent-pulls-bay"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <label className="text-[10px] font-bold uppercase text-amber-300">
-              {currentNeck === 'lap' ? 'Tuning Preset:' : 'Copedent Preset:'}
-            </label>
-            <select
-              value={activePresetKey}
-              onChange={e => onSelectPresetKey(e.target.value)}
-              className="py-1 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 cursor-pointer"
-            >
-              {activePresetKey === 'custom' && (
-                <option value="custom">
-                  {currentNeck === 'lap' ? 'Custom Tuning' : 'Custom Copedent'}
-                </option>
-              )}
-              {neckPresets.map(([k, p]) => (
-                <option key={k} value={k}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          {pulledStringEntries.length > 0 && (
-            <button
-              type="button"
-              onClick={onReleaseAllMechs}
-              className="px-2.5 py-1 rounded bg-rose-950/70 border border-rose-500/50 text-rose-200 font-bold text-[11px] cursor-pointer"
-            >
-              Release All ({pulledStringEntries.length})
-            </button>
-          )}
-        </div>
-        <div className="p-2 rounded-lg bg-slate-950/90 border border-slate-800 space-y-1">
-          <div className="text-[10px] uppercase font-bold text-slate-400">
-            Active Pulls @ Fret {highlightedFret} ({engagedLabel}):
-          </div>
-          {pulledStringEntries.length === 0 ? (
-            <div className="text-[11px] text-slate-400">
-              {currentNeck === 'lap'
-                ? 'No strings pulled. Open string tuning engaged.'
-                : 'No strings pulled. Use the bottom Thumb Pedal Dock to engage pedals & knee levers.'}
-            </div>
-          ) : (
-            <div className="flex flex-wrap gap-1.5">
-              {pulledStringEntries.map(p => (
-                <span
-                  key={p.sIdx}
-                  className={`px-2 py-0.5 rounded text-[11px] font-bold border whitespace-nowrap ${
-                    p.delta > 0
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-400/50'
-                      : 'bg-sky-500/20 text-sky-300 border-sky-400/50'
-                  }`}
-                >
-                  S{p.sIdx + 1}: {p.openNote}→{p.soundingNote} ({p.delta > 0 ? `+${p.delta}` : p.delta}st)
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-    );
-  };
-
   if (isMobileMode) {
     if (
       sectionFilter === 'roles_tuning_only' ||
@@ -1037,40 +966,152 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
     };
     return (
       <div className="space-y-1.5" data-testid="mobile-three-bay-drawer-bar">
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950/95 border border-slate-800 font-mono text-[11px]">
+        <div
+          className="mobile-root-harmony-bar mobile-harmony-bar p-1 rounded-xl bg-slate-950/95 border border-slate-800 font-mono text-[11px]"
+          data-testid="mobile-root-harmony-bar"
+        >
+          {/* 1. Root Selector Pill */}
+          <select
+            value={rootNote}
+            onChange={e => onRootNoteChange(e.target.value)}
+            aria-label="Mobile Root Key"
+            data-testid="mobile-root-select"
+            className="w-full min-w-0 max-w-full min-h-[36px] px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-amber-300 font-bold text-xs cursor-pointer truncate"
+          >
+            {chromaticRootList.map(r => (
+              <option key={r} value={r} className="bg-slate-950 text-slate-100">
+                Root: {r}
+              </option>
+            ))}
+          </select>
+
+          {/* 2. Harmony / Scale Selector Pill */}
+          {isScaleMode ? (
+            <select
+              value={scaleType}
+              onChange={e => onScaleTypeChange(e.target.value)}
+              aria-label="Mobile Scale Selector"
+              data-testid="mobile-scale-select"
+              className="w-full min-w-0 max-w-full min-h-[36px] px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-sky-300 font-bold text-xs cursor-pointer truncate"
+            >
+              {SCALE_GROUPS.map(grp => (
+                <optgroup key={grp.group} label={grp.group}>
+                  {grp.items.map(item => (
+                    <option key={item.id} value={item.id} className="bg-slate-950 text-slate-100">
+                      Scale: {item.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          ) : (
+            <select
+              value={chordType}
+              onChange={e => onChordTypeChange(e.target.value)}
+              aria-label="Mobile Chord Harmony"
+              data-testid="mobile-harmony-select"
+              className="w-full min-w-0 max-w-full min-h-[36px] px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-sky-300 font-bold text-xs cursor-pointer truncate"
+            >
+              <optgroup label="Core Steel Qualities (8)">
+                {QUICK_CHORD_PILLS.map(q => (
+                  <option key={q.id} value={q.id} className="bg-slate-950 text-slate-100">
+                    Harmony: {q.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Extended, 6/9, Suspended &amp; Altered (23)">
+                {Object.entries(CHORD_TYPES)
+                  .filter(([k]) => !QUICK_CHORD_PILLS.some(q => q.id === k))
+                  .map(([k, v]) => (
+                    <option key={k} value={k} className="bg-slate-950 text-slate-100">
+                      Harmony: {v.symbol}
+                    </option>
+                  ))}
+              </optgroup>
+            </select>
+          )}
+
+          {/* 3. Compact Grid Toggle (Zero Pedals Dropdown) */}
           <button
             type="button"
             data-testid="mobile-bay-tab-1"
             onClick={() => toggleBay('1')}
-            className={`min-h-[34px] px-2 py-1 rounded-lg font-bold transition-colors cursor-pointer truncate ${
+            title="Expand or collapse full touch grid for Roots, Qualities, Fret Lookup & Enharmonic spelling"
+            className={`min-h-[36px] px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               effectiveBay === '1'
                 ? 'bg-sky-600 text-white shadow-xs'
-                : 'bg-slate-900/70 text-slate-300 hover:text-white'
+                : 'bg-slate-900/90 border border-slate-700 text-slate-300 hover:text-white'
             }`}
           >
-            🎼 Root &amp; Harmony {effectiveBay === '1' ? '▴' : '▾'}
-          </button>
-          <button
-            type="button"
-            data-testid="mobile-bay-tab-2"
-            onClick={() => toggleBay('2')}
-            className={`min-h-[34px] px-2 py-1 rounded-lg font-bold transition-colors cursor-pointer truncate ${
-              effectiveBay === '2'
-                ? 'bg-amber-500 text-slate-950 shadow-xs'
-                : 'bg-slate-900/70 text-slate-300 hover:text-white'
-            }`}
-          >
-            🎛 {currentNeck === 'lap' ? 'Tuning & Pulls' : 'Pedals'} ({activeMechs.length > 0 ? activeMechs.join('+') : 'Open'}) {effectiveBay === '2' ? '▴' : '▾'}
+            🎹 Grid {effectiveBay === '1' ? '▴' : '▾'}
           </button>
         </div>
 
-        {effectiveBay === '1' && renderTargetHarmonyBar()}
-        {effectiveBay === '2' && (
-          <div className="space-y-1.5">
-            {renderMobileCopedentAndPullsBay()}
-            {renderRolesAndTuningDrawer()}
+        {/* Inline 5 Scale Sub-Modes on Mobile when Grid Drawer is Closed */}
+        {isScaleMode && effectiveBay !== '1' && (
+          <div
+            className="scale-topology-grid flex flex-wrap gap-1 rounded-xl bg-slate-950/95 p-1 border border-slate-800 text-[11px] font-mono"
+            role="group"
+            aria-label="Scale Mapping Mode"
+          >
+            <button
+              type="button"
+              onClick={() => onScaleViewChange('pockets')}
+              data-testid="scale-view-btn-pockets"
+              className={`min-h-[34px] flex-1 px-2 py-1 rounded-lg font-bold cursor-pointer whitespace-nowrap ${
+                scaleView === 'pockets' ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300'
+              }`}
+            >
+              📦 5-Fret Pockets
+            </button>
+            <button
+              type="button"
+              onClick={() => onScaleViewChange('harmonized')}
+              data-testid="scale-view-btn-harmonized"
+              className={`min-h-[34px] flex-1 px-2 py-1 rounded-lg font-bold cursor-pointer whitespace-nowrap ${
+                scaleView === 'harmonized' ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300'
+              }`}
+            >
+              🎶 2 &amp; 3-Str Tracks
+            </button>
+            <button
+              type="button"
+              onClick={() => onScaleViewChange('bh4note')}
+              data-testid="scale-view-btn-bh4note"
+              className={`min-h-[34px] flex-1 px-2 py-1 rounded-lg font-bold cursor-pointer whitespace-nowrap ${
+                scaleView === 'bh4note'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-slate-900 text-amber-300'
+              }`}
+            >
+              🎹 4-Str Harmonized
+            </button>
+            <button
+              type="button"
+              onClick={() => onScaleViewChange('runs')}
+              data-testid="scale-view-btn-runs"
+              className={`min-h-[34px] flex-1 px-2 py-1 rounded-lg font-bold cursor-pointer whitespace-nowrap ${
+                scaleView === 'runs'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-slate-900 text-emerald-300'
+              }`}
+            >
+              🏃 Scale Runs
+            </button>
+            <button
+              type="button"
+              onClick={() => onScaleViewChange('single')}
+              data-testid="scale-view-btn-single"
+              className={`min-h-[34px] flex-1 px-2 py-1 rounded-lg font-bold cursor-pointer whitespace-nowrap ${
+                scaleView === 'single' ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300'
+              }`}
+            >
+              🗺 Full-Neck Map
+            </button>
           </div>
         )}
+
+        {effectiveBay === '1' && renderTargetHarmonyBar()}
         {effectiveBay === '3' && renderRolesAndTuningDrawer()}
       </div>
     );

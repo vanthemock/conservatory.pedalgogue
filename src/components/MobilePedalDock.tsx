@@ -63,28 +63,10 @@ const PRIMARY_NAV_GROUPS: {
 
 export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
   currentNeck,
-  onNeckChange,
-  psg,
-  highlightedFret,
-  onFretNudge,
-  onPedalToggle,
-  onReleaseAllMechs,
-  onStrum,
-  onStamp,
   activeMode,
   onModeChange,
-  collapsed: controlledCollapsed,
-  onCollapsedChange
 }) => {
-  const [internalCollapsed, setInternalCollapsed] = React.useState(true);
-  const [minimizedToPill, setMinimizedToPill] = React.useState(false);
   const dockRef = React.useRef<HTMLDivElement | null>(null);
-
-  const isCollapsed = controlledCollapsed !== undefined ? controlledCollapsed : internalCollapsed;
-  const setCollapsed = (next: boolean) => {
-    setInternalCollapsed(next);
-    onCollapsedChange?.(next);
-  };
 
   // Synchronize --pg-dock-height, --pg-dock-offset, and --pg-bottom-shell-h dynamically with actual rendered dock height
   React.useEffect(() => {
@@ -113,9 +95,7 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
       document.documentElement.style.setProperty('--pg-bottom-shell-h', '0px');
       document.body.style.setProperty('--pg-dock-offset', '0px');
     };
-  }, [isCollapsed, minimizedToPill, activeMode, currentNeck]);
-
-  const activeList = Object.keys(psg.actuated).filter(m => psg.actuated[m]);
+  }, [activeMode, currentNeck]);
 
   const triggerHaptic = () => {
     try {
@@ -123,259 +103,19 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
     } catch {}
   };
 
-  // Determine raise vs lower indicator for a mechanism
-  const getMechDirectionInfo = (mech: string) => {
-    const changes = psg.pedals[mech] || {};
-    const deltas = Object.values(changes).filter((v): v is number => typeof v === 'number' && v !== 0);
-    const hasRaise = deltas.some(d => d > 0);
-    const hasLower = deltas.some(d => d < 0);
-    let kneeArrow = '';
-    if (mech.startsWith('LKL') || mech.startsWith('RKL')) kneeArrow = '← ';
-    else if (mech.startsWith('LKV') || mech.startsWith('RKV')) kneeArrow = '↑ ';
-    else if (mech.startsWith('LKR') || mech.startsWith('RKR')) kneeArrow = '→ ';
-
-    return {
-      kneeArrow,
-      hasRaise,
-      hasLower,
-      isKnee: mech.startsWith('LK') || mech.startsWith('RK'),
-      isLeftKnee: mech.startsWith('LK'),
-      isRightKnee: mech.startsWith('RK')
-    };
-  };
-
-  // Separate mechanisms into Floor Pedals, Left Knee Paddles, Right Knee Paddles
-  const floorPedals = psg.allMechanisms.filter(m => !m.startsWith('LK') && !m.startsWith('RK'));
-  const leftKneeLevers = psg.allMechanisms.filter(m => m.startsWith('LK'));
-  const rightKneeLevers = psg.allMechanisms.filter(m => m.startsWith('RK'));
-
-  const handleNeckCycle = () => {
-    triggerHaptic();
-    const order: NeckType[] = ['c6', 'e9', 'u12', 'lap'];
-    const nextIdx = (order.indexOf(currentNeck) + 1) % order.length;
-    onNeckChange(order[nextIdx]);
-  };
-
   const activeGroupObj =
     PRIMARY_NAV_GROUPS.find(g => g.modes.some(m => m.id === activeMode)) || PRIMARY_NAV_GROUPS[0];
 
-  const renderMechButton = (mech: string) => {
-    const active = !!psg.actuated[mech];
-    const info = getMechDirectionInfo(mech);
-    const cleanName = mech.replace('_Half', ' ½').replace('_Full', '');
-    return (
-      <button
-        key={mech}
-        type="button"
-        data-testid={`mobile-dock-mech-${mech}`}
-        onClick={() => {
-          triggerHaptic();
-          onPedalToggle(mech);
-        }}
-        className={`min-h-[38px] min-w-[44px] px-2 py-0.5 rounded-lg text-[11px] font-mono font-extrabold whitespace-nowrap border transition-all shrink-0 flex items-center justify-center gap-0.5 cursor-pointer ${
-          active
-            ? 'bg-amber-500 text-slate-950 border-amber-200 shadow-[0_0_10px_rgba(245,158,11,0.45)]'
-            : 'bg-slate-800/95 text-slate-100 border-slate-700'
-        }`}
-      >
-        {info.kneeArrow && (
-          <span className={active ? 'text-slate-950' : 'text-sky-300'}>{info.kneeArrow.trim()}</span>
-        )}
-        <span>{cleanName}</span>
-        {info.hasRaise && (
-          <span
-            className={`text-[10px] font-black ${active ? 'text-slate-950' : 'text-amber-400'}`}
-            title="Raises string pitch"
-          >
-            ↑
-          </span>
-        )}
-        {info.hasLower && (
-          <span
-            className={`text-[10px] font-black ${active ? 'text-slate-950' : 'text-cyan-300'}`}
-            title="Lowers string pitch"
-          >
-            ↓
-          </span>
-        )}
-      </button>
-    );
-  };
-
   return (
     <div
-      id="mobilePedalDock"
+      id="mobileBottomShell"
       ref={dockRef}
       data-testid="mobile-pedal-dock"
-      className="mobile-pedal-dock no-print fixed bottom-0 inset-x-0 z-40 bg-slate-950/98 backdrop-blur-md border-t-2 border-amber-500/50 shadow-2xl pb-[env(safe-area-inset-bottom,0px)]"
+      className="mobile-pedal-dock no-print fixed bottom-0 inset-x-0 z-40 bg-slate-950/98 backdrop-blur-md border-t border-slate-800 shadow-2xl pb-[env(safe-area-inset-bottom,0px)]"
     >
       <div className="max-w-[1560px] mx-auto flex flex-col">
-        {/* TIER A: Floating Pedal & Transport Deck (Directly Above Bottom Nav) */}
-        {!minimizedToPill ? (
-          <div className="px-2 pt-1 pb-1 border-b border-slate-800/90 space-y-1">
-            {/* Compact 1-Line Transport & Pedal Drawer Trigger Bar */}
-            <div className="min-h-[34px] flex items-center justify-between gap-1 text-[10.5px] font-mono">
-              <div className="flex items-center gap-1 min-w-0">
-                <button
-                  type="button"
-                  onClick={handleNeckCycle}
-                  data-testid="mobile-dock-neck-cycle"
-                  className="min-h-[32px] px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 font-extrabold uppercase shrink-0 cursor-pointer"
-                  title="Tap to switch C6 / E9 / U12 / Lap Neck"
-                >
-                  {currentNeck === 'lap' ? 'LAP' : currentNeck.toUpperCase()}
-                </button>
-                <div className="inline-flex items-center rounded-md bg-slate-900 border border-slate-700 min-h-[32px]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic();
-                      onFretNudge(-1);
-                    }}
-                    data-testid="mobile-dock-fret-prev"
-                    className="px-2 py-0.5 text-sky-300 font-extrabold cursor-pointer min-h-[30px]"
-                    aria-label="Previous Fret"
-                  >
-                    ◀
-                  </button>
-                  <span className="px-1 py-0.5 text-white font-bold tabular-nums">
-                    F{highlightedFret}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic();
-                      onFretNudge(1);
-                    }}
-                    data-testid="mobile-dock-fret-next"
-                    className="px-2 py-0.5 text-sky-300 font-extrabold cursor-pointer min-h-[30px]"
-                    aria-label="Next Fret"
-                  >
-                    ▶
-                  </button>
-                </div>
-                <span
-                  data-testid="mobile-dock-active-pulls-badge"
-                  className="px-1.5 py-0.5 rounded bg-slate-900 border border-amber-500/40 text-[#fbbf24] font-extrabold text-[10px] truncate max-w-[78px]"
-                >
-                  {activeList.length ? activeList.join('+') : 'Open'}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic();
-                    onReleaseAllMechs();
-                  }}
-                  data-testid="mobile-dock-release-all"
-                  className="min-h-[32px] px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold cursor-pointer"
-                >
-                  0-UP
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic();
-                    onStrum();
-                  }}
-                  data-testid="mobile-dock-strum-btn"
-                  className="min-h-[32px] px-2 py-0.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white font-extrabold shadow cursor-pointer"
-                >
-                  ▶ STRUM
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic();
-                    onStamp();
-                  }}
-                  data-testid="mobile-dock-stamp-tab"
-                  className="hidden sm:inline-flex items-center min-h-[32px] px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold cursor-pointer"
-                >
-                  +TAB
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCollapsed(!isCollapsed)}
-                  data-testid="mobile-dock-toggle-drawer-btn"
-                  className={`min-h-[32px] px-2 py-0.5 rounded-md border font-extrabold cursor-pointer transition-colors ${
-                    !isCollapsed
-                      ? 'bg-amber-500 text-slate-950 border-amber-300'
-                      : activeList.length > 0
-                      ? 'bg-amber-500/20 border-amber-400 text-amber-300'
-                      : 'bg-slate-800 border-slate-700 text-amber-300'
-                  }`}
-                  title="Expand or Collapse Thumb Pedal & Pull Drawer"
-                >
-                  {isCollapsed
-                    ? `▲ ${currentNeck === 'lap' ? 'PULLS' : 'PEDALS'}${activeList.length > 0 ? ` (${activeList.length})` : ''}`
-                    : '▼ HIDE'}
-                </button>
-              </div>
-            </div>
-
-            {/* Expanded Thumb Drawer (Clean Responsive Wrap of Individual Pedals & Spatial Knee Paddles — Zero Horizontal Scrollbar) */}
-            {!isCollapsed && (
-              <div className="pt-0.5">
-                <div
-                  data-testid="mobile-dock-row-pedals"
-                  className="flex flex-wrap items-center gap-1 py-0.5"
-                >
-                  {/* Floor Pedals */}
-                  <div className="inline-flex flex-wrap items-center gap-1">
-                    {floorPedals.map(mech => renderMechButton(mech))}
-                  </div>
-
-                  {/* Left Knee Spatial Group [ ← LKL | ↑ LKV | → LKR ] */}
-                  {leftKneeLevers.length > 0 && (
-                    <div
-                      data-testid="mobile-dock-left-knee-group"
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-xl bg-slate-900/95 border border-sky-500/30 shrink-0"
-                    >
-                      <span className="text-[9px] font-mono font-bold uppercase text-sky-400 px-1">
-                        LK
-                      </span>
-                      {leftKneeLevers.map(mech => renderMechButton(mech))}
-                    </div>
-                  )}
-
-                  {/* Right Knee Spatial Group [ ← RKL | ↑ RKV | → RKR ] */}
-                  {rightKneeLevers.length > 0 && (
-                    <div
-                      data-testid="mobile-dock-right-knee-group"
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-xl bg-slate-900/95 border border-purple-500/30 shrink-0"
-                    >
-                      <span className="text-[9px] font-mono font-bold uppercase text-purple-300 px-1">
-                        RK
-                      </span>
-                      {rightKneeLevers.map(mech => renderMechButton(mech))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          /* Minimized Pill Strip */
-          <div className="px-2.5 py-0.5 border-b border-slate-800/80 flex items-center justify-between text-[10.5px] font-mono">
-            <span className="text-slate-300">
-              <strong className="text-amber-300">{currentNeck.toUpperCase()}</strong> · F{highlightedFret} ·{' '}
-              <strong className="text-sky-300">{activeList.length ? activeList.join('+') : 'Open'}</strong>
-            </span>
-            <button
-              type="button"
-              onClick={() => setMinimizedToPill(false)}
-              className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-extrabold cursor-pointer"
-            >
-              ▲ Expand Pedal Deck
-            </button>
-          </div>
-        )}
-
         {/* Active Group 2-Pill Sub-Switcher (e.g. Chords | Scales) */}
-        <div className="px-2 py-0.5 bg-slate-900/90 border-b border-slate-800/80 flex items-center justify-between gap-1.5">
+        <div className="px-2 py-1 bg-slate-900/90 border-b border-slate-800/80 flex items-center justify-between gap-1.5">
           <div className="inline-flex items-center gap-1 flex-1">
             {activeGroupObj.modes.map(sub => {
               const isSubActive = activeMode === sub.id;
@@ -388,7 +128,7 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
                     triggerHaptic();
                     onModeChange(sub.id);
                   }}
-                  className={`flex-1 min-h-[28px] px-2.5 py-0.5 rounded-md font-mono text-[11px] font-extrabold transition-all cursor-pointer ${
+                  className={`flex-1 min-h-[30px] px-2.5 py-0.5 rounded-md font-mono text-[11px] font-extrabold transition-all cursor-pointer ${
                     isSubActive
                       ? 'bg-sky-600 text-white shadow'
                       : 'bg-slate-950 text-slate-400 border border-slate-800 hover:text-white'
@@ -399,18 +139,9 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
               );
             })}
           </div>
-          <button
-            type="button"
-            onClick={() => setMinimizedToPill(prev => !prev)}
-            data-testid="mobile-dock-minimize-pill-btn"
-            className="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] font-mono font-bold text-slate-400 hover:text-white shrink-0 cursor-pointer"
-            title="Minimize or Restore Floating Pedal Deck"
-          >
-            {minimizedToPill ? '▲ Deck' : '▼ Pill'}
-          </button>
         </div>
 
-        {/* TIER B: Permanent 4-Group Bottom Navigation Bar (height: 48px) */}
+        {/* Permanent 4-Group Bottom Navigation Bar (height: 48px) */}
         <nav
           aria-label="Mobile Primary Navigation"
           data-testid="mobile-bottom-primary-nav"
@@ -435,7 +166,6 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
                 onClick={() => {
                   triggerHaptic();
                   if (isGroupActive) {
-                    // Toggle between the 2 modes in this group if tapped again
                     const curIdx = grp.modes.findIndex(m => m.id === activeMode);
                     const nextMode = grp.modes[(curIdx + 1) % grp.modes.length];
                     onModeChange(nextMode.id);

@@ -117,6 +117,28 @@ export const PRO_ONLY_SELECTORS_V3_4 = [
   '#tabRawScrollLayoutGroup',       // Raw / Scroll debug layout pills
 ] as const;
 
+export function removeConfusingMobilePedalsDropdown(doc?: Document | null): void {
+  const targetDoc = doc ?? (typeof document !== 'undefined' ? document : null);
+  if (!targetDoc) return;
+
+  // 1. Remove any "Pedals" dropdown/popover trigger sitting next to Root & Harmony pills
+  targetDoc
+    .querySelectorAll(
+      '#mobilePedalsDropdownBtn, [data-mobile-sheet="pedals"], [data-mobile-dropdown="pedals"], .mobile-pedals-pill'
+    )
+    .forEach((el) => el.remove());
+
+  // Fallback text-match cleanup inside the Root/Harmony mobile pill bar
+  targetDoc
+    .querySelectorAll('.mobile-harmony-bar button, #mobileBottomShell button')
+    .forEach((btn) => {
+      const label = (btn.textContent || '').trim();
+      if (/^Pedals\b/i.test(label) && !btn.classList.contains('pedal-btn')) {
+        btn.remove();
+      }
+    });
+}
+
 export function rebalanceEssentialsVisibility(doc?: Document | null): void {
   const targetDoc = doc ?? (typeof document !== 'undefined' ? document : null);
   if (!targetDoc) return;
@@ -136,6 +158,8 @@ export function rebalanceEssentialsVisibility(doc?: Document | null): void {
   targetDoc.querySelectorAll('[data-fret-span="24"]').forEach((btn) => {
     btn.classList.remove('pg-pro-only');
   });
+
+  removeConfusingMobilePedalsDropdown(targetDoc);
 }
 
 export function applyStudioTier(
@@ -211,6 +235,8 @@ export function initStudioExperienceTiering(options?: {
     (window as any).applyStudioTier = (tier: string, silent = false) =>
       applyStudioTier(tier, silent, options);
     (window as any).rebalanceEssentialsVisibility = () => rebalanceEssentialsVisibility();
+    (window as any).removeConfusingMobilePedalsDropdown = () =>
+      removeConfusingMobilePedalsDropdown();
     (window as any).connectMidiOnUserClick = connectMidiOnUserClick;
   }
 

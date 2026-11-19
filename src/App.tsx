@@ -2416,8 +2416,7 @@ export default function App() {
           />
 
           {/* Horizontal Mechanical Pedal & Knee Lever Bay (or Lap Steel Bar, Slants & Pulls Bay) */}
-          {activeMode !== 'tabwriter' &&
-            (!isMobileMode || !pedalDockVisible || (activeMode === 'quiz' && Boolean(quizNeckState.quizInteractivePrompt))) && (
+          {(activeMode !== 'tabwriter' || isMobileMode) && (
               <PedalKneeLeverBay
                 currentNeck={currentNeck}
                 psg={psg}

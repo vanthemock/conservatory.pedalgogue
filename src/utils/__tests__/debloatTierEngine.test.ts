@@ -8,6 +8,7 @@ import {
   getStoredStudioTier,
   getActiveJobGroupForMode,
   applyStudioTier,
+  removeConfusingMobilePedalsDropdown,
 } from '../debloatTierEngine';
 
 test('normalizeStudioTier defaults to essentials for first-time visitors', () => {
@@ -97,6 +98,32 @@ test('PRO_ONLY_SELECTORS_V3_4 restricts only niche/academic controls rather than
   assert.ok(PRO_ONLY_SELECTORS_V3_4.includes('#scaleDegreeBitmaskBar'));
   assert.ok(PRO_ONLY_SELECTORS_V3_4.includes('#tabVoicesLayerBar'));
   assert.equal(PRO_ONLY_SELECTORS_V3_4.includes('#btnEditCopedent' as any), false);
+});
+
+test('removeConfusingMobilePedalsDropdown removes mobile Pedals dropdown triggers while preserving .pedal-btn elements', () => {
+  const removedIds: string[] = [];
+  const explicitTrigger = { id: 'mobilePedalsDropdownBtn', remove: () => removedIds.push('mobilePedalsDropdownBtn') };
+  const harmonyPedalsBtn = {
+    textContent: 'Pedals (Open) ▾',
+    classList: { contains: () => false },
+    remove: () => removedIds.push('harmonyPedalsBtn'),
+  };
+  const realPedalBtn = {
+    textContent: 'Pedals P5',
+    classList: { contains: (cls: string) => cls === 'pedal-btn' },
+    remove: () => removedIds.push('realPedalBtn'),
+  };
+
+  const fakeDoc = {
+    querySelectorAll: (sel: string) => {
+      if (sel.includes('#mobilePedalsDropdownBtn')) return [explicitTrigger];
+      if (sel.includes('.mobile-harmony-bar button')) return [harmonyPedalsBtn, realPedalBtn];
+      return [];
+    },
+  } as unknown as Document;
+
+  removeConfusingMobilePedalsDropdown(fakeDoc);
+  assert.deepEqual(removedIds, ['mobilePedalsDropdownBtn', 'harmonyPedalsBtn']);
 });
 
 test('EMPTY_STATE_COPY provides exact plain-English 1-line prompts', () => {

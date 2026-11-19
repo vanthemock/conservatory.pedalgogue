@@ -22,6 +22,7 @@ import {
   Upload,
   FilePlus2
 } from 'lucide-react';
+import { useViewportClampedPopover } from '../../utils/popoverPosition';
 import {
   NnsChartDocument,
   NnsChartRow,
@@ -389,6 +390,8 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
   const [showTravelRulerDrawer, setShowTravelRulerDrawer] = React.useState<boolean>(false);
   const [showLibraryDrawer, setShowLibraryDrawer] = React.useState<boolean>(false);
   const [showViewMenuPopover, setShowViewMenuPopover] = React.useState<boolean>(false);
+  const viewMenuRef = React.useRef<HTMLDivElement | null>(null);
+  const viewMenuPopoverStyle = useViewportClampedPopover(viewMenuRef, showViewMenuPopover, 256, 12, 'right');
   const [showMobileToolsRow, setShowMobileToolsRow] = React.useState<boolean>(false);
   const [isInspectorModalOpen, setIsInspectorModalOpen] = React.useState<boolean>(false);
   const [isSheetMaximized, setIsSheetMaximized] = React.useState<boolean>(false);
@@ -3117,7 +3120,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
           {/* Right: Consolidated View Popover Menu, Auto-Grip & Cross-Mode Export */}
           <div className="flex items-center gap-1.5 flex-wrap relative">
             {/* Consolidated View ▾ Popover Menu */}
-            <div className="relative">
+            <div className="relative" ref={viewMenuRef}>
               <button
                 type="button"
                 data-testid="chart-view-menu-btn"
@@ -3136,6 +3139,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               {showViewMenuPopover && (
                 <div
                   data-testid="chart-view-menu-popover"
+                  style={viewMenuPopoverStyle}
                   className="absolute right-0 mt-1.5 w-64 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl p-3 z-50 space-y-2.5 text-xs font-mono"
                 >
                   <div className="flex items-center justify-between">
