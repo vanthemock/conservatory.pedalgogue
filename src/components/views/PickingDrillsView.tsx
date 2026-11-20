@@ -530,51 +530,50 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
       : RH_PRESET_4STR;
 
   return (
-    <div className="space-y-3">
-      <div className="console-unit p-3 sm:p-4 space-y-3 sm:space-y-4">
+    <div className="space-y-3" data-testid="picking-studio-view">
+      <div className="luthier-surface p-3.5 sm:p-4 space-y-3 sm:space-y-4">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
-        <div className="flex items-center gap-2 flex-wrap">
-          <h2 className="text-base font-console font-bold text-white">
-            Picking Drills
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b" style={{ borderColor: 'var(--pg-border)' }}>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <h2 className="font-display text-lg font-semibold" style={{ color: 'var(--pg-text-main)' }}>
+            Picking Studio
           </h2>
-          <span aria-hidden="true" className="text-slate-600">·</span>
           <span
             data-testid="picking-custom-playlist-chip"
-            title="Click + on any permutation card in Gallery to build a custom workout playlist"
+            title="Click cards in Pattern Library to assemble a custom picking routine"
             onClick={() => setView('gallery')}
             className={`px-2.5 py-0.5 rounded-full text-xs font-mono tabular-nums border cursor-pointer transition-colors ${
               customPlaylist.length === 0
-                ? 'bg-slate-900/90 border-dashed border-slate-700 text-slate-400 hover:border-amber-500/60 hover:text-amber-300'
-                : 'bg-amber-950/60 border-amber-500/60 text-amber-300 font-bold'
+                ? 'luthier-well border-dashed text-slate-400 hover:border-[var(--pg-accent-amber)] hover:text-amber-300'
+                : 'bg-amber-500/15 border-[var(--pg-accent-amber)] text-amber-300 font-bold'
             }`}
           >
-            Playlist: {customPlaylist.length}
+            Routine ({customPlaylist.length})
           </span>
           {view === 'setup' && (
             <button
               type="button"
               data-testid="picking-drill-setup-toggle-btn"
               onClick={() => setIsMobileSetupOpen(prev => !prev)}
-              className={`px-2.5 py-1 rounded-md border text-xs font-mono font-bold cursor-pointer transition-colors ${
-                isMobileSetupOpen
-                  ? 'bg-sky-600/25 border-sky-400 text-sky-200'
-                  : 'bg-slate-900 border-slate-700 text-sky-300 hover:text-white'
+              className={`luthier-btn px-2.5 py-1 text-xs font-mono ${
+                isMobileSetupOpen ? 'border-[var(--pg-accent-amber)] text-amber-300' : ''
               }`}
             >
-              ⚙ Drill Setup ({mode.includes('5') ? '5-Str' : '4-Str'} · S{(queuedStringGroup || stringGroup).replace(/,/g, '·')} · {bpm} BPM) {isMobileSetupOpen ? '▴' : '▾'}
+              Drill Setup ({mode.includes('5') ? '5-Str' : '4-Str'} · S{(queuedStringGroup || stringGroup).replace(/,/g, '·')} · {bpm} BPM) {isMobileSetupOpen ? '▴' : '▾'}
             </button>
           )}
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="inline-flex rounded-sm bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
+          <div className="inline-flex rounded-lg luthier-well p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setView('setup')}
-              title="Active Workout & Drills: Run timed right-hand picking permutation workouts with metronome and auto-advance"
-              className={`px-3 py-1 rounded-sm font-bold cursor-pointer ${
-                view === 'setup' ? 'bg-orange-600 text-white shadow' : 'text-slate-300 hover:text-white'
+              title="Run timed right-hand picking permutation workouts with metronome"
+              className={`px-3 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
+                view === 'setup'
+                  ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
               Workout
@@ -582,28 +581,35 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
             <button
               type="button"
               onClick={() => setView('gallery')}
-              title="Permutation Gallery: Browse all 24 4-string and 120 5-string picking patterns to build a custom playlist"
-              className={`px-3 py-1 rounded-sm font-bold cursor-pointer ${
-                view === 'gallery' ? 'bg-orange-600 text-white shadow' : 'text-slate-300 hover:text-white'
+              title="Browse all 24 4-string and 120 5-string picking patterns"
+              className={`px-3 py-1 rounded-md font-semibold cursor-pointer transition-colors ${
+                view === 'gallery'
+                  ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
-              Gallery
+              Pattern Library
             </button>
           </div>
         </div>
       </div>
 
       {view === 'gallery' ? (
-        /* Permutation Gallery */
+        /* Pattern Library */
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl luthier-well text-xs">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-bold text-slate-300">Browse Set:</span>
+              <span className="font-semibold" style={{ color: 'var(--pg-text-muted)' }}>Pattern Set:</span>
               <select
                 value={gallerySet}
                 onChange={e => setGallerySet(e.target.value)}
-                title="Choose which permutation library to browse in the gallery"
-                className="p-1.5 rounded bg-slate-800 border border-slate-700 text-white font-semibold"
+                title="Choose which permutation library to browse"
+                className="p-1.5 rounded-md border text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--pg-bg-card)',
+                  borderColor: 'var(--pg-border)',
+                  color: 'var(--pg-text-main)'
+                }}
               >
                 <option value="4str">4-String Permutations (1–24)</option>
                 <option value="5str4f">5-String 4-Finger (1–120)</option>
@@ -614,10 +620,10 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setCustomPlaylist([])}
-                title="Remove all exercises from your custom playlist"
-                className="px-2.5 py-1 rounded bg-red-950/60 hover:bg-red-900/60 border border-red-700/50 text-red-200 font-bold cursor-pointer"
+                title="Remove all exercises from your routine"
+                className="luthier-btn px-2.5 py-1 text-xs"
               >
-                Clear Playlist
+                Clear Routine
               </button>
               <button
                 type="button"
@@ -627,10 +633,10 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                   setView('setup');
                 }}
                 disabled={!customPlaylist.length}
-                title="Start a workout using your selected custom playlist permutations"
-                className="px-3 py-1 rounded bg-orange-600 hover:bg-orange-500 disabled:opacity-40 text-white font-extrabold cursor-pointer"
+                title="Start a workout using your assembled routine"
+                className="luthier-btn-brass px-3 py-1 disabled:opacity-40 text-xs"
               >
-                Launch Playlist Workout →
+                Launch Routine →
               </button>
             </div>
           </div>
@@ -660,19 +666,23 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                       setCustomPlaylist([...customPlaylist, ex]);
                     }
                   }}
-                  title={`Permutation #${ex.exerciseNumber} (${ex.fingering.join('·')}) — Click card to toggle in Custom Playlist`}
+                  title={`Permutation #${ex.exerciseNumber} (${ex.fingering.join('·')}) — Click card to toggle in Routine`}
                   className={`drill-gallery-card picking-drill-card p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2 ${
-                    isSelected ? 'bg-orange-950/30 border-orange-500 shadow-lg' : 'bg-slate-950 border-slate-800 hover:border-slate-600'
+                    isSelected
+                      ? 'bg-amber-500/15 border-[var(--pg-accent-amber)] shadow'
+                      : 'luthier-well hover:border-[var(--pg-border-bright)]'
                   }`}
                 >
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-extrabold text-orange-300">Perm #{ex.exerciseNumber}</span>
-                    <span className="font-mono text-[11px] text-slate-400">{ex.fingering.join('·')}</span>
+                    <span className="font-bold text-amber-300">Perm #{ex.exerciseNumber}</span>
+                    <span className="font-mono text-[11px]" style={{ color: 'var(--pg-text-muted)' }}>
+                      {ex.fingering.join('·')}
+                    </span>
                   </div>
                   {renderSvgStaff(ex, true)}
-                  <div className="flex items-center justify-between pt-1 border-t border-slate-800/80 text-[10px] font-mono">
-                    <span className={isSelected ? 'text-orange-400 font-bold' : 'text-slate-500'}>
-                      {isSelected ? '✓ IN PLAYLIST' : '+ ADD TO PLAYLIST'}
+                  <div className="flex items-center justify-between pt-1.5 border-t text-[10px] font-mono" style={{ borderColor: 'var(--pg-border)' }}>
+                    <span className={isSelected ? 'text-amber-300 font-bold' : 'text-slate-400'}>
+                      {isSelected ? 'In Routine' : '+ Add to Routine'}
                     </span>
                     <div className="flex gap-1">
                       <button
@@ -681,10 +691,10 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                           e.stopPropagation();
                           onAuditionExercise(ex, bpm, metronomeSubdivision);
                         }}
-                        title="Audition this right-hand picking pattern at your active fret"
-                        className="px-2 py-0.5 rounded-sm bg-slate-800 hover:bg-emerald-600 text-white font-bold cursor-pointer"
+                        title="Audition this picking pattern"
+                        className="luthier-btn px-2 py-0.5 text-[10px]"
                       >
-                        HEAR
+                        Hear
                       </button>
                       <button
                         type="button"
@@ -692,10 +702,10 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                           e.stopPropagation();
                           onStampExerciseToTab(ex);
                         }}
-                        title="Stamp this picking permutation into the Tab Writer"
-                        className="px-2 py-0.5 rounded-sm bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold cursor-pointer"
+                        title="Stamp into Tab & Staff Studio"
+                        className="luthier-btn px-2 py-0.5 text-[10px] text-amber-300"
                       >
-                        +TAB
+                        + Tab
                       </button>
                     </div>
                   </div>
@@ -710,15 +720,20 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
           {!isMaximizedSheet && isMobileSetupOpen && (
           <div
             data-testid="picking-drill-setup-drawer"
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 rounded-xl luthier-well text-xs"
           >
             <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Pattern Set:</label>
+              <label className="block text-[10px] font-semibold uppercase text-slate-400 mb-1">Pattern Set</label>
               <select
                 value={mode}
                 onChange={e => setMode(e.target.value)}
-                title="Select the permutation sequence or random generator for your picking workout"
-                className="w-full p-1.5 rounded bg-slate-800 border border-slate-700 text-white font-semibold"
+                title="Select permutation sequence"
+                className="w-full p-1.5 rounded-md border text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--pg-bg-card)',
+                  borderColor: 'var(--pg-border)',
+                  color: 'var(--pg-text-main)'
+                }}
               >
                 <option value="seq4">Sequential 4-String (1–24)</option>
                 <option value="shuf4">Shuffled 4-String (1–24)</option>
@@ -729,20 +744,20 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                 <option value="rand4">Random Generator (4-String)</option>
                 <option value="rand5">Random Generator (5-String)</option>
                 <option value="custom" disabled={!customPlaylist.length}>
-                  Custom Gallery Playlist ({customPlaylist.length})
+                  Custom Routine ({customPlaylist.length})
                 </option>
               </select>
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-[10px] font-bold uppercase text-slate-400">Strings:</label>
+                <label className="block text-[10px] font-semibold uppercase text-slate-400">Strings</label>
                 {queuedStringGroup && (
                   <span
                     data-testid="picking-queued-group-badge"
-                    className="text-[10px] font-mono font-bold text-amber-300 bg-amber-950/60 border border-amber-500/40 px-1.5 py-0.5 rounded"
+                    className="text-[10px] font-mono font-bold text-amber-300 bg-amber-500/15 border border-amber-500/40 px-1.5 py-0.5 rounded"
                   >
-                    Queued for next cycle: {queuedStringGroup}
+                    Next cycle: {queuedStringGroup}
                   </span>
                 )}
               </div>
@@ -758,8 +773,13 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                     setStringGroup(val);
                   }
                 }}
-                title="Choose which strings on your active neck are targeted by the picking drill (queues for the next bar/cycle while timer is running)"
-                className="w-full p-1.5 rounded bg-slate-800 border border-slate-700 text-white font-mono"
+                title="Choose target strings"
+                className="w-full p-1.5 rounded-md border text-xs font-mono"
+                style={{
+                  backgroundColor: 'var(--pg-bg-card)',
+                  borderColor: 'var(--pg-border)',
+                  color: 'var(--pg-text-main)'
+                }}
               >
                 <option value="8,7,6,5">Strings 8·7·6·5 (Core Grips)</option>
                 <option value="7,6,5,4">Strings 7·6·5·4</option>
@@ -776,27 +796,35 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Total Mins</label>
+                <label className="block text-[10px] font-semibold uppercase text-slate-400 mb-1">Total Mins</label>
                 <input
                   type="number"
                   min="1"
                   max="60"
                   value={totalMins}
                   onChange={e => setTotalMins(Math.max(1, parseInt(e.target.value, 10) || 6))}
-                  title="Total workout duration in minutes (divided evenly across all drills)"
-                  className="w-full p-1.5 rounded bg-slate-800 border border-slate-700 text-white font-mono text-center"
+                  className="w-full p-1.5 rounded-md border text-xs font-mono text-center"
+                  style={{
+                    backgroundColor: 'var(--pg-bg-card)',
+                    borderColor: 'var(--pg-border)',
+                    color: 'var(--pg-text-main)'
+                  }}
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1"># Drills</label>
+                <label className="block text-[10px] font-semibold uppercase text-slate-400 mb-1"># Drills</label>
                 <input
                   type="number"
                   min="1"
                   max="120"
                   value={numDrills}
                   onChange={e => setNumDrills(Math.max(1, parseInt(e.target.value, 10) || 12))}
-                  title="Number of permutation drills in this workout session"
-                  className="w-full p-1.5 rounded bg-slate-800 border border-slate-700 text-white font-mono text-center"
+                  className="w-full p-1.5 rounded-md border text-xs font-mono text-center"
+                  style={{
+                    backgroundColor: 'var(--pg-bg-card)',
+                    borderColor: 'var(--pg-border)',
+                    color: 'var(--pg-text-main)'
+                  }}
                 />
               </div>
             </div>
@@ -805,42 +833,39 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <label
                   className="hidden sm:flex items-center gap-1.5 cursor-pointer select-none"
-                  title="Display two consecutive permutation cards side-by-side for 2-bar practice"
+                  title="Display two consecutive permutation cards side-by-side"
                 >
                   <input
                     type="checkbox"
                     checked={multiPerm}
                     onChange={e => setMultiPerm(e.target.checked)}
-                    className="rounded text-orange-500"
+                    className="rounded text-amber-500"
                   />
-                  <span className="font-semibold text-slate-200">Dual Card (2x)</span>
+                  <span className="font-semibold">Compare 2 Patterns</span>
                 </label>
                 <label
                   className="flex items-center gap-1.5 cursor-pointer select-none"
-                  title="Automatically audition each new permutation roll when the drill advances"
+                  title="Automatically audition each new permutation roll"
                 >
                   <input
                     type="checkbox"
                     checked={autoAudition}
                     onChange={e => setAutoAudition(e.target.checked)}
-                    className="rounded text-orange-500"
+                    className="rounded text-amber-500"
                   />
-                  <span className="font-semibold text-emerald-300">Auto-Hear</span>
+                  <span className="font-semibold text-emerald-400">Auto-Hear</span>
                 </label>
               </div>
 
               <div className="flex items-center gap-1.5 flex-wrap">
-                <label
-                  className="flex items-center gap-1.5 cursor-pointer select-none"
-                  title="Enable an audible metronome click track during the drill"
-                >
+                <label className="flex items-center gap-1.5 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={metronome}
                     onChange={e => setMetronome(e.target.checked)}
-                    className="rounded text-orange-500"
+                    className="rounded text-amber-500"
                   />
-                  <span className="font-semibold text-slate-200">Click BPM:</span>
+                  <span className="font-semibold">Click BPM:</span>
                 </label>
                 <input
                   id="drillBpmBadge"
@@ -851,20 +876,26 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                   max="240"
                   value={bpm}
                   onChange={e => setBpm(Math.max(40, Math.min(240, parseInt(e.target.value, 10) || 100)))}
-                  title="Metronome Tempo in Beats Per Minute (40–240 BPM)"
-                  className="w-14 p-1 rounded bg-slate-800 border border-slate-700 text-center font-mono text-amber-300"
+                  className="w-14 p-1 rounded border text-center font-mono text-amber-300"
+                  style={{
+                    backgroundColor: 'var(--pg-bg-card)',
+                    borderColor: 'var(--pg-border)'
+                  }}
                 />
                 <select
                   data-testid="picking-metronome-subdivision"
                   value={metronomeSubdivision}
                   onChange={e => setMetronomeSubdivision(e.target.value as 'quarter' | 'eighth' | 'triplet' | 'sixteenth')}
-                  title="Metronome Subdivision Click (Quarter, Eighth, Triplet, or Sixteenth)"
-                  className="p-1 rounded bg-slate-800 border border-slate-700 text-[11px] font-mono text-sky-300"
+                  className="p-1 rounded border text-[11px] font-mono text-sky-300"
+                  style={{
+                    backgroundColor: 'var(--pg-bg-card)',
+                    borderColor: 'var(--pg-border)'
+                  }}
                 >
-                  <option value="quarter">♩ Quarter</option>
-                  <option value="eighth">♪ Eighth</option>
-                  <option value="triplet">³ Triplet</option>
-                  <option value="sixteenth">♬ Sixteenth</option>
+                  <option value="quarter">Quarter</option>
+                  <option value="eighth">Eighth</option>
+                  <option value="triplet">Triplet</option>
+                  <option value="sixteenth">Sixteenth</option>
                 </select>
               </div>
             </div>
@@ -872,16 +903,16 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
           )}
 
           {/* Transport & Active Visual */}
-          <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+          <div className="p-4 rounded-xl luthier-well space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <span className="text-xs font-mono uppercase text-slate-400">
-                  {isRunning ? (isPaused ? 'Paused' : 'Active Session') : 'Ready'} • Drill {currentIdx + 1} of {workoutList.length} • Fret {highlightedFret}
+                <span className="text-xs font-mono uppercase" style={{ color: 'var(--pg-text-muted)' }}>
+                  {isRunning ? (isPaused ? 'Paused' : 'Active Session') : 'Ready'} · Drill {currentIdx + 1} of {workoutList.length} · Fret {highlightedFret}
                 </span>
-                <h3 className="text-lg font-extrabold text-orange-400">
+                <h3 className="font-display text-lg font-semibold text-amber-300">
                   {ex2
                     ? `Perm #${ex1.exerciseNumber} (${ex1.fingering.join('·')}) & Perm #${ex2.exerciseNumber} (${ex2.fingering.join('·')})`
-                    : `Permutation #${ex1.exerciseNumber} • Fingering: ${ex1.fingering.join(' · ')}`}
+                    : `Permutation #${ex1.exerciseNumber} · Fingering: ${ex1.fingering.join(' · ')}`}
                 </h3>
               </div>
 
@@ -891,8 +922,8 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                   data-testid="picking-timer-badge"
                   data-drill-timer={remainingSec}
                   data-drill-bpm={bpm}
-                  className="px-2.5 py-1 rounded-sm bg-slate-900 border border-slate-700 text-sm font-mono font-extrabold text-amber-300 cursor-pointer"
-                  title="Remaining time on the current picking permutation drill (Right-click for quick timer & BPM options)"
+                  className="px-2.5 py-1 rounded-md border border-[var(--pg-border)] text-sm font-mono font-bold text-amber-300"
+                  style={{ backgroundColor: 'var(--pg-bg-card)' }}
                 >
                   {String(Math.floor(remainingSec / 60)).padStart(2, '0')}:{String(remainingSec % 60).padStart(2, '0')}
                 </span>
@@ -904,19 +935,17 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                     setIsMobileSetupOpen(false);
                     if (autoAudition) onAuditionExercise(ex1, bpm, metronomeSubdivision);
                   }}
-                  title="Start the timed right-hand picking workout"
-                  className="min-h-[38px] sm:min-h-0 px-3.5 py-1.5 rounded-sm bg-orange-600 hover:bg-orange-500 text-xs font-extrabold text-white shadow cursor-pointer"
+                  className="luthier-btn-live min-h-[38px] sm:min-h-0 px-3.5 py-1.5 text-xs"
                 >
-                  ▶ Start
+                  Start
                 </button>
                 {isRunning && (
                   <button
                     type="button"
                     onClick={() => setIsPaused(!isPaused)}
-                    title="Pause or Resume the active drill timer"
-                    className="min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-sm bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white cursor-pointer"
+                    className="luthier-btn-brass min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs"
                   >
-                    {isPaused ? '▶ Resume' : '⏸ Pause'}
+                    {isPaused ? 'Resume' : 'Pause'}
                   </button>
                 )}
                 <button
@@ -926,10 +955,9 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                     setCurrentIdx(Math.max(0, currentIdx - step));
                     setRemainingSec(timePerDrillSec);
                   }}
-                  title="Go back to the previous picking permutation drill"
-                  className="min-h-[38px] sm:min-h-0 px-2.5 py-1.5 rounded-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-300 cursor-pointer"
+                  className="luthier-btn min-h-[38px] sm:min-h-0 px-2.5 py-1.5 text-xs"
                 >
-                  ◀ Prev
+                  Prev
                 </button>
                 <button
                   type="button"
@@ -939,24 +967,21 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                     else setCurrentIdx(0);
                     setRemainingSec(timePerDrillSec);
                   }}
-                  title="Advance to the next picking permutation drill"
-                  className="min-h-[38px] sm:min-h-0 px-2.5 py-1.5 rounded-sm bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white cursor-pointer"
+                  className="luthier-btn min-h-[38px] sm:min-h-0 px-2.5 py-1.5 text-xs"
                 >
-                  Next ▶
+                  Next
                 </button>
                 <button
                   type="button"
                   onClick={() => onAuditionExercise(ex1, bpm, metronomeSubdivision)}
-                  title="Audition the active picking permutation roll using the Pedal Steel Synthesizer"
-                  className="min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-sm bg-emerald-600/90 hover:bg-emerald-500 text-xs font-bold text-white cursor-pointer"
+                  className="luthier-btn min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs text-emerald-300"
                 >
-                  ▶ Hear
+                  Hear
                 </button>
                 <button
                   type="button"
                   onClick={() => onStampExerciseToTab(ex1)}
-                  title="Stamp this picking permutation into the Tab Writer"
-                  className="min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-sm bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-xs font-bold text-amber-300 cursor-pointer"
+                  className="luthier-btn min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs text-amber-300"
                 >
                   + Tab
                 </button>
@@ -965,8 +990,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                     type="button"
                     data-testid="picking-stamp-chart-btn"
                     onClick={() => onStampExerciseToChart(ex1)}
-                    title="Send this picking permutation to Chart Writer via Universal Stamp Target Picker"
-                    className="min-h-[38px] sm:min-h-0 px-3 py-1.5 rounded-sm bg-slate-800 hover:bg-slate-700 border border-emerald-500/40 text-xs font-bold text-emerald-300 cursor-pointer"
+                    className="luthier-btn min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs"
                   >
                     + Chart
                   </button>
@@ -975,14 +999,17 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
             </div>
 
             {/* Progress Bar */}
-            <div className="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+            <div className="w-full h-2 rounded-full overflow-hidden border" style={{ borderColor: 'var(--pg-border)', backgroundColor: 'var(--pg-bg-card)' }}>
               <div
-                className="h-full bg-gradient-to-r from-orange-500 to-amber-400 transition-all duration-100"
-                style={{ width: `${Math.max(0, Math.min(100, (remainingSec / Math.max(1, timePerDrillSec)) * 100))}%` }}
+                className="h-full transition-all duration-100"
+                style={{
+                  width: `${Math.max(0, Math.min(100, (remainingSec / Math.max(1, timePerDrillSec)) * 100))}%`,
+                  backgroundColor: 'var(--pg-accent-amber)'
+                }}
               />
             </div>
 
-            {/* SVG Staff Mount (Force single-card display on portrait mobile < 640px) */}
+            {/* SVG Staff Mount */}
             <div className={`grid gap-3 pt-1 ${ex2 ? 'grid-cols-1 md:grid-cols-2 max-w-3xl mx-auto' : 'grid-cols-1 max-w-md mx-auto'}`}>
               <div
                 id="activePickingDrillCard"
@@ -991,11 +1018,13 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                 data-fingering={ex1.fingering.join(' · ')}
                 data-string-group={ex1.permutation.map(n => `S${n}`).join('·')}
                 data-bpm={bpm}
-                className="picking-drill-card p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1.5"
+                className="picking-drill-card p-3 rounded-xl luthier-surface space-y-1.5"
               >
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-orange-300">Permutation #{ex1.exerciseNumber}</span>
-                  <span className="font-mono text-[11px] text-slate-300">Strings: {ex1.permutation.map(n => `S${n}`).join(' → ')}</span>
+                  <span className="font-bold text-amber-300">Permutation #{ex1.exerciseNumber}</span>
+                  <span className="font-mono text-[11px]" style={{ color: 'var(--pg-text-muted)' }}>
+                    Strings: {ex1.permutation.map(n => `S${n}`).join(' → ')}
+                  </span>
                 </div>
                 {renderSvgStaff(ex1, false)}
               </div>
@@ -1006,11 +1035,13 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                   data-fingering={ex2.fingering.join(' · ')}
                   data-string-group={ex2.permutation.map(n => `S${n}`).join('·')}
                   data-bpm={bpm}
-                  className="picking-drill-card hidden sm:block p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1.5"
+                  className="picking-drill-card hidden sm:block p-3 rounded-xl luthier-surface space-y-1.5"
                 >
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-orange-300">Permutation #{ex2.exerciseNumber}</span>
-                    <span className="font-mono text-[11px] text-slate-300">Strings: {ex2.permutation.map(n => `S${n}`).join(' → ')}</span>
+                    <span className="font-bold text-amber-300">Permutation #{ex2.exerciseNumber}</span>
+                    <span className="font-mono text-[11px]" style={{ color: 'var(--pg-text-muted)' }}>
+                      Strings: {ex2.permutation.map(n => `S${n}`).join(' → ')}
+                    </span>
                   </div>
                   {renderSvgStaff(ex2, false)}
                 </div>

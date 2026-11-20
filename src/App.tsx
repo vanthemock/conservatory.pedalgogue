@@ -46,7 +46,6 @@ import {
 } from './constants/copedents';
 import { soundEngine } from './services/soundEngine';
 import { PG_VERSION_MANIFEST } from './constants/versionManifest';
-import { initStudioExperienceTiering, getStoredStudioTier, StudioTier } from './utils/debloatTierEngine';
 import {
   ThemeContext,
   StudioTierContext,
@@ -88,6 +87,7 @@ import type { TourLiveDemoPayload } from './components/modals/InteractiveStudioT
 import type { UniversalChartStampPayload } from './components/modals/ChartStampTargetModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { StudioContextMenu } from './components/StudioContextMenu';
+import { WhisperBar } from './components/ui/WhisperBar';
 
 const GripLabView = React.lazy(() =>
   import('./components/views/GripLabView').then(m => ({ default: m.GripLabView }))
@@ -242,9 +242,7 @@ export default function App() {
     return typeof window !== 'undefined' && window.innerWidth < 768 ? 'pocket' : 'scroll';
   });
   const [mobileActiveBay, setMobileActiveBay] = React.useState<'1' | '2' | '3' | 'none'>('none');
-  const [pedalDockVisible, setPedalDockVisible] = React.useState<boolean>(() => {
-    return typeof window !== 'undefined' && window.innerWidth < 768;
-  });
+  const [pedalDockVisible, setPedalDockVisible] = React.useState<boolean>(false);
 
   // Harmony Matrix State
   const [rootNote, setRootNote] = React.useState<string>('C');
@@ -252,9 +250,7 @@ export default function App() {
   const [scaleType, setScaleType] = React.useState<string>('ionian');
   const [scaleView, setScaleView] = React.useState<ScaleView>('pockets');
   const [harmonizedStrings, setHarmonizedStrings] = React.useState<string>('1,2');
-  const [fourStrEngine, setFourStrEngine] = React.useState<'bh6dim' | 'diatonic7th'>(() =>
-    getStoredStudioTier() === 'pro' ? 'bh6dim' : 'diatonic7th'
-  );
+  const [fourStrEngine, setFourStrEngine] = React.useState<'bh6dim' | 'diatonic7th'>('diatonic7th');
   const [bassFilter, setBassFilter] = React.useState<string>('any');
   const [includeSlants, setIncludeSlants] = React.useState<boolean>(false);
   const [maxSlantSpan, setMaxSlantSpan] = React.useState<number>(2);
@@ -269,26 +265,7 @@ export default function App() {
   const [activeGripOverride, setActiveGripOverride] = React.useState<GripCandidate | null>(null);
   const [fbView, setFbView] = React.useState<FretboardView>('both');
   const [fbMaxFret, setFbMaxFret] = React.useState<number>(12);
-
-  React.useEffect(() => {
-    initStudioExperienceTiering({
-      onSetFretboardSpan: (frets: number) => setFbMaxFret(frets === 24 ? 24 : 12),
-      onToast: (msg: string) => showStudioToast(msg, { duration: 2800 })
-    });
-    const onTierSync = (ev: Event) => {
-      const nextTier = (ev as CustomEvent)?.detail?.tier;
-      if (nextTier === 'essentials' || nextTier === 'pro') {
-        setStudioTier(nextTier);
-      }
-      if (nextTier === 'essentials') {
-        setFourStrEngine('diatonic7th');
-      }
-    };
-    window.addEventListener('pedalgogue:studio-tier-sync', onTierSync);
-    return () => window.removeEventListener('pedalgogue:studio-tier-sync', onTierSync);
-  }, []);
-
-  const [studioTier, setStudioTier] = React.useState<StudioTier>(() => getStoredStudioTier());
+  const [isWhisperDismissed, setIsWhisperDismissed] = React.useState<boolean>(false);
 
   // Audio State
   const [audioEnabled, setAudioEnabled] = React.useState<boolean>(true);
@@ -335,6 +312,7 @@ export default function App() {
     getRecommendedLayoutForMode('chord', densityMode).consoleMode
   );
   const [isFretboardCollapsed, setIsFretboardCollapsed] = React.useState<boolean>(false);
+  const [isQuizSessionActive, setIsQuizSessionActive] = React.useState<boolean>(false);
   const [isSlimNeck, setIsSlimNeck] = usePersistedState<boolean>(
     STORAGE_KEY_SLIM_NECK,
     () => typeof window !== 'undefined' && window.innerWidth < 1024,
@@ -357,16 +335,19 @@ export default function App() {
   React.useEffect(() => {
     const rec = getRecommendedLayoutForMode(activeMode, densityMode);
     const isPhoneScreen = typeof window !== 'undefined' && window.innerWidth < 768;
+    if (activeMode !== 'quiz') {
+      setIsQuizSessionActive(false);
+    }
+    const isScoreFocusedMode =
+      activeMode === 'righthand' ||
+      activeMode === 'nnschart' ||
+      activeMode === 'tabwriter';
     if (isPhoneScreen) {
-      setIsFretboardCollapsed(
-        activeMode === 'righthand' ||
-        activeMode === 'nnschart' ||
-        activeMode === 'tabwriter'
-      );
+      setIsFretboardCollapsed(isScoreFocusedMode);
       setMobileActiveBay('none');
     } else {
       setIsFretboardCollapsed(
-        activeMode === 'righthand' ? true : rec.fretboardCollapsed
+        isScoreFocusedMode ? true : rec.fretboardCollapsed
       );
     }
     setConsoleLayoutMode(rec.consoleMode);
@@ -519,7 +500,6 @@ export default function App() {
       const isPhone = mobileMql.matches;
       setIsMobileMode(isPhone);
       if (isPhone) {
-        setPedalDockVisible(true);
         setMobileFretboardMode(prev => (prev === 'scroll' ? 'pocket' : prev));
       } else {
         setPedalDockVisible(false);
@@ -1435,29 +1415,36 @@ export default function App() {
     setIsTabPlaying(false);
     setProgPlaying(false);
     if (mode !== 'scale') setHighlightedPocketFrets([]);
-    // When switching to Grip Lab via mode tabs, keep selection clean unless explicitly sent via pipeline, and show once-per-session toast
+    // When switching to Chord Identifier via mode tabs, keep selection clean unless explicitly sent via pipeline
     if (mode === 'gripanalyzer' && !gripLabToastShownRef.current) {
       gripLabToastShownRef.current = true;
-      showStudioToast('🧪 Grip Lab — Tap notes on neck to build a grip, or Fret # to slide', {
-        icon: '🧪',
+      showStudioToast('Chord Identifier — Tap strings on the neck to name a chord', {
         duration: 2400
       });
     }
     setActiveMode(mode);
+    if (mode !== 'quiz') {
+      setIsQuizSessionActive(false);
+    }
     const rec = getRecommendedLayoutForMode(mode, densityMode);
     setConsoleLayoutMode(rec.consoleMode);
+    const isScoreFocusedMode =
+      mode === 'righthand' ||
+      mode === 'nnschart' ||
+      mode === 'tabwriter';
     setIsFretboardCollapsed(
-      mode === 'righthand' ? true : rec.fretboardCollapsed
+      isScoreFocusedMode ? true : rec.fretboardCollapsed
     );
-    if (mode === 'quiz' || mode === 'tabwriter') {
+    if (mode === 'progression' || mode === 'quiz' || mode === 'tabwriter') {
       setIsSlimNeck(true);
+    } else if (mode === 'chord' || mode === 'scale' || mode === 'gripanalyzer') {
+      setIsSlimNeck(false);
     }
     if (mode === 'righthand' || mode === 'quiz' || mode === 'nnschart' || mode === 'tabwriter') {
       setMobileActiveBay('none');
     } else if (mode === 'chord' || mode === 'scale') {
       setMobileActiveBay('1');
     }
-    triggerModeSplash(mode, false);
   };
 
   const handleToggleDensityMode = (nextDensity?: WorkspaceDensityMode) => {
@@ -1722,11 +1709,25 @@ export default function App() {
     [tabWriterState.steps]
   );
 
+  const showFretboard = activeMode !== 'quiz' || isQuizSessionActive;
+  const pedalBayVariant: 'mechanical' | 'inline-rail' | 'hidden' =
+    (activeMode === 'quiz' && !isQuizSessionActive) ||
+    (activeMode === 'tabwriter' && !isMobileMode) ||
+    (isFretboardCollapsed && !isMobileMode && (activeMode === 'nnschart' || activeMode === 'righthand'))
+      ? 'hidden'
+      : activeMode === 'gripanalyzer' || (activeMode === 'quiz' && isQuizSessionActive)
+        ? 'mechanical'
+        : 'inline-rail';
+
   return (
     <StudioActionRegistryContext.Provider value={actionRegistryRef}>
     <ThemeContext.Provider value={theme}>
-      <StudioTierContext.Provider value={studioTier}>
-        <div id="top" className="min-h-screen text-slate-100 font-sans antialiased pb-28 lg:pb-12">
+      <StudioTierContext.Provider value="pro">
+        <div
+          id="top"
+          className={`min-h-screen font-ui antialiased ${pedalDockVisible ? 'pb-28' : 'pb-10'} lg:pb-12`}
+          style={{ color: 'var(--pg-text-main)' }}
+        >
       {/* Offline Connectivity Banner */}
       <OfflineIndicator />
 
@@ -1737,10 +1738,13 @@ export default function App() {
           role="status"
           aria-live="polite"
           data-testid="actionable-toast"
-          className="no-print fixed bottom-[calc(var(--pg-bottom-shell-h,var(--pg-dock-height,88px))+env(safe-area-inset-bottom,0px)+12px)] md:bottom-5 right-3 md:right-5 left-3 md:left-auto z-50 flex items-center justify-between md:justify-start gap-3 px-4 py-2.5 rounded-xl bg-slate-900/95 border border-sky-400/60 text-white text-xs font-bold shadow-2xl backdrop-blur-md"
+          className="luthier-popover no-print fixed bottom-[calc(var(--pg-bottom-shell-h,var(--pg-dock-height,88px))+env(safe-area-inset-bottom,0px)+12px)] md:bottom-5 right-3 md:right-5 left-3 md:left-auto z-50 flex items-center justify-between md:justify-start gap-3 px-4 py-2.5 text-xs font-medium backdrop-blur-md"
         >
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
-          <span className="text-slate-100">{toastMessage}</span>
+          <span
+            className="w-2 h-2 rounded-full animate-pulse shrink-0"
+            style={{ backgroundColor: 'var(--pg-accent-teal)' }}
+          />
+          <span style={{ color: 'var(--pg-text-main)' }}>{toastMessage}</span>
           {toastAction && activeMode !== toastAction.targetMode && (
             <button
               type="button"
@@ -1751,7 +1755,7 @@ export default function App() {
                 setToastAction(null);
                 setToastCustomCallback(null);
               }}
-              className="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-[11px] uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow"
+              className="luthier-btn-brass px-2.5 py-1 text-[11px] whitespace-nowrap shrink-0"
             >
               {toastAction.label}
             </button>
@@ -1766,7 +1770,7 @@ export default function App() {
                 setToastAction(null);
                 setToastCustomCallback(null);
               }}
-              className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow"
+              className="luthier-btn-brass px-2.5 py-1 text-[11px] whitespace-nowrap shrink-0"
             >
               {toastCustomCallback.label}
             </button>
@@ -1779,14 +1783,15 @@ export default function App() {
               setToastCustomCallback(null);
             }}
             aria-label="Dismiss notification"
-            className="text-slate-400 hover:text-white text-sm font-black px-1 cursor-pointer leading-none"
+            style={{ color: 'var(--pg-text-muted)' }}
+            className="text-sm font-bold px-1 cursor-pointer leading-none hover:opacity-80"
           >
             ×
           </button>
         </div>
       )}
 
-      {/* Consolidated Two-Tier Header */}
+      {/* Single-Row Luthier Studio Header */}
       <Header
         currentNeck={currentNeck}
         onNeckChange={neck => {
@@ -1801,8 +1806,8 @@ export default function App() {
             document.body.dataset.tooltips = next ? 'on' : 'off';
           }
           showStudioToast(
-            next ? '💬 Hover Tooltips Enabled' : '💬 Hover Tooltips Muted',
-            { icon: '💬', duration: 2200 }
+            next ? 'Hover tips enabled' : 'Hover tips muted',
+            { duration: 2200 }
           );
         }}
         activeMode={activeMode}
@@ -1848,6 +1853,18 @@ export default function App() {
           setConsoleLayoutMode(prev => (prev === 'compact' ? 'three_bay' : 'compact'));
         }}
         presetLabel={currentPresetLabel}
+        activePresetKey={selectedPresetKeys[currentNeck]}
+        onSelectPresetKey={pk => {
+          setSelectedPresetKeys(prev => ({ ...prev, [currentNeck]: pk }));
+          const preset = COPEDENT_PRESETS[pk];
+          if (preset) {
+            setCopedentMap(prev => ({
+              ...prev,
+              [currentNeck]: JSON.parse(JSON.stringify(preset.data))
+            }));
+            showToast(`Loaded ${preset.label}`);
+          }
+        }}
         densityMode={densityMode}
         onToggleDensityMode={() => handleToggleDensityMode()}
         onOpenCommandModal={() => setIsCommandModalOpen(true)}
@@ -1877,9 +1894,9 @@ export default function App() {
           setTipLensActive(next);
           showStudioToast(
             next
-              ? 'ⓘ Tooltip Lens ON — Tap any control to inspect what it does'
-              : 'ⓘ Tooltip Lens OFF — Normal studio controls restored',
-            { icon: 'ⓘ', duration: 2200 }
+              ? 'Inspector Lens active — tap any control to inspect it'
+              : 'Inspector Lens off',
+            { duration: 2200 }
           );
         }}
       />
@@ -1937,7 +1954,13 @@ export default function App() {
         )}
 
         {/* Unified Workstation Surface (Top-to-Bottom Mental Workflow: Step 1 Target Harmony -> Step 2 Neck & Pedals -> Step 3 Active Tool) */}
-        <div className="space-y-2.5">
+        <div
+          className={
+            activeMode === 'gripanalyzer'
+              ? 'grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start'
+              : 'space-y-2.5'
+          }
+        >
           {/* STEP 1: Target Chord / Scale Selector Placed ABOVE the Fretboard (Scoped strictly to Chords & Scales) */}
           {(activeMode === 'chord' || activeMode === 'scale') && (
             <ThreeBayConsole
@@ -2013,6 +2036,14 @@ export default function App() {
           )}
 
           {/* STEP 2: Full-Width Interactive Fretboard with Merged Playback & Send/Stamp Toolbar */}
+          {showFretboard && (
+            <div
+              className={
+                activeMode === 'gripanalyzer'
+                  ? 'lg:col-span-7 space-y-2.5 min-w-0'
+                  : 'space-y-2.5'
+              }
+            >
           <Fretboard
             currentNeck={currentNeck}
             psg={psg}
@@ -2386,8 +2417,9 @@ export default function App() {
           />
 
           {/* Horizontal Mechanical Pedal & Knee Lever Bay (or Lap Steel Bar, Slants & Pulls Bay) */}
-          {(activeMode !== 'tabwriter' || isMobileMode) && (
+          {pedalBayVariant !== 'hidden' && (
               <PedalKneeLeverBay
+                variant={pedalBayVariant}
                 currentNeck={currentNeck}
                 psg={psg}
                 activeMode={activeMode}
@@ -2426,9 +2458,11 @@ export default function App() {
                 }}
               />
             )}
+            </div>
+          )}
 
           {/* Active Mode Workbench */}
-          <div>
+          <div className={activeMode === 'gripanalyzer' ? 'lg:col-span-5 min-w-0' : undefined}>
               {activeMode === 'chord' || activeMode === 'scale' ? (
                 <ChordsAndScalesView
                   currentNeck={currentNeck}
@@ -2534,6 +2568,13 @@ export default function App() {
                   onSelectLensChord={setActiveLensChord}
                   onStampGripToTab={handleStampGripToTab}
                   onStampGripToChart={handleStampGripToChart}
+                  onSendGripToProgression={handleSendChordOrGripToProgression}
+                  onOpenInChordAtlas={(nextRoot, nextType) => {
+                    setRootNote(nextRoot);
+                    setChordType(nextType);
+                    setActiveGripOverride(null);
+                    handleWorkstationModeChange('chord');
+                  }}
                 />
               ) : activeMode === 'progression' ? (
                 <SequencerView
@@ -2674,6 +2715,8 @@ export default function App() {
                   }}
                   playbackSpeed={tabPlaybackSpeed}
                   onPlaybackSpeedChange={setTabPlaybackSpeed}
+                  isFretboardCollapsed={isFretboardCollapsed}
+                  onToggleFretboardCollapsed={() => setIsFretboardCollapsed(prev => !prev)}
                   isSheetView={isFretboardCollapsed && consoleLayoutMode === 'compact'}
                   onToggleSheetView={() => {
                     const nextSheet = !(isFretboardCollapsed && consoleLayoutMode === 'compact');
@@ -2830,16 +2873,34 @@ export default function App() {
                   onSyncQuizNeckState={handleSyncQuizNeckState}
                   quizInteractionRef={quizInteractionRef}
                   onRequestFretboardCollapsed={setIsFretboardCollapsed}
+                  onSessionActiveChange={setIsQuizSessionActive}
                 />
                   ) : null}
                 </React.Suspense>
               )}
             </div>
         </div>
+
+        <WhisperBar
+          activeMode={activeMode}
+          psg={psg}
+          highlightedFret={highlightedFret}
+          engagedMechsLabel={engagedMechsLabel}
+          isDismissed={isWhisperDismissed}
+          onDismiss={() => setIsWhisperDismissed(true)}
+          onRestore={() => setIsWhisperDismissed(false)}
+          onOpenManual={() => setIsHandbookOpen(true)}
+        />
       </main>
 
       {/* Footer */}
-      <footer className="max-w-[1560px] mx-auto px-3 sm:px-6 mt-10 pt-6 pb-6 border-t border-slate-800/80 text-center text-xs text-slate-400">
+      <footer
+        className="max-w-[1640px] mx-auto px-4 sm:px-6 mt-10 pt-5 pb-6 text-center text-xs font-ui"
+        style={{
+          borderTop: '1px solid var(--pg-border)',
+          color: 'var(--pg-text-muted)'
+        }}
+      >
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-6">
           <div className="flex flex-wrap items-center justify-center gap-2">
             <span className="suit-motif-badge scale-90 select-none" aria-hidden="true">
@@ -2856,18 +2917,23 @@ export default function App() {
               onClick={() => actionRegistryRef.current.openChangelogModal?.()}
               data-tip={`${PG_VERSION_MANIFEST.releaseTitle} (${PG_VERSION_MANIFEST.updatedAt}) — Click for What's New`}
               title={`${PG_VERSION_MANIFEST.releaseTitle} (${PG_VERSION_MANIFEST.updatedAt}) — Click for What's New`}
-              className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-amber-500/40 font-mono font-bold text-amber-300 text-[11px] transition-colors cursor-pointer"
+              className="luthier-btn px-2 py-0.5 font-mono text-[11px] font-bold"
+              style={{
+                borderColor: 'var(--pg-border-bright)',
+                color: 'var(--pg-accent-amber)'
+              }}
             >
               v{PG_VERSION_MANIFEST.version}
             </button>
-            <span className="text-slate-600">•</span>
+            <span className="opacity-40">•</span>
             <span>© 2026 Mick Holdsworth. All rights reserved.</span>
-            <span className="text-slate-600">•</span>
+            <span className="opacity-40">•</span>
             <button
               type="button"
               onClick={() => setIsTermsOpen(true)}
               title="View Pedalgogue Terms of Use & Proprietary Notice"
-              className="text-amber-400 underline font-semibold cursor-pointer"
+              style={{ color: 'var(--pg-accent-amber)' }}
+              className="underline font-semibold cursor-pointer"
             >
               Terms of Use
             </button>
@@ -2876,13 +2942,13 @@ export default function App() {
             href="https://buymeacoffee.com/mickholdsworth"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center rounded-lg transition-transform hover:-translate-y-0.5"
+            className="inline-flex items-center justify-center rounded-lg transition-transform hover:-translate-y-0.5 opacity-90 hover:opacity-100"
             aria-label="Support the project on Buy Me a Coffee"
           >
             <img
               src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png"
               alt="Buy Me A Coffee"
-              style={{ height: '40px', width: 'auto', borderRadius: '8px' }}
+              style={{ height: '34px', width: 'auto', borderRadius: '8px' }}
             />
           </a>
         </div>

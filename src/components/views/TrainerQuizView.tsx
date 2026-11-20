@@ -95,6 +95,7 @@ interface TrainerQuizViewProps {
   onSyncQuizNeckState?: (state: QuizNeckSyncPayload) => void;
   quizInteractionRef?: React.MutableRefObject<QuizExternalInteractionHandlers | null>;
   onRequestFretboardCollapsed?: (collapsed: boolean) => void;
+  onSessionActiveChange?: (active: boolean) => void;
 }
 
 export const TRAINER_MODULES_META: {
@@ -112,8 +113,8 @@ export const TRAINER_MODULES_META: {
     id: 'note-radar',
     curriculumGroup: 'pedal_steel_applied',
     category: 'fretboard',
-    label: '📍 Fretboard Note Radar',
-    shortLabel: '📍 Note Radar',
+    label: 'Fretboard Note Radar',
+    shortLabel: 'Note Radar',
     badge: 'Applied Steel • Tier 1',
     sourceMode: 'Interactive Fretboard & Chromatic Board',
     desc: 'Inspect the Blind Fretboard Cabinet in its indicated pedal/lever state and identify the highlighted "?" note on the 12-Pitch Chromatic Board'
@@ -122,8 +123,8 @@ export const TRAINER_MODULES_META: {
     id: 'string-target',
     curriculumGroup: 'pedal_steel_applied',
     category: 'fretboard',
-    label: '🎯 String Target Finder',
-    shortLabel: '🎯 String Target',
+    label: 'String Target Finder',
+    shortLabel: 'String Target',
     badge: 'Applied Steel • Tier 1',
     sourceMode: 'Interactive Fretboard Click',
     desc: 'Click the requested concert pitch directly along the highlighted string row on the Slim Neck Fretboard Cabinet above'
@@ -132,8 +133,8 @@ export const TRAINER_MODULES_META: {
     id: 'copedent-mech',
     curriculumGroup: 'pedal_steel_applied',
     category: 'copedent',
-    label: '⚙️ Copedent Changer & Split Mechanics',
-    shortLabel: '⚙️ Copedent Pulls',
+    label: 'Copedent Changer & Split Mechanics',
+    shortLabel: 'Copedent Pulls',
     badge: 'Applied Steel • Tier 2',
     sourceMode: 'Animated Pedal & Knee Lever Bay',
     desc: 'Click the animated pedal or knee lever toggle directly in the Pedal Bay (pull functions masked) that performs the requested string raise or lower'
@@ -142,8 +143,8 @@ export const TRAINER_MODULES_META: {
     id: 'name-that-interval',
     curriculumGroup: 'pedal_steel_applied',
     category: 'harmony',
-    label: '📐 Name That Interval (2-Node & Band Context)',
-    shortLabel: '📐 Name That Interval',
+    label: 'Name That Interval (2-Node & Band Context)',
+    shortLabel: 'Name That Interval',
     badge: 'Applied Steel • Tier 2',
     sourceMode: '2-Node Fretboard + Interval & Quality Wheels',
     desc: 'Inspect two highlighted nodes on two different strings (or against a band chord [X]) and identify the Interval Type & Quality via the Dual Interval Wheels'
@@ -152,8 +153,8 @@ export const TRAINER_MODULES_META: {
     id: 'grip-anatomy',
     curriculumGroup: 'pedal_steel_applied',
     category: 'harmony',
-    label: '🧩 Grip Voicing Anatomy',
-    shortLabel: '🧩 Grip Anatomy',
+    label: 'Grip Voicing Anatomy',
+    shortLabel: 'Grip Anatomy',
     badge: 'Applied Steel • Tier 3',
     sourceMode: 'Interactive Fretboard & Pedal Bay',
     desc: 'Inspect the multi-string grip displayed on the Fretboard Cabinet with its pedals engaged and identify the harmonic interval role of the "?" voice'
@@ -162,8 +163,8 @@ export const TRAINER_MODULES_META: {
     id: 'grip-chord-id',
     curriculumGroup: 'pedal_steel_applied',
     category: 'harmony',
-    label: '🏷 Grip Chord ID (Name That Grip)',
-    shortLabel: '🏷 Grip Chord ID',
+    label: 'Grip Chord ID (Name That Grip)',
+    shortLabel: 'Grip Chord ID',
     badge: 'Applied Steel • Tier 3',
     sourceMode: 'Fretboard Grip + Root & Quality Wheels',
     desc: 'Inspect the 3- or 4-string playable right-hand grip on the Blind Fretboard Cabinet and name its Root + Chord Quality via the Circle-of-Fifths Root Wheel, Quality Wheel, or text box'
@@ -172,8 +173,8 @@ export const TRAINER_MODULES_META: {
     id: 'chord-input',
     curriculumGroup: 'pedal_steel_applied',
     category: 'harmony',
-    label: '🎹 Chord Input (Construct Chord on Neck)',
-    shortLabel: '🎹 Chord Input',
+    label: 'Chord Input (Construct Chord on Neck)',
+    shortLabel: 'Chord Input',
     badge: 'Applied Steel • Tier 3',
     sourceMode: 'Interactive Neck + Pedal Bay Construction',
     desc: 'Construct the requested chord directly on the Slim Neck Fretboard Cabinet by selecting strings/frets (or clicking a Fret Header bar) and engaging any needed Pedals or Knee Levers'
@@ -182,8 +183,8 @@ export const TRAINER_MODULES_META: {
     id: 'staff-sightread',
     curriculumGroup: 'pedal_steel_applied',
     category: 'notation',
-    label: '🎼 Standard Staff to Pedal Steel Tab',
-    shortLabel: '🎼 Staff-to-Tab',
+    label: 'Standard Staff to Pedal Steel Tab',
+    shortLabel: 'Staff-to-Tab',
     badge: 'Applied Steel • Tier 3',
     sourceMode: 'Staff Engraver + Fretboard & Pedal Bay',
     desc: 'Sight-read the engraved staff note and play it directly using the Fretboard Cabinet and/or animated Pedal & Knee Lever toggles'
@@ -192,8 +193,8 @@ export const TRAINER_MODULES_META: {
     id: 'pedal-pivot',
     curriculumGroup: 'pedal_steel_applied',
     category: 'harmony',
-    label: '🧭 Same-Fret Voice-Leading Pivot',
-    shortLabel: '🧭 Same-Fret Pivots',
+    label: 'Same-Fret Voice-Leading Pivot',
+    shortLabel: 'Same-Fret Pivots',
     badge: 'Applied Steel • Tier 4',
     sourceMode: 'Animated Pedal & Knee Lever Bay',
     desc: 'Keep the bar stationary at the anchor fret and engage the exact pedal/knee lever combination that pivots a playable 3- or 4-note grip into the target chord'
@@ -204,8 +205,8 @@ export const TRAINER_MODULES_META: {
     id: 'ear-scale-degree',
     curriculumGroup: 'functional_ear',
     category: 'ear',
-    label: '🎯 Ear: Functional Scale Degree ID (Cadence-Primed)',
-    shortLabel: '🎯 Scale Degrees',
+    label: 'Ear: Functional Scale Degree ID (Cadence-Primed)',
+    shortLabel: 'Scale Degrees',
     badge: 'Functional Ear • World 1',
     sourceMode: 'Cadential Tonal Context Engine',
     desc: 'Hear an establishing I–IV–V–I cadence, then identify single target tones on the 12-Degree Scale Board'
@@ -214,8 +215,8 @@ export const TRAINER_MODULES_META: {
     id: 'ear-nns-function',
     curriculumGroup: 'functional_ear',
     category: 'ear',
-    label: '🏛️ Ear: Functional Harmony & NNS Progression Drills',
-    shortLabel: '🏛️ NNS Progressions',
+    label: 'Ear: Functional Harmony & NNS Progression Drills',
+    shortLabel: 'NNS Progressions',
     badge: 'Functional Ear • World 2',
     sourceMode: 'NNS Functional Harmony Engine',
     desc: 'Distinguish IV vs V vs vi, borrowed iv minor plagal, and ii–V–I harmonic movements relative to tonic'
@@ -224,8 +225,8 @@ export const TRAINER_MODULES_META: {
     id: 'ear-cadence',
     curriculumGroup: 'functional_ear',
     category: 'ear',
-    label: '🎹 Ear: Multi-Bar NNS Cadence & Turnaround ID',
-    shortLabel: '🎹 NNS Turnarounds',
+    label: 'Ear: Multi-Bar NNS Cadence & Turnaround ID',
+    shortLabel: 'NNS Turnarounds',
     badge: 'Functional Ear • World 2',
     sourceMode: 'Progression Lab & Chart Writer',
     desc: 'Listen to a 4-chord voice-led pedal steel progression and identify its Nashville Number cadence'
@@ -234,8 +235,8 @@ export const TRAINER_MODULES_META: {
     id: 'ear-melody-over-chord',
     curriculumGroup: 'functional_ear',
     category: 'ear',
-    label: '🎤 Ear: Simultaneous Melodic Tone Over Harmony',
-    shortLabel: '🎤 Lead Over Chord',
+    label: 'Ear: Simultaneous Melodic Tone Over Harmony',
+    shortLabel: 'Lead Over Chord',
     badge: 'Functional Ear • World 3',
     sourceMode: 'Lead Voice Separation Engine',
     desc: 'Separate and identify the prominent upper lead scale degree sounding simultaneously over a chord voicing'
@@ -244,8 +245,8 @@ export const TRAINER_MODULES_META: {
     id: 'ear-triad-inversion',
     curriculumGroup: 'functional_ear',
     category: 'ear',
-    label: '📐 Ear: Triad Inversions & Pocket Grip Quality',
-    shortLabel: '📐 Triad Inversions',
+    label: 'Ear: Triad Inversions & Pocket Grip Quality',
+    shortLabel: 'Triad Inversions',
     badge: 'Functional Ear • World 4',
     sourceMode: 'Pocket Voicing Ear Lab',
     desc: 'Identify Root Position (1–3–5), 1st Inversion (3–5–1), and 2nd Inversion (5–1–3) triad grips in Major & Minor'
@@ -254,8 +255,8 @@ export const TRAINER_MODULES_META: {
     id: 'ear-interval',
     curriculumGroup: 'functional_ear',
     category: 'ear',
-    label: '👂 Ear: Melodic, Harmonic & Bend Intervals',
-    shortLabel: '👂 12 Intervals',
+    label: 'Ear: Melodic, Harmonic & Bend Intervals',
+    shortLabel: '12 Intervals',
     badge: 'Functional Ear • World 5',
     sourceMode: 'Audio Engine & Changer Gliss',
     desc: 'Identify ascending, descending, harmonic, and pedal-gliss intervals across the full 12-Interval Board'
@@ -264,8 +265,8 @@ export const TRAINER_MODULES_META: {
     id: 'ear-dictation',
     curriculumGroup: 'functional_ear',
     category: 'ear',
-    label: '🎧 Ear: Extended Chord Quality Recognition',
-    shortLabel: '🎧 Chord Quality',
+    label: 'Ear: Extended Chord Quality Recognition',
+    shortLabel: 'Chord Quality',
     badge: 'Functional Ear • World 5',
     sourceMode: 'Chords & Grip Lab',
     desc: 'Identify Major, Minor, Dom7, Maj7, m7, Maj6, m7b5, Dim7, and Augmented chord qualities by ear'
@@ -274,8 +275,8 @@ export const TRAINER_MODULES_META: {
     id: 'ear-scale-melody',
     curriculumGroup: 'functional_ear',
     category: 'ear',
-    label: '🎶 Ear: Scale Modes & Melodic Dictation',
-    shortLabel: '🎶 Melodic Contours',
+    label: 'Ear: Scale Modes & Melodic Dictation',
+    shortLabel: 'Melodic Contours',
     badge: 'Functional Ear • World 5',
     sourceMode: 'Scales & Staff Engraver',
     desc: 'Recognize 4-note Nashville melodic scale-degree contours after hearing the cadential key center'
@@ -817,7 +818,7 @@ export function buildSessionQuestionQueue(
         const targetNote = new Note(targetMidi);
 
         allCandidates.push({
-          module: '🎯 Ear: Functional Scale Degree ID (Cadence-Primed)',
+          module: 'Ear: Functional Scale Degree ID (Cadence-Primed)',
           moduleId: 'ear-scale-degree',
           signatureKey: `ear-scale-degree:${picked.degree}:${kName}`,
           boardType: 'scale-degree',
@@ -856,7 +857,7 @@ export function buildSessionQuestionQueue(
         const tonicGrip = tonicGrips[0];
 
         allCandidates.push({
-          module: '🏛️ Ear: Functional Harmony & NNS Progression Drills',
+          module: 'Ear: Functional Harmony & NNS Progression Drills',
           moduleId: 'ear-nns-function',
           signatureKey: `ear-nns-function:${mov.id}:${kName}`,
           boardType: 'nns-progression',
@@ -900,7 +901,7 @@ export function buildSessionQuestionQueue(
         const primaryInterval = acceptedIntervals[0];
 
         allCandidates.push({
-          module: '🎤 Ear: Simultaneous Melodic Tone Over Harmony',
+          module: 'Ear: Simultaneous Melodic Tone Over Harmony',
           moduleId: 'ear-melody-over-chord',
           signatureKey: `ear-melody-over-chord:${target.id}:${kName}`,
           boardType: 'interval-wheels',
@@ -949,7 +950,7 @@ export function buildSessionQuestionQueue(
         const grips = findChordPositions(new Chord(kName, qual, 'any'), psg, false);
 
         allCandidates.push({
-          module: '📐 Ear: Triad Inversions & Pocket Grip Quality',
+          module: 'Ear: Triad Inversions & Pocket Grip Quality',
           moduleId: 'ear-triad-inversion',
           signatureKey: `ear-triad-inversion:${picked.id}:${kName}`,
           boardType: 'triad-inversion',
@@ -995,7 +996,7 @@ export function buildSessionQuestionQueue(
         const primaryInt = acceptedInt[0];
 
         allCandidates.push({
-          module: '👂 Ear: Melodic, Harmonic & Bend Intervals',
+          module: 'Ear: Melodic, Harmonic & Bend Intervals',
           moduleId: 'ear-interval',
           signatureKey: `ear-interval:${picked.semitones}:${styleLabel}`,
           boardType: 'interval-wheels',
@@ -1045,7 +1046,7 @@ export function buildSessionQuestionQueue(
           });
           const primarySymbol = formatTrainerChordSymbol(root, wheelQualId);
           allCandidates.push({
-            module: '🎧 Ear: Extended Chord Quality Recognition',
+            module: 'Ear: Extended Chord Quality Recognition',
             moduleId: 'ear-dictation',
             signatureKey: `ear-dictation:${qSpec.key}:${root}`,
             boardType: 'grip-chord-wheels',
@@ -1093,7 +1094,7 @@ export function buildSessionQuestionQueue(
         }));
 
         allCandidates.push({
-          module: '🎶 Ear: Scale Modes & Melodic Dictation',
+          module: 'Ear: Scale Modes & Melodic Dictation',
           moduleId: 'ear-scale-melody',
           signatureKey: `ear-scale-melody:${pattern.label}:${kName}`,
           boardType: 'melodic-contour',
@@ -1149,7 +1150,7 @@ export function buildSessionQuestionQueue(
           .join(' → ');
 
         allCandidates.push({
-          module: '🎹 Ear: Multi-Bar NNS Cadence & Turnaround ID',
+          module: 'Ear: Multi-Bar NNS Cadence & Turnaround ID',
           moduleId: 'ear-cadence',
           signatureKey: `ear-cadence:${cad.label}:${kName}`,
           boardType: 'cadence',
@@ -1183,7 +1184,7 @@ export function buildSessionQuestionQueue(
             : 'Open';
 
           allCandidates.push({
-            module: '📍 Fretboard Note Radar',
+            module: 'Fretboard Note Radar',
             moduleId: 'note-radar',
             signatureKey: `note-radar:${copedentFp}:S${sIdx + 1}:F${f}:${chosenMech || 'open'}`,
             boardType: 'chromatic',
@@ -1219,7 +1220,7 @@ export function buildSessionQuestionQueue(
             : 'Open';
 
           allCandidates.push({
-            module: '🎯 String Target Finder',
+            module: 'String Target Finder',
             moduleId: 'string-target',
             signatureKey: `string-target:${copedentFp}:S${sIdx + 1}:${targetName}:${chosenMech || 'open'}`,
             boardType: 'fretboard-click',
@@ -1250,7 +1251,7 @@ export function buildSessionQuestionQueue(
           const cleanMech = targetMech.replace('_Half', ' ½').replace('_Full', ' Full');
 
           allCandidates.push({
-            module: '⚙️ Copedent Changer & Split Mechanics',
+            module: 'Copedent Changer & Split Mechanics',
             moduleId: 'copedent-mech',
             signatureKey: `copedent-mech:${copedentFp}:${targetMech}:S${targetStrIdx + 1}`,
             boardType: 'copedent-mech',
@@ -1290,7 +1291,7 @@ export function buildSessionQuestionQueue(
         ];
 
         allCandidates.push({
-          module: '📐 Name That Interval (2-Node & Band Context)',
+          module: 'Name That Interval (2-Node & Band Context)',
           moduleId: 'name-that-interval',
           signatureKey: cand.signatureKey,
           boardType: 'interval-wheels',
@@ -1335,7 +1336,7 @@ export function buildSessionQuestionQueue(
             const targetNoteObj = g.notesData?.[targetS]?.note;
             const rootNoteObj = g.notesData?.[rootS]?.note;
             allCandidates.push({
-              module: '🧩 Grip Voicing Anatomy',
+              module: 'Grip Voicing Anatomy',
               moduleId: 'grip-anatomy',
               signatureKey: `grip-anatomy:${copedentFp}:${chord.name}:F${g.fret}:S${targetS + 1}`,
               boardType: 'interval-wheels',
@@ -1397,7 +1398,7 @@ export function buildSessionQuestionQueue(
 
       gripCandidates.forEach(cand => {
         allCandidates.push({
-          module: '🏷 Grip Chord ID (Name That Grip)',
+          module: 'Grip Chord ID (Name That Grip)',
           moduleId: 'grip-chord-id',
           signatureKey: cand.signatureKey,
           boardType: 'grip-chord-wheels',
@@ -1435,7 +1436,7 @@ export function buildSessionQuestionQueue(
         const activeCanonicalCount = cand.canonicalGrip.strings.filter(Boolean).length;
 
         allCandidates.push({
-          module: '🎹 Chord Input (Construct Chord on Neck)',
+          module: 'Chord Input (Construct Chord on Neck)',
           moduleId: 'chord-input',
           signatureKey: cand.signatureKey,
           boardType: 'chord-input',
@@ -1472,7 +1473,7 @@ export function buildSessionQuestionQueue(
 
       viablePivots.forEach(cand => {
         allCandidates.push({
-          module: '🧭 Same-Fret Voice-Leading Pivot',
+          module: 'Same-Fret Voice-Leading Pivot',
           moduleId: 'pedal-pivot',
           signatureKey: cand.signatureKey,
           boardType: 'copedent-mech',
@@ -1543,7 +1544,7 @@ export function buildSessionQuestionQueue(
             : '';
 
         allCandidates.push({
-          module: '🎼 Standard Staff to Pedal Steel Tab',
+          module: 'Standard Staff to Pedal Steel Tab',
           moduleId: 'staff-sightread',
           signatureKey: `staff-sightread:${copedentFp}:${pos.label}:${idx}`,
           boardType: 'staff-position',
@@ -1672,10 +1673,11 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   onStrumGrip,
   onSyncQuizNeckState,
   quizInteractionRef,
-  onRequestFretboardCollapsed
+  onRequestFretboardCollapsed,
+  onSessionActiveChange
 }) => {
   const actionRegistry = useStudioActionRegistry();
-  // Default landing track: 'levels' (🎸 Applied Steel) with Slim Neck & Pedal Bay expanded
+  // Default landing track: 'levels' (Applied Steel) with Slim Neck & Pedal Bay expanded
   const [mode, setMode] = React.useState<
     'levels' | 'ear_classic' | 'ear_easy' | 'arcade_blitz' | 'custom' | 'ear_academy'
   >('levels');
@@ -1748,6 +1750,17 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
   const [sessionActive, setSessionActive] = React.useState<boolean>(false);
   const [sessionSummaryOpen, setSessionSummaryOpen] = React.useState<boolean>(false);
+
+  React.useEffect(() => {
+    onSessionActiveChange?.(Boolean(sessionActive || earDrillActive));
+  }, [sessionActive, earDrillActive, onSessionActiveChange]);
+
+  React.useEffect(
+    () => () => {
+      onSessionActiveChange?.(false);
+    },
+    [onSessionActiveChange]
+  );
   const [recentRunsExpanded, setRecentRunsExpanded] = React.useState<boolean>(false);
 
   const [sessionAttempts, setSessionAttempts] = React.useState<QuizAttemptRecord[]>([]);
@@ -2054,8 +2067,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
     setQuestions(queue);
     setSessionActive(true);
-    showStudioToast('🎯 Blind Quiz Active — Note names & pull functions masked', {
-      icon: '🎯',
+    showStudioToast('Blind Quiz Active — Note names & pull functions masked', {
       duration: 2800
     });
   };
@@ -2672,7 +2684,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         quizFretboardConfig: {
           blindMode: true,
           isAnswered: false,
-          instructionBanner: '🎯 Blind Quiz Mode',
+          instructionBanner: 'Blind Quiz Mode',
           cellBadges: []
         },
         quizInteractivePrompt: null
@@ -2705,7 +2717,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           highlightedStringIdx: sIdx,
           instructionBanner: answeredCurrent
             ? `✓ String ${sIdx + 1} · Fret ${f} = ${currentQ.answer}`
-            : `📍 Note Radar: S${sIdx + 1} · Fret ${f}`,
+            : `Note Radar: S${sIdx + 1} · Fret ${f}`,
           revealMusicalObject: answeredCurrent
             ? createPitchRevealMusicalObject({
                 targetPitchClass: radarPc,
@@ -2783,7 +2795,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           highlightedStringIdx: sIdx,
           instructionBanner: answeredCurrent
             ? `✓ ${currentQ.targetNoteName} on S${sIdx + 1} = Fret ${targetFret}`
-            : `🎯 Click [ ${currentQ.targetNoteName} ] on String ${sIdx + 1}`,
+            : `Click [ ${currentQ.targetNoteName} ] on String ${sIdx + 1}`,
           revealMusicalObject: answeredCurrent
             ? createPitchRevealMusicalObject({
                 targetPitchClass: targetPc,
@@ -2826,7 +2838,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           highlightedStringIdx: sIdx,
           instructionBanner: answeredCurrent
             ? `✓ ${currentQ.answer} pulls String ${sIdx + 1}`
-            : `⚙️ Select Pedal/Lever for String ${sIdx + 1}`,
+            : `Select Pedal/Lever for String ${sIdx + 1}`,
           revealMusicalObject: answeredCurrent
             ? createPitchRevealMusicalObject({
                 targetPitchClass: pulledPc,
@@ -2919,7 +2931,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           activeGripStringIndices: activeGripIndices,
           instructionBanner: answeredCurrent
             ? `✓ S${targetS + 1} in ${g.chord?.name || 'Grip'} = ${currentQ.answer}`
-            : `🧩 Role of '?' on String ${targetS + 1} (${g.chord?.name || ''})`,
+            : `Role of '?' on String ${targetS + 1} (${g.chord?.name || ''})`,
           revealMusicalObject: answeredCurrent ? g.chord || null : null,
           revealContextLabel: answeredCurrent
             ? `${g.chord?.name || 'Chord'} Tones`
@@ -2976,7 +2988,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           activeGripStringIndices: activeGripIndices,
           instructionBanner: answeredCurrent
             ? `✓ Grip = ${currentQ.answer}`
-            : `🏷 Name the ${activeGripIndices.length}-String Grip @ Fret ${g.fret}`,
+            : `Name the ${activeGripIndices.length}-String Grip @ Fret ${g.fret}`,
           revealMusicalObject: answeredCurrent ? revealChordObj : null,
           revealContextLabel: answeredCurrent ? `${currentQ.answer} Chord Tones` : undefined,
           cellBadges: badges
@@ -3065,7 +3077,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               : userEntries.map(u => u.stringIdx),
           instructionBanner: answeredCurrent
             ? `✓ ${currentQ.chordInputSymbol || currentQ.answer}`
-            : `🎹 Construct [ ${currentQ.chordInputSymbol || ''} ]${
+            : `Construct [ ${currentQ.chordInputSymbol || ''} ]${
                 currentQ.targetStringGroupLabel ? ` on ${currentQ.targetStringGroupLabel}` : ''
               } (${userEntries.length}/${currentQ.chordInputRequiredNotes || 3} strings placed)`,
           revealMusicalObject: answeredCurrent ? chordObj : null,
@@ -3109,7 +3121,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           label: answeredCurrent
             ? `✓ ${nodeA.noteName}${isBandContext ? ' (Root)' : ''}`
             : isBandContext
-            ? `🎸 ${currentQ.bandChordRoot || 'ROOT'} (S${nodeA.stringIdx + 1})`
+            ? `${currentQ.bandChordRoot || 'ROOT'} (S${nodeA.stringIdx + 1})`
             : `● NODE 1 (S${nodeA.stringIdx + 1})`,
           variant: answeredCurrent
             ? isCorrect
@@ -3151,8 +3163,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           instructionBanner: answeredCurrent
             ? `✓ Interval = ${currentQ.answer} (${nodeA.noteName} ↔ ${nodeB.noteName})`
             : isBandContext
-            ? `📐 Band Playing [ ${currentQ.bandChordSymbol} ] — ID Interval: S${nodeA.stringIdx + 1}@Fr ${nodeA.fret} ↔ S${nodeB.stringIdx + 1}@Fr ${nodeB.fret}`
-            : `📐 Name That Interval: S${nodeA.stringIdx + 1}@Fr ${nodeA.fret} ↔ S${nodeB.stringIdx + 1}@Fr ${nodeB.fret}`,
+            ? `Band Playing [ ${currentQ.bandChordSymbol} ] — ID Interval: S${nodeA.stringIdx + 1}@Fr ${nodeA.fret} ↔ S${nodeB.stringIdx + 1}@Fr ${nodeB.fret}`
+            : `Name That Interval: S${nodeA.stringIdx + 1}@Fr ${nodeA.fret} ↔ S${nodeB.stringIdx + 1}@Fr ${nodeB.fret}`,
           revealMusicalObject: answeredCurrent
             ? createIntervalRevealMusicalObject({
                 nodeAPitchClass: nodeA.midi % 12,
@@ -3218,7 +3230,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           activeGripStringIndices: activeGripIndices,
           instructionBanner: answeredCurrent
             ? `✓ ${currentQ.answer} pivots into ${currentQ.grip?.chord?.name || ''}`
-            : `🧭 Same-Fret Pivot @ Fret ${f}`,
+            : `Same-Fret Pivot @ Fret ${f}`,
           revealMusicalObject: answeredCurrent ? currentQ.grip?.chord || null : null,
           revealContextLabel: answeredCurrent
             ? `${currentQ.grip?.chord?.name || 'Target'} Chord Tones`
@@ -3334,7 +3346,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
             : undefined,
           instructionBanner: answeredCurrent
             ? `✓ Staff Note = ${revealPrimaryPos}`
-            : '🎼 Sight-Read Staff Note on Neck',
+            : 'Sight-Read Staff Note on Neck',
           revealMusicalObject: answeredCurrent
             ? createPitchRevealMusicalObject({
                 targetPitchClass: staffPc,
@@ -3483,7 +3495,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         isAnswered: answeredCurrent,
         instructionBanner: answeredCurrent
           ? `✓ ${currentQ.answer}`
-          : '🎧 Ear Training Reference',
+          : 'Ear Training Reference',
         revealMusicalObject: earRevealObject,
         revealContextLabel: earRevealLabel,
         cellBadges: badges
@@ -3567,7 +3579,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                 data-tooltip="Audition constructed grip"
                 className="min-h-[42px] touch-manipulation px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-slate-600 text-amber-300 font-extrabold text-xs cursor-pointer"
               >
-                🔊 Strum Grip
+                Strum Grip
               </button>
               {!answeredCurrent && (
                 <>
@@ -3700,7 +3712,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           className="p-2.5 rounded-xl bg-sky-950/35 border border-sky-500/40 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-sky-200"
         >
           <span>
-            🎯 Click target fret on <strong className="text-white">String {targetS}</strong> above
+            Click target fret on <strong className="text-white">String {targetS}</strong> above
           </span>
           <span className="px-2 py-0.5 rounded bg-slate-900 border border-sky-500/40 text-[10px] font-extrabold text-sky-300 uppercase">
             Direct Neck Input
@@ -3805,7 +3817,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           className="p-3 rounded-xl bg-sky-950/35 border border-sky-500/40 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-sky-200"
         >
           <span>
-            🎼 Sight-read the engraved staff note above: toggle any needed Pedal/Lever (
+            Sight-read the engraved staff note above: toggle any needed Pedal/Lever (
             <strong className="text-amber-300">
               {engagedRaw.length > 0 ? engagedRaw.join(' + ') : 'Open'}
             </strong>
@@ -3842,7 +3854,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           >
             <div className="space-y-0.5">
               <div className="text-slate-200 font-bold">
-                🦿 Toggle the required Pedals / Knee Levers directly in the <strong className="text-amber-300">Pedal Bay above</strong>:
+                Toggle the required Pedals / Knee Levers directly in the <strong className="text-amber-300">Pedal Bay above</strong>:
               </div>
               <div className="text-[11px] text-slate-400">
                 Currently Engaged:{' '}
@@ -3914,10 +3926,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   const starCount = finalAccuracy >= 90 ? 3 : finalAccuracy >= 70 ? 2 : 1;
   const milestoneBadge =
     finalAccuracy >= 90
-      ? '🏆 Gold Conservatory Master'
+      ? 'Gold Conservatory Master'
       : finalAccuracy >= 70
-      ? '🥈 Silver Session Pro'
-      : '🥉 Bronze Studio Apprentice';
+      ? 'Silver Session Pro'
+      : 'Bronze Studio Apprentice';
 
   const appliedTiersSpec = [
     {
@@ -3998,14 +4010,15 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   ];
 
   return (
-    <div className="space-y-3">
-      <div className="rounded-2xl bg-slate-900/95 border border-slate-800 p-4 space-y-4 shadow-xl">
+    <div className="space-y-3" data-testid="ear-neck-trainer-view">
+      <div className="luthier-surface p-4 space-y-4">
         {/* ================================================================= */}
         {/* SINGLE WRAP-SAFE SESSION CONTROL BAR (ZERO HORIZONTAL SCROLL)     */}
         {/* ================================================================= */}
         <div
           data-testid="trainer-session-control-bar"
-          className="relative flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-800"
+          className="relative flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b"
+          style={{ borderColor: 'var(--pg-border)' }}
         >
           {/* Left: 5-Tab Operating Mode Selector (Hidden during Active Question Arena for Strict Arena Isolation) */}
           <div className="flex flex-wrap items-center gap-2">
@@ -4014,13 +4027,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                 type="button"
                 data-testid="trainer-arena-back-btn"
                 onClick={() => handleFinishSession()}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs font-mono font-extrabold cursor-pointer"
+                className="luthier-btn px-3 py-1.5 text-xs font-semibold"
               >
                 ← Back to Curriculum
               </button>
             ) : !earDrillActive ? (
               <>
-                <div className="inline-flex flex-wrap rounded-lg bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
+                <div className="inline-flex flex-wrap rounded-lg luthier-well p-0.5 text-xs">
                   <button
                     type="button"
                     data-testid="trainer-mode-levels"
@@ -4030,13 +4043,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       setSessionActive(false);
                       setSessionSummaryOpen(false);
                     }}
-                    className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       mode === 'levels'
-                        ? 'bg-sky-600 text-white shadow'
-                        : 'text-sky-300 hover:text-white'
+                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
+                        : 'text-slate-300 hover:text-white'
                     }`}
                   >
-                    🎸 Applied Steel
+                    Applied Steel
                   </button>
                   <button
                     type="button"
@@ -4047,13 +4060,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       setSessionActive(false);
                       setSessionSummaryOpen(false);
                     }}
-                    className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       mode === 'ear_classic'
-                        ? 'bg-emerald-600 text-white shadow'
-                        : 'text-emerald-300 hover:text-white'
+                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
+                        : 'text-slate-300 hover:text-white'
                     }`}
                   >
-                    🎧 Ear: Classic
+                    Ear: Classic
                   </button>
                   <button
                     type="button"
@@ -4064,13 +4077,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       setSessionActive(false);
                       setSessionSummaryOpen(false);
                     }}
-                    className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       mode === 'ear_easy'
-                        ? 'bg-teal-600 text-white shadow'
-                        : 'text-teal-300 hover:text-white'
+                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
+                        : 'text-slate-300 hover:text-white'
                     }`}
                   >
-                    🌱 Ear: Easy
+                    Ear: Foundations
                   </button>
                   <button
                     type="button"
@@ -4081,18 +4094,17 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       setSessionActive(false);
                       setSessionSummaryOpen(false);
                     }}
-                    className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       mode === 'arcade_blitz'
-                        ? 'bg-amber-500 text-slate-950 shadow'
-                        : 'text-amber-300 hover:text-white'
+                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
+                        : 'text-slate-300 hover:text-white'
                     }`}
                   >
-                    ⚡ Arcade Blitz
+                    Arcade Blitz
                   </button>
                   <button
                     type="button"
                     data-trainer-tab="custom"
-                    data-pg-keep-pro="1"
                     data-testid="trainer-mode-custom"
                     onClick={() => {
                       soundEngine.stopAllVoices();
@@ -4100,13 +4112,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       setSessionActive(false);
                       setSessionSummaryOpen(false);
                     }}
-                    className={`pg-pro-only px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       mode === 'custom'
-                        ? 'bg-indigo-600 text-white shadow'
+                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
                         : 'text-slate-300 hover:text-white'
                     }`}
                   >
-                    🎛 Custom &amp; Programs
+                    Custom Programs
                   </button>
                 </div>
 
@@ -4125,16 +4137,16 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                         setTimeout(() => externalResumeTriggerRef.current?.(), 40);
                       }
                     }}
-                    className="px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-500/40 text-emerald-300 text-[11px] font-mono font-extrabold cursor-pointer truncate max-w-[230px]"
+                    className="luthier-btn px-2.5 py-1.5 text-[11px] font-semibold text-emerald-300 leading-snug"
                     title={`Resume ${continueBannerLabel}`}
                   >
-                    ▶ Continue: {continueBannerLabel}
+                    Resume: {continueBannerLabel}
                   </button>
                 )}
 
-                {/* Applied Steel Format Switch: Standard vs Blitz */}
+                {/* Applied Steel Format Switch: Standard vs Timed Round */}
                 {mode === 'levels' && (
-                  <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-slate-950 p-0.5 border border-slate-700 text-xs font-mono">
+                  <div className="inline-flex flex-wrap items-center gap-1 rounded-lg luthier-well p-0.5 text-xs">
                     <button
                       type="button"
                       data-testid="trainer-format-standard"
@@ -4142,20 +4154,20 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                         setSessionFormat('standard');
                         setSessionActive(false);
                       }}
-                      className={`px-2.5 py-1.5 rounded-md font-bold transition-colors cursor-pointer ${
+                      className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                         sessionFormat === 'standard'
-                          ? 'bg-slate-800 text-white border border-slate-600'
+                          ? 'bg-[var(--pg-bg-elevated)] text-white border border-[var(--pg-border-bright)]'
                           : 'text-slate-400 hover:text-white'
                       }`}
                     >
-                      🎯 Standard
+                      Standard
                     </button>
                     {sessionFormat === 'standard' && (
                       <select
                         aria-label="Question Count"
                         value={questionCount}
                         onChange={e => setQuestionCount(parseInt(e.target.value, 10) || 10)}
-                        className="px-1.5 py-1 rounded bg-slate-900 border border-slate-700 text-amber-300 font-bold text-[11px]"
+                        className="px-1.5 py-1 rounded border border-[var(--pg-border)] bg-[var(--pg-bg-card)] text-amber-300 font-mono font-bold text-[11px]"
                       >
                         <option value={5}>5 Qs</option>
                         <option value={10}>10 Qs</option>
@@ -4171,25 +4183,25 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                         setSessionFormat('blitz');
                         setSessionActive(false);
                       }}
-                      className={`px-2.5 py-1.5 rounded-md font-extrabold transition-colors cursor-pointer ${
+                      className={`px-2.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                         sessionFormat === 'blitz'
-                          ? 'bg-amber-500 text-slate-950 shadow'
-                          : 'text-amber-300 hover:text-white'
+                          ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
+                          : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      ⏱ Blitz
+                      Timed Round
                     </button>
                     {sessionFormat === 'blitz' && (
-                      <div className="inline-flex items-center gap-0.5 pr-1">
+                      <div className="inline-flex items-center gap-0.5 pr-1 font-mono">
                         {[60, 120, 180, 300].map(s => (
                           <button
                             key={s}
                             type="button"
                             onClick={() => setBlitzSec(s)}
-                            className={`px-1.5 py-0.5 rounded text-[11px] font-extrabold cursor-pointer ${
+                            className={`px-1.5 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
                               blitzSec === s
                                 ? 'bg-amber-400 text-slate-950'
-                                : 'bg-slate-900 text-slate-300 hover:text-white'
+                                : 'bg-[var(--pg-bg-card)] text-slate-300 hover:text-white'
                             }`}
                           >
                             {s / 60}m
@@ -4204,20 +4216,21 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           </div>
 
           {/* Center/Right Context Controls: Multi-Timbre Selector + Audio Options + Primary Action */}
-          <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-            {/* Multi-Timbre Studio Quick Pill (Pro Studio only; also available inside ⚙ Audio / Options ▾) */}
-            <div data-pg-keep-pro="1" className="pg-pro-only inline-flex items-center gap-1.5 rounded-lg bg-slate-950 px-2 py-1 border border-slate-700">
-              <span className="text-[11px] font-bold text-amber-300">🔊 Timbre:</span>
+          <div className="flex flex-wrap items-center gap-2 font-ui text-xs">
+            {/* Multi-Timbre Studio Quick Pill */}
+            <div className="inline-flex items-center gap-1.5 rounded-lg luthier-well px-2 py-1">
+              <span className="text-[11px] font-semibold text-amber-300">Timbre:</span>
               <select
                 aria-label="Timbre Profile"
                 data-testid="trainer-timbre-select"
                 value={selectedTimbre}
                 onChange={e => handleSelectTimbre(e.target.value as TimbreProfileId)}
-                className="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[11px] font-bold text-white cursor-pointer"
+                className="border border-[var(--pg-border)] bg-[var(--pg-bg-card)] rounded px-1.5 py-0.5 text-[11px] font-semibold cursor-pointer"
+                style={{ color: 'var(--pg-text-main)' }}
               >
                 {TIMBRE_PROFILES_META.map(t => (
                   <option key={t.id} value={t.id}>
-                    {t.icon} {t.shortLabel}
+                    {t.shortLabel}
                   </option>
                 ))}
               </select>
@@ -4229,31 +4242,29 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                 type="button"
                 data-testid="trainer-audio-options-btn"
                 onClick={() => setAudioPopoverOpen(prev => !prev)}
-                className={`px-2.5 py-1.5 rounded-lg border text-xs font-extrabold transition-colors cursor-pointer ${
-                  audioPopoverOpen
-                    ? 'bg-sky-600 text-white border-sky-400'
-                    : 'bg-slate-950 text-slate-200 border-slate-700 hover:border-slate-500'
+                className={`luthier-btn px-2.5 py-1.5 text-xs ${
+                  audioPopoverOpen ? 'border-[var(--pg-accent-amber)] text-amber-300' : ''
                 }`}
               >
-                ⚙ Audio / Options ▾
+                Audio Options ▾
               </button>
 
               {audioPopoverOpen && (
                 <div
                   data-testid="trainer-audio-options-popover"
                   style={audioPopoverStyle}
-                  className="absolute right-0 mt-1.5 w-80 p-3.5 rounded-2xl bg-slate-950 border-2 border-slate-700 shadow-2xl z-50 space-y-3 text-xs font-mono"
+                  className="luthier-popover absolute right-0 mt-1.5 w-80 p-3.5 z-50 space-y-3 text-xs font-ui"
                 >
-                  <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
-                    <span className="font-extrabold text-amber-400 uppercase text-[11px]">
-                      🎛 Audio &amp; Ear Studio Options
+                  <div className="flex items-center justify-between pb-1.5 border-b" style={{ borderColor: 'var(--pg-border)' }}>
+                    <span className="font-semibold text-amber-300 uppercase text-[11px] tracking-wider">
+                      Audio &amp; Ear Studio Options
                     </span>
                     <button
                       type="button"
                       onClick={() => setAudioPopoverOpen(false)}
                       className="text-slate-400 hover:text-white font-bold cursor-pointer"
                     >
-                      ✕
+                      ×
                     </button>
                   </div>
 
@@ -4440,9 +4451,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   >
                     {(
                       [
-                        { id: 'both', label: '📐 Both' },
+                        { id: 'both', label: 'Both' },
                         { id: 'dyad', label: '2-Node' },
-                        { id: 'band_chord', label: '🎸 Band [X]' }
+                        { id: 'band_chord', label: 'Band [X]' }
                       ] as const
                     ).map(vOpt => (
                       <button
@@ -4493,7 +4504,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   )}
                   Score <strong className="text-emerald-400">{score}/{attempted}</strong>
                   {' · '}
-                  <strong className="text-amber-300">🔥 {streak}</strong>
+                  <strong className="text-amber-300">Streak {streak}</strong>
                 </span>
                 <button
                   type="button"
@@ -4604,7 +4615,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   data-testid="summary-best-streak"
                   className="text-xl font-extrabold text-amber-400 mt-0.5"
                 >
-                  🔥 {bestStreak}
+                  {bestStreak}
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-slate-900 border border-slate-800">
@@ -4652,7 +4663,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-sky-400 font-mono">
-                    🎸 Applied Steel Curriculum
+                    Applied Steel Curriculum
                   </span>
                   <button
                     type="button"
@@ -4839,7 +4850,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="font-bold uppercase text-sky-400 font-mono">
-                        🎸 Applied Steel Custom Module Mix ({selectedMods.length} of{' '}
+                        Applied Steel Custom Module Mix ({selectedMods.length} of{' '}
                         {TRAINER_MODULES_META.length} active):
                       </span>
                       <div className="flex flex-wrap gap-1.5 font-mono">
@@ -4938,15 +4949,15 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                   </span>
                   <span className="text-slate-600">·</span>
                   <span className="text-slate-400">
-                    🏆 Best Score: <strong className="text-amber-400">{bestScore}</strong>
+                    Best Score: <strong className="text-amber-400">{bestScore}</strong>
                   </span>
                   <span className="text-slate-600">·</span>
                   <span className="text-slate-400">
-                    ⚡ Best QPM: <strong className="text-sky-400">{bestQpm.toFixed(1)}</strong>
+                    Best QPM: <strong className="text-sky-400">{bestQpm.toFixed(1)}</strong>
                   </span>
                   <span className="text-slate-600">·</span>
                   <span className="text-slate-400">
-                    🔥 Best Streak: <strong className="text-emerald-400">{bestHistoricalStreak}</strong>
+                    Best Streak: <strong className="text-emerald-400">{bestHistoricalStreak}</strong>
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -4956,7 +4967,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     onClick={() => setRecentRunsExpanded(prev => !prev)}
                     className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-300 cursor-pointer"
                   >
-                    📜 View Recent Runs ({scoreboard.length}) {recentRunsExpanded ? '▴' : '▾'}
+                    View Recent Runs ({scoreboard.length}) {recentRunsExpanded ? '▴' : '▾'}
                   </button>
                   <button
                     type="button"
@@ -4964,7 +4975,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     onClick={() => setShowClearRecordsModal(true)}
                     className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/60 text-[11px] font-bold text-slate-300 hover:text-rose-300 cursor-pointer transition-colors"
                   >
-                    🗑 Clear Records
+                    Clear Records
                   </button>
                 </div>
               </div>
@@ -4981,7 +4992,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     onClick={e => e.stopPropagation()}
                   >
                     <div className="flex items-center justify-between">
-                      <h4 className="text-sm font-extrabold text-white">🗑 Clear Trainer Records</h4>
+                      <h4 className="text-sm font-extrabold text-white">Clear Trainer Records</h4>
                       <button
                         type="button"
                         onClick={() => setShowClearRecordsModal(false)}
@@ -5102,7 +5113,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                             onClick={() => playCadentialAnchorOnly(currentQ.tonicMidi!)}
                             className="px-2.5 py-1 rounded-lg bg-sky-600/30 hover:bg-sky-600/50 border border-sky-400/50 text-[11px] font-bold text-sky-200 cursor-pointer"
                           >
-                            🎹 Cadence
+                            Cadence
                           </button>
                           <button
                             type="button"
@@ -5115,7 +5126,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                             }}
                             className="px-2.5 py-1 rounded-lg bg-amber-600/30 hover:bg-amber-600/50 border border-amber-500/50 text-[11px] font-bold text-amber-200 cursor-pointer"
                           >
-                            🔔 {currentQ.tonicLabel || 'Tonic'}
+                            {currentQ.tonicLabel || 'Tonic'}
                           </button>
                         </>
                       )}
@@ -5130,7 +5141,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                           onClick={() => playQuestionAudio(currentQ)}
                           className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow cursor-pointer"
                         >
-                          🔊 Replay
+                          Replay
                         </button>
                       )}
                     </div>
@@ -5223,7 +5234,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       </>
                     ) : (
                       <div className="flex items-center justify-between w-full text-[11px] text-slate-400">
-                        <span>🎯 Submit your answer below or on the Fretboard Cabinet</span>
+                        <span>Submit your answer below or on the Fretboard Cabinet</span>
                         <span className="text-slate-500">
                           {currentNeck.toUpperCase()} · Q {currentIdx + 1}/{questions.length || questionCount}
                         </span>
@@ -5240,7 +5251,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sky-300 font-extrabold uppercase tracking-wider text-[11px]">
-                          📘 Theory &amp; Copedent Breakdown
+                          Theory &amp; Copedent Breakdown
                         </span>
                         <button
                           type="button"

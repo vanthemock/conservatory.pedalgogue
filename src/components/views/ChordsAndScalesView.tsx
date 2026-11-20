@@ -1,6 +1,8 @@
 import React from 'react';
-import { Plus, Play, Volume2 } from 'lucide-react';
+import { Plus, Play, Volume2, SlidersHorizontal } from 'lucide-react';
 import { useStudioTier } from '../../contexts/StudioContexts';
+import { InspectorDrawer } from '../ui/InspectorDrawer';
+import { SendActionMenu } from '../ui/SendActionMenu';
 import {
   FretboardView,
   GrabFilter,
@@ -198,15 +200,15 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
     found.sort((a, b) => (b.score || 0) - (a.score || 0));
 
     return (
-      <div className="console-unit p-4 space-y-3" data-testid="reverse-fret-lookup-workbench">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
-          <h2 className="text-base font-console font-bold text-white">
-            🔍 Fret {targetFret} Reverse Chord Lookup · {found.length} Chords
+      <div className="luthier-surface p-4 space-y-3" data-testid="reverse-fret-lookup-workbench">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b" style={{ borderColor: 'var(--pg-border)' }}>
+          <h2 className="font-display text-lg font-semibold" style={{ color: 'var(--pg-text-main)' }}>
+            Fret {targetFret} Chords · {found.length} playable
           </h2>
         </div>
 
         {found.length === 0 ? (
-          <div className="p-6 text-center rounded-lg bg-slate-950/60 border border-slate-800 text-xs text-slate-400">
+          <div className="p-6 text-center luthier-well text-xs" style={{ color: 'var(--pg-text-muted)' }}>
             No complete chords found at Fret {targetFret}. Click another fret header on the fretboard above.
           </div>
         ) : (
@@ -236,7 +238,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   }
 
   // ===========================================================================
-  // 2. Stage 3 — Unified Voicing & Grip Workbench (Chords Explorer Mode)
+  // 2. Stage 3 — Chord Atlas Voicings Workbench
   // ===========================================================================
   if (!isScale) {
     const chord = new Chord(rootNote, chordType, bassFilter);
@@ -271,261 +273,64 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
       Boolean(activeGripOverride);
 
     return (
-      <div className="console-unit p-4 space-y-3.5 min-h-[420px]" data-testid="primary-voicings-container">
-        {/* Stage 3 Header & Unified Grip Filter Bar */}
-        <div className="flex flex-col gap-2.5 pb-3 border-b border-slate-800">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span
-                style={{ backgroundColor: activeDegMeta.colorHex, borderColor: activeDegMeta.borderHex }}
-                className="px-2 py-0.5 rounded-md border font-console font-black text-xs text-white shadow-xs"
-                title={`Scale Degree ${activeNns.degree || '1'}${activeNns.quality || ''} (${activeDegMeta.romanLabel} — ${activeDegMeta.functionalRole}) in Song Key of ${refKeyCenter}`}
-              >
-                {activeNns.degree || '1'}{activeNns.quality || ''} ({activeDegMeta.romanLabel})
-              </span>
-              <h2
-                className="text-base font-console font-bold text-white"
-                data-testid="available-grips-header-title"
-                title={`All playable fretboard positions and pedal/lever combinations for ${chord.name}`}
-              >
-                {chord.name} · {positions.length} Grips
-              </h2>
-              <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-[11px] font-mono text-amber-300 font-semibold">
-                {(CHORD_FORMULAS[chordType]?.intervals || ['1', '3', '5']).join('–')}
-              </span>
-              {positions.length !== allPositions.length && (
-                <span
-                  className="text-xs font-mono text-slate-400 tabular-nums"
-                  title={`Displaying ${positions.length} filtered voicings out of ${allPositions.length} total positions`}
-                >
-                  (of {allPositions.length})
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 flex-wrap font-mono text-xs">
-              <button
-                type="button"
-                data-testid="toggle-grip-filters-drawer-btn"
-                onClick={() => setShowFiltersDrawer(prev => !prev)}
-                className={`px-2.5 py-1 rounded-md border text-[11px] font-bold cursor-pointer transition-colors ${
-                  showFiltersDrawer || hasActiveFilterOrGrip
-                    ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
-                    : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
-                }`}
-              >
-                🎛 Filters{hasActiveFilterOrGrip ? ' (Active)' : ''} {showFiltersDrawer ? '▴' : '▾'}
-              </button>
-
-              {/* Inline Active Filter Chips when collapsed */}
-              {!showFiltersDrawer && grabFilter !== 'all' && (
-                <button
-                  type="button"
-                  onClick={() => onGrabFilterChange('all')}
-                  className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10.5px] font-bold cursor-pointer"
-                >
-                  {activeVoicingSpec?.shortBadge || grabFilter} ×
-                </button>
-              )}
-              {!showFiltersDrawer && bassFilter !== 'any' && (
-                <button
-                  type="button"
-                  onClick={() => onBassFilterChange?.('any')}
-                  className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10.5px] font-bold cursor-pointer"
-                >
-                  Bass: {bassFilter} ×
-                </button>
-              )}
-              {!showFiltersDrawer && pedalFilter !== 'all' && (
-                <button
-                  type="button"
-                  onClick={() => setPedalFilter('all')}
-                  className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10.5px] font-bold cursor-pointer"
-                >
-                  Pulls: {pedalFilter} ×
-                </button>
-              )}
-              {!showFiltersDrawer && fretZoneFilter !== 'all' && (
-                <button
-                  type="button"
-                  onClick={() => setFretZoneFilter('all')}
-                  className="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-200 text-[10.5px] font-bold cursor-pointer"
-                >
-                  Zone: {fretZoneFilter} ×
-                </button>
-              )}
-
-              {hasActiveFilterOrGrip && (
-                <button
-                  type="button"
-                  data-testid="clear-active-grip-filter-btn"
-                  onClick={() => {
-                    onGrabFilterChange('all');
-                    setPedalFilter('all');
-                    setFretZoneFilter('all');
-                    onBassFilterChange?.('any');
-                    onToggleSlants?.(false);
-                    onClearActiveGrip?.();
-                  }}
-                  className="px-2.5 py-1 rounded-md bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/60 text-[11px] font-mono font-extrabold text-rose-200 cursor-pointer transition-colors"
-                  title="Clear active grip spotlight and reset all voicing, inversion, pull, zone, and slant filters"
-                >
-                  ✕ Clear Filters
-                </button>
-              )}
-            </div>
+      <div className="luthier-surface p-3.5 sm:p-4 space-y-3 min-h-[420px]" data-testid="primary-voicings-container">
+        {/* Clean Chord Atlas Header Bar */}
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b"
+          style={{ borderColor: 'var(--pg-border)' }}
+        >
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span
+              style={{ backgroundColor: activeDegMeta.colorHex, borderColor: activeDegMeta.borderHex }}
+              className="px-2 py-0.5 rounded-md border font-mono font-bold text-[11px] text-white shadow-xs"
+              title={`Scale Degree ${activeNns.degree || '1'}${activeNns.quality || ''} (${activeDegMeta.romanLabel} — ${activeDegMeta.functionalRole}) in Key of ${refKeyCenter}`}
+            >
+              {activeNns.degree || '1'}{activeNns.quality || ''} · {activeDegMeta.romanLabel}
+            </span>
+            <h2
+              className="font-display text-lg font-semibold"
+              style={{ color: 'var(--pg-text-main)' }}
+              data-testid="available-grips-header-title"
+              title={`All playable fretboard positions and pedal/lever combinations for ${chord.name}`}
+            >
+              {chord.name}
+            </h2>
+            <span
+              className="px-2 py-0.5 rounded luthier-well text-[11px] font-mono text-amber-300 font-semibold"
+              title="Interval formula"
+            >
+              {(CHORD_FORMULAS[chordType]?.intervals || ['1', '3', '5']).join(' · ')}
+            </span>
+            <span
+              className="text-xs font-mono tabular-nums"
+              style={{ color: 'var(--pg-text-muted)' }}
+            >
+              {positions.length}{positions.length !== allPositions.length ? ` of ${allPositions.length}` : ''} voicings
+            </span>
           </div>
 
-          {/* Unified Grip Filter Bar: Pulls | Zone | Slants | Inversion + Pro Voicing Taxonomy (Collapsed by default) */}
-          <div
-            className={`${showFiltersDrawer ? 'flex' : 'hidden'} flex-wrap items-center gap-2 font-mono text-xs`}
-            data-testid="stage3-unified-grip-filter-bar"
-          >
-            {/* 1. Voicing Type Dropdown (#selectVoicingType) + Compact [ⓘ] Spec Pill (Pro Studio 14-type academic taxonomy) */}
-            {studioTier === 'pro' && (
-              <div
-                id="filterSectionVoicingTaxonomy14"
-                data-pg-keep-pro="1"
-                className="pg-pro-only inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800"
-              role="group"
-              aria-label="Voicing Type Filter"
-              data-testid="filter-group-voicing-size"
-            >
-              <label
-                htmlFor="selectVoicingType"
-                className="px-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400 select-none"
-              >
-                Voicing:
-              </label>
-              <select
-                id="selectVoicingType"
-                aria-label="Voicing Type"
-                data-testid="select-voicing-type"
-                value={grabFilter}
-                onChange={e => {
-                  const nextVal = e.target.value as GrabFilter;
-                  onGrabFilterChange(nextVal);
-                  const spec = VOICING_TYPE_CATALOG[nextVal];
-                  if (spec) {
-                    showStudioToast(
-                      `Voicing: ${spec.label} (${spec.shortBadge}) — Formula: ${spec.formula}`,
-                      { icon: '🎛', duration: 2400 }
-                    );
-                  }
-                }}
-                className="py-1 px-2 rounded bg-slate-900 border border-emerald-500/40 text-xs font-bold text-emerald-300 cursor-pointer"
-                title="Filter grips by 14 jazz, country, shell, rootless, quartal, cluster, or spread voicing architectures"
-              >
-                <option value="all">All Voicings (Full &amp; Sub-Grips)</option>
-                {VOICING_CATEGORY_GROUPS.map(group => (
-                  <optgroup key={group.category} label={group.category}>
-                    {group.items.map(spec => (
-                      <option key={spec.id} value={spec.id}>
-                        {spec.label} ({spec.shortBadge})
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-                <optgroup label="Quick Size Filters">
-                  <option value="4">4-Note Grips (Any 4 Voices)</option>
-                  <option value="3">3-Note Grips (Any 3 Voices)</option>
-                </optgroup>
-              </select>
-              {activeVoicingSpec && (
-                <button
-                  type="button"
-                  data-testid="voicing-spec-info-pill"
-                  onClick={() =>
-                    showStudioToast(
-                      `${activeVoicingSpec.label}: ${activeVoicingSpec.description} (${activeVoicingSpec.formula})`,
-                      { icon: 'ⓘ', duration: 3000 }
-                    )
-                  }
-                  title={`${activeVoicingSpec.label} (${activeVoicingSpec.shortBadge}) · Formula: ${activeVoicingSpec.formula} · ${activeVoicingSpec.description}`}
-                  className="px-1.5 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/40 text-[10px] font-bold text-emerald-300 cursor-pointer"
-                >
-                  ⓘ {activeVoicingSpec.shortBadge}
-                </button>
-              )}
-            </div>
-            )}
-
-            {/* 2. Inversion / Bass Filter (Relocated from Stage 1) */}
-            {onBassFilterChange && (
-              <div
-                className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800 shrink-0"
-                role="group"
-                aria-label="Inversion Filter"
-                data-testid="filter-group-inversion"
-              >
-                <span className="px-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-400 select-none">
-                  Inversion:
-                </span>
-                {[
-                  { id: 'any', label: 'Any Bass' },
-                  { id: 'R', label: 'Root' },
-                  { id: '3', label: '1st Inv' },
-                  { id: '5', label: '2nd Inv' },
-                  { id: '7', label: '3rd Inv' }
-                ].map(inv => (
-                  <button
-                    key={inv.id}
-                    type="button"
-                    data-testid={`inversion-pill-${inv.id}`}
-                    onClick={() => onBassFilterChange(bassFilter === inv.id && inv.id !== 'any' ? 'any' : inv.id)}
-                    className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                      bassFilter === inv.id
-                        ? 'bg-amber-500 text-slate-950 font-bold'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {inv.label}
-                  </button>
-                ))}
-                <select
-                  aria-label="Slash Bass Note"
-                  value={bassFilter.startsWith('note:') ? bassFilter : ''}
-                  onChange={e => onBassFilterChange(e.target.value || 'any')}
-                  className={`py-0.5 px-1.5 rounded bg-slate-900 border text-[11px] font-bold cursor-pointer ${
-                    bassFilter.startsWith('note:')
-                      ? 'border-amber-400 text-amber-300'
-                      : 'border-slate-700 text-slate-400'
-                  }`}
-                  title="Filter to slash-chord grips with a specific concert pitch in the lowest bass voice"
-                >
-                  <option value="">/Slash...</option>
-                  {getChromaticScaleForKey(rootNote).map(n => (
-                    <option key={n} value={`note:${n}`}>
-                      /{n} Bass
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {/* 3. Pulls (Mechanics) */}
+          <div className="flex items-center gap-1.5 flex-wrap text-xs">
+            {/* Compact Pulls Quick Filter */}
             <div
-              className="inline-flex items-center p-1 rounded-lg bg-slate-950 border border-slate-800 shrink-0"
+              className="inline-flex items-center p-0.5 rounded-lg luthier-well text-[11px]"
               role="group"
-              aria-label="Mechanics Filter"
-              data-testid="filter-group-mechanics"
+              aria-label="Quick Pedals Filter"
             >
-              <span className="px-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
-                Pulls:
-              </span>
-              {[
-                { id: 'all', label: 'All', tip: 'Show all open and pedal/lever voicings across the neck' },
-                { id: 'open', label: 'Open', tip: 'Show only pedals-up (no floor pedals or knee levers engaged) positions' },
-                { id: 'pedals', label: 'Pedals', tip: 'Show only voicings that use floor pedals or knee levers' },
-                { id: 'latched', label: 'Active', tip: 'Filter strictly to voicings matching your currently engaged pedals/levers in the Pedal Bay' }
-              ].map(p => (
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'open', label: 'Open' },
+                  { id: 'pedals', label: 'Pedals' }
+                ] as const
+              ).map(p => (
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() => setPedalFilter((pedalFilter === p.id && p.id !== 'all' ? 'all' : p.id) as any)}
-                  title={p.tip}
-                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    pedalFilter === p.id ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-slate-200'
+                  onClick={() => setPedalFilter(p.id)}
+                  className={`px-2 py-0.5 rounded font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    pedalFilter === p.id
+                      ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                      : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   {p.label}
@@ -533,81 +338,358 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
               ))}
             </div>
 
-            {/* 4. Zone */}
+            {/* Inline Active Advanced Filter Badges */}
+            {grabFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => onGrabFilterChange('all')}
+                className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10.5px] font-mono font-bold cursor-pointer"
+              >
+                {activeVoicingSpec?.shortBadge || grabFilter} ×
+              </button>
+            )}
+            {bassFilter !== 'any' && (
+              <button
+                type="button"
+                onClick={() => onBassFilterChange?.('any')}
+                className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10.5px] font-mono font-bold cursor-pointer"
+              >
+                Bass: {bassFilter} ×
+              </button>
+            )}
+            {fretZoneFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setFretZoneFilter('all')}
+                className="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-200 text-[10.5px] font-mono font-bold cursor-pointer"
+              >
+                Zone: {fretZoneFilter} ×
+              </button>
+            )}
+
+            {hasActiveFilterOrGrip && (
+              <button
+                type="button"
+                data-testid="clear-active-grip-filter-btn"
+                onClick={() => {
+                  onGrabFilterChange('all');
+                  setPedalFilter('all');
+                  setFretZoneFilter('all');
+                  onBassFilterChange?.('any');
+                  onToggleSlants?.(false);
+                  onClearActiveGrip?.();
+                }}
+                className="luthier-btn px-2 py-1 text-[11px] font-semibold text-amber-300"
+                title="Clear active grip spotlight and reset all filters"
+              >
+                Reset
+              </button>
+            )}
+
+            <button
+              type="button"
+              data-testid="toggle-grip-filters-drawer-btn"
+              onClick={() => setShowFiltersDrawer(prev => !prev)}
+              className={`luthier-btn px-2.5 py-1 text-[11px] font-semibold ${
+                showFiltersDrawer || hasActiveFilterOrGrip
+                  ? 'border-[var(--pg-accent-amber)] text-amber-300'
+                  : ''
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Filters</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Advanced Voicing Filters in Non-Blocking Slide-Over Drawer */}
+        <InspectorDrawer
+          isOpen={showFiltersDrawer}
+          onClose={() => setShowFiltersDrawer(false)}
+          title="Voicing Filters"
+          subtitle={`Narrow ${chord.name} voicings by architecture, inversion, pulls, fret zone, or slants`}
+          testId="stage3-unified-grip-filter-bar"
+          footer={
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onGrabFilterChange('all');
+                  setPedalFilter('all');
+                  setFretZoneFilter('all');
+                  onBassFilterChange?.('any');
+                  onToggleSlants?.(false);
+                }}
+                className="luthier-btn px-3 py-1.5 text-xs"
+              >
+                Reset All Filters
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowFiltersDrawer(false)}
+                className="luthier-btn-brass px-3.5 py-1.5 text-xs"
+              >
+                Done ({positions.length})
+              </button>
+            </div>
+          }
+        >
+          <div className="space-y-4 font-ui text-xs">
+            {/* 1. Voicing Type Dropdown (#selectVoicingType) */}
+            {studioTier === 'pro' && (
+              <div
+                id="filterSectionVoicingTaxonomy14"
+                data-pg-keep-pro="1"
+                className="space-y-1.5"
+                role="group"
+                aria-label="Voicing Type Filter"
+                data-testid="filter-group-voicing-size"
+              >
+                <label
+                  htmlFor="selectVoicingType"
+                  className="block text-[10.5px] font-semibold uppercase tracking-[0.12em]"
+                  style={{ color: 'var(--pg-text-muted)' }}
+                >
+                  Voicing Architecture
+                </label>
+                <div className="flex items-center gap-2">
+                  <select
+                    id="selectVoicingType"
+                    aria-label="Voicing Type"
+                    data-testid="select-voicing-type"
+                    value={grabFilter}
+                    onChange={e => {
+                      const nextVal = e.target.value as GrabFilter;
+                      onGrabFilterChange(nextVal);
+                      const spec = VOICING_TYPE_CATALOG[nextVal];
+                      if (spec) {
+                        showStudioToast(
+                          `Voicing: ${spec.label} (${spec.shortBadge}) — ${spec.formula}`,
+                          { duration: 2400 }
+                        );
+                      }
+                    }}
+                    className="flex-1 py-1.5 px-2.5 rounded-lg border text-xs font-medium cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--pg-bg-recessed)',
+                      borderColor: 'var(--pg-border)',
+                      color: 'var(--pg-text-main)'
+                    }}
+                  >
+                    <option value="all">All Voicings (Full &amp; Sub-Grips)</option>
+                    {VOICING_CATEGORY_GROUPS.map(group => (
+                      <optgroup key={group.category} label={group.category}>
+                        {group.items.map(spec => (
+                          <option key={spec.id} value={spec.id}>
+                            {spec.label} ({spec.shortBadge})
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                    <optgroup label="Quick Size Filters">
+                      <option value="4">4-Note Grips (Any 4 Voices)</option>
+                      <option value="3">3-Note Grips (Any 3 Voices)</option>
+                    </optgroup>
+                  </select>
+                  {activeVoicingSpec && (
+                    <button
+                      type="button"
+                      data-testid="voicing-spec-info-pill"
+                      onClick={() =>
+                        showStudioToast(
+                          `${activeVoicingSpec.label}: ${activeVoicingSpec.description} (${activeVoicingSpec.formula})`,
+                          { duration: 3000 }
+                        )
+                      }
+                      className="luthier-btn px-2 py-1.5 text-[11px] font-mono text-amber-300"
+                    >
+                      {activeVoicingSpec.shortBadge}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 2. Inversion / Bass Filter */}
+            {onBassFilterChange && (
+              <div
+                className="space-y-1.5"
+                role="group"
+                aria-label="Inversion Filter"
+                data-testid="filter-group-inversion"
+              >
+                <div
+                  className="text-[10.5px] font-semibold uppercase tracking-[0.12em]"
+                  style={{ color: 'var(--pg-text-muted)' }}
+                >
+                  Inversion &amp; Bass Voice
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { id: 'any', label: 'Any Bass' },
+                    { id: 'R', label: 'Root' },
+                    { id: '3', label: '1st Inv' },
+                    { id: '5', label: '2nd Inv' },
+                    { id: '7', label: '3rd Inv' }
+                  ].map(inv => (
+                    <button
+                      key={inv.id}
+                      type="button"
+                      data-testid={`inversion-pill-${inv.id}`}
+                      onClick={() => onBassFilterChange(bassFilter === inv.id && inv.id !== 'any' ? 'any' : inv.id)}
+                      className={`px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
+                        bassFilter === inv.id
+                          ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent font-bold'
+                          : 'luthier-btn'
+                      }`}
+                    >
+                      {inv.label}
+                    </button>
+                  ))}
+                  <select
+                    aria-label="Slash Bass Note"
+                    value={bassFilter.startsWith('note:') ? bassFilter : ''}
+                    onChange={e => onBassFilterChange(e.target.value || 'any')}
+                    className="py-1 px-2 rounded-md border text-xs font-medium cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--pg-bg-recessed)',
+                      borderColor: bassFilter.startsWith('note:') ? 'var(--pg-accent-amber)' : 'var(--pg-border)',
+                      color: 'var(--pg-text-main)'
+                    }}
+                  >
+                    <option value="">/Slash...</option>
+                    {getChromaticScaleForKey(rootNote).map(n => (
+                      <option key={n} value={`note:${n}`}>
+                        /{n} Bass
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {/* 3. Pulls (Mechanics) */}
             <div
-              className="inline-flex items-center p-1 rounded-lg bg-slate-950 border border-slate-800 tabular-nums shrink-0"
+              className="space-y-1.5"
+              role="group"
+              aria-label="Mechanics Filter"
+              data-testid="filter-group-mechanics"
+            >
+              <div
+                className="text-[10.5px] font-semibold uppercase tracking-[0.12em]"
+                style={{ color: 'var(--pg-text-muted)' }}
+              >
+                Pedals &amp; Knee Levers
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'open', label: 'Open (Pedals Up)' },
+                  { id: 'pedals', label: 'Pedals / Levers' },
+                  { id: 'latched', label: 'Match Active Pedals' }
+                ].map(p => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setPedalFilter((pedalFilter === p.id && p.id !== 'all' ? 'all' : p.id) as any)}
+                    className={`px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
+                      pedalFilter === p.id
+                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent font-bold'
+                        : 'luthier-btn'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 4. Fret Zone */}
+            <div
+              className="space-y-1.5 tabular-nums"
               role="group"
               aria-label="Fret Zone Filter"
               data-testid="filter-group-fret-zone"
             >
-              <span className="px-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none">
-                Zone:
-              </span>
-              {[
-                { id: 'all', label: 'All', tip: 'Show voicings across the full first octave (Frets 0–11)' },
-                { id: 'low', label: 'Low (0–4)', tip: 'Filter to low-register voicings (Frets 0–4)' },
-                { id: 'mid', label: 'Mid (5–9)', tip: 'Filter to mid-neck sweet spot voicings (Frets 5–9)' },
-                { id: 'high', label: 'High (10+)', tip: 'Filter to upper-register voicings (Fret 10 and above)' }
-              ].map(z => (
-                <button
-                  key={z.id}
-                  type="button"
-                  onClick={() => setFretZoneFilter((fretZoneFilter === z.id && z.id !== 'all' ? 'all' : z.id) as any)}
-                  title={z.tip}
-                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    fretZoneFilter === z.id ? 'bg-sky-600 text-white font-bold' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {z.label}
-                </button>
-              ))}
+              <div
+                className="text-[10.5px] font-semibold uppercase tracking-[0.12em]"
+                style={{ color: 'var(--pg-text-muted)' }}
+              >
+                Neck Zone
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: 'all', label: 'All Frets' },
+                  { id: 'low', label: 'Low (0–4)' },
+                  { id: 'mid', label: 'Mid (5–9)' },
+                  { id: 'high', label: 'High (10+)' }
+                ].map(z => (
+                  <button
+                    key={z.id}
+                    type="button"
+                    onClick={() => setFretZoneFilter((fretZoneFilter === z.id && z.id !== 'all' ? 'all' : z.id) as any)}
+                    className={`px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
+                      fretZoneFilter === z.id
+                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent font-bold'
+                        : 'luthier-btn'
+                    }`}
+                  >
+                    {z.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* 5. Bar Slants (Relocated from Stage 1) */}
+            {/* 5. Bar Slants */}
             {onToggleSlants && (
               <div
-                className="inline-flex items-center p-1 rounded-lg bg-slate-950 border border-slate-800 shrink-0"
+                className="space-y-1.5"
                 role="group"
                 aria-label="Bar Slants Filter"
                 data-testid="filter-group-bar-slants"
               >
-                <span className="px-1.5 text-[10px] font-bold uppercase tracking-wider text-purple-400 select-none">
-                  ╱╲ Slants:
-                </span>
-                {[
-                  { id: 'off', label: 'Off', slant: false, span: maxSlantSpan },
-                  { id: '1', label: '±1f', slant: true, span: 1 },
-                  { id: '2', label: '±2f', slant: true, span: 2 }
-                ].map(sl => {
-                  const isAct =
-                    sl.id === 'off'
-                      ? !includeSlants
-                      : includeSlants && maxSlantSpan === sl.span;
-                  return (
-                    <button
-                      key={sl.id}
-                      type="button"
-                      data-testid={`slant-filter-pill-${sl.id}`}
-                      onClick={() => {
-                        onToggleSlants(sl.slant);
-                        if (sl.slant && onMaxSlantSpanChange) {
-                          onMaxSlantSpanChange(sl.span);
-                        }
-                      }}
-                      className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                        isAct
-                          ? 'bg-purple-600 text-white font-bold'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {sl.label}
-                    </button>
-                  );
-                })}
+                <div
+                  className="text-[10.5px] font-semibold uppercase tracking-[0.12em]"
+                  style={{ color: 'var(--pg-text-muted)' }}
+                >
+                  Bar Slants
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { id: 'off', label: 'Straight Bar Only', slant: false, span: maxSlantSpan },
+                    { id: '1', label: 'Include ±1 Fret', slant: true, span: 1 },
+                    { id: '2', label: 'Include ±2 Frets', slant: true, span: 2 }
+                  ].map(sl => {
+                    const isAct =
+                      sl.id === 'off'
+                        ? !includeSlants
+                        : includeSlants && maxSlantSpan === sl.span;
+                    return (
+                      <button
+                        key={sl.id}
+                        type="button"
+                        data-testid={`slant-filter-pill-${sl.id}`}
+                        onClick={() => {
+                          onToggleSlants(sl.slant);
+                          if (sl.slant && onMaxSlantSpanChange) {
+                            onMaxSlantSpanChange(sl.span);
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
+                          isAct
+                            ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent font-bold'
+                            : 'luthier-btn'
+                        }`}
+                      >
+                        {sl.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
-        </div>
+        </InspectorDrawer>
 
         {positions.length === 0 ? (
           <div className="p-6 text-center rounded-lg bg-slate-950/60 border border-slate-800 space-y-2">
@@ -891,10 +973,10 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                       />
 
                       <div
-                        className="px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800 text-[10px] font-mono text-amber-200/90 leading-snug"
+                        className="px-1.5 py-1 rounded luthier-well text-[10px] font-mono text-amber-300 leading-snug"
                         title={st.borrowPivotHint}
                       >
-                        💡 {st.borrowPivotHint}
+                        {st.borrowPivotHint}
                       </div>
                     </div>
                   );
@@ -933,9 +1015,9 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                 type="button"
                 data-testid="toggle-sister-pairs-guide-btn"
                 onClick={() => setShowSisterGuide(prev => !prev)}
-                className="min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded-md bg-slate-950 hover:bg-slate-900 border border-amber-500/40 text-xs font-mono font-bold text-amber-300 cursor-pointer touch-manipulation"
+                className="luthier-btn min-h-[42px] sm:min-h-0 px-2.5 py-1 text-xs font-semibold text-amber-300 touch-manipulation"
               >
-                📘 Sister Pairs &amp; Pivot Guide {showSisterGuide ? '▴' : '▾'}
+                Sister Pairs &amp; Pivot Guide {showSisterGuide ? '▴' : '▾'}
               </button>
             )}
 
@@ -1086,10 +1168,10 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
     const isRunsDrawerOpen = scaleView === 'runs' ? true : showScaleReferenceDrawer;
 
     return (
-      <div className="console-unit p-3.5 space-y-3.5" data-testid="full-neck-map-workbench">
+      <div className="luthier-surface p-3.5 space-y-3.5" data-testid="full-neck-map-workbench">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-console font-bold text-white">
-            {scaleView === 'runs' ? '🏃' : '🗺'} {scale.rootName} {getScaleDisplayName(scale.type)} ·{' '}
+          <h2 className="font-display text-base font-semibold" style={{ color: 'var(--pg-text-main)' }}>
+            {scale.rootName} {getScaleDisplayName(scale.type)} ·{' '}
             {scaleView === 'runs' ? 'Connected Scale Runs & Diagonal Pathways' : 'Native Diatonic Chord Family'}
           </h2>
           <button
@@ -1336,20 +1418,21 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   };
 
   return (
-    <div className="console-unit p-4 space-y-3" data-testid="scale-pockets-workbench">
+    <div className="luthier-surface p-4 space-y-3" data-testid="scale-pockets-workbench">
       {/* Header + Collapsible Pocket Filter Bar */}
-      <div className="flex flex-col gap-2.5 pb-2.5 border-b border-slate-800">
+      <div className="flex flex-col gap-2.5 pb-2.5 border-b" style={{ borderColor: 'var(--pg-border)' }}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             <h2
-              className="text-base font-console font-bold text-white"
+              className="font-display text-lg font-semibold"
+              style={{ color: 'var(--pg-text-main)' }}
               data-testid="scale-pockets-header-title"
               title={`5-Fret stationary scale pockets for ${scale.rootName} ${getScaleDisplayName(scale.type)}`}
             >
               {scale.rootName} {getScaleDisplayName(scale.type)} · {filteredPockets.length} Pockets
             </h2>
             {filteredPockets.length !== allPockets.length && (
-              <span className="text-xs font-mono text-slate-400 tabular-nums">
+              <span className="text-xs font-mono tabular-nums" style={{ color: 'var(--pg-text-muted)' }}>
                 (of {allPockets.length})
               </span>
             )}
@@ -1369,9 +1452,9 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                     soundEngine.playNote(new Note(`${item.rootName}4`), { duration: 0.65 });
                   }}
                   title={`Scale Degree ${item.degreeNumber} (${item.romanLabel}) · ${item.chordSymbol} — Click to audition, Right-click for Scale Degree Actions`}
-                  className="scale-degree-card diatonic-degree-pill px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-[10px] font-mono font-bold text-sky-300 cursor-pointer transition-colors"
+                  className="scale-degree-card diatonic-degree-pill px-2 py-0.5 rounded-md border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:border-[var(--pg-border-bright)] text-[10.5px] font-mono font-semibold text-sky-300 cursor-pointer transition-colors"
                 >
-                  {item.romanLabel}:{item.chordSymbol}
+                  {item.romanLabel} · {item.chordSymbol}
                 </button>
               ))}
             </div>
@@ -1382,13 +1465,14 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
               type="button"
               data-testid="toggle-pocket-filters-drawer-btn"
               onClick={() => setShowPocketFiltersDrawer(prev => !prev)}
-              className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded-md border text-[11px] font-bold cursor-pointer transition-colors touch-manipulation ${
+              className={`luthier-btn min-h-[42px] sm:min-h-0 px-2.5 py-1 text-[11px] font-semibold touch-manipulation ${
                 showPocketFiltersDrawer || hasActivePocketFilter
-                  ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
-                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
+                  ? 'border-[var(--pg-accent-amber)] text-amber-300'
+                  : ''
               }`}
             >
-              🎛 Filter Pockets ({filteredPockets.length}) {showPocketFiltersDrawer ? '▴' : '▾'}
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Filter Pockets ({filteredPockets.length}) {showPocketFiltersDrawer ? '▴' : '▾'}</span>
             </button>
 
             {!showPocketFiltersDrawer && pocketMechFilter !== 'all' && (
@@ -1831,11 +1915,11 @@ const GripCard: React.FC<{
         grip
       })}
       className={`${
-        grip.isSlant ? 'w-full sm:w-[222px]' : 'w-full sm:w-[198px]'
-      } shrink-0 p-2 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-1.5 overflow-hidden ${
+        grip.isSlant ? 'w-full sm:w-[222px]' : 'w-full sm:w-[202px]'
+      } shrink-0 p-2.5 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-2 ${
         isSelected
-          ? 'bg-sky-950/35 border-sky-400 ring-1 ring-sky-400/50'
-          : 'bg-slate-950 border-slate-800 hover:border-sky-500/70'
+          ? 'luthier-surface border-[var(--pg-accent-amber)] ring-1 ring-[var(--pg-accent-amber)]'
+          : 'luthier-surface hover:border-[var(--pg-border-bright)]'
       }`}
     >
       <div className="space-y-1.5">
@@ -2059,7 +2143,10 @@ const GripCard: React.FC<{
             Fret {grip.fret}
           </span>
         </div>
-        <div className="voicing-card-actions flex items-center gap-1 w-full">
+        <div
+          className="voicing-card-actions flex items-center justify-between gap-1.5 w-full"
+          onClick={e => e.stopPropagation()}
+        >
           <button
             type="button"
             onClick={e => {
@@ -2067,46 +2154,28 @@ const GripCard: React.FC<{
               soundEngine.init();
               onSelectGrip(grip);
             }}
-            className="flex-1 min-h-[34px] sm:min-h-0 px-1.5 py-0.5 rounded bg-sky-600/90 hover:bg-sky-500 font-bold text-white text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
-            title="Strum & latch this grip on the neck"
+            className="luthier-btn-brass flex-1 min-h-[34px] sm:min-h-0 px-2 py-1 text-[11px] font-bold whitespace-nowrap touch-manipulation"
+            title="Play and latch this voicing on the neck"
           >
-            ▶ Strum
+            <Play className="w-3 h-3 fill-current" />
+            <span>Play</span>
           </button>
-          <button
-            type="button"
-            onClick={e => {
-              e.stopPropagation();
-              onSendGripToProgression?.(grip, chordTitle);
-            }}
-            disabled={!onSendGripToProgression}
-            className="flex-1 min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-cyan-500/40 font-bold text-cyan-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
-            title="Append this chord to Progression Lab"
-          >
-            +Prog
-          </button>
-          <button
-            type="button"
-            onClick={e => {
-              e.stopPropagation();
-              onStampGripToTab(grip, chordTitle);
-            }}
-            className="flex-1 min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 font-bold text-amber-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
-            title="Stamp this chord voicing into the active beat column of the Tab Writer"
-          >
-            +Tab
-          </button>
-          <button
-            type="button"
-            onClick={e => {
-              e.stopPropagation();
-              onStampGripToChart?.(grip, chordTitle);
-            }}
-            disabled={!onStampGripToChart}
-            className="flex-1 min-h-[34px] sm:min-h-0 px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 border border-indigo-500/40 font-bold text-indigo-300 text-[9.5px] text-center whitespace-nowrap cursor-pointer touch-manipulation"
-            title="Stamp this chord voicing into the active measure of Chart Writer"
-          >
-            +Chart
-          </button>
+          <SendActionMenu
+            compact
+            activeMode="chord"
+            label="Send"
+            onSendToVoiceLeading={
+              onSendGripToProgression
+                ? () => onSendGripToProgression(grip, chordTitle)
+                : undefined
+            }
+            onSendToTab={() => onStampGripToTab(grip, chordTitle)}
+            onSendToCharts={
+              onStampGripToChart
+                ? () => onStampGripToChart(grip, chordTitle)
+                : undefined
+            }
+          />
         </div>
       </div>
     </div>

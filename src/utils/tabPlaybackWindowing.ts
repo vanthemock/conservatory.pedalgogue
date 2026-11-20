@@ -173,10 +173,16 @@ export function computeAutoScrollTargetLeft(
     return null;
   }
 
-  const visibleLeft = scrollLeft + leftHeaderWidth + 8;
+  const visibleLeft = scrollLeft + leftHeaderWidth;
   const visibleRight = scrollLeft + viewportWidth - 24;
   if (targetX < visibleLeft || targetX + colWidth > visibleRight) {
-    return Math.max(0, Math.round(targetX - viewportWidth * 0.35));
+    return Math.max(
+      0,
+      Math.min(
+        Math.round(targetX - leftHeaderWidth),
+        Math.round(targetX - viewportWidth * 0.35)
+      )
+    );
   }
   return null;
 }

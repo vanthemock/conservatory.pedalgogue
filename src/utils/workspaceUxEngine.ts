@@ -55,122 +55,122 @@ export const WORKFLOW_PILLARS: WorkflowPillarMeta[] = [
 export const MODE_UX_METADATA: Record<WorkstationMode, ModeUxMetadata> = {
   chord: {
     id: 'chord',
-    label: 'Chords',
-    shortLabel: 'Chords',
+    label: 'Chord Atlas',
+    shortLabel: 'Chord Atlas',
     pillar: 'explore',
     shortcut: 'Alt+1',
-    tagline: 'Find open, pedal/lever, and slanted bar voicings across the neck',
-    quickStartTip: 'Pick a Root & Quality below, then click any Voicing Card to latch its pedals and hear it on the fretboard.',
+    tagline: 'Open, pedal, knee-lever, and bar-slant chord voicings across every fret',
+    quickStartTip: 'Pick a root and chord quality, then select any voicing card to hear it and watch the pedals engage.',
     recommendedConsoleMode: 'three_bay',
     defaultFretboardCollapsed: false,
     horizontalLinks: [
-      { targetMode: 'gripanalyzer', actionLabel: 'Inspect in Grip Lab', description: 'Analyze intervals & rootless extensions' },
-      { targetMode: 'progression', actionLabel: 'To Progression Lab', description: 'Build a voice-led chord sequence' },
-      { targetMode: 'nnschart', actionLabel: 'To Chart Writer', description: 'Stamp active grip into a Nashville chart' },
-      { targetMode: 'tabwriter', actionLabel: 'To Tab Writer', description: 'Append active grip to tablature score' }
+      { targetMode: 'gripanalyzer', actionLabel: 'Open in Chord Identifier', description: 'Analyze intervals & alternate roots' },
+      { targetMode: 'progression', actionLabel: 'To Voice-Leading Studio', description: 'Build a voice-led chord sequence' },
+      { targetMode: 'nnschart', actionLabel: 'To Nashville Charts', description: 'Stamp active grip into a Nashville chart' },
+      { targetMode: 'tabwriter', actionLabel: 'To Tab & Staff Studio', description: 'Append active grip to tablature score' }
     ]
   },
   scale: {
     id: 'scale',
-    label: 'Scales',
-    shortLabel: 'Scales',
+    label: 'Scale Maps',
+    shortLabel: 'Scale Maps',
     pillar: 'explore',
     shortcut: 'Alt+2',
-    tagline: 'Stationary 5-fret pockets & horizontal harmonized string pairs',
-    quickStartTip: 'Choose a Scale/Mode and toggle between 5-Fret Stationary Pockets and Harmonized 2-String Pathways.',
+    tagline: 'Stationary 5-fret pockets, twin-string harmonies, and full-neck scale maps',
+    quickStartTip: 'Choose a scale or mode and switch between 5-fret stationary pockets and harmonized string pairs.',
     recommendedConsoleMode: 'three_bay',
     defaultFretboardCollapsed: false,
     horizontalLinks: [
-      { targetMode: 'chord', actionLabel: 'Matching Chords', description: 'View chord voicings in the same root key' },
-      { targetMode: 'tabwriter', actionLabel: 'To Tab Writer', description: 'Transcribe scale runs into tablature' }
+      { targetMode: 'chord', actionLabel: 'Open in Chord Atlas', description: 'View chord voicings in the same root key' },
+      { targetMode: 'tabwriter', actionLabel: 'To Tab & Staff Studio', description: 'Transcribe scale runs into tablature' }
     ]
   },
   gripanalyzer: {
     id: 'gripanalyzer',
-    label: 'Grip Lab',
-    shortLabel: 'Grip Lab',
+    label: 'Chord Identifier',
+    shortLabel: 'Chord Identifier',
     pillar: 'explore',
     shortcut: 'Alt+3',
-    tagline: 'Click notes on the neck to identify exact chords & rootless voicings',
-    quickStartTip: 'Click 2 or more string cells on the fretboard (or use Quick Grabs) while toggling pedals to identify every matching chord.',
+    tagline: 'Tap any combination of strings and pedals to identify the chord & alternate roots',
+    quickStartTip: 'Tap two or more string cells on the neck while toggling pedals to identify every matching chord.',
     recommendedConsoleMode: 'compact',
     defaultFretboardCollapsed: false,
     horizontalLinks: [
-      { targetMode: 'tabwriter', actionLabel: 'Stamp to Tab Writer', description: 'Send custom grip to tablature' },
-      { targetMode: 'nnschart', actionLabel: 'Stamp to Chart Writer', description: 'Stamp custom grip onto a lead sheet' }
+      { targetMode: 'tabwriter', actionLabel: 'Send to Tab & Staff Studio', description: 'Send custom grip to tablature' },
+      { targetMode: 'nnschart', actionLabel: 'Send to Nashville Charts', description: 'Stamp custom grip onto a lead sheet' }
     ]
   },
   progression: {
     id: 'progression',
-    label: 'Progression Lab',
-    shortLabel: 'Progressions',
+    label: 'Voice-Leading Studio',
+    shortLabel: 'Voice-Leading Studio',
     pillar: 'arrange',
     shortcut: 'Alt+4',
-    tagline: 'Solve minimal-bar-travel voice leading & stationary pedal pivots',
-    quickStartTip: 'Click any Chord Slot to audition its voice-led grip, or export the entire progression to Chart Writer or Tab Writer.',
+    tagline: 'Connect chord progressions with minimal bar movement & common-tone pivots',
+    quickStartTip: 'Click any chord step to listen to its voice-led grip, or export the progression to Nashville Charts or Tab & Staff Studio.',
     recommendedConsoleMode: 'compact',
     defaultFretboardCollapsed: false,
     horizontalLinks: [
-      { targetMode: 'nnschart', actionLabel: 'Export to Chart Writer', description: 'Convert progression into a Nashville Number chart' },
-      { targetMode: 'tabwriter', actionLabel: 'Export to Tab Writer', description: 'Send voice-led grips to multi-string tablature' }
+      { targetMode: 'nnschart', actionLabel: 'Send to Nashville Charts', description: 'Convert progression into a Nashville Number chart' },
+      { targetMode: 'tabwriter', actionLabel: 'Send to Tab & Staff Studio', description: 'Send voice-led grips to multi-string tablature' }
     ]
   },
   nnschart: {
     id: 'nnschart',
-    label: 'Chart Writer',
-    shortLabel: 'Charts',
+    label: 'Nashville Charts',
+    shortLabel: 'Nashville Charts',
     pillar: 'arrange',
     shortcut: 'Alt+5',
-    tagline: 'Nashville Number System lead sheets with staff melody & grip stamps',
-    quickStartTip: 'Click any measure to see & edit its voicing on the fretboard, play the chart in real time on the neck, or use the Studio Keypad.',
+    tagline: 'Write, transpose, audition, and print Nashville Number System studio charts',
+    quickStartTip: 'Click any bar to type Nashville numbers, audition its voicing on the neck, or open the Studio Keypad.',
     recommendedConsoleMode: 'compact',
     defaultFretboardCollapsed: true,
     horizontalLinks: [
-      { targetMode: 'progression', actionLabel: 'Send to Progression Lab', description: 'Optimize voice leading for this chart' },
-      { targetMode: 'tabwriter', actionLabel: 'Convert to Tab Writer', description: 'Generate playable pedal steel tab from chart' }
+      { targetMode: 'progression', actionLabel: 'Send to Voice-Leading Studio', description: 'Optimize voice leading for this chart' },
+      { targetMode: 'tabwriter', actionLabel: 'Send to Tab & Staff Studio', description: 'Generate playable pedal steel tab from chart' }
     ]
   },
   tabwriter: {
     id: 'tabwriter',
-    label: 'Tab Writer',
-    shortLabel: 'Tab Score',
+    label: 'Tab & Staff Studio',
+    shortLabel: 'Tab & Staff Studio',
     pillar: 'arrange',
     shortcut: 'Alt+6',
-    tagline: 'Bi-directional Grand Staff & 10/12-string pedal steel tablature composer',
-    quickStartTip: 'Click notes on the Fretboard or Grand Staff to enter beats, use Play Tab in the sticky bar, or Print / Export PDF & MIDI.',
+    tagline: 'Compose synced Grand Staff notation & 10/12-string pedal steel tablature',
+    quickStartTip: 'Select a note duration and tap strings on the neck, click a staff line, or type fret numbers into the tab.',
     recommendedConsoleMode: 'compact',
     defaultFretboardCollapsed: false,
     horizontalLinks: [
-      { targetMode: 'nnschart', actionLabel: 'Stamp Lick to Chart', description: 'Embed active tab phrase into a Nashville chart measure' },
-      { targetMode: 'chord', actionLabel: 'Find Chord Grips', description: 'Browse chord voicings to stamp into score' }
+      { targetMode: 'nnschart', actionLabel: 'Send to Nashville Charts', description: 'Embed active phrase into a Nashville chart bar' },
+      { targetMode: 'chord', actionLabel: 'Open Chord Atlas', description: 'Browse chord voicings to stamp into score' }
     ]
   },
   righthand: {
     id: 'righthand',
-    label: 'Picking Drills',
-    shortLabel: 'Picking',
+    label: 'Picking Studio',
+    shortLabel: 'Picking Studio',
     pillar: 'practice',
     shortcut: 'Alt+7',
-    tagline: '24 4-string & 120 5-string T·I·M·R right-hand roll permutations',
-    quickStartTip: 'Choose a 4- or 5-string grip and practice right-hand picking permutations with synchronized metronome auto-advance.',
+    tagline: 'T-I-M-R right-hand roll permutations with animated string lanes & tempo click',
+    quickStartTip: 'Choose a 4- or 5-string grip and practice right-hand picking patterns with synchronized click playback.',
     recommendedConsoleMode: 'compact',
     defaultFretboardCollapsed: true,
     horizontalLinks: [
-      { targetMode: 'tabwriter', actionLabel: 'Stamp Drill to Tab', description: 'Send picking roll pattern to Tab Writer' }
+      { targetMode: 'tabwriter', actionLabel: 'Send to Tab & Staff Studio', description: 'Send picking roll pattern to Tab & Staff Studio' }
     ]
   },
   quiz: {
     id: 'quiz',
-    label: 'Trainer',
-    shortLabel: 'Trainer',
+    label: 'Ear & Neck Trainer',
+    shortLabel: 'Ear & Neck Trainer',
     pillar: 'practice',
     shortcut: 'Alt+8',
-    tagline: 'Functional Ear Training & Pedal Steel Applied Studies',
-    quickStartTip: 'Select a Functional Ear Training world or Pedal Steel Applied Study tier and interact directly with the Fretboard, Pedal Bay, and Answer Boards.',
+    tagline: 'Guided workouts for intervals, Nashville numbers, copedent pulls, and neck fluency',
+    quickStartTip: 'Select a training track and interact directly with the neck, pedals, and response boards.',
     recommendedConsoleMode: 'compact',
     defaultFretboardCollapsed: false,
     horizontalLinks: [
-      { targetMode: 'chord', actionLabel: 'Open Neck Explorer', description: 'Return to interactive fretboard & chord explorer' }
+      { targetMode: 'chord', actionLabel: 'Open Chord Atlas', description: 'Return to interactive neck & chord browser' }
     ]
   }
 };

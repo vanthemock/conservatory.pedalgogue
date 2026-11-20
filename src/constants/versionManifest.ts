@@ -23,11 +23,23 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '3.5.0',
+  version: '4.0.0',
   updatedAt: '2026-11-19',
-  releaseType: 'minor',
-  releaseTitle: 'Multi-Neck Voice-Leading Ruler, Physically Accurate String Pulls & Studio Core Modernization',
+  releaseType: 'major',
+  releaseTitle: 'Mid-Century Luthier Studio — Bespoke Mode Workspaces & Modular Instrument Kit',
   changelog: [
+    {
+      version: '4.0.0',
+      date: '2026-11-19',
+      type: 'major',
+      title: 'Mid-Century Luthier Studio — Bespoke Mode Workspaces & Modular Instrument Kit',
+      highlights: [
+        'Redesigned the studio around the Mid-Century Luthier aesthetic across Dark Lacquer and Nashville Parchment themes, reserving signal color strictly for musical intervals and live audio transport',
+        'Reorganized all 8 modes into 4 intuitive studio areas (Play, Build, Compose, Practice) with evocative names: Chord Atlas, Scale Maps, Chord Identifier, Voice-Leading Studio, Nashville Charts, Tab & Staff Studio, Ear & Neck Trainer, and Picking Studio',
+        'Introduced the Modular Instrument Kit featuring a switchable 1-row Inline Pedal Rail & expandable Mechanical Pedal Deck, unified <InspectorDrawer> and <SendActionMenu> primitives, and custom mode stage geometries (side-by-side Chord Identifier, focused Lobby Trainer, collapsed neck-by-default score studios)',
+        'Tailored individual workflows across every mode: un-nested DAW timeline in Voice-Leading Studio, single-row Studio Document Bar in Nashville Charts, clean Staff-only vs Tab+Staff engraving in Tab & Staff Studio, and zero UI emoji chrome'
+      ]
+    },
     {
       version: '3.5.0',
       date: '2026-11-19',

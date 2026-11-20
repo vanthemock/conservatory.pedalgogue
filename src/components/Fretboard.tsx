@@ -1594,7 +1594,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
       <div className={`flex flex-wrap items-center justify-between gap-1.5 sm:gap-2.5 ${isCollapsed ? '' : 'pb-1.5 sm:pb-2.5 mb-1.5 sm:mb-2.5 border-b border-slate-800'}`}>
         {/* Left: Neck Title, Blind Quiz Badge, Bar Fret Stepper & Quick Inlay Landmarks */}
         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-          <h2 className="text-xs sm:text-base font-console font-bold text-white tracking-tight whitespace-nowrap">
+          <h2
+            className="font-display text-sm sm:text-base font-semibold tracking-tight whitespace-nowrap"
+            style={{ color: 'var(--pg-text-main)' }}
+          >
             {neckTitle}
           </h2>
 
@@ -1615,7 +1618,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                         : 'Note names, interval roles, and pedal pull functions are masked until answered'
                     }
                   >
-                    <span>{quizConfig?.isAnswered ? '✓ Answer Revealed' : '🎯 Blind Neck'}</span>
+                    <span>{quizConfig?.isAnswered ? 'Answer Revealed' : 'Blind Neck'}</span>
                   </span>
                   {quizConfig?.isAnswered &&
                     (quizConfig.revealContextLabel || quizConfig.revealMusicalObject?.name) && (
@@ -1625,7 +1628,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                         title="Other locations of the question's chord tones, interval notes, or key degrees illuminated across the neck"
                       >
                         <span>
-                          🗺 Neck Context: {quizConfig.revealContextLabel || quizConfig.revealMusicalObject?.name}
+                          Context: {quizConfig.revealContextLabel || quizConfig.revealMusicalObject?.name}
                         </span>
                       </span>
                     )}
@@ -1640,9 +1643,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   data-testid="fretboard-active-grip-spotlight-pill"
                   data-tooltip={`Spotlighted Grip: ${effectiveGripOverride.chord?.name || musicalObject?.name || 'Voicing'} (Fret ${effectiveGripOverride.fret} · ${effectiveGripOverride.mechLabel || 'Open'} · S${(effectiveGripOverride.strings || []).map((r, idx) => (r ? idx + 1 : null)).filter(Boolean).join('·')}) — Click to restore all tones across the full neck`}
                   title={`Spotlighted Grip: ${effectiveGripOverride.chord?.name || musicalObject?.name || 'Voicing'} (Fret ${effectiveGripOverride.fret} · ${effectiveGripOverride.mechLabel || 'Open'}) — Click to show full neck`}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/70 text-amber-300 font-mono text-[11px] font-extrabold transition-colors cursor-pointer"
+                  className="luthier-btn px-2.5 py-0.5 text-[11px] font-semibold text-amber-300"
                 >
-                  <span>✕ Show Full Neck</span>
+                  <span>× Show Full Neck</span>
                 </button>
               )}
 
@@ -1653,14 +1656,12 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   onClick={onClearPocketSpotlight}
                   data-testid="fretboard-pocket-spotlight-pill"
                   title="Click to clear 5-Fret Pocket spotlight and restore full 24-fret brightness"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/70 text-sky-200 font-mono text-[11px] font-extrabold transition-colors cursor-pointer"
+                  className="luthier-btn px-2.5 py-0.5 text-[11px] font-semibold"
                 >
                   <span>
-                    📦 Pocket Frets {Math.min(...highlightedPocketFrets)}–{Math.max(...highlightedPocketFrets)}
+                    Pocket Frets {Math.min(...highlightedPocketFrets)}–{Math.max(...highlightedPocketFrets)}
                   </span>
-                  <span className="px-1.5 py-0.2 rounded bg-slate-950/80 text-amber-300 border border-sky-500/40 text-[10px]">
-                    ✕ Show All Frets
-                  </span>
+                  <span className="text-amber-300 font-bold ml-1">× All</span>
                 </button>
               )}
 
@@ -1671,12 +1672,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   onClick={onClearScaleSpotlightRoles}
                   data-testid="fretboard-scale-skeleton-spotlight-pill"
                   title="Click to clear active scale-degree skeleton filter and illuminate all scale tones"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/70 text-emerald-200 font-mono text-[11px] font-extrabold transition-colors cursor-pointer"
+                  className="luthier-btn px-2.5 py-0.5 text-[11px] font-semibold"
                 >
-                  <span>🎯 Skeleton Filter ({scaleSpotlightRoles.size} tones)</span>
-                  <span className="px-1.5 py-0.2 rounded bg-slate-950/80 text-amber-300 border border-emerald-500/40 text-[10px]">
-                    ✕ Show All Degrees
-                  </span>
+                  <span>Filtered ({scaleSpotlightRoles.size} tones)</span>
+                  <span className="text-amber-300 font-bold ml-1">× All</span>
                 </button>
               )}
 
@@ -1746,50 +1745,50 @@ export const Fretboard: React.FC<FretboardProps> = ({
         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap font-mono">
           {!isCollapsed && (
             <>
-              {/* Unified Strum / Audition Button with Visual Audio Waveform Confirmation */}
+              {/* Unified Play Button with Visual Audio Waveform Confirmation */}
               <button
                 type="button"
                 onClick={handleVisualStrumClick}
                 data-testid="fretboard-strum-grip-btn"
                 data-audio-active={activeAudioGlow ? 'true' : 'false'}
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs font-bold text-white transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   activeAudioGlow
-                    ? 'bg-emerald-500 ring-2 ring-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.5)] scale-102'
-                    : 'bg-sky-600 hover:bg-sky-500 shadow-xs'
+                    ? 'luthier-btn-live ring-2 ring-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.5)] scale-102'
+                    : 'luthier-btn-brass'
                 }`}
-                title={`Strum & audition active grip at Fret ${highlightedFret} (Spacebar)`}
+                title={`Play active voicing at Fret ${highlightedFret} (Spacebar)`}
               >
-                <Volume2 className={`w-3.5 h-3.5 ${activeAudioGlow ? 'animate-bounce' : ''}`} />
-                <span>▶ Strum</span>
+                <Play className="w-3 h-3 fill-current" />
+                <span>Play</span>
                 <span aria-hidden="true" className="inline-flex items-end gap-0.5 h-3 ml-0.5">
                   <span
                     className={`w-0.5 rounded-full transition-all duration-150 ${
-                      activeAudioGlow ? 'h-3 bg-white animate-bounce' : 'h-1.5 bg-sky-200/70'
+                      activeAudioGlow ? 'h-3 bg-white animate-bounce' : 'h-1.5 bg-current opacity-60'
                     }`}
                   />
                   <span
                     className={`w-0.5 rounded-full transition-all duration-150 ${
-                      activeAudioGlow ? 'h-2.5 bg-amber-200 animate-pulse' : 'h-2 bg-sky-200/70'
+                      activeAudioGlow ? 'h-2.5 bg-white animate-pulse' : 'h-2 bg-current opacity-60'
                     }`}
                   />
                   <span
                     className={`w-0.5 rounded-full transition-all duration-150 ${
-                      activeAudioGlow ? 'h-3 bg-white animate-bounce' : 'h-1 bg-sky-200/70'
+                      activeAudioGlow ? 'h-3 bg-white animate-bounce' : 'h-1 bg-current opacity-60'
                     }`}
                   />
                 </span>
               </button>
 
-              {/* Prominent Clear Grip Button in Fretboard Cabinet Toolbar (Strictly Scoped to Grip Lab when strings are selected) */}
+              {/* Prominent Clear Grip Button in Fretboard Cabinet Toolbar (Strictly Scoped to Chord Identifier when strings are selected) */}
               {onClearGrip && isGripAnalyzer && selectedNoteCount > 0 && (
                 <button
                   type="button"
                   onClick={onClearGrip}
                   data-testid="fretboard-clear-grip-btn"
                   title="Clear all selected strings on the fretboard and reset harmonic lens (Esc / Backspace)"
-                  className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md border text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer bg-rose-500/20 hover:bg-rose-500/30 border-rose-400 text-rose-200 shadow-xs"
+                  className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer bg-rose-500/20 hover:bg-rose-500/30 border-rose-400 text-rose-200 shadow-xs"
                 >
-                  <span>✕ Clear Grip ({selectedNoteCount})</span>
+                  <span>× Clear ({selectedNoteCount})</span>
                 </button>
               )}
 
@@ -1800,8 +1799,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     type="button"
                     onClick={onStampToTab}
                     data-testid="fretboard-stamp-to-tab-btn"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-l-md bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-xs font-bold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    title="Stamp the currently highlighted notes on the fretboard into Tab Writer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-l-md border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:border-[var(--pg-border-bright)] text-xs font-semibold text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    title="Stamp the currently highlighted notes on the fretboard into Tab & Staff Studio"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Tab</span>
@@ -1811,11 +1810,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     onClick={() => setIsSendMenuOpen(prev => !prev)}
                     data-testid="fretboard-send-selection-menu-btn"
                     aria-expanded={isSendMenuOpen}
-                    title="Send active fretboard voicing to Grip Lab, Progression Lab, Chart Writer, or Tab Writer"
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-r-md border-y border-r text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    title="Send active fretboard voicing to another studio mode"
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-r-md border-y border-r text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       isSendMenuOpen
-                        ? 'bg-amber-500 text-slate-950 border-amber-400'
-                        : 'bg-slate-900 hover:bg-slate-800 border-amber-500/40 text-amber-200'
+                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-[var(--pg-accent-amber)]'
+                        : 'border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:border-[var(--pg-border-bright)] text-slate-200'
                     }`}
                   >
                     <ChevronDown className="w-3.5 h-3.5" />
@@ -1825,10 +1824,13 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     <div
                       data-testid="fretboard-send-selection-popover"
                       style={sendMenuPopoverStyle}
-                      className="absolute right-0 top-full mt-1.5 w-64 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl p-2 z-50 space-y-1 text-xs font-mono"
+                      className="luthier-popover absolute right-0 top-full mt-1.5 w-64 p-2 z-50 space-y-1 text-xs font-ui"
                     >
-                      <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800">
-                        Dispatch Fret {highlightedFret} Selection To:
+                      <div
+                        className="px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] border-b"
+                        style={{ color: 'var(--pg-text-muted)', borderColor: 'var(--pg-border)' }}
+                      >
+                        Send Fret {highlightedFret} Selection
                       </div>
                       {onTransportToGripLab && activeMode !== 'gripanalyzer' && (
                         <button
@@ -1838,10 +1840,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             onTransportToGripLab();
                             setIsSendMenuOpen(false);
                           }}
-                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-emerald-300 font-bold cursor-pointer text-left"
+                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--pg-bg-elevated)] font-semibold cursor-pointer text-left"
+                          style={{ color: 'var(--pg-text-main)' }}
                         >
-                          <span>→ Send to Grip Lab</span>
-                          <span className="text-[10px] text-slate-400">Analyze</span>
+                          <span>Chord Identifier</span>
+                          <span className="text-[10px]" style={{ color: 'var(--pg-text-muted)' }}>Identify</span>
                         </button>
                       )}
                       {onTransportToProgression && activeMode !== 'progression' && (
@@ -1852,10 +1855,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             onTransportToProgression();
                             setIsSendMenuOpen(false);
                           }}
-                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-cyan-300 font-bold cursor-pointer text-left"
+                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--pg-bg-elevated)] font-semibold cursor-pointer text-left"
+                          style={{ color: 'var(--pg-text-main)' }}
                         >
-                          <span>+ Add to Progression Lab</span>
-                          <span className="px-1.5 py-0.2 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-[10px] tabular-nums">
+                          <span>Voice-Leading Studio</span>
+                          <span className="px-1.5 py-0.2 rounded-full border border-[var(--pg-border)] text-[10px] font-mono tabular-nums" style={{ color: 'var(--pg-text-muted)' }}>
                             {progressionCount}
                           </span>
                         </button>
@@ -1868,10 +1872,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             onTransportToChart();
                             setIsSendMenuOpen(false);
                           }}
-                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-indigo-300 font-bold cursor-pointer text-left"
+                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--pg-bg-elevated)] font-semibold cursor-pointer text-left"
+                          style={{ color: 'var(--pg-text-main)' }}
                         >
-                          <span>+ Stamp to Chart Writer</span>
-                          <span className="text-[10px] text-slate-400">NNS</span>
+                          <span>Nashville Charts</span>
+                          <span className="text-[10px]" style={{ color: 'var(--pg-text-muted)' }}>Chart</span>
                         </button>
                       )}
                       <button
@@ -1880,10 +1885,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           onStampToTab();
                           setIsSendMenuOpen(false);
                         }}
-                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-amber-300 font-bold cursor-pointer text-left"
+                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--pg-bg-elevated)] font-semibold cursor-pointer text-left"
+                        style={{ color: 'var(--pg-text-main)' }}
                       >
-                        <span>+ Stamp to Tab Writer</span>
-                        <span className="px-1.5 py-0.2 rounded-full bg-amber-500/20 border border-amber-500/40 text-[10px] tabular-nums">
+                        <span>Tab &amp; Staff Studio</span>
+                        <span className="px-1.5 py-0.2 rounded-full border border-[var(--pg-border)] text-[10px] font-mono tabular-nums text-amber-300">
                           {tabStepCount}
                         </span>
                       </button>
@@ -1895,10 +1901,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             onTransportToChords();
                             setIsSendMenuOpen(false);
                           }}
-                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-slate-900 text-sky-300 font-bold cursor-pointer text-left"
+                          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-[var(--pg-bg-elevated)] font-semibold cursor-pointer text-left"
+                          style={{ color: 'var(--pg-text-main)' }}
                         >
-                          <span>→ Open in Chords Explorer</span>
-                          <span className="text-[10px] text-slate-400">Voicings</span>
+                          <span>Chord Atlas</span>
+                          <span className="text-[10px]" style={{ color: 'var(--pg-text-muted)' }}>Voicings</span>
                         </button>
                       )}
                     </div>
@@ -1906,56 +1913,64 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 </div>
               )}
 
-              {/* Display Mode: BOTH / NOTES / ROLES */}
+              {/* Display Mode: Note + Role / Notes / Intervals */}
               <div
-                className="inline-flex rounded-md bg-slate-900 p-0.5 border border-slate-700/80 text-[11px]"
-                title="Choose whether fretboard cells display Note Names, Interval Roles, or Both"
+                className="inline-flex rounded-md p-0.5 border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] text-[11px] font-ui"
+                title="Choose whether fretboard cells display Note Names, Interval Roles, or Note + Role"
               >
                 <button
                   type="button"
                   onClick={() => onFbViewChange('both')}
-                  title="Show both Pitch Name and Harmonic Interval Role on each fretboard cell (e.g., E·M3)"
-                  className={`px-1.5 sm:px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    fbView === 'both' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                  title="Show both Pitch Name and Interval Role on each fretboard cell (e.g., E·M3)"
+                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    fbView === 'both'
+                      ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                      : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  BOTH
+                  Note + Role
                 </button>
                 <button
                   type="button"
                   onClick={() => onFbViewChange('note')}
                   title="Show only Pitch Names on fretboard cells (e.g., C, E, G)"
-                  className={`px-1.5 sm:px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    fbView === 'note' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    fbView === 'note'
+                      ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                      : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  NOTES
+                  Notes
                 </button>
                 <button
                   type="button"
                   onClick={() => onFbViewChange('interval')}
-                  title="Show only Harmonic Interval Roles on fretboard cells (e.g., R, M3, P5, m7)"
-                  className={`px-1.5 sm:px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    fbView === 'interval' ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                  title="Show only Interval Roles on fretboard cells (e.g., R, M3, P5, m7)"
+                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    fbView === 'interval'
+                      ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                      : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  ROLES
+                  Intervals
                 </button>
               </div>
 
-              {/* 12 Frets / 24 Frets Range Switch (Desktop or Scroll/Vertical Mode) */}
+              {/* 12 Frets / 24 Frets Range Switch */}
               {(!isMobileMode || mobileFretboardMode !== 'pocket') && (
                 <div
-                  className="inline-flex rounded-md bg-slate-900 p-0.5 border border-slate-700/80 text-[11px]"
-                  title="Toggle between 12-Fret compact view (roomier cells) and full 24-Fret neck"
+                  className="inline-flex rounded-md p-0.5 border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] text-[11px] font-ui"
+                  title="Toggle between 12-Fret compact view (wider cells) and full 24-Fret neck"
                 >
                   <button
                     type="button"
                     data-fret-span="12"
                     onClick={() => onFbMaxFretChange(12)}
-                    title="12-Fret First Octave View (wider cells, ideal for standard positions and touch screens)"
+                    title="12-Fret First Octave View"
                     className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      fbMaxFret === 12 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                      fbMaxFret === 12
+                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                        : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     12 Frets
@@ -1966,7 +1981,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
                     onClick={() => onFbMaxFretChange(24)}
                     title="Full 24-Fret Two-Octave Neck View"
                     className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      fbMaxFret === 24 ? 'bg-sky-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                      fbMaxFret === 24
+                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                        : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     24 Frets
@@ -1974,21 +1991,21 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 </div>
               )}
 
-              {/* Global Slim Neck Toggle Across All 8 Workstation Modes */}
+              {/* Global Compact Neck Row-Height Toggle */}
               <button
                 type="button"
                 onClick={handleToggleSlimNeck}
                 data-testid="fretboard-slim-neck-btn"
                 aria-pressed={effectiveSlimNeck}
-                className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   effectiveSlimNeck
-                    ? 'bg-amber-500/20 border-amber-400/60 text-amber-300'
-                    : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+                    ? 'border-[var(--pg-accent-amber)] bg-amber-500/15 text-amber-300'
+                    : 'border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:border-[var(--pg-border-bright)] text-slate-300'
                 }`}
-                title="Toggle Slim Neck compact string row height across all workstation modes"
+                title="Toggle Compact Neck string row spacing"
               >
                 {effectiveSlimNeck ? <Maximize2 className="w-3 h-3" /> : <Minimize2 className="w-3 h-3" />}
-                <span>↕ Slim Neck</span>
+                <span>Compact</span>
               </button>
             </>
           )}
@@ -1998,15 +2015,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
               type="button"
               data-testid="fretboard-collapse-toggle-btn"
               onClick={onToggleCollapsed}
-              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                isCollapsed
-                  ? 'bg-sky-950/80 hover:bg-sky-900 border-sky-500/50 text-sky-300'
-                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
-              }`}
-              title={isCollapsed ? 'Expand full interactive Pedal Steel Neck Fretboard' : 'Collapse Neck Fretboard to maximize workspace below'}
+              className="luthier-btn px-2 sm:px-2.5 py-0.5 sm:py-1 text-[11px] font-semibold whitespace-nowrap shrink-0"
+              title={isCollapsed ? 'Expand full interactive Pedal Steel Neck' : 'Hide Neck to focus on workspace below'}
             >
-              <span className="sm:hidden">{isCollapsed ? '▼ Neck' : '▲ Hide'}</span>
-              <span className="hidden sm:inline">{isCollapsed ? '▼ Show Neck' : '▲ Collapse Neck'}</span>
+              <span>{isCollapsed ? 'Show Neck' : 'Hide Neck'}</span>
             </button>
           )}
         </div>
@@ -2245,10 +2257,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
                         </button>
                         {(
                           [
-                            { id: 'vertical', label: '↕ Vertical Box', tip: 'Single-Fret Box (±2 frets around anchor)' },
-                            { id: 'horizontal', label: '↔ Horizontal', tip: 'Single-String Linear climb across Frets 0–24' },
-                            { id: 'diagonal', label: '⟋ Diagonal', tip: 'Cross-String Diagonal climb from low to high registers' },
-                            { id: 'hybrid', label: '🔀 Hybrid Permutations', tip: 'Procedural combinations of vertical pedal pockets + horizontal slides' }
+                            { id: 'vertical', label: 'Vertical Box', tip: 'Single-Fret Box (±2 frets around anchor)' },
+                            { id: 'horizontal', label: 'Horizontal', tip: 'Single-String Linear climb across Frets 0–24' },
+                            { id: 'diagonal', label: 'Diagonal', tip: 'Cross-String Diagonal climb from low to high registers' },
+                            { id: 'hybrid', label: 'Hybrid Permutations', tip: 'Procedural combinations of vertical pedal pockets + horizontal slides' }
                           ] as const
                         ).map(tMode => {
                           const isAct = scaleRunTopologyMode === tMode.id;
@@ -2287,7 +2299,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             title="Generate next Hybrid Scale Run Permutation"
                             className="px-2 py-0.5 rounded border border-purple-400/60 bg-purple-950/70 hover:bg-purple-900 text-purple-200 text-[10.5px] font-extrabold cursor-pointer"
                           >
-                            🎲 Next Variation (#{(hybridPermutationSeed % 12) + 1})
+                            Next Variation (#{(hybridPermutationSeed % 12) + 1})
                           </button>
                         )}
                       </div>
@@ -2467,7 +2479,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
                         }`}
                       >
-                        👁 All {activeDiagonalRun.steps.length} Notes
+                        All {activeDiagonalRun.steps.length} Notes
                       </button>
 
                       <div className="inline-flex items-center rounded border border-slate-700 bg-slate-900 overflow-hidden">
@@ -2629,7 +2641,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                 : 'text-slate-300 hover:text-white'
                             }`}
                           >
-                            🎸 Smooth Slides
+                            Smooth Slides
                           </button>
                           <button
                             type="button"
@@ -2722,7 +2734,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
                         }`}
                       >
-                        👁 All Steps
+                        All Steps
                       </button>
 
                       <div className="inline-flex items-center rounded border border-slate-700 bg-slate-900 overflow-hidden">
@@ -2872,7 +2884,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                               : 'text-slate-300 hover:text-white'
                           }`}
                         >
-                          🎩 BH 6th-Dim (8-Step)
+                          BH 6th-Dim (8-Step)
                         </button>
                         <button
                           type="button"
@@ -2887,7 +2899,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                               : 'text-slate-300 hover:text-white'
                           }`}
                         >
-                          🎼 Diatonic 7ths (7-Step)
+                          Diatonic 7ths (7-Step)
                         </button>
                       </div>
 
@@ -3000,7 +3012,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
                         }`}
                       >
-                        👁 All Chords
+                        All Chords
                       </button>
 
                       <div className="inline-flex items-center rounded border border-slate-700 bg-slate-900 overflow-hidden">
@@ -3181,7 +3193,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
               }`}
               title="Pin Fretboard Cabinet to top of mobile screen while scrolling workbench below"
             >
-              📌 {isPinnedMobile ? 'Pinned' : 'Pin'}
+              {isPinnedMobile ? 'Pinned' : 'Pin'}
             </button>
           </div>
         </div>
@@ -3976,8 +3988,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                   : isPluckedNow
                                   ? 'bg-emerald-500 text-slate-950 font-extrabold'
                                   : isPulled
-                                  ? `text-amber-300/90 hover:text-white ${hasActiveVoicingContext ? 'opacity-[0.14] hover:opacity-95' : ''}`
-                                  : `text-slate-500 hover:text-white ${hasActiveVoicingContext ? 'opacity-[0.14] hover:opacity-90' : ''}`
+                                  ? `text-amber-400 hover:text-white ${hasActiveVoicingContext ? 'opacity-[0.18] hover:opacity-95' : ''}`
+                                  : `text-slate-500 hover:text-white ${hasActiveVoicingContext ? 'opacity-[0.18] hover:opacity-90' : ''}`
                               }`}
                             >
                               {role ? labelText : `${nName}${pullArrow}`}
@@ -4077,7 +4089,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
               }`}
             >
-              {isTouchInspectMode ? '🎯 Tap Cell' : '🎯'}
+              {isTouchInspectMode ? 'Tap Cell' : 'Menu'}
             </button>
           </div>
         )}

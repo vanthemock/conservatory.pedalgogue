@@ -1074,7 +1074,8 @@ test('v2.7.1 Live Update Audit: Version Manifest, Grip Lab NNS Function Badges, 
   // 1. Semantic Versioning Engine (bumpPedalgogueVersion)
   assert.match(PG_VERSION_MANIFEST.version, /^\d+\.\d+\.\d+$/);
   assert.equal(PG_VERSION_MANIFEST.version, PG_VERSION_MANIFEST.changelog[0].version);
-  assert.equal(PG_VERSION_MANIFEST.releaseType, 'minor');
+  assert.ok(['major', 'minor', 'patch'].includes(PG_VERSION_MANIFEST.releaseType));
+  assert.equal(PG_VERSION_MANIFEST.releaseType, PG_VERSION_MANIFEST.changelog[0].type);
   const patchBump = bumpPedalgogueVersion('2.7.0', {
     tags: ['bugfix', 'ui-polish'],
     title: 'Hotfix',

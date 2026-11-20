@@ -29,10 +29,11 @@ interface PedalKneeLeverBayProps {
   onToggleSlants?: (val: boolean) => void;
   maxSlantSpan?: number;
   onMaxSlantSpanChange?: (span: number) => void;
+  variant?: 'mechanical' | 'inline-rail' | 'hidden';
 }
 
 const renderPullSummaryTokens = (summary: string | undefined, hideFunctions: boolean, isFull: boolean, isHalf: boolean) => {
-  if (hideFunctions) return <span className="text-slate-300">?</span>;
+  if (hideFunctions) return <span className="text-slate-400">?</span>;
   if (!summary) return <span className="text-slate-500">—</span>;
   const tokens = summary.split(/\s+/).filter(Boolean);
   return tokens.map((tok, i) => {
@@ -43,9 +44,9 @@ const renderPullSummaryTokens = (summary: string | undefined, hideFunctions: boo
       : isHalf
       ? 'text-amber-300 font-bold'
       : isRaise
-      ? 'text-amber-300/95 font-semibold'
+      ? 'text-amber-400 font-semibold'
       : isLower
-      ? 'text-sky-300/95 font-semibold'
+      ? 'text-sky-400 font-semibold'
       : 'text-slate-300';
     return (
       <React.Fragment key={i}>
@@ -628,12 +629,15 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
   includeSlants = false,
   onToggleSlants,
   maxSlantSpan = 2,
-  onMaxSlantSpanChange
+  onMaxSlantSpanChange,
+  variant = 'mechanical'
 }) => {
   const [isCollapsed, setIsCollapsed] = React.useState(false);
+  const [forceFullDeck, setForceFullDeck] = React.useState(false);
   const isLapNeck = currentNeck === 'lap';
 
   React.useEffect(() => {
+    setForceFullDeck(false);
     if (quizInteractivePrompt?.active) {
       setIsCollapsed(false);
     } else if (activeMode === 'righthand' || activeMode === 'quiz') {
@@ -672,156 +676,434 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
     return slantPart;
   }, [isLapNeck, rack.engagedSummaryLabel, psg.actuated, includeSlants, maxSlantSpan]);
 
+  if (variant === 'hidden' && !quizInteractivePrompt?.active) {
+    return null;
+  }
+
+  const showDesktopInlineRail =
+    variant === 'inline-rail' && !forceFullDeck && !quizInteractivePrompt?.active;
+
   return (
     <section
       id="pedalLeverBay"
-      className="console-unit overflow-hidden"
+      className="luthier-surface overflow-hidden"
       aria-label={isLapNeck ? 'Lap Steel Bar, Slants and Behind-Bar Pulls Bay' : 'Pedal and Knee Lever Bay'}
       data-testid="pedal-knee-lever-bay"
+      data-bay-variant={showDesktopInlineRail ? 'inline-rail' : variant}
       data-instrument-family={isLapNeck ? 'lap' : 'pedal'}
     >
-      {/* Top Control & Status Bar (Desktop >= 768px) */}
-      <div className="hidden md:flex px-3.5 py-2 border-b border-slate-800/80 flex-wrap items-center justify-between gap-2 bg-slate-950/60">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-console text-xs font-bold text-amber-400 tracking-wide">
-            {isLapNeck ? 'Bar, Slants & Pulls' : 'Pedals & Levers'}
-          </span>
-          <span aria-hidden="true" className="text-slate-600">·</span>
-          <span
-            className={`font-mono text-xs font-bold px-2 py-0.5 rounded border ${
-              rack.engagedCount > 0
-                ? 'bg-orange-500/20 text-orange-300 border-orange-500/40'
-                : 'bg-slate-900/80 text-sky-300 border-slate-800'
-            }`}
-            data-testid="rack-engaged-summary"
-          >
-            {lapSummaryLabel}
-          </span>
-          {hideFunctions && (
-            <span
-              data-testid="pedal-bay-blind-badge"
-              className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-[10px] font-mono font-bold text-amber-300"
-            >
-              Functions Hidden (Quiz Mode)
-            </span>
-          )}
-        </div>
+      {/* Compact Single-Row Inline Instrument Rail (Desktop >= 768px in inline-rail variant) */}
+      {showDesktopInlineRail ? (
+        <div
+          className="hidden md:flex items-center justify-between gap-2 px-3 py-1.5"
+          data-testid="pedal-inline-rail"
+        >
+          {isLapNeck ? (
+            <div className="flex items-center gap-2 flex-wrap min-w-0">
+              <span
+                className="text-[10.5px] font-semibold uppercase tracking-[0.11em] whitespace-nowrap"
+                style={{ color: 'var(--pg-text-muted)' }}
+              >
+                Bar &amp; Pulls
+              </span>
+              <div className="inline-flex items-center gap-1 rounded-md p-0.5 border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] text-[11px] font-medium">
+                {(
+                  [
+                    { id: 'straight', label: 'Straight', slants: false, span: 1, tip: 'Straight Bar only' },
+                    { id: 'slant1', label: '±1F', slants: true, span: 1, tip: 'Include ±1-fret bar slants' },
+                    { id: 'slant2', label: '±2F', slants: true, span: 2, tip: 'Include ±2-fret bar slants' },
+                    { id: 'slant3', label: '±3F', slants: true, span: 3, tip: 'Include ±3-fret bar slants' }
+                  ] as const
+                ).map(opt => {
+                  const isSelected =
+                    opt.slants === false ? !includeSlants : Boolean(includeSlants && maxSlantSpan === opt.span);
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`lap-slant-btn-${opt.id}`}
+                      title={opt.tip}
+                      onClick={() => {
+                        onToggleSlants?.(opt.slants);
+                        onMaxSlantSpanChange?.(opt.span);
+                      }}
+                      className={`px-2 py-0.5 rounded transition-colors cursor-pointer whitespace-nowrap ${
+                        isSelected
+                          ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {psg.allMechanisms.length > 0 && (
+                <>
+                  <span aria-hidden="true" className="h-4 w-px bg-[var(--pg-border)] shrink-0" />
+                  <div className="flex items-center gap-1 flex-wrap">
+                    {psg.allMechanisms.map(mech => {
+                      const isEngaged = Boolean(psg.actuated[mech]);
+                      const changes = psg.pedals[mech] || {};
+                      const pullTokens = Object.entries(changes)
+                        .filter(([, delta]) => typeof delta === 'number' && delta !== 0)
+                        .map(([sKey, delta]) => `S${Number(sKey) + 1}${Number(delta) > 0 ? `↑+${delta}` : `↓${delta}`}`)
+                        .join(' ');
+                      return (
+                        <button
+                          key={mech}
+                          type="button"
+                          data-testid={`lap-pull-btn-${mech}`}
+                          onClick={() => onPedalToggle(mech)}
+                          title={hideFunctions ? `Toggle ${mech}` : `${mech}: ${pullTokens || 'Open'}`}
+                          className={`px-2 py-0.5 rounded-md border text-[11px] font-mono font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                            isEngaged
+                              ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent'
+                              : 'border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:border-[var(--pg-border-bright)] text-slate-200'
+                          }`}
+                        >
+                          {mech}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+              <span
+                className="text-[10.5px] font-semibold uppercase tracking-[0.11em] mr-0.5 whitespace-nowrap"
+                style={{ color: 'var(--pg-text-muted)' }}
+                data-testid="rack-engaged-summary"
+              >
+                {rack.engagedCount > 0 ? rack.engagedSummaryLabel : 'Pedals'}
+              </span>
 
-        {/* Right Controls: Copedent / Tuning Artist Preset Selector, Release All, Studio Button, Collapse */}
-        <div className="flex items-center gap-2 flex-wrap font-mono text-xs">
-          <select
-            value={activePresetKey}
-            data-testid="pedal-bay-preset-select"
-            onChange={e => onSelectPresetKey(e.target.value)}
-            className="min-w-[175px] max-w-[300px] py-1 px-2 rounded-md bg-slate-950 border border-slate-700 text-xs text-sky-300 font-semibold cursor-pointer"
-            aria-label={isLapNeck ? 'Lap Steel Tuning Preset' : 'Copedent Artist Preset'}
-          >
-            {activePresetKey === 'custom' && (
-              <option value="custom">
-                Custom {isLapNeck ? 'Tuning' : 'Copedent'} ({psg.notes.length}-String)
-              </option>
+              {/* Floor Pedals Compact Chips */}
+              <div className="inline-flex items-center gap-1 flex-wrap">
+                {rack.pedals.map(item => {
+                  const isFull = item.actuationState === 'full';
+                  const isHalf = item.actuationState === 'half';
+                  return (
+                    <button
+                      key={item.baseId}
+                      type="button"
+                      data-testid={`inline-pedal-btn-${item.baseId}`}
+                      aria-pressed={isFull || isHalf}
+                      onClick={() => onPedalToggle(resolveRackMechanismToggleKey(item, 'cycle'))}
+                      title={
+                        hideFunctions
+                          ? `Pedal ${item.displayLabel}`
+                          : `Pedal ${item.displayLabel}: ${item.pullSummary || 'None'}`
+                      }
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                        isFull || isHalf
+                          ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent'
+                          : 'border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:border-[var(--pg-border-bright)] text-slate-200'
+                      }`}
+                    >
+                      <span>{item.shortCode}{isHalf ? '½' : ''}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {rack.levers.length > 0 && (
+                <>
+                  <span aria-hidden="true" className="h-4 w-px bg-[var(--pg-border)] mx-0.5 shrink-0" />
+                  <div className="inline-flex items-center gap-1 flex-wrap">
+                    {rack.levers.map(item => {
+                      const isFull = item.actuationState === 'full';
+                      const isHalf = item.actuationState === 'half';
+                      return (
+                        <button
+                          key={item.baseId}
+                          type="button"
+                          data-testid={`inline-lever-btn-${item.baseId}`}
+                          aria-pressed={isFull || isHalf}
+                          onClick={() => onPedalToggle(resolveRackMechanismToggleKey(item, 'cycle'))}
+                          title={
+                            hideFunctions
+                              ? `Knee Lever ${item.displayLabel}`
+                              : `Knee Lever ${item.displayLabel}: ${item.pullSummary || 'None'}`
+                          }
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                            isFull || isHalf
+                              ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent'
+                              : 'border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:border-[var(--pg-border-bright)] text-sky-300'
+                          }`}
+                        >
+                          <span>{item.shortCode}{isHalf ? '½' : ''}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+
+              {currentNeck === 'u12' && u12B6Lever && (
+                <button
+                  type="button"
+                  onClick={() => onPedalToggle(u12B6Lever)}
+                  className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isU12B6Locked
+                      ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)]'
+                      : 'luthier-btn text-[10.5px]'
+                  }`}
+                  title="Engage U12 B6 Mode Lever"
+                >
+                  B6 Lock
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Right Compact Inline Controls: Release, Gliss/JI subtle switches, Pedal Deck expand */}
+          <div className="flex items-center gap-1.5 shrink-0 font-ui text-[11px]">
+            <button
+              type="button"
+              onClick={onReleaseAllMechs}
+              disabled={rack.engagedCount === 0}
+              className={`release-all-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                rack.engagedCount > 0
+                  ? 'border-[var(--pg-accent-amber)] text-amber-300 hover:bg-amber-500/15 cursor-pointer'
+                  : 'border-[var(--pg-border)] text-slate-500 cursor-not-allowed opacity-60'
+              }`}
+              title="Release all engaged pedals and knee levers"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Release{rack.engagedCount > 0 ? ` (${rack.engagedCount})` : ''}</span>
+            </button>
+
+            {onToggleGlissando && !hideFunctions && (
+              <button
+                id="pedalBayGlissToggle"
+                type="button"
+                onClick={onToggleGlissando}
+                data-testid="pedal-bay-gliss-toggle"
+                className={`px-2 py-0.5 rounded-md border font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  bendGlissando
+                    ? 'border-[var(--pg-border-bright)] text-emerald-300 bg-emerald-500/10'
+                    : 'border-[var(--pg-border)] text-slate-400 hover:text-white'
+                }`}
+                title="Toggle realistic pitch-bend glissando"
+              >
+                Gliss
+              </button>
             )}
-            {presetsForNeck.map(([k, p]) => (
-              <option key={k} value={k}>
-                {p.label}
-              </option>
-            ))}
-          </select>
 
-          {currentNeck === 'u12' && u12B6Lever && (
+            {onToggleJustIntonation && !hideFunctions && (
+              <button
+                id="pedalBayTemperamentBadge"
+                type="button"
+                onClick={onToggleJustIntonation}
+                data-testid="pedal-bay-ji-toggle"
+                className={`px-2 py-0.5 rounded-md border font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  useJustIntonation
+                    ? 'border-[var(--pg-border-bright)] text-amber-300 bg-amber-500/10'
+                    : 'border-[var(--pg-border)] text-slate-400 hover:text-white'
+                }`}
+                title="Toggle Equal Temperament (ET 440Hz) and Sweetened Just Intonation (JI)"
+              >
+                {useJustIntonation ? 'JI' : 'ET'}
+              </button>
+            )}
+
+            {onOpenCopedentStudio && (
+              <button
+                type="button"
+                data-testid="pedal-bay-edit-btn"
+                onClick={onOpenCopedentStudio}
+                className="luthier-btn px-2 py-0.5 text-[11px] whitespace-nowrap"
+                title={isLapNeck ? 'Open Tuning Studio' : 'Open Copedent Studio'}
+              >
+                <Sliders className="w-3 h-3" />
+                <span>{isLapNeck ? 'Tuning' : 'Setup'}</span>
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => onPedalToggle(u12B6Lever)}
-              className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                isU12B6Locked
-                  ? 'bg-amber-500 text-slate-950 border border-amber-300'
-                  : 'bg-slate-900 hover:bg-slate-800 border border-amber-500/50 text-amber-300'
-              }`}
-              title="Engage the U12 B6 Mode Lever"
+              data-testid="pedal-bay-open-deck-btn"
+              onClick={() => setForceFullDeck(true)}
+              className="luthier-btn px-2 py-0.5 text-[11px] whitespace-nowrap"
+              title="Expand full mechanical floor pedals and knee levers diagram"
             >
-              B6 Lock ({u12B6Lever})
+              <ChevronDown className="w-3.5 h-3.5" />
+              <span>{isLapNeck ? 'Geometry' : 'Pedal Deck'}</span>
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onReleaseAllMechs}
-            disabled={rack.engagedCount === 0}
-            className={`release-all-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
-              rack.engagedCount > 0
-                ? 'bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/50 text-amber-200 cursor-pointer'
-                : 'bg-slate-900/60 border-slate-800 text-slate-500 cursor-not-allowed'
-            }`}
-            title={isLapNeck ? 'Release all engaged behind-bar string pulls' : 'Release all engaged pedals and knee levers'}
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>{rack.engagedCount > 0 ? `Release (${rack.engagedCount})` : 'Release'}</span>
-          </button>
-
-          {onToggleGlissando && !hideFunctions && (
-            <button
-              id="pedalBayGlissToggle"
-              data-pg-keep-pro="1"
-              type="button"
-              onClick={onToggleGlissando}
-              data-testid="pedal-bay-gliss-toggle"
-              className={`pg-pro-only hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                bendGlissando
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                  : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
-              }`}
-              title="Toggle realistic pitch-bend glissando when engaging pulls, pedals, and levers"
-            >
-              <span>Gliss {bendGlissando ? 'ON' : 'OFF'}</span>
-            </button>
-          )}
-
-          {onToggleJustIntonation && !hideFunctions && (
-            <button
-              id="pedalBayTemperamentBadge"
-              data-pg-keep-pro="1"
-              type="button"
-              onClick={onToggleJustIntonation}
-              data-testid="pedal-bay-ji-toggle"
-              className={`pg-pro-only hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                useJustIntonation
-                  ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
-                  : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
-              }`}
-              title="Switch between Equal Temperament (440 Hz ET) and Sweetened Just Intonation (JI)"
-            >
-              <span>{useJustIntonation ? 'JI Sweetened' : 'ET 440Hz'}</span>
-            </button>
-          )}
-
-          {onOpenCopedentStudio && (
-            <button
-              type="button"
-              data-testid="pedal-bay-edit-btn"
-              onClick={onOpenCopedentStudio}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-semibold cursor-pointer"
-              title={
-                isLapNeck
-                  ? 'Open Tuning Studio to customize open string tunings (6–10 strings) and behind-bar pulls'
-                  : 'Open Copedent Studio to customize pedals, knee levers, half-stops, and string pulls'
-              }
-            >
-              <Sliders className="w-3 h-3 text-amber-400" />
-              <span className="hidden md:inline">{isLapNeck ? 'Tuning' : 'Copedent'}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setIsCollapsed(prev => !prev)}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-[11px] cursor-pointer"
-            title={isCollapsed ? 'Expand Bay' : 'Collapse Bay'}
-          >
-            {isCollapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
-            <span>{isCollapsed ? 'Show' : 'Hide'}</span>
-          </button>
+          </div>
         </div>
-      </div>
+      ) : (
+        /* Top Control & Status Bar (Mechanical Variant, Desktop >= 768px) */
+        <div
+          className="hidden md:flex px-3.5 py-2 border-b flex-wrap items-center justify-between gap-2"
+          style={{
+            borderColor: 'var(--pg-border)',
+            backgroundColor: 'var(--pg-bg-recessed)'
+          }}
+        >
+          <div className="flex items-center gap-2 flex-wrap">
+            <span
+              className="text-[11px] font-semibold uppercase tracking-[0.12em]"
+              style={{ color: 'var(--pg-text-muted)' }}
+            >
+              {isLapNeck ? 'Bar, Slants & Pulls' : 'Pedals & Knee Levers'}
+            </span>
+            <span aria-hidden="true" style={{ color: 'var(--pg-border-bright)' }}>·</span>
+            <span
+              className={`font-mono text-xs font-semibold px-2 py-0.5 rounded border ${
+                rack.engagedCount > 0
+                  ? 'bg-orange-500/20 text-orange-300 border-orange-500/40'
+                  : 'border-[var(--pg-border)] text-slate-300'
+              }`}
+              data-testid="rack-engaged-summary"
+            >
+              {lapSummaryLabel}
+            </span>
+            {hideFunctions && (
+              <span
+                data-testid="pedal-bay-blind-badge"
+                className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-[10px] font-mono font-bold text-amber-300"
+              >
+                Functions Hidden (Quiz Mode)
+              </span>
+            )}
+          </div>
+
+          {/* Right Controls: Copedent Preset Selector, Release All, Setup Button, Compact/Hide */}
+          <div className="flex items-center gap-1.5 flex-wrap text-xs">
+            <select
+              value={activePresetKey}
+              data-testid="pedal-bay-preset-select"
+              onChange={e => onSelectPresetKey(e.target.value)}
+              className="min-w-[165px] max-w-[270px] py-1 px-2 rounded-md border text-xs font-medium cursor-pointer"
+              style={{
+                backgroundColor: 'var(--pg-bg-card)',
+                borderColor: 'var(--pg-border)',
+                color: 'var(--pg-text-main)'
+              }}
+              aria-label={isLapNeck ? 'Lap Steel Tuning Preset' : 'Copedent Artist Preset'}
+            >
+              {activePresetKey === 'custom' && (
+                <option value="custom">
+                  Custom {isLapNeck ? 'Tuning' : 'Copedent'} ({psg.notes.length}-String)
+                </option>
+              )}
+              {presetsForNeck.map(([k, p]) => (
+                <option key={k} value={k}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+
+            {currentNeck === 'u12' && u12B6Lever && (
+              <button
+                type="button"
+                onClick={() => onPedalToggle(u12B6Lever)}
+                className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isU12B6Locked
+                    ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)]'
+                    : 'luthier-btn text-[11px]'
+                }`}
+                title="Engage the U12 B6 Mode Lever"
+              >
+                B6 Lock ({u12B6Lever})
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onReleaseAllMechs}
+              disabled={rack.engagedCount === 0}
+              className={`release-all-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                rack.engagedCount > 0
+                  ? 'border-[var(--pg-accent-amber)] text-amber-300 hover:bg-amber-500/15 cursor-pointer'
+                  : 'border-[var(--pg-border)] text-slate-500 cursor-not-allowed opacity-60'
+              }`}
+              title={isLapNeck ? 'Release all engaged behind-bar string pulls' : 'Release all engaged pedals and knee levers'}
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>{rack.engagedCount > 0 ? `Release (${rack.engagedCount})` : 'Release'}</span>
+            </button>
+
+            {onToggleGlissando && !hideFunctions && (
+              <button
+                id="pedalBayGlissToggle"
+                type="button"
+                onClick={onToggleGlissando}
+                data-testid="pedal-bay-gliss-toggle"
+                className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  bendGlissando
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                    : 'border-[var(--pg-border)] text-slate-400 hover:text-white'
+                }`}
+                title="Toggle realistic pitch-bend glissando when engaging pulls, pedals, and levers"
+              >
+                <span>Gliss {bendGlissando ? 'ON' : 'OFF'}</span>
+              </button>
+            )}
+
+            {onToggleJustIntonation && !hideFunctions && (
+              <button
+                id="pedalBayTemperamentBadge"
+                type="button"
+                onClick={onToggleJustIntonation}
+                data-testid="pedal-bay-ji-toggle"
+                className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  useJustIntonation
+                    ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                    : 'border-[var(--pg-border)] text-slate-300 hover:text-white'
+                }`}
+                title="Switch between Equal Temperament (440 Hz ET) and Sweetened Just Intonation (JI)"
+              >
+                <span>{useJustIntonation ? 'JI Sweetened' : 'ET 440Hz'}</span>
+              </button>
+            )}
+
+            {onOpenCopedentStudio && (
+              <button
+                type="button"
+                data-testid="pedal-bay-edit-btn"
+                onClick={onOpenCopedentStudio}
+                className="luthier-btn px-2 py-1 text-[11px]"
+                title={
+                  isLapNeck
+                    ? 'Open Tuning Studio to customize open string tunings (6–10 strings) and behind-bar pulls'
+                    : 'Open Copedent Studio to customize pedals, knee levers, half-stops, and string pulls'
+                }
+              >
+                <Sliders className="w-3 h-3" />
+                <span className="hidden md:inline">{isLapNeck ? 'Tuning' : 'Copedent'}</span>
+              </button>
+            )}
+
+            {variant === 'inline-rail' && forceFullDeck ? (
+              <button
+                type="button"
+                data-testid="pedal-bay-collapse-rail-btn"
+                onClick={() => setForceFullDeck(false)}
+                className="luthier-btn px-2 py-1 text-[11px]"
+                title="Return to Compact 1-Row Inline Pedal Rail"
+              >
+                <ChevronUp className="w-3.5 h-3.5" />
+                <span>Compact Rail</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsCollapsed(prev => !prev)}
+                className="luthier-btn px-2 py-1 text-[11px]"
+                title={isCollapsed ? 'Expand Bay' : 'Collapse Bay'}
+              >
+                {isCollapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+                <span>{isCollapsed ? 'Show' : 'Hide'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Active Quiz Interactive Pedal/Lever Submission Banner */}
       {quizInteractivePrompt?.active && (
@@ -851,7 +1133,7 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
                 type="button"
                 data-testid="pedal-bay-quiz-submit-btn"
                 onClick={quizInteractivePrompt.onSubmitMechs}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold shadow cursor-pointer"
+                className="luthier-btn-live inline-flex items-center gap-1.5 px-3 py-1 text-xs shadow cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>Submit Selection</span>
@@ -861,9 +1143,9 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
         </div>
       )}
 
-      {/* Unified Physical Stage (Mobile 1-line strip always visible; Desktop collapsible) */}
+      {/* Unified Physical Stage (Mobile 1-line strip always visible; Desktop collapsible / conditional on inline-rail) */}
       {isLapNeck ? (
-        !isCollapsed && (
+        !isCollapsed && !showDesktopInlineRail && (
           <>
             <div id="pedalAndLeverGrid" style={{ display: 'none' }} aria-hidden="true" />
             <div
@@ -1038,12 +1320,13 @@ export const PedalKneeLeverBay: React.FC<PedalKneeLeverBayProps> = ({
               }`}
               title="Release all engaged pedals and knee levers (Open Neck)"
             >
-              <span>🔄 Open{rack.engagedCount > 0 ? ` (${rack.engagedCount})` : ''}</span>
+              <RotateCcw className="w-3 h-3" />
+              <span>Open{rack.engagedCount > 0 ? ` (${rack.engagedCount})` : ''}</span>
             </button>
           </div>
 
           {/* Full Physical Stage (Desktop >= 768px) */}
-          {!isCollapsed && (
+          {!isCollapsed && !showDesktopInlineRail && (
             <div className="hidden md:block px-3 py-2 sm:px-6 sm:py-2.5 console-well m-2 overflow-x-auto">
               <div className="min-w-[680px] flex flex-col gap-1.5">
               {/* UPPER TIER: KNEE LEVERS (Left Knee Cluster towards Left, Right Knee Cluster towards Right) */}

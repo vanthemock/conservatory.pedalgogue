@@ -37,6 +37,7 @@ interface StandardStaffEngraverProps {
   lightMode?: boolean;
   voiceColorCoding?: boolean;
   showErgonomicWarnings?: boolean;
+  showTabAnnotations?: boolean;
   startBeatNumberOffset?: number;
   interactive?: boolean;
   compact?: boolean;
@@ -354,6 +355,7 @@ interface StaffBeatColumnProps {
   isLightEngraving: boolean;
   voiceColorCoding: boolean;
   showErgonomicWarnings: boolean;
+  showTabAnnotations: boolean;
   startBeatNumberOffset: number;
   rangeSelectMode: boolean;
   accidentalInput: StaffAccidentalInputMode;
@@ -401,6 +403,7 @@ const StaffBeatColumn: React.FC<StaffBeatColumnProps> = React.memo(
     isLightEngraving,
     voiceColorCoding,
     showErgonomicWarnings,
+    showTabAnnotations,
     startBeatNumberOffset,
     rangeSelectMode,
     accidentalInput,
@@ -977,18 +980,24 @@ const StaffBeatColumn: React.FC<StaffBeatColumnProps> = React.memo(
           );
         })}
 
-        {/* Ergonomic Warning / Pruned Voicing Indicator on Staff */}
+        {/* Subtle Ergonomic Warning / Pruned Voicing Marker (Never Collides with Stems or Rests) */}
         {showErgonomicWarnings &&
           !compact &&
           !isGhostColumn &&
           layout.beat.ergonomicStatus &&
           layout.beat.ergonomicStatus !== 'playable' && (
-            <g pointerEvents="none">
-              <text
-                x={centerX}
-                y={sysBottomY + 34}
-                fontSize={7.5}
-                fontWeight="900"
+            <g>
+              <title>
+                {layout.beat.ergonomicStatus === 'unplayable'
+                  ? 'Large bar stretch across strings — inspect playable voicing in MIDI Inspector'
+                  : layout.beat.ergonomicStatus === 'pruned'
+                  ? `Pruned ${layout.beat.droppedVoices?.length || 1} redundant lower voice(s) for 10-string playability`
+                  : 'Bar slant required for this beat'}
+              </title>
+              <circle
+                cx={centerX}
+                cy={sysBottomY + 12}
+                r={3.5}
                 fill={
                   layout.beat.ergonomicStatus === 'unplayable'
                     ? '#ef4444'
@@ -998,20 +1007,12 @@ const StaffBeatColumn: React.FC<StaffBeatColumnProps> = React.memo(
                       : '#f59e0b'
                     : '#0284c7'
                 }
-                textAnchor="middle"
-                fontFamily="monospace"
-              >
-                {layout.beat.ergonomicStatus === 'unplayable'
-                  ? '⚠ STRETCH'
-                  : layout.beat.ergonomicStatus === 'pruned'
-                  ? `✂ -${layout.beat.droppedVoices?.length || 1}V`
-                  : 'SLANT'}
-              </text>
+              />
             </g>
           )}
 
-        {/* Synchronized Tablature Assignment Footer under each beat column */}
-        {!compact && !isGhostColumn && allNotes.length > 0 && (
+        {/* Synchronized Tablature Assignment Footer (Staff-Only mode when not duplicated below) */}
+        {showTabAnnotations && !compact && !isGhostColumn && allNotes.length > 0 && (
           <text
             x={centerX}
             y={sysBottomY + 22}
@@ -1160,6 +1161,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
   lightMode = false,
   voiceColorCoding = false,
   showErgonomicWarnings = true,
+  showTabAnnotations = true,
   startBeatNumberOffset = 0,
   interactive = true,
   compact = false,
@@ -1624,6 +1626,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
         isLightEngraving={isLightEngraving}
         voiceColorCoding={voiceColorCoding}
         showErgonomicWarnings={showErgonomicWarnings}
+        showTabAnnotations={showTabAnnotations}
         startBeatNumberOffset={startBeatNumberOffset}
         rangeSelectMode={rangeSelectMode}
         accidentalInput={accidentalInput}

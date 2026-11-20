@@ -54,6 +54,8 @@ import {
 import { ModularSection, ModuleLayoutToolbar, useModuleLayout } from '../ModularSection';
 import { DEFAULT_CHART } from './NnsChartWriterView';
 import { soundEngine } from '../../services/soundEngine';
+import { InspectorDrawer } from '../ui/InspectorDrawer';
+import { Play, Square, Upload, Printer, Palette, SlidersHorizontal, Maximize2, AlertCircle, Link2, Music } from 'lucide-react';
 
 const DEFAULT_STEP_ERGO: { feasible: boolean; reason?: string } = { feasible: true };
 
@@ -90,6 +92,8 @@ interface TabScoreViewProps {
   isSheetView?: boolean;
   onToggleSheetView?: () => void;
   onAutoCollapseFretboard?: () => void;
+  isFretboardCollapsed?: boolean;
+  onToggleFretboardCollapsed?: () => void;
 }
 
 export const TabScoreView: React.FC<TabScoreViewProps> = ({
@@ -109,7 +113,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   onPlaybackSpeedChange,
   isSheetView = false,
   onToggleSheetView,
-  onAutoCollapseFretboard
+  onAutoCollapseFretboard,
+  isFretboardCollapsed = false,
+  onToggleFretboardCollapsed
 }) => {
   const actionRegistry = useStudioActionRegistry();
   const [history, setHistory] = React.useState<string[]>([]);
@@ -118,6 +124,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   const [beamGroups, setBeamGroups] = React.useState<boolean>(true);
   const [showFigureDrawer, setShowFigureDrawer] = React.useState<boolean>(false);
   const [showMidiSamplesDrawer, setShowMidiSamplesDrawer] = React.useState<boolean>(false);
+  const [showMidiInspectorDrawer, setShowMidiInspectorDrawer] = React.useState<boolean>(false);
   const [showExportMenu, setShowExportMenu] = React.useState<boolean>(false);
   const [scoreLensMode, setScoreLensMode] = React.useState<'split' | 'tab' | 'staff'>(() =>
     typeof window !== 'undefined' && window.innerWidth < 768 ? 'tab' : 'split'
@@ -1904,27 +1911,27 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             type="button"
             data-testid="mobile-staff-options-toggle-btn"
             onClick={() => setMobileShowStaffOptions(prev => !prev)}
-            className={`md:hidden px-1.5 py-0.5 rounded border font-extrabold text-[10px] cursor-pointer whitespace-nowrap ${
+            className={`md:hidden px-1.5 py-0.5 rounded border font-bold text-[10px] cursor-pointer whitespace-nowrap ${
               mobileShowStaffOptions
-                ? 'bg-sky-600/30 text-sky-200 border-sky-400'
-                : 'bg-slate-950 text-slate-300 border-slate-700'
+                ? 'border-[var(--pg-accent-amber)] text-amber-300'
+                : 'luthier-btn'
             }`}
           >
-            ⚙️ View &amp; Voices {mobileShowStaffOptions ? '▴' : '▾'}
+            View &amp; Voices {mobileShowStaffOptions ? '▴' : '▾'}
           </button>
 
-          {/* Contextual Staff Clef & Enharmonic Spelling (Auto-Hidden in Tab-Only Mode) */}
+          {/* Contextual Staff Clef & Enharmonic Spelling */}
           {showStaffControls && (
             <div className={`${mobileShowStaffOptions ? 'inline-flex' : 'hidden md:inline-flex'} items-center gap-1`}>
               <div
-                className="inline-flex rounded bg-slate-950 p-0.5 border border-slate-700 text-[10px]"
-                title="Staff Clef Mode: Grand Staff (G+F), Treble (G), or Bass (F)"
+                className="inline-flex rounded luthier-well p-0.5 text-[10px]"
+                title="Staff Clef Mode: Grand Staff (Treble + Bass), Treble, or Bass"
               >
                 {(
                   [
-                    { id: 'grand', label: 'G+F', tip: 'Grand Staff (Treble + Bass)' },
-                    { id: 'treble', label: 'G', tip: 'Treble Clef Only' },
-                    { id: 'bass', label: 'F', tip: 'Bass Clef Only' }
+                    { id: 'grand', label: 'Grand', tip: 'Grand Staff (Treble + Bass)' },
+                    { id: 'treble', label: 'Treble', tip: 'Treble Clef Only' },
+                    { id: 'bass', label: 'Bass', tip: 'Bass Clef Only' }
                   ] as const
                 ).map(c => (
                   <button
@@ -1932,9 +1939,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                     type="button"
                     onClick={() => setStaffClefMode(c.id)}
                     title={c.tip}
-                    className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${
+                    className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
                       staffClefMode === c.id
-                        ? 'bg-sky-600 text-white shadow'
+                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
                         : 'text-slate-300 hover:text-white'
                     }`}
                   >
@@ -1946,8 +1953,8 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               <button
                 type="button"
                 onClick={() => setPreferFlats(prev => !prev)}
-                className="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700 text-[10px] font-bold text-slate-300 hover:text-white cursor-pointer whitespace-nowrap"
-                title="Toggle enharmonic spelling preference on the staff (Sharps ♯ vs Flats ♭)"
+                className="luthier-btn px-2 py-0.5 text-[10px] whitespace-nowrap"
+                title="Toggle enharmonic spelling preference on the staff (Sharps vs Flats)"
               >
                 Spell: {preferFlats ? '♭' : '♯'}
               </button>
@@ -1957,36 +1964,33 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           <button
             type="button"
             onClick={() => onTabStateChange({ ...tabState, rhythmEnabled: !rhythmEnabled })}
-            title="Toggle Rhythm Transcription Row On or Off (enables or hides note durations, rests, dotted/triplet subdivisions, and rhythm row)"
-            className={`${mobileShowStaffOptions ? 'inline-flex' : 'hidden md:inline-flex'} px-1.5 py-0.5 rounded font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+            title="Toggle Rhythm Row On or Off"
+            className={`${mobileShowStaffOptions ? 'inline-flex' : 'hidden md:inline-flex'} px-2 py-0.5 rounded font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
               rhythmEnabled
-                ? 'bg-sky-600/30 text-sky-200 border-sky-400/60'
-                : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-600'
+                ? 'border-[var(--pg-accent-amber)] text-amber-300 bg-amber-500/10'
+                : 'luthier-btn'
             }`}
           >
-            ♩ Rhythm
+            Rhythm
           </button>
         </div>
 
-        {/* Center: Condensed Multi-Voice Separation & Ergonomic Solver Pills (Pro Studio only) */}
-        {studioTier === 'pro' && (
-          <div
-            id="tabVoicesLayerBar"
-            data-pg-keep-pro="1"
-            className={`pg-pro-only ${mobileShowStaffOptions ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1 min-w-0`}
-          >
-          <span className="text-[10px] font-bold uppercase text-sky-400 mr-0.5">
-            Voices:
+        {/* Center: Multi-Voice Separation & Voicing Playability Switch */}
+        <div
+          id="tabVoicesLayerBar"
+          className={`${mobileShowStaffOptions ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1 min-w-0`}
+        >
+          <span className="text-[10px] font-semibold uppercase text-slate-400 mr-0.5">
+            Voices
           </span>
           <button
             type="button"
             data-testid="voice-filter-all"
             onClick={() => setVoiceFilter('all')}
-            title="Show all voices across Staff and Tablature"
-            className={`px-1.5 py-0.5 rounded font-bold border cursor-pointer transition-colors ${
+            className={`px-1.5 py-0.5 rounded font-semibold border cursor-pointer transition-colors ${
               voiceFilter === 'all'
-                ? 'bg-sky-600 text-white border-sky-400 shadow'
-                : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-sky-500/50'
+                ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent font-bold'
+                : 'luthier-btn'
             }`}
           >
             All
@@ -1997,11 +2001,11 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               type="button"
               data-testid={`voice-filter-${vc.voiceIdx}`}
               onClick={() => setVoiceFilter(vc.voiceIdx as VoiceFilterOption)}
-              title={`Isolate ${vc.label} across both Standard Staff Notation and Pedal Steel Tablature`}
-              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-bold border cursor-pointer transition-colors ${
+              title={`Isolate ${vc.label}`}
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-semibold border cursor-pointer transition-colors ${
                 voiceFilter === vc.voiceIdx
-                  ? 'bg-slate-800 text-white border-white shadow'
-                  : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
+                  ? 'border-white text-white bg-slate-800 shadow'
+                  : 'luthier-btn'
               }`}
             >
               <span
@@ -2016,34 +2020,35 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             type="button"
             data-testid="toggle-voice-colors-btn"
             onClick={() => setVoiceColorCoding(prev => !prev)}
-            title={`Per-Voice Color Highlighting: ${voiceColorCoding ? 'ON' : 'OFF'}`}
-            className={`px-1.5 py-0.5 rounded font-bold border cursor-pointer ${
+            title={`Voice Color Coding: ${voiceColorCoding ? 'ON' : 'OFF'}`}
+            aria-label="Toggle Voice Color Coding"
+            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-semibold border cursor-pointer ${
               voiceColorCoding
-                ? 'bg-indigo-600/30 text-indigo-200 border-indigo-400/60'
-                : 'bg-slate-950 text-slate-400 border-slate-800'
+                ? 'border-[var(--pg-accent-amber)] text-amber-300 bg-amber-500/10'
+                : 'luthier-btn'
             }`}
           >
-            🎨
+            <Palette className="w-3 h-3" />
           </button>
 
-          <div className="inline-flex rounded bg-slate-950 p-0.5 border border-slate-700 text-[10px]">
+          <div className="inline-flex rounded luthier-well p-0.5 text-[10px]">
             <button
               type="button"
               data-testid="voicing-mode-pruned-btn"
               onClick={() => {
                 setUseRawUnpruned(false);
                 setMidiStatusMsg(
-                  'Playable Priority-Pruned mode active (1. Melody → 2. Shell 3rds/7ths → 3. Drop Roots/5ths)'
+                  'Playable Voicing active (prioritizing melody, 3rds & 7ths within physical pedal reach)'
                 );
               }}
-              title="Automated Priority Pruning: Retains 1. Melody (highest pitch) → 2. Harmonic Shell (3rds & 7ths) → drops low-priority 5ths/Roots when a MIDI chord exceeds physical bar/pedal reach"
-              className={`px-2 py-0.5 rounded font-bold cursor-pointer whitespace-nowrap ${
+              title="Playable Priority Pruning: keeps melody and essential chord tones within pedal steel grip reach"
+              className={`px-2 py-0.5 rounded font-semibold cursor-pointer whitespace-nowrap ${
                 !useRawUnpruned
                   ? 'bg-emerald-600 text-white shadow'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              ✓ Fit
+              Playable
               {ergonomicScoreSummary.prunedCount > 0
                 ? ` (${ergonomicScoreSummary.prunedCount})`
                 : ''}
@@ -2054,60 +2059,72 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               onClick={() => {
                 setUseRawUnpruned(true);
                 setMidiStatusMsg(
-                  'Raw Transcription + Flags mode active (displaying unpruned MIDI notes with physical stretch flags)'
+                  'Original MIDI notes active (showing unpruned pitches and stretch markers)'
                 );
               }}
-              title="View Raw Unpruned MIDI Transcription with physical fret-stretch warning flags (⚠ STRETCH)"
-              className={`px-2 py-0.5 rounded font-bold cursor-pointer whitespace-nowrap ${
+              title="View unmodified MIDI notes with physical stretch indicators"
+              className={`px-2 py-0.5 rounded font-semibold cursor-pointer whitespace-nowrap ${
                 useRawUnpruned
                   ? 'bg-rose-600 text-white shadow'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              ⚠ Raw
+              Original MIDI
               {ergonomicScoreSummary.unplayableRawCount > 0
                 ? ` (${ergonomicScoreSummary.unplayableRawCount})`
                 : ''}
             </button>
           </div>
         </div>
-        )}
 
-        {/* Right: Range Selector & Stamp to Chart (Scroll/Page layout in Pro Studio) */}
+        {/* Right: Scroll/Page, MIDI Inspector Drawer, Range Selector & Stamp to Chart */}
         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-          {studioTier === 'pro' && (
-            <div
-              id="tabRawScrollLayoutGroup"
-              data-pg-keep-pro="1"
-              className="pg-pro-only inline-flex rounded bg-slate-950 p-0.5 border border-slate-700 text-[10px]"
-              title="Switch between Horizontal Scroll View and Paginated 4-Bar System Sheet View"
+          <div
+            id="tabRawScrollLayoutGroup"
+            className="inline-flex rounded luthier-well p-0.5 text-[10px]"
+            title="Switch between Horizontal Scroll View and Paginated 4-Bar Systems"
+          >
+            <button
+              type="button"
+              data-testid="tab-view-mode-scroll"
+              onClick={() => setViewLayoutMode('scroll')}
+              className={`px-2 py-0.5 rounded-xs font-semibold cursor-pointer whitespace-nowrap ${
+                viewLayoutMode === 'scroll'
+                  ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
             >
-              <button
-                type="button"
-                data-testid="tab-view-mode-scroll"
-                onClick={() => setViewLayoutMode('scroll')}
-                className={`px-2 py-0.5 rounded-xs font-bold cursor-pointer whitespace-nowrap ${
-                  viewLayoutMode === 'scroll'
-                    ? 'bg-sky-600 text-white shadow'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                ⇄ Scroll
-              </button>
-              <button
-                type="button"
-                data-testid="tab-view-mode-page"
-                onClick={() => setViewLayoutMode('page')}
-                className={`px-2 py-0.5 rounded-xs font-bold cursor-pointer whitespace-nowrap ${
-                  viewLayoutMode === 'page'
-                    ? 'bg-amber-500 text-slate-950 shadow'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                📄 Page ({totalPages}p)
-              </button>
-            </div>
-          )}
+              Scroll
+            </button>
+            <button
+              type="button"
+              data-testid="tab-view-mode-page"
+              onClick={() => setViewLayoutMode('page')}
+              className={`px-2 py-0.5 rounded-xs font-semibold cursor-pointer whitespace-nowrap ${
+                viewLayoutMode === 'page'
+                  ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Page ({totalPages}p)
+            </button>
+          </div>
+
+          <button
+            type="button"
+            data-testid="tab-midi-inspector-btn"
+            onClick={() => setShowMidiInspectorDrawer(true)}
+            className="luthier-btn px-2 py-0.5 text-[10.5px] whitespace-nowrap"
+            title="Inspect MIDI stretch markers and priority-pruned beats"
+          >
+            <AlertCircle className="w-3 h-3 text-amber-300" />
+            <span>
+              Inspector
+              {ergonomicScoreSummary.unplayableRawCount + ergonomicScoreSummary.prunedCount > 0
+                ? ` (${ergonomicScoreSummary.unplayableRawCount + ergonomicScoreSummary.prunedCount})`
+                : ''}
+            </span>
+          </button>
 
           <button
             type="button"
@@ -2125,14 +2142,14 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 setSelectedBeatRange(null);
               }
             }}
-            title="Toggle Section Range Selection Mode (or Shift+Click any two beats on the Staff or Tab)"
-            className={`px-2 py-0.5 rounded font-bold border cursor-pointer transition-colors whitespace-nowrap ${
+            title="Toggle Section Range Selection Mode (or Shift+Click any two beats)"
+            className={`px-2 py-0.5 rounded font-semibold border cursor-pointer transition-colors whitespace-nowrap ${
               isRangeActive
                 ? 'bg-emerald-600 text-white border-emerald-400 shadow'
-                : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-emerald-500/60'
+                : 'luthier-btn'
             }`}
           >
-            ✂ {clampedBeatRange ? `B${startB + 1}–B${endB + 1}` : 'Range'}
+            {clampedBeatRange ? `B${startB + 1}–B${endB + 1}` : 'Range'}
           </button>
 
           {isRangeActive && (
@@ -2604,7 +2621,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
     : stickyDuration;
 
   return (
-    <div className="console-unit p-2.5 space-y-2">
+    <div className="luthier-surface p-2.5 sm:p-3 space-y-2">
       {/* Hidden File Input for Standard MIDI (.mid / .midi) Auto-Parsing */}
       <input
         ref={midiFileInputRef}
@@ -2615,51 +2632,37 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
         data-testid="midi-file-input"
       />
 
-      {/* Non-Disruptive Floating Toast Overlay (Fixed Bottom-Right — Never Shifts Document Flow) */}
-      {(midiStatusMsg ||
-        (activeStep &&
-          activeStep.type === 'note' &&
-          ((activeStep.droppedVoices && activeStep.droppedVoices.length > 0) ||
-            activeStep.ergonomicReason))) && (
+      {/* Transient MIDI Status Toast ONLY (Ergonomic warnings moved cleanly to InspectorDrawer) */}
+      {midiStatusMsg && (
         <div
           data-testid="tab-floating-toast"
-          className="fixed bottom-5 right-5 z-50 max-w-md px-4 py-3 rounded-xl bg-slate-950/95 border border-emerald-500/60 shadow-2xl font-mono text-xs space-y-1"
+          className="luthier-popover fixed bottom-5 right-5 z-50 max-w-md px-4 py-3 text-xs space-y-1"
         >
-          {midiStatusMsg && (
-            <div
-              data-testid="midi-parse-status"
-              className="text-[11px] text-emerald-300 font-bold flex items-start justify-between gap-2"
+          <div
+            data-testid="midi-parse-status"
+            className="text-[11px] text-emerald-300 font-semibold flex items-start justify-between gap-2"
+          >
+            <span className="break-words">{midiStatusMsg}</span>
+            <button
+              type="button"
+              onClick={() => setMidiStatusMsg('')}
+              className="text-slate-400 hover:text-white shrink-0 cursor-pointer"
+              aria-label="Dismiss notification"
             >
-              <span className="break-words">[OK] {midiStatusMsg}</span>
-              <button
-                type="button"
-                onClick={() => setMidiStatusMsg('')}
-                className="text-slate-400 hover:text-white shrink-0 cursor-pointer"
-                aria-label="Dismiss notification"
-              >
-                &times;
-              </button>
-            </div>
-          )}
-          {activeStep &&
-            activeStep.type === 'note' &&
-            ((activeStep.droppedVoices && activeStep.droppedVoices.length > 0) ||
-              activeStep.ergonomicReason) && (
-              <div className="text-[10.5px] text-amber-300 font-bold border-t border-slate-800 pt-1">
-                {useRawUnpruned
-                  ? `Raw Unpruned Stretch Flag: ${activeStep.ergonomicReason || 'Exceeds physical reach'}`
-                  : `Priority Pruning Active: ${
-                      activeStep.droppedVoices?.map(d => d.pitchName).join(', ') || 'Low-priority root/5th dropped'
-                    }`}
-              </div>
-            )}
+              ×
+            </button>
+          </div>
         </div>
       )}
 
       {/* TIER 2 — UNIFIED 2-ROW STUDIO RIBBON */}
       <div
         data-testid="tab-sticky-transport-bar"
-        className="relative sticky top-0 z-30 bg-slate-950/95 backdrop-blur-xs -mx-2.5 -mt-2.5 px-2.5 py-1.5 border-b border-slate-800 flex flex-col gap-1 shadow-md font-mono"
+        className="relative sticky top-0 z-30 -mx-2.5 -mt-2.5 px-2.5 py-1.5 border-b flex flex-col gap-1 font-ui"
+        style={{
+          backgroundColor: 'var(--pg-bg-recessed)',
+          borderColor: 'var(--pg-border)'
+        }}
       >
         {/* ROW 1: Master Score, Transport & Studio Utilities Bar */}
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 min-h-[34px]">
@@ -2667,10 +2670,11 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             <div
               data-testid="tab-header-song-title-display"
-              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 min-w-0 max-w-full"
-              title="Inline Editable Arrangement / MIDI Track Title"
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--pg-border)] min-w-0 max-w-full"
+              style={{ backgroundColor: 'var(--pg-bg-card)' }}
+              title="Inline Editable Arrangement Title"
             >
-              <span className="text-amber-400 text-xs font-extrabold shrink-0">🎵</span>
+              <Music className="w-3.5 h-3.5 text-amber-300 shrink-0" />
               <input
                 type="text"
                 data-testid="tab-song-title-input"
@@ -2678,10 +2682,11 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 onChange={e => onTabStateChange({ ...tabState, title: e.target.value })}
                 placeholder="Untitled Arrangement"
                 title="Arrangement Title"
-                className="bg-transparent text-xs font-bold text-white w-[125px] sm:w-[175px] lg:w-[210px] max-w-full focus:outline-none"
+                className="font-display bg-transparent text-sm font-semibold w-[135px] sm:w-[175px] lg:w-[210px] max-w-full focus:outline-none"
+                style={{ color: 'var(--pg-text-main)' }}
               />
-              <span className="hidden lg:inline text-[10px] text-slate-400 shrink-0">
-                ({tabState.steps.filter(s => s.type !== 'bar').length}b)
+              <span className="hidden lg:inline text-[10.5px] font-mono text-slate-400 shrink-0 tabular-nums">
+                ({tabState.steps.filter(s => s.type !== 'bar').length} beats)
               </span>
             </div>
 
@@ -2789,21 +2794,20 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               type="button"
               data-testid="sticky-play-tab-btn"
               onClick={onTogglePlay}
-              title="Play or Stop the tablature arrangement through the Pedal Steel Audio Synthesizer (Space)"
-              className={`px-2.5 py-0.5 rounded text-xs font-extrabold text-white shadow cursor-pointer whitespace-nowrap ${
-                isPlaying
-                  ? 'bg-rose-600 hover:bg-rose-500'
-                  : 'bg-emerald-600 hover:bg-emerald-500'
+              title="Play or Stop the tablature arrangement (Space)"
+              className={`luthier-btn-live inline-flex items-center gap-1.5 px-3 py-1 text-xs ${
+                isPlaying ? '!bg-rose-600' : ''
               }`}
             >
-              {isPlaying ? '■ Stop' : '▶ Play'}
+              {isPlaying ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+              <span>{isPlaying ? 'Stop' : 'Play'}</span>
             </button>
 
             <div
-              className="inline-flex items-center gap-1 bg-slate-900 px-1.5 py-0.5 rounded border border-slate-700"
+              className="inline-flex items-center gap-1 luthier-well px-1.5 py-0.5 font-mono"
               title="Playback Tempo in Beats Per Minute (40–240 BPM)"
             >
-              <span className="text-[10px] font-bold uppercase text-slate-400">BPM:</span>
+              <span className="text-[10px] font-semibold uppercase text-slate-400">BPM</span>
               <input
                 type="number"
                 min="40"
@@ -2815,13 +2819,13 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                     bpm: Math.max(40, Math.min(240, parseInt(e.target.value, 10) || 100))
                   })
                 }
-                className="w-10 bg-transparent text-xs font-mono font-bold text-amber-300 text-center"
+                className="w-10 bg-transparent text-xs font-mono font-bold text-amber-300 text-center tabular-nums"
               />
             </div>
 
             <div
-              className={`${mobileShowNoteTools ? 'inline-flex' : 'hidden sm:inline-flex'} rounded bg-slate-900 p-0.5 border border-slate-700 text-[10px]`}
-              title="Practice Playback Speed Multiplier (scales BPM without altering score tempo)"
+              className={`${mobileShowNoteTools ? 'inline-flex' : 'hidden sm:inline-flex'} rounded luthier-well p-0.5 text-[10px] font-mono`}
+              title="Practice Playback Speed Multiplier"
             >
               {([0.5, 0.75, 1.0] as const).map(spd => (
                 <button
@@ -2829,9 +2833,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                   type="button"
                   data-testid={`tab-speed-${spd}`}
                   onClick={() => onPlaybackSpeedChange && onPlaybackSpeedChange(spd)}
-                  className={`px-1.5 py-0.5 rounded-xs font-bold cursor-pointer ${
+                  className={`px-1.5 py-0.5 rounded-xs font-semibold cursor-pointer ${
                     playbackSpeed === spd
-                      ? 'bg-amber-500 text-slate-950 shadow'
+                      ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -2841,21 +2845,21 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             </div>
           </div>
 
-          {/* Right: Studio Utilities (Unified MIDI Split Action, Export/Print, Maximize) */}
+          {/* Right: Studio Utilities (Unified MIDI Split Action, Export/Print, Neck Toggle, Stand Mode) */}
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            <div className="inline-flex rounded border border-emerald-500/50 overflow-hidden">
+            <div className="inline-flex rounded-lg border border-[var(--pg-border)] overflow-hidden">
               <button
                 type="button"
                 data-testid="upload-midi-file-btn"
                 onClick={() => midiFileInputRef.current?.click()}
-                title="Load a Standard MIDI File (.mid) and automatically parse it into playable Pedal Steel Tablature & Standard Notation"
-                className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[10.5px] font-bold cursor-pointer whitespace-nowrap"
+                title="Load a Standard MIDI File (.mid) and parse into Pedal Steel Tab & Notation"
+                className="inline-flex items-center gap-1 px-2 py-1 bg-emerald-600/90 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
               >
-                📂 Load .MID
+                <Upload className="w-3 h-3" />
+                <span>Import MIDI</span>
               </button>
               <button
                 id="tabSamplesAndTimingBtn"
-                data-pg-keep-pro="1"
                 type="button"
                 data-testid="tab-midi-samples-drawer-toggle"
                 onClick={() => {
@@ -2866,58 +2870,63 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                   });
                 }}
                 title="Open MIDI Presets, Track Filter, Transpose & Downbeat Alignment Drawer"
-                className={`pg-pro-only px-2 py-0.5 text-[10.5px] font-bold border-l border-emerald-400/40 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`px-2 py-1 text-[11px] font-semibold border-l border-[var(--pg-border)] transition-colors cursor-pointer whitespace-nowrap ${
                   showMidiSamplesDrawer || Boolean(loadedMidiBytes)
-                    ? 'bg-emerald-950 text-emerald-300'
-                    : 'bg-slate-900 text-emerald-300 hover:bg-slate-800'
+                    ? 'bg-emerald-950/60 text-emerald-300'
+                    : 'bg-[var(--pg-bg-card)] text-slate-200 hover:bg-[var(--pg-bg-elevated)]'
                 }`}
               >
-                🎹 Samples &amp; Timing {showMidiSamplesDrawer ? '▴' : '▾'}
+                Samples &amp; Timing {showMidiSamplesDrawer ? '▴' : '▾'}
               </button>
             </div>
 
-            <div className="inline-flex rounded border border-sky-500/50 overflow-hidden">
+            <div className="inline-flex rounded-lg border border-[var(--pg-border)] overflow-hidden">
               <button
                 type="button"
                 onClick={onOpenPrintModal}
                 title="Open Multi-Page Paginated Grand Staff & Tab Print Preview"
-                className="px-2 py-0.5 bg-sky-950/70 hover:bg-sky-900/70 text-sky-200 text-[10.5px] font-bold cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2 py-1 bg-[var(--pg-bg-card)] hover:bg-[var(--pg-bg-elevated)] text-slate-200 text-[11px] font-semibold cursor-pointer whitespace-nowrap"
               >
-                🖨️ Print
+                <Printer className="w-3 h-3" />
+                <span>Print</span>
               </button>
               <button
                 type="button"
                 data-testid="tab-export-menu-toggle"
                 onClick={() => setShowExportMenu(prev => !prev)}
                 title="More Export Options (.MID, ASCII Tab, Share Link)"
-                className="px-1.5 py-0.5 bg-sky-900/80 hover:bg-sky-800 text-sky-200 text-[10px] font-bold border-l border-sky-500/40 cursor-pointer"
+                className="px-1.5 py-1 bg-[var(--pg-bg-card)] hover:bg-[var(--pg-bg-elevated)] text-slate-300 text-[10px] font-bold border-l border-[var(--pg-border)] cursor-pointer"
               >
                 ▾
               </button>
             </div>
+
+            {onToggleFretboardCollapsed && (
+              <button
+                type="button"
+                data-testid="tab-toggle-neck-btn"
+                onClick={onToggleFretboardCollapsed}
+                className="luthier-btn px-2 py-1 text-[11px] whitespace-nowrap"
+                title={isFretboardCollapsed ? 'Show Neck Fretboard above score' : 'Hide Neck Fretboard to maximize score height'}
+              >
+                <span>{isFretboardCollapsed ? 'Show Neck' : 'Hide Neck'}</span>
+              </button>
+            )}
 
             {onToggleSheetView && (
               <button
                 type="button"
                 data-testid="tab-maximize-sheet-btn"
                 onClick={onToggleSheetView}
-                title="Stand Mode (F / Esc): Hide top chrome and Fretboard to fill the viewport with the Score Canvas"
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                title="Stand Mode (F / Esc): Maximize Score Canvas"
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                   isSheetView
-                    ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
-                    : 'bg-slate-900 text-amber-300 border-amber-500/40 hover:bg-slate-800'
+                    ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold border-transparent shadow'
+                    : 'luthier-btn'
                 }`}
               >
-                {isSheetView ? (
-                  <span>✕ Exit Stand Mode (Esc)</span>
-                ) : (
-                  <>
-                    <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                      <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
-                    </svg>
-                    <span>Stand Mode</span>
-                  </>
-                )}
+                <Maximize2 className="w-3 h-3" />
+                <span>{isSheetView ? 'Exit Stand Mode' : 'Stand Mode'}</span>
               </button>
             )}
           </div>
@@ -2925,16 +2934,17 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
 
         {/* Floating Export Dropdown Menu (Unclipped) */}
         {showExportMenu && (
-          <div className="absolute right-3 top-10 w-44 rounded-lg bg-slate-950 border border-slate-700 shadow-2xl p-1.5 z-50 flex flex-col gap-1 text-[11px]">
+          <div className="luthier-popover absolute right-3 top-10 w-48 p-1.5 z-50 flex flex-col gap-1 text-[11px] font-ui">
             <button
               type="button"
               onClick={() => {
                 onOpenPrintModal();
                 setShowExportMenu(false);
               }}
-              className="w-full text-left px-2.5 py-1.5 rounded hover:bg-slate-800 text-sky-300 font-bold cursor-pointer"
+              className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[var(--pg-bg-elevated)] font-semibold cursor-pointer"
+              style={{ color: 'var(--pg-text-main)' }}
             >
-              🖨️ Print / PDF Score
+              Print / PDF Score
             </button>
             <button
               type="button"
@@ -2942,9 +2952,10 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 onExportMidi();
                 setShowExportMenu(false);
               }}
-              className="w-full text-left px-2.5 py-1.5 rounded hover:bg-slate-800 text-indigo-300 font-bold cursor-pointer"
+              className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[var(--pg-bg-elevated)] font-semibold cursor-pointer"
+              style={{ color: 'var(--pg-text-main)' }}
             >
-              💾 Export .MID File
+              Export .MID File
             </button>
             <button
               type="button"
@@ -2952,9 +2963,10 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 handleCopyAscii();
                 setShowExportMenu(false);
               }}
-              className="w-full text-left px-2.5 py-1.5 rounded hover:bg-slate-800 text-emerald-300 font-bold cursor-pointer"
+              className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[var(--pg-bg-elevated)] font-semibold cursor-pointer"
+              style={{ color: 'var(--pg-text-main)' }}
             >
-              📋 Copy ASCII Tab
+              Copy ASCII Tab
             </button>
             <button
               type="button"
@@ -2962,9 +2974,10 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 onShareScore();
                 setShowExportMenu(false);
               }}
-              className="w-full text-left px-2.5 py-1.5 rounded hover:bg-slate-800 text-amber-300 font-bold cursor-pointer"
+              className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[var(--pg-bg-elevated)] text-amber-300 font-semibold cursor-pointer inline-flex items-center gap-1.5"
             >
-              🔗 Copy Shareable Link
+              <Link2 className="w-3 h-3" />
+              <span>Copy Shareable Link</span>
             </button>
           </div>
         )}
@@ -3056,23 +3069,23 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             <button
               type="button"
               onClick={handleCarryTiedBeat}
-              className="px-1.5 py-0.5 rounded bg-emerald-600/90 hover:bg-emerald-500 text-[10px] font-extrabold text-white shadow cursor-pointer whitespace-nowrap"
-              title="Copy current beat into the next beat column as Partial Ties (+Pedal Morph) (Key: T)"
+              className="px-1.5 py-0.5 rounded bg-emerald-600/90 hover:bg-emerald-500 text-[10px] font-bold text-white shadow cursor-pointer whitespace-nowrap"
+              title="Copy current beat into the next beat column as tied sustains (+Pedal Bend) (Key: T)"
             >
-              Carry
+              Tie Forward
             </button>
 
             <button
               type="button"
               data-testid="mobile-tab-note-tools-toggle-btn"
               onClick={() => setMobileShowNoteTools(prev => !prev)}
-              className={`md:hidden px-2 py-0.5 rounded border font-extrabold text-[10px] cursor-pointer whitespace-nowrap ${
+              className={`md:hidden px-2 py-0.5 rounded border font-bold text-[10px] cursor-pointer whitespace-nowrap ${
                 mobileShowNoteTools
-                  ? 'bg-sky-600/30 text-sky-200 border-sky-400'
-                  : 'bg-slate-900 text-sky-300 border-slate-700'
+                  ? 'border-[var(--pg-accent-amber)] text-amber-300'
+                  : 'luthier-btn'
               }`}
             >
-              ⚙️ Note Tools {mobileShowNoteTools ? '▴' : '▾'}
+              Note Tools {mobileShowNoteTools ? '▴' : '▾'}
             </button>
           </div>
 
@@ -3120,7 +3133,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                   : 'border-amber-500/30 bg-amber-950/20 text-amber-300 hover:bg-amber-950/40'
               }`}
             >
-              <span>𝄽 Rest</span>
+              <span>Rest</span>
             </button>
 
             <button
@@ -3199,9 +3212,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                   ? 'bg-emerald-600 text-white border-emerald-400'
                   : 'bg-slate-900 text-emerald-300 border-emerald-500/40 hover:bg-slate-800'
               }`}
-              title="Toggle 16 Engraved Rhythmic Figure Pattern Stamps"
+              title="Toggle Rhythmic Pattern Stamps (16)"
             >
-              𝅘𝅥𝅮 Patterns (16) {showFigureDrawer ? '▴' : '▾'}
+              Patterns (16) {showFigureDrawer ? '▴' : '▾'}
             </button>
 
             <button
@@ -3306,10 +3319,10 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
             <button
               type="button"
               onClick={handleMorphPedals}
-              title="Morph Tied Beat with Active Pedals (Key: M)"
-              className="px-1 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-[10px] font-bold text-amber-300 cursor-pointer whitespace-nowrap"
+              title="Bend tied notes using the currently engaged pedals and knee levers (Key: M)"
+              className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-[10px] font-bold text-amber-300 cursor-pointer whitespace-nowrap"
             >
-              Morph
+              Pedal Bend
             </button>
           </div>
 
@@ -3662,6 +3675,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 interactive={true}
                 voiceColorCoding={voiceColorCoding}
                 showErgonomicWarnings={true}
+                showTabAnnotations={scoreLensMode === 'staff'}
                 onSelectBeat={(localBeatIdx, isShift) => {
                   const globalBeatIdx = activePageStaffData.startBeatIdx + localBeatIdx;
                   if (isShift || rangeSelectMode) {
@@ -3772,6 +3786,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                     interactive={true}
                     voiceColorCoding={voiceColorCoding}
                     showErgonomicWarnings={true}
+                    showTabAnnotations={scoreLensMode === 'staff'}
                     disableInternalScroll={true}
                     columnWidth={NOTE_STEP_COL_WIDTH}
                     fixedHeaderWidth={UNIFIED_LEFT_HEADER_WIDTH}
@@ -3873,9 +3888,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               ((activeStep.droppedVoices && activeStep.droppedVoices.length > 0) ||
                 activeStep.ergonomicReason)
                 ? useRawUnpruned
-                  ? '⚠ Stretch Conflict'
-                  : '✂ Pruned'
-                : '✓ Feasible Grip'}
+                  ? 'Stretch Conflict'
+                  : 'Pruned'
+                : 'Feasible Grip'}
             </span>
 
             {!activeStep ||
@@ -3968,19 +3983,84 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           </div>
 
           <details className="relative shrink-0 hidden sm:block">
-            <summary className="list-none px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-mono font-bold text-slate-300 cursor-pointer select-none">
-              ⌨ Keys ▾
+            <summary className="list-none luthier-btn px-2 py-0.5 text-[10px] font-mono select-none">
+              Shortcuts
             </summary>
-            <div className="absolute right-0 bottom-full mb-1.5 w-64 p-2.5 rounded-lg bg-slate-950 border border-slate-700 shadow-2xl text-[10.5px] font-mono text-slate-300 z-40 space-y-1">
+            <div className="luthier-popover absolute right-0 bottom-full mb-1.5 w-64 p-2.5 text-[10.5px] font-mono z-40 space-y-1">
               <div className="font-bold text-amber-300 uppercase text-[10px]">Tab Matrix Shortcuts</div>
-              <div><strong className="text-white">0–24</strong> Type Fret Number</div>
-              <div><strong className="text-white">P / A / B / C</strong> Toggle Pedal/Lever Pull</div>
-              <div><strong className="text-white">/ ^ T</strong> Cycle Slide, Bend, Tie</div>
-              <div><strong className="text-white">⌫ / Del</strong> Clear Selected Cell</div>
+              <div><strong>0–24</strong> Type Fret Number</div>
+              <div><strong>P / A / B / C</strong> Toggle Pedal/Lever Pull</div>
+              <div><strong>/ ^ T</strong> Cycle Slide, Bend, Tie</div>
+              <div><strong>Del / Backspace</strong> Clear Selected Cell</div>
             </div>
           </details>
         </div>
       </div>
+
+      {/* Non-Blocking MIDI & Ergonomic Inspector Drawer */}
+      <InspectorDrawer
+        isOpen={showMidiInspectorDrawer}
+        onClose={() => setShowMidiInspectorDrawer(false)}
+        title="MIDI & Ergonomic Inspector"
+        subtitle="Beats where chords exceed physical bar/pedal reach or lower voices were automatically pruned"
+        testId="tab-midi-inspector-drawer"
+      >
+        <div className="space-y-3 text-xs font-ui">
+          <div className="grid grid-cols-2 gap-2 font-mono">
+            <div className="p-2.5 luthier-well">
+              <div className="text-[10px] uppercase" style={{ color: 'var(--pg-text-muted)' }}>Pruned Beats</div>
+              <div className="text-lg font-bold text-amber-300">{ergonomicScoreSummary.prunedCount}</div>
+            </div>
+            <div className="p-2.5 luthier-well">
+              <div className="text-[10px] uppercase" style={{ color: 'var(--pg-text-muted)' }}>Raw Stretches</div>
+              <div className="text-lg font-bold text-rose-400">{ergonomicScoreSummary.unplayableRawCount}</div>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            {tabState.steps
+              .map((st, idx) => ({ st, idx }))
+              .filter(
+                ({ st }) =>
+                  st.type === 'note' &&
+                  ((st.droppedVoices && st.droppedVoices.length > 0) ||
+                    Boolean(st.ergonomicReason) ||
+                    st.ergonomicStatus === 'unplayable' ||
+                    st.ergonomicStatus === 'pruned')
+              )
+              .slice(0, 60)
+              .map(({ st, idx }) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => {
+                    onStepClick(idx);
+                    setShowMidiInspectorDrawer(false);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 p-2 rounded-lg luthier-well hover:border-[var(--pg-border-bright)] text-left cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold truncate" style={{ color: 'var(--pg-text-main)' }}>
+                      Step #{idx + 1} {st.chordLabel ? `(${st.chordLabel})` : ''}
+                    </div>
+                    <div className="text-[11px] font-mono truncate" style={{ color: 'var(--pg-text-muted)' }}>
+                      {st.ergonomicReason ||
+                        (st.droppedVoices?.length
+                          ? `Pruned ${st.droppedVoices.map(d => d.pitchName).join(', ')}`
+                          : 'Wide grip reach')}
+                    </div>
+                  </div>
+                  <span className="text-[10.5px] font-mono text-amber-300 shrink-0">Jump</span>
+                </button>
+              ))}
+            {ergonomicScoreSummary.unplayableRawCount + ergonomicScoreSummary.prunedCount === 0 && (
+              <p className="text-xs" style={{ color: 'var(--pg-text-muted)' }}>
+                All beats in this score fit comfortably within standard pedal steel bar &amp; pedal mechanics.
+              </p>
+            )}
+          </div>
+        </div>
+      </InspectorDrawer>
     </div>
   );
 };
