@@ -1,6 +1,7 @@
 import { AccompanimentSpec, NoteLike, NoteCellData } from '../types/pedalSteel';
 import { Note } from '../utils/musicTheory';
 import { detectPitchYin, YinPitchResult } from '../utils/trainerEngineV2';
+import { findActivePlayheadEventIndex } from '../utils/tabPlaybackWindowing';
 
 /**
  * Sweetened Just Intonation cent offsets for Pedal Steel harmonic roles
@@ -224,6 +225,7 @@ class SoundEngine {
     onTriggerAudio?: (audioDelaySec: number) => void;
   }> = [];
   private seqLastVisualStep = -1;
+  private seqNextScheduleIdx = 0;
 
   public audioEnabled = true;
   public bendGlissando = false;
@@ -234,6 +236,7 @@ class SoundEngine {
   public onLiveNoteCallback: ((info: LiveNoteEvent) => void) | null = null;
   private liveNoteListeners = new Set<(info: LiveNoteEvent) => void>();
   private audioPulseListeners = new Set<(durationMs: number) => void>();
+  private lastAudioPulseEmitMs = 0;
 
   public subscribeLiveNote(listener: (info: LiveNoteEvent) => void): () => void {
     this.liveNoteListeners.add(listener);
@@ -250,6 +253,9 @@ class SoundEngine {
   }
 
   public emitAudioPulse(durationMs: number = 650): void {
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (nowMs - this.lastAudioPulseEmitMs < 80) return;
+    this.lastAudioPulseEmitMs = nowMs;
     this.audioPulseListeners.forEach(listener => listener(durationMs));
   }
 
@@ -542,9 +548,16 @@ class SoundEngine {
 
     this.pruneExpiredVoices();
 
+    const now =
+      typeof audioTime === 'number'
+        ? Math.max(this.ctx.currentTime + 0.002, audioTime)
+        : this.ctx.currentTime + Math.max(0.002, effectiveDelay || 0.002);
+
     // Same-string voice stealing: if the same physical string is re-plucked immediately, steal its previous voice
     if (stringIdx !== null && effectiveDelay <= 0.05) {
-      const sameStringVoice = this.activeVoices.find(v => v.stringIdx === stringIdx);
+      const sameStringVoice = this.activeVoices.find(
+        v => v.stringIdx === stringIdx && v.startedAt < now
+      );
       if (sameStringVoice) {
         this.stealVoice(sameStringVoice);
       }
@@ -556,11 +569,6 @@ class SoundEngine {
       if (!oldest) break;
       this.stealVoice(oldest);
     }
-
-    const now =
-      typeof audioTime === 'number'
-        ? Math.max(this.ctx.currentTime + 0.002, audioTime)
-        : this.ctx.currentTime + Math.max(0.002, effectiveDelay || 0.002);
 
     const rawTimbreId = timbreOverride || this.timbreProfile || 'pedal_steel';
     const activeTimbreId = normalizeTimbreProfileId(rawTimbreId);
@@ -1481,22 +1489,24 @@ class SoundEngine {
     }
 
     let runningOffset = 0;
-    const normalizedEvents = rawEvents.map(ev => {
-      const dur = Math.max(0.04, Number(ev.durationSec) || 0.25);
-      const offset =
-        typeof ev.timeOffsetSec === 'number' && !Number.isNaN(ev.timeOffsetSec)
-          ? ev.timeOffsetSec
-          : runningOffset;
-      runningOffset = Math.max(runningOffset, offset + dur);
-      return {
-        stepIndex: ev.stepIndex,
-        timeOffsetSec: offset,
-        durationSec: dur,
-        scheduledInCycle: false,
-        triggerAudio: ev.triggerAudio,
-        onTriggerAudio: ev.onTriggerAudio
-      };
-    });
+    const normalizedEvents = rawEvents
+      .map(ev => {
+        const dur = Math.max(0.04, Number(ev.durationSec) || 0.25);
+        const offset =
+          typeof ev.timeOffsetSec === 'number' && !Number.isNaN(ev.timeOffsetSec)
+            ? ev.timeOffsetSec
+            : runningOffset;
+        runningOffset = Math.max(runningOffset, offset + dur);
+        return {
+          stepIndex: ev.stepIndex,
+          timeOffsetSec: offset,
+          durationSec: dur,
+          scheduledInCycle: false,
+          triggerAudio: ev.triggerAudio,
+          onTriggerAudio: ev.onTriggerAudio
+        };
+      })
+      .sort((a, b) => a.timeOffsetSec - b.timeOffsetSec);
 
     const explicitTotal =
       !isArrayCall && typeof eventsOrConfig?.totalDurationSec === 'number'
@@ -1510,8 +1520,9 @@ class SoundEngine {
     this.seqLoop = loopFlag;
     this.seqEvents = normalizedEvents;
     this.seqLastVisualStep = -1;
+    this.seqNextScheduleIdx = 0;
 
-    const SCHEDULE_AHEAD_SEC = 0.135; // 135ms hardware lookahead window
+    const SCHEDULE_AHEAD_SEC = 0.24; // 240ms hardware lookahead window for resilience
     const LOOKAHEAD_INTERVAL_MS = 25; // 25ms scheduler tick
 
     const scheduleLookaheadWindow = () => {
@@ -1524,6 +1535,7 @@ class SoundEngine {
           const cyclesPassed = Math.max(1, Math.floor(elapsed / this.seqTotalDuration));
           this.seqStartTime += cyclesPassed * this.seqTotalDuration;
           elapsed = now - this.seqStartTime;
+          this.seqNextScheduleIdx = 0;
           for (const ev of this.seqEvents) {
             ev.scheduledInCycle = false;
           }
@@ -1534,9 +1546,14 @@ class SoundEngine {
         }
       }
 
-      // Schedule all events falling within [elapsed, elapsed + SCHEDULE_AHEAD_SEC]
-      for (const ev of this.seqEvents) {
-        if (!ev.scheduledInCycle && ev.timeOffsetSec <= elapsed + SCHEDULE_AHEAD_SEC) {
+      // Schedule all events falling within [elapsed, elapsed + SCHEDULE_AHEAD_SEC] in O(1) amortized
+      while (this.seqNextScheduleIdx < this.seqEvents.length) {
+        const ev = this.seqEvents[this.seqNextScheduleIdx];
+        if (ev.timeOffsetSec > elapsed + SCHEDULE_AHEAD_SEC) {
+          break;
+        }
+        this.seqNextScheduleIdx++;
+        if (!ev.scheduledInCycle) {
           ev.scheduledInCycle = true;
           const targetAudioTime = Math.max(now + 0.002, this.seqStartTime + ev.timeOffsetSec);
           const audioDelaySec = Math.max(0.002, targetAudioTime - now);
@@ -1555,14 +1572,18 @@ class SoundEngine {
 
     this.seqLookaheadTimer = setInterval(scheduleLookaheadWindow, LOOKAHEAD_INTERVAL_MS);
 
-    // Drive visual playhead updates via requestAnimationFrame polling AudioContext.currentTime
-    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+    // Drive visual playhead updates via requestAnimationFrame only when caller supplies onVisualStepChange
+    if (
+      onVisualStepChangeCb &&
+      typeof window !== 'undefined' &&
+      typeof window.requestAnimationFrame === 'function'
+    ) {
       const pollVisualPlayhead = () => {
         if (!this.seqLookaheadTimer) return;
         const currentStep = this.getSequencePlayheadStep();
         if (currentStep >= 0 && currentStep !== this.seqLastVisualStep) {
           this.seqLastVisualStep = currentStep;
-          onVisualStepChangeCb?.(currentStep);
+          onVisualStepChangeCb(currentStep);
         }
         this.seqRafId = window.requestAnimationFrame(pollVisualPlayhead);
       };
@@ -1585,15 +1606,8 @@ class SoundEngine {
     if (this.seqLoop && this.seqTotalDuration > 0) {
       elapsed = elapsed % this.seqTotalDuration;
     }
-    let activeStep = this.seqEvents[0].stepIndex;
-    for (let i = 0; i < this.seqEvents.length; i++) {
-      if (this.seqEvents[i].timeOffsetSec <= elapsed + 0.008) {
-        activeStep = this.seqEvents[i].stepIndex;
-      } else {
-        break;
-      }
-    }
-    return activeStep;
+    const idx = findActivePlayheadEventIndex(this.seqEvents, elapsed, 0.008);
+    return idx >= 0 ? this.seqEvents[idx].stepIndex : -1;
   }
 
   public stopSequenceScheduler(): void {
@@ -1607,6 +1621,7 @@ class SoundEngine {
     }
     this.seqEvents = [];
     this.seqLastVisualStep = -1;
+    this.seqNextScheduleIdx = 0;
   }
 }
 

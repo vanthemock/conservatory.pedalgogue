@@ -32,6 +32,7 @@ import {
 } from './utils/musicTheory';
 import { STUDIO_TOAST_EVENT, StudioToastEventDetail, showStudioToast } from './utils/studioToast';
 import { getTabNoteSoundingMidi } from './utils/notationEngravingEngine';
+import { findRibbonIndexForStep } from './utils/tabPlaybackWindowing';
 import {
   DEFAULT_C6_COPEDENT,
   DEFAULT_E9_COPEDENT,
@@ -676,18 +677,36 @@ export default function App() {
   }, [audioEnabled, bendGlissando, useJustIntonation]);
 
   const tabPersistMountedRef = React.useRef(false);
+  const tabWriterStateRef = React.useRef(tabWriterState);
+  tabWriterStateRef.current = tabWriterState;
   React.useEffect(() => {
     if (!tabPersistMountedRef.current) {
       tabPersistMountedRef.current = true;
       return;
     }
+    if (isTabPlaying) return;
     const timer = window.setTimeout(() => {
       try {
-        localStorage.setItem(STORAGE_KEY_TAB, JSON.stringify(tabWriterState));
+        const snapshot: TabWriterState = { ...tabWriterStateRef.current, playingIdx: -1 };
+        localStorage.setItem(STORAGE_KEY_TAB, JSON.stringify(snapshot));
       } catch (e) {}
-    }, 300);
+    }, 400);
     return () => window.clearTimeout(timer);
-  }, [tabWriterState]);
+  }, [
+    isTabPlaying,
+    tabWriterState.steps,
+    tabWriterState.title,
+    tabWriterState.bpm,
+    tabWriterState.timeSig,
+    tabWriterState.autoBar,
+    tabWriterState.rhythmEnabled,
+    tabWriterState.inputMode,
+    tabWriterState.clickArt,
+    tabWriterState.duration,
+    tabWriterState.dotted,
+    tabWriterState.triplet,
+    tabWriterState.keySignature
+  ]);
 
   const [toastCustomCallback, setToastCustomCallback] = React.useState<{ label: string; onAction: () => void } | null>(null);
   const gripLabToastShownRef = React.useRef(false);
@@ -1052,13 +1071,14 @@ export default function App() {
     }
   }, [activeMode, safeProgSlotIdx, computedProgressionPath, progPlaying]);
 
-  // Compute Tab Writer Fretboard Ribbon Steps & Active Beat Index
-  const { playableTabEntries, tabFretboardSteps, activeTabRibbonIdx } = React.useMemo(() => {
+  // Compute Tab Writer Fretboard Ribbon Steps once per score/copedent edit,
+  // and map active playhead/cursor step index in O(log N) per beat tick.
+  const { playableTabEntries, tabFretboardSteps } = React.useMemo(() => {
     const entries = tabWriterState.steps
       .map((st, rawIdx) => ({ st, rawIdx }))
       .filter(item => item.st.type !== 'bar');
     const fallbackChord = new Chord(rootNote, chordType, bassFilter);
-    let runningFret = highlightedFret;
+    let runningFret = 0;
     const steps: ProgressionPathStep[] = entries.map((item, beatIdx) => {
       const cand = buildGripCandidateFromTabStep({
         step: item.st,
@@ -1095,36 +1115,19 @@ export default function App() {
       };
     });
 
+    return {
+      playableTabEntries: entries,
+      tabFretboardSteps: steps
+    };
+  }, [tabWriterState.steps, basePsg, rootNote, chordType, bassFilter]);
+
+  const activeTabRibbonIdx = React.useMemo(() => {
     const activeRawIdx =
       isTabPlaying && tabWriterState.playingIdx >= 0
         ? tabWriterState.playingIdx
         : tabWriterState.cursorIdx;
-    let foundRibbonIdx = entries.findIndex(e => e.rawIdx === activeRawIdx);
-    if (foundRibbonIdx === -1 && entries.length > 0) {
-      // Find nearest playable beat before or at activeRawIdx
-      for (let i = entries.length - 1; i >= 0; i--) {
-        if (entries[i].rawIdx <= activeRawIdx) {
-          foundRibbonIdx = i;
-          break;
-        }
-      }
-      if (foundRibbonIdx === -1) foundRibbonIdx = 0;
-    }
-    return {
-      playableTabEntries: entries,
-      tabFretboardSteps: steps,
-      activeTabRibbonIdx: Math.max(0, foundRibbonIdx)
-    };
-  }, [
-    tabWriterState.steps,
-    tabWriterState.cursorIdx,
-    tabWriterState.playingIdx,
-    isTabPlaying,
-    basePsg,
-    rootNote,
-    chordType,
-    bassFilter
-  ]);
+    return findRibbonIndexForStep(playableTabEntries, activeRawIdx);
+  }, [playableTabEntries, tabWriterState.cursorIdx, tabWriterState.playingIdx, isTabPlaying]);
 
   // Sync main fingerboard to the active Tab Writer beat during selection AND real-time playback
   React.useEffect(() => {
@@ -1135,19 +1138,19 @@ export default function App() {
     (step.mechList || []).forEach(m => {
       act[m] = true;
     });
-    const currentActKeys = Object.keys(actuated)
-      .filter(k => actuated[k])
-      .sort()
-      .join(',');
     const nextActKeys = (step.mechList || [])
       .slice()
       .sort()
       .join(',');
-    setHighlightedFret(step.fret);
-    setActiveGripOverride(step);
-    if (currentActKeys !== nextActKeys) {
-      setActuated(act);
-    }
+    setHighlightedFret(prev => (prev === step.fret ? prev : step.fret));
+    setActiveGripOverride(prev => (prev === step ? prev : step));
+    setActuated(prev => {
+      const currentActKeys = Object.keys(prev)
+        .filter(k => prev[k])
+        .sort()
+        .join(',');
+      return currentActKeys === nextActKeys ? prev : act;
+    });
   }, [activeMode, activeTabRibbonIdx, tabFretboardSteps, isTabPlaying]);
 
   // Progression Playback Loop via WebAudio Hardware-Clock Lookahead Scheduler + rAF Playhead Polling
@@ -1209,7 +1212,7 @@ export default function App() {
     };
   }, [progPlaying, progLoop, progBpm, computedProgressionPath]);
 
-  // Tab Playback Loop via WebAudio Hardware-Clock Lookahead Scheduler + rAF Playhead Polling
+  // Tab Playback Loop via WebAudio Hardware-Clock Lookahead Scheduler
   React.useEffect(() => {
     if (!isTabPlaying) {
       soundEngine.stopSequenceScheduler();
@@ -1218,7 +1221,6 @@ export default function App() {
     }
 
     let isMounted = true;
-    let rafId = 0;
 
     soundEngine.ensureRunning().then(() => {
       if (!isMounted) return;
@@ -1250,20 +1252,37 @@ export default function App() {
           : 1;
         const durationSec = Math.max(0.08, durBeats * secPerBeat);
 
+        const precomputedNotes =
+          st.type === 'note' && st.notes
+            ? Object.entries(st.notes).map(([sKey, nInfo]) => {
+                const sIdx = parseInt(sKey, 10);
+                const soundingMidi = getTabNoteSoundingMidi(
+                  basePsg,
+                  sIdx,
+                  nInfo.fret,
+                  nInfo.mechs
+                );
+                return {
+                  noteObj: new Note(soundingMidi),
+                  stringIdx: sIdx,
+                  fret: nInfo.fret
+                };
+              })
+            : [];
+
         scheduledEvents.push({
           stepIndex: idx,
           durationSec,
           triggerAudio: (audioTime: number, durSec: number) => {
-            if (st.type === 'note' && st.notes && Object.keys(st.notes).length > 0) {
-              Object.entries(st.notes).forEach(([sKey, nInfo]) => {
-                const sIdx = parseInt(sKey, 10);
-                const soundingMidi = getTabNoteSoundingMidi(psg, sIdx, nInfo.fret, nInfo.mechs);
-                soundEngine.playNote(new Note(soundingMidi), {
-                  audioTime,
-                  stringIdx: sIdx,
-                  fret: nInfo.fret,
-                  duration: Math.max(0.35, durSec * 1.15)
-                });
+            if (precomputedNotes.length === 0) return;
+            const playDur = Math.max(0.35, durSec * 1.15);
+            for (let i = 0; i < precomputedNotes.length; i++) {
+              const pn = precomputedNotes[i];
+              soundEngine.playNote(pn.noteObj, {
+                audioTime,
+                stringIdx: pn.stringIdx,
+                fret: pn.fret,
+                duration: playDur
               });
             }
           }
@@ -1272,37 +1291,41 @@ export default function App() {
 
       if (scheduledEvents.length === 0) {
         setIsTabPlaying(false);
-        setTabWriterState(prev => ({ ...prev, playingIdx: -1 }));
+        setTabWriterState(prev => (prev.playingIdx !== -1 ? { ...prev, playingIdx: -1 } : prev));
         return;
       }
 
-      soundEngine.startSequenceScheduler(scheduledEvents, false, () => {
-        if (!isMounted) return;
-        setIsTabPlaying(false);
-        setTabWriterState(prev => ({ ...prev, playingIdx: -1 }));
+      soundEngine.startSequenceScheduler({
+        events: scheduledEvents,
+        loop: false,
+        onVisualStepChange: currIdx => {
+          if (!isMounted || currIdx < 0) return;
+          setTabWriterState(prev =>
+            prev.playingIdx === currIdx && prev.cursorIdx === currIdx
+              ? prev
+              : { ...prev, playingIdx: currIdx, cursorIdx: currIdx }
+          );
+        },
+        onComplete: () => {
+          if (!isMounted) return;
+          setIsTabPlaying(false);
+          setTabWriterState(prev => (prev.playingIdx !== -1 ? { ...prev, playingIdx: -1 } : prev));
+        }
       });
-
-      let lastStep = -1;
-      const pollTabPlayhead = () => {
-        if (!isMounted) return;
-        const currIdx = soundEngine.getSequencePlayheadStep();
-        if (currIdx >= 0 && currIdx !== lastStep) {
-          lastStep = currIdx;
-          setTabWriterState(prev => ({ ...prev, playingIdx: currIdx, cursorIdx: currIdx }));
-        }
-        if (soundEngine.isSequenceRunning()) {
-          rafId = requestAnimationFrame(pollTabPlayhead);
-        }
-      };
-      rafId = requestAnimationFrame(pollTabPlayhead);
     });
 
     return () => {
       isMounted = false;
-      if (rafId) cancelAnimationFrame(rafId);
       soundEngine.stopSequenceScheduler();
     };
-  }, [isTabPlaying, tabWriterState.bpm, tabPlaybackSpeed, tabWriterState.steps, tabWriterState.rhythmEnabled]);
+  }, [
+    isTabPlaying,
+    tabWriterState.bpm,
+    tabPlaybackSpeed,
+    tabWriterState.steps,
+    tabWriterState.rhythmEnabled,
+    basePsg
+  ]);
 
   // Share Link generator
   const handleShareLink = () => {
@@ -1691,9 +1714,13 @@ export default function App() {
     propagateActuatedChangeToMode(nextPsg, {}, '');
   };
 
-  const tabNoteStepCount = tabWriterState.steps.filter(
-    s => s.type === 'rest' || Object.keys(s.notes || {}).length > 0
-  ).length;
+  const tabNoteStepCount = React.useMemo(
+    () =>
+      tabWriterState.steps.filter(
+        s => s.type === 'rest' || Object.keys(s.notes || {}).length > 0
+      ).length,
+    [tabWriterState.steps]
+  );
 
   return (
     <StudioActionRegistryContext.Provider value={actionRegistryRef}>

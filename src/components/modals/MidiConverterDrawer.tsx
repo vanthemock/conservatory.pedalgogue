@@ -108,9 +108,11 @@ export const MidiConverterDrawer: React.FC<MidiConverterDrawerProps> = ({
           setActiveMidiNotes(new Set(stepObj.notes));
         }
         // Auto-window chunked step view so long MIDI files never render > 60 DOM pills at once
-        if (currentStep < midiSeqWindowStart || currentStep >= midiSeqWindowStart + 48) {
-          setMidiSeqWindowStart(Math.floor(currentStep / 48) * 48);
-        }
+        setMidiSeqWindowStart(prev =>
+          currentStep < prev || currentStep >= prev + 48
+            ? Math.floor(currentStep / 48) * 48
+            : prev
+        );
       }
       if (soundEngine.isSequenceRunning()) {
         rafId = requestAnimationFrame(pollPlayhead);
