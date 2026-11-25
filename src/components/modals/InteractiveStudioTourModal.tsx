@@ -154,8 +154,8 @@ const TOUR_LESSONS: TourLessonSpec[] = [
   },
   {
     id: 'grips_and_grip_lab',
-    badge: '3 / 5 · Voicings & Grip Lab',
-    title: 'Available Grips, Bar Slants & Grip Lab Bass Context',
+    badge: '3 / 5 · Voicings & Chord Identifier',
+    title: 'Available Grips, Bar Slants & Chord Identifier Bass Context',
     subtitle: 'Inspect vertical fretboard slices, stamp chords, or analyze upper-structure triads.',
     icon: <Layers className="w-5 h-5 text-emerald-400" />,
     highlights: [
@@ -165,18 +165,18 @@ const TOUR_LESSONS: TourLessonSpec[] = [
       },
       {
         heading: '1-Click Stamping',
-        body: 'Send any grip straight into Progression Lab (+ Prog), Tab Writer (+ Tab), or Chart Writer (+ Chart).'
+        body: 'Send any grip straight into Voice-Leading Studio, Tab & Staff Studio, or Nashville Charts.'
       },
       {
         heading: 'Bass Root Context',
-        body: 'In Grip Lab, pick a Bass Root (C–B) to hear how a 3-string grip functions as a rootless 9th or 13th chord.'
+        body: 'In Chord Identifier, pick a Bass Root (C–B) to hear how a 3-string grip functions as a rootless 9th or 13th chord.'
       }
     ],
-    proTip: 'Toggle "Fret Lookup" in the Chords bar to list every chord playable at your active fret.',
+    proTip: 'Toggle "By Fret" in Chord Atlas to list every chord playable at your active fret.',
     demos: [
       {
-        label: 'Explore Eb Major7 Voicings in Chords Explorer',
-        description: 'Loads EbMaj7 (3b Flat Key) in Chords Explorer to audition and stamp grip cards.',
+        label: 'Explore Eb Major7 Voicings in Chord Atlas',
+        description: 'Loads EbMaj7 (3b Flat Key) in Chord Atlas to audition and stamp grip cards.',
         payload: {
           mode: 'chord',
           rootNote: 'Eb',
@@ -188,66 +188,66 @@ const TOUR_LESSONS: TourLessonSpec[] = [
         }
       },
       {
-        label: 'Open Grip Lab Analyzer',
-        description: 'Switches to Grip Lab where you can click strings on the neck and test Bass Roots.',
+        label: 'Open Chord Identifier',
+        description: 'Switches to Chord Identifier where you can click strings on the neck and test Bass Roots.',
         payload: {
           mode: 'gripanalyzer',
           rootNote: 'C',
           fret: 0,
           mechs: [],
           strum: true,
-          toastText: 'Opened Grip Lab!'
+          toastText: 'Opened Chord Identifier!'
         }
       }
     ]
   },
   {
     id: 'progression_chart_and_tab',
-    badge: '4 / 5 · Arrange & Write',
-    title: 'Progression Lab, Chart Writer & Tab Engraving',
+    badge: '4 / 5 · Arrange & Compose',
+    title: 'Voice-Leading Studio, Nashville Charts & Tab Engraving',
     subtitle: 'Solve minimal-bar-travel chord paths, write Nashville charts, and engrave staff + tab.',
     icon: <FileSpreadsheet className="w-5 h-5 text-indigo-400" />,
     highlights: [
       {
-        heading: 'Progression Lab',
+        heading: 'Voice-Leading Studio',
         body: 'Computes the smoothest voice-led path across the neck with per-slot Solo/Mute toggles.'
       },
       {
-        heading: 'Nashville Chart Writer',
+        heading: 'Nashville Charts',
         body: 'Build 1–7 Nashville Number charts that transpose instantaneously and support draggable grip stamps.'
       },
       {
-        heading: 'Tab & Grand Staff',
+        heading: 'Tab & Staff Studio',
         body: 'Edit 10/12-string pedal steel tab alongside standard staff notation in Scroll or Page views.'
       }
     ],
     proTip: 'During playback, a synchronized playhead tracks the WebAudio clock across the neck and score.',
     demos: [
       {
-        label: 'Open Progression Lab',
-        description: 'Switches to Progression Lab to audition and edit voice-led chord sequences.',
+        label: 'Open Voice-Leading Studio',
+        description: 'Switches to Voice-Leading Studio to audition and edit voice-led chord sequences.',
         payload: {
           mode: 'progression',
           rootNote: 'C',
-          toastText: 'Opened Progression Lab!'
+          toastText: 'Opened Voice-Leading Studio!'
         }
       },
       {
-        label: 'Open Nashville Chart Writer',
-        description: 'Switches to Chart Writer to edit Nashville Number measures and grip stamps.',
+        label: 'Open Nashville Charts',
+        description: 'Switches to Nashville Charts to edit Nashville Number measures and grip stamps.',
         payload: {
           mode: 'nnschart',
           rootNote: 'G',
-          toastText: 'Opened Chart Writer!'
+          toastText: 'Opened Nashville Charts!'
         }
       },
       {
-        label: 'Open Tab & Staff Writer',
-        description: 'Switches to Tab Writer with synchronized Grand Staff engraving.',
+        label: 'Open Tab & Staff Studio',
+        description: 'Switches to Tab & Staff Studio with synchronized Grand Staff engraving.',
         payload: {
           mode: 'tabwriter',
           rootNote: 'C',
-          toastText: 'Opened Tab Writer!'
+          toastText: 'Opened Tab & Staff Studio!'
         }
       }
     ]
@@ -255,7 +255,7 @@ const TOUR_LESSONS: TourLessonSpec[] = [
   {
     id: 'trainer_and_picking_drills',
     badge: '5 / 5 · Practice & Ear',
-    title: 'Trainer, Same-Fret Pivots & Picking Drills',
+    title: 'Ear & Neck Trainer, Same-Fret Pivots & Picking Studio',
     subtitle: 'Master neck geometry, stationary pedal pivots, cadential ear training, and rolls.',
     icon: <Award className="w-5 h-5 text-rose-400" />,
     highlights: [
@@ -268,26 +268,26 @@ const TOUR_LESSONS: TourLessonSpec[] = [
         body: 'Answer Applied Steel prompts directly on the fretboard or pedal bay with blind anti-spoiler masking.'
       },
       {
-        heading: 'Picking Drills & Metronome',
+        heading: 'Picking Studio & Metronome',
         body: 'Practice T·I·M·R rolls and string-skipping permutations with subdivided metronome auto-advance.'
       }
     ],
-    proTip: 'In Trainer mode, use the sticky HUD bar to replay audio or hear a I–IV–V–I cadence anytime.',
+    proTip: 'In Ear & Neck Trainer, use the sticky bar to replay audio or hear a I–IV–V–I cadence anytime.',
     demos: [
       {
-        label: 'Open Trainer & Quiz',
-        description: 'Switches to Trainer mode with Ear Training and Applied Steel drills.',
+        label: 'Open Ear & Neck Trainer',
+        description: 'Switches to Ear & Neck Trainer with Ear Training and Applied Steel drills.',
         payload: {
           mode: 'quiz',
-          toastText: 'Opened Trainer!'
+          toastText: 'Opened Ear & Neck Trainer!'
         }
       },
       {
-        label: 'Open Picking Drills',
-        description: 'Switches to Picking Drills to practice rolls with subdivided metronome clicks.',
+        label: 'Open Picking Studio',
+        description: 'Switches to Picking Studio to practice rolls with subdivided metronome clicks.',
         payload: {
           mode: 'righthand',
-          toastText: 'Opened Picking Drills!'
+          toastText: 'Opened Picking Studio!'
         }
       }
     ]
@@ -390,7 +390,7 @@ export const InteractiveStudioTourModal: React.FC<InteractiveStudioTourModalProp
                     : idx === 1
                     ? 'Pedals & Levers'
                     : idx === 2
-                    ? 'Grips & Grip Lab'
+                    ? 'Grips & Identifier'
                     : idx === 3
                     ? 'Prog, Chart & Tab'
                     : 'Trainer & Drills'}

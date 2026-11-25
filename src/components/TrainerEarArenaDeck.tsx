@@ -252,7 +252,7 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
                   onClick={handleHearYoursVsTarget}
                   className="rounded-lg border border-cyan-500/50 bg-cyan-500/15 px-3 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25"
                 >
-                  🔊 Hear Yours vs. Target
+                  Hear Yours vs. Target
                 </button>
               )
             )}

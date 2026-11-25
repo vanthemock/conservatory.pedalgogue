@@ -209,18 +209,18 @@ export const QUICK_START_GOALS: QuickStartGoalPreset[] = [
   },
   {
     id: 'write_chart_tab',
-    title: 'Write a Nashville Chart or Tab',
-    subtitle: 'Arrange lead sheets or bi-directional Grand Staff & 10-string tablature',
-    badgeText: 'Arrange',
+    title: 'Write a Nashville Chart or Tab Score',
+    subtitle: 'Arrange lead sheets in Nashville Charts or compose synced staff & tab in Tab & Staff Studio',
+    badgeText: 'Compose',
     targetMode: 'nnschart',
     density: 'focused',
     consoleMode: 'compact',
-    fretboardCollapsed: false
+    fretboardCollapsed: true
   },
   {
     id: 'practice_ear_picking',
-    title: 'Ear Training & Picking Drills',
-    subtitle: 'Train intervals, Nashville numbers, copedent pulls, and right-hand rolls',
+    title: 'Ear & Neck Training or Picking Drills',
+    subtitle: 'Train intervals, Nashville numbers, and copedent pulls or practice rolls in Picking Studio',
     badgeText: 'Practice',
     targetMode: 'quiz',
     density: 'focused',
@@ -362,7 +362,7 @@ export function searchStudioCommands(
             id: `chord_${normalizedRoot}_${alias.type}`,
             category: 'chord',
             label: `${normalizedRoot}${alias.suffix === 'maj' ? '' : alias.suffix} — ${normalizedRoot} ${alias.label}`,
-            detail: `Explore ${normalizedRoot} ${alias.label} voicings in Chords mode`,
+            detail: `Explore ${normalizedRoot} ${alias.label} voicings in Chord Atlas`,
             payload: {
               mode: 'chord',
               rootNote: normalizedRoot,
@@ -378,7 +378,7 @@ export function searchStudioCommands(
             id: `scale_${normalizedRoot}_${sc.type}`,
             category: 'scale',
             label: `${normalizedRoot} ${sc.label}`,
-            detail: `Explore 5-fret pockets & harmonized pairs in Scales mode`,
+            detail: `Explore 5-fret pockets & harmonized pairs in Scale Maps`,
             payload: {
               mode: 'scale',
               rootNote: normalizedRoot,

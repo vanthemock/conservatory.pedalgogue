@@ -23,12 +23,14 @@ interface VerticalGripSliceProps {
   isSelected?: boolean;
   bassStringIdx?: number;
   paperMode?: boolean;
+  scale?: number;
   onSelect?: () => void;
   onStrum?: () => void;
   onApply?: () => void;
   onStampToTab?: () => void;
   onStampToChart?: () => void;
   onDelete?: () => void;
+  onToggleString?: (stringIdx: number) => void;
   applyLabel?: string;
 }
 
@@ -52,12 +54,14 @@ export const VerticalGripSlice: React.FC<VerticalGripSliceProps> = ({
   isSelected = false,
   bassStringIdx,
   paperMode = false,
+  scale = 1,
   onSelect,
   onStrum,
   onApply,
   onStampToTab,
   onStampToChart,
   onDelete,
+  onToggleString,
   applyLabel = '+ Tab'
 }) => {
   const numStrings = psg ? psg.notes.length : totalStrings || 10;
@@ -120,6 +124,7 @@ export const VerticalGripSlice: React.FC<VerticalGripSliceProps> = ({
         if (onApply) onApply();
         else if (onStrum) onStrum();
       }}
+      style={scale && scale !== 1 ? { zoom: scale } : undefined}
       className={`vertical-steel-slice ${paperMode ? 'is-paper-slice' : ''} ${
         compact ? 'w-full max-w-[184px]' : isSlant && maxFret !== minFret ? 'w-[216px]' : 'w-[184px]'
       } shrink-0 p-2 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-1.5 select-none overflow-hidden ${
@@ -338,7 +343,18 @@ export const VerticalGripSlice: React.FC<VerticalGripSliceProps> = ({
               return (
                 <div
                   key={s}
+                  onClick={
+                    onToggleString
+                      ? e => {
+                          e.stopPropagation();
+                          onToggleString(s);
+                        }
+                      : undefined
+                  }
+                  title={onToggleString ? `Click to toggle String S${s + 1} in grip` : undefined}
                   className={`flex items-center text-[9px] font-mono ${
+                    onToggleString ? 'cursor-pointer hover:ring-1 hover:ring-amber-400/60' : ''
+                  } ${
                     paperMode
                       ? isPlayed
                         ? 'bg-amber-50/70'

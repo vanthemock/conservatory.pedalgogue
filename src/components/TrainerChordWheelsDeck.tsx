@@ -235,7 +235,7 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
               data-testid="trainer-bass-player-root-badge"
               className="px-2.5 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/70 text-amber-300 font-extrabold text-xs"
             >
-              🎸 Bass Root: [ {bassRootNote} ]
+              Bass Root: [ {bassRootNote} ]
             </span>
           )}
 
@@ -263,7 +263,7 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
               className="min-h-[42px] min-w-[42px] touch-manipulation inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-200 font-bold cursor-pointer"
             >
               <Volume2 className="w-3.5 h-3.5" />
-              <span>🔊 Strum Grip</span>
+              <span>Strum Grip</span>
             </button>
           )}
 

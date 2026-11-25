@@ -893,7 +893,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
       ? rawGripOverride.grip
       : rawGripOverride;
   const effectiveGripOverride: GripCandidate | null =
-    unwrappedGripOverride && Array.isArray(unwrappedGripOverride.strings)
+    !isGripAnalyzer &&
+    !isBlindQuiz &&
+    unwrappedGripOverride &&
+    Array.isArray(unwrappedGripOverride.strings)
       ? (unwrappedGripOverride as GripCandidate)
       : null;
 
@@ -1635,17 +1638,17 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 </>
               )}
 
-              {/* Active Grip Spotlight Reset Pill Across Chords, Scales & Progression Lab */}
+              {/* Active Grip Spotlight Reset Pill Across Chord Atlas, Scale Maps & Voice-Leading Studio */}
               {!isQuizMode && effectiveGripOverride && onClearGrip && (
                 <button
                   type="button"
                   onClick={onClearGrip}
                   data-testid="fretboard-active-grip-spotlight-pill"
-                  data-tooltip={`Spotlighted Grip: ${effectiveGripOverride.chord?.name || musicalObject?.name || 'Voicing'} (Fret ${effectiveGripOverride.fret} · ${effectiveGripOverride.mechLabel || 'Open'} · S${(effectiveGripOverride.strings || []).map((r, idx) => (r ? idx + 1 : null)).filter(Boolean).join('·')}) — Click to restore all tones across the full neck`}
-                  title={`Spotlighted Grip: ${effectiveGripOverride.chord?.name || musicalObject?.name || 'Voicing'} (Fret ${effectiveGripOverride.fret} · ${effectiveGripOverride.mechLabel || 'Open'}) — Click to show full neck`}
+                  data-tooltip={`Grip Spotlight active at Fret ${effectiveGripOverride.fret} (${effectiveGripOverride.chord?.name || musicalObject?.name || 'Voicing'} · ${effectiveGripOverride.mechLabel || 'Open'}) — Only spotlighted strings are accented. Click to clear and illuminate all chord/scale tones across the full neck.`}
+                  title={`Grip Spotlight active (Fret ${effectiveGripOverride.fret} · ${effectiveGripOverride.mechLabel || 'Open'}). Click × Clear to return to full-neck chord/scale view.`}
                   className="luthier-btn px-2.5 py-0.5 text-[11px] font-semibold text-amber-300"
                 >
-                  <span>× Show Full Neck</span>
+                  <span>Grip Spotlight (Fr {effectiveGripOverride.fret}) · × Clear</span>
                 </button>
               )}
 
@@ -2026,10 +2029,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
       {!isCollapsed && (
         <>
-          {/* Real-Time Sequence Fingerboard Ribbon & Frozen Voice Editor Bar (Progression Lab, Chart Writer) */}
+          {/* Real-Time Sequence Fingerboard Ribbon & Frozen Voice Editor Bar (Voice-Leading Studio & Nashville Charts) */}
           {isSequenceMode && !isTabMode && progressionSteps && progressionSteps.length > 0 && (
             <div
-              className="mb-1.5 sm:mb-2.5 p-1.5 sm:p-2 rounded-lg bg-slate-950/90 border border-slate-800 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 font-mono text-xs"
+              className="mb-1.5 sm:mb-2.5 p-1.5 sm:p-2 rounded-lg luthier-well flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 font-mono text-xs"
               data-testid={
                 isChartMode
                   ? 'fretboard-chart-strip'
@@ -2047,21 +2050,19 @@ export const Fretboard: React.FC<FretboardProps> = ({
                         ? `Freeze ${isChartMode ? 'chart measure' : isTabMode ? 'tab beat' : 'progression step'} to edit individual string voices and pedal pulls on the fretboard`
                         : `Play ${isChartMode ? 'chart' : isTabMode ? 'tab score' : 'progression'} in real time across the fretboard`
                     }
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md font-bold text-[11px] sm:text-xs text-white cursor-pointer transition-colors ${
-                      isProgressionPlaying
-                        ? 'bg-rose-600 hover:bg-rose-500'
-                        : 'bg-emerald-600 hover:bg-emerald-500'
+                    className={`luthier-btn-live px-2.5 py-1 text-[11px] sm:text-xs ${
+                      isProgressionPlaying ? '!bg-rose-600' : ''
                     }`}
                   >
                     {isProgressionPlaying ? (
                       <>
-                        <Square className="w-3 h-3" />
+                        <Square className="w-3 h-3 fill-current" />
                         <span>{isChartMode ? 'Freeze Bar' : isTabMode ? 'Freeze Beat' : 'Freeze Step'}</span>
                       </>
                     ) : (
                       <>
-                        <Play className="w-3 h-3" />
-                        <span>Play on Neck</span>
+                        <Play className="w-3 h-3 fill-current" />
+                        <span>Play Sequence</span>
                       </>
                     )}
                   </button>
@@ -2069,10 +2070,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
                 <span
                   data-testid="fretboard-prog-status-badge"
-                  className={`px-2 py-0.5 rounded border text-[10px] sm:text-[11px] font-bold ${
+                  className={`px-2 py-0.5 rounded border text-[10px] sm:text-[11px] font-semibold ${
                     isProgressionPlaying
-                      ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
-                      : 'bg-cyan-500/15 border-cyan-400/40 text-cyan-300'
+                      ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
+                      : 'border-[var(--pg-border)] text-slate-300'
                   }`}
                 >
                   <span className="sm:hidden">
@@ -2101,12 +2102,12 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       data-testid={`fretboard-prog-step-pill-${idx}`}
                       onClick={() => onSelectProgressionStep && onSelectProgressionStep(idx)}
                       title={`Select ${unitLabel} #${idx + 1}: ${st.chord?.name || 'Voicing'} @ Fret ${st.fret} (${st.mechLabel || 'Open'}) · ${activeNoteCount} voices`}
-                      className={`px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-md border text-[10px] sm:text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      className={`px-2 py-0.5 sm:py-1 rounded-md border text-[10px] sm:text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                         isSelected
                           ? isProgressionPlaying
-                            ? 'bg-emerald-600 border-emerald-300 text-white'
-                            : 'bg-amber-500 border-amber-300 text-slate-950'
-                          : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                            ? 'bg-emerald-600 border-emerald-400 text-white'
+                            : 'bg-[var(--pg-accent-amber)] border-transparent text-[var(--pg-accent-amber-ink)] font-bold'
+                          : 'luthier-btn'
                       }`}
                     >
                       <span>
@@ -2114,7 +2115,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       </span>
                       <span
                         className={`ml-1 text-[9.5px] sm:text-[10px] ${
-                          isSelected && !isProgressionPlaying ? 'text-slate-900' : 'text-sky-300'
+                          isSelected
+                            ? isProgressionPlaying
+                              ? 'text-emerald-100'
+                              : 'opacity-80'
+                            : 'text-amber-300'
                         }`}
                       >
                         F{st.fret}·{st.mechLabel || 'Open'}
@@ -2826,7 +2831,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                   className={`text-[9px] ${isSel ? 'text-slate-950' : 'text-amber-300'}`}
                                   title="Multiple steps share this fret via pedal pivot"
                                 >
-                                  ⚓
+                                  •
                                 </span>
                               )}
                             </button>
@@ -2839,7 +2844,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                   const nextSwap = !swappedTrackSteps[idx];
                                   setSwappedTrackSteps(prev => ({ ...prev, [idx]: nextSwap }));
                                   setSelectedScalePathStepIdx(idx);
-                                  const targetSt = nextSwap ? st.altPivotStep : activeHarmPathway.steps[idx];
+                                  const targetSt = nextSwap ? st.altPivotStep : (activeHarmPathway?.steps[idx] || st);
                                   onSelectGrip?.(buildGripFromHarmStep({ ...st, ...targetSt }));
                                 }}
                                 title={

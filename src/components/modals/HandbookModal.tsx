@@ -127,7 +127,7 @@ export const HandbookModal: React.FC<HandbookModalProps> = ({
               data-testid="handbook-reset-tips-btn"
               className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-[11px] font-bold transition-colors cursor-pointer"
             >
-              {tipsResetBanner ? '✓ Startup Tips Re-Enabled' : '💡 Re-enable Startup Tips'}
+              {tipsResetBanner ? '✓ Startup Tips Re-Enabled' : 'Re-enable Startup Tips'}
             </button>
             <button
               type="button"
@@ -186,7 +186,7 @@ export const HandbookModal: React.FC<HandbookModalProps> = ({
                   : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200 border border-transparent'
               }`}
             >
-              <span>📘 Plain-English Glossary</span>
+              <span>Plain-English Glossary</span>
               <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/30">
                 A–Z
               </span>
@@ -259,7 +259,7 @@ export const HandbookModal: React.FC<HandbookModalProps> = ({
                           }}
                           className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-xs font-bold transition-colors cursor-pointer"
                         >
-                          💡 Show 3-Step Splash Card
+                          Show 3-Step Splash Card
                         </button>
                       )}
                       {onJumpToMode && (
@@ -315,7 +315,7 @@ export const HandbookModal: React.FC<HandbookModalProps> = ({
                 <div className="bg-slate-950/90 border border-slate-800 rounded-xl overflow-hidden">
                   <div className="px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between">
                     <h4 className="text-xs font-black uppercase tracking-wider text-amber-400">
-                      🎛 What the Buttons Mean — Plain-English Decoder
+                      What the Buttons Mean — Plain-English Decoder
                     </h4>
                     <span className="text-[11px] text-slate-400">
                       Hover or touch-and-hold any button in the app for live tooltips

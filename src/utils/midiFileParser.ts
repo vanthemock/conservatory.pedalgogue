@@ -851,11 +851,12 @@ export function detectMidiAnacrusisAndMeter(
 export function rebarTabStepsWithPickup(
   steps: TabStep[],
   timeSig: string,
-  pickupBeats: number
+  pickupBeats: number,
+  defaultDuration: 'w' | 'h' | 'q' | '8' | '16' = 'q'
 ): TabStep[] {
   const maxBeats = getBeatsPerMeasure(timeSig);
   const normalizedPickup = ((pickupBeats % maxBeats) + maxBeats) % maxBeats;
-  return applyAutoBarlines(steps, 0, timeSig, true, true, 'q', normalizedPickup).steps;
+  return applyAutoBarlines(steps, 0, timeSig, true, true, defaultDuration, normalizedPickup).steps;
 }
 
 export type SampleMidiPresetId =
@@ -1012,44 +1013,49 @@ export function buildSampleMidiBytes(
   let fileName = 'g-major-steel-lick.mid';
   let bpm = 108;
   let sf = 1; // 1 sharp (G major)
-  // Sequence of events: { restBeforeQ, durationQ, midis }
+  // 2 full 4/4 bars (8.0 beats): I -> IV -> V7 -> I on E9 pedal steel
   let seq: { restBeforeQ: number; durationQ: number; midis: number[] }[] = [
-    { restBeforeQ: 0, durationQ: 0.5, midis: [62, 67] },       // D4+G4 (8th)
-    { restBeforeQ: 0, durationQ: 0.5, midis: [66, 69] },       // F#4+A4 (8th)
-    { restBeforeQ: 0, durationQ: 1.0, midis: [59, 62, 67] },   // G Maj triad (quarter)
-    { restBeforeQ: 0.5, durationQ: 0.5, midis: [64, 67] },     // 8th rest, then E4+G4 (8th)
-    { restBeforeQ: 0, durationQ: 1.0, midis: [60, 64, 67] },   // C Maj triad (quarter)
-    { restBeforeQ: 0, durationQ: 1.0, midis: [62, 66, 69] },   // D Maj triad (quarter)
-    { restBeforeQ: 0, durationQ: 2.0, midis: [59, 62, 67] }    // G Maj triad (half)
+    { restBeforeQ: 0, durationQ: 0.5, midis: [62, 67] },       // Bar 1 B1: D4+G4 pickup dyad (0.5b)
+    { restBeforeQ: 0, durationQ: 0.5, midis: [64, 69] },       // B1.5: E4+A4 pedal pass (0.5b)
+    { restBeforeQ: 0, durationQ: 1.0, midis: [59, 62, 67, 71] }, // B2: G Maj grip (1.0b)
+    { restBeforeQ: 0, durationQ: 1.0, midis: [60, 64, 67, 72] }, // B3: C Maj IV pedal grip (1.0b)
+    { restBeforeQ: 0, durationQ: 1.0, midis: [64, 67, 72] },   // B4: C Maj upper hold (1.0b) -> 4.0b
+    { restBeforeQ: 0, durationQ: 0.5, midis: [62, 66, 74] },   // Bar 2 B1: D Maj V chord (0.5b)
+    { restBeforeQ: 0, durationQ: 0.5, midis: [60, 66, 72] },   // B1.5: D7 flat-7 fall (0.5b)
+    { restBeforeQ: 0, durationQ: 1.0, midis: [57, 60, 66, 69] }, // B2: D7 resolution (1.0b)
+    { restBeforeQ: 0, durationQ: 2.0, midis: [59, 62, 67] }    // B3-4: G Maj tonic settle (2.0b) -> 8.0b
   ];
 
   if (presetId === 'c6_western_swing') {
-    title = 'C6th Western Swing 6ths & Triads';
+    title = 'C6th Western Swing 6ths & Turnaround';
     fileName = 'c6-western-swing.mid';
     bpm = 124;
     sf = 0; // C major
+    // 2 full 4/4 bars (8.0 beats): I6 -> VI7 -> ii7 -> V7 -> I6
     seq = [
-      { restBeforeQ: 0, durationQ: 0.5, midis: [60, 64, 69] },   // C6
-      { restBeforeQ: 0, durationQ: 0.5, midis: [62, 65, 71] },   // Dm6/G7
-      { restBeforeQ: 0, durationQ: 1.0, midis: [64, 67, 72] },   // C Maj
-      { restBeforeQ: 0.5, durationQ: 0.5, midis: [60, 69] },     // 8th rest + 6th dyad
-      { restBeforeQ: 0, durationQ: 1.0, midis: [57, 65, 69] },   // F Maj
-      { restBeforeQ: 0, durationQ: 1.0, midis: [59, 65, 67] },   // G7
-      { restBeforeQ: 0, durationQ: 2.0, midis: [60, 64, 67, 69] } // C6
+      { restBeforeQ: 0, durationQ: 0.5, midis: [60, 64, 69] },     // Bar 1 B1: C6 (0.5b)
+      { restBeforeQ: 0, durationQ: 0.5, midis: [62, 67, 71] },     // B1.5: G/D passing 6th (0.5b)
+      { restBeforeQ: 0, durationQ: 1.0, midis: [64, 69, 72] },     // B2: C6 top inversion (1.0b)
+      { restBeforeQ: 0, durationQ: 1.0, midis: [57, 61, 67, 69] }, // B3: A7 VI7 pull (1.0b)
+      { restBeforeQ: 0, durationQ: 1.0, midis: [55, 61, 64, 69] }, // B4: A9 (1.0b) -> 4.0b
+      { restBeforeQ: 0, durationQ: 1.0, midis: [60, 65, 69, 72] }, // Bar 2 B1: Dm9 / F6 (1.0b)
+      { restBeforeQ: 0, durationQ: 1.0, midis: [59, 65, 69, 74] }, // B2: G13 (1.0b)
+      { restBeforeQ: 0, durationQ: 2.0, midis: [60, 64, 67, 69] }  // B3-4: C6 resolve (2.0b) -> 8.0b
     ];
   } else if (presetId === 'f_major_country_ballad') {
     title = 'F Major Pedal Steel Ballad';
     fileName = 'f-major-ballad.mid';
     bpm = 84;
     sf = -1; // 1 flat (F major)
+    // 2 full 4/4 bars (8.0 beats): I -> IV -> V7 -> I crying steel swell
     seq = [
-      { restBeforeQ: 0, durationQ: 1.0, midis: [60, 65, 69] },   // F Maj
-      { restBeforeQ: 0, durationQ: 0.5, midis: [62, 70] },       // D4+Bb4
-      { restBeforeQ: 0, durationQ: 0.5, midis: [60, 69] },       // C4+A4
-      { restBeforeQ: 0, durationQ: 2.0, midis: [58, 62, 65] },   // Bb Maj
-      { restBeforeQ: 0.5, durationQ: 0.5, midis: [60, 67] },     // 8th rest + C4+G4
-      { restBeforeQ: 0, durationQ: 1.0, midis: [60, 64, 67] },   // C Maj
-      { restBeforeQ: 0, durationQ: 2.0, midis: [57, 60, 65] }    // F Maj
+      { restBeforeQ: 0, durationQ: 1.0, midis: [60, 65, 69] },     // Bar 1 B1: F Maj (1.0b)
+      { restBeforeQ: 0, durationQ: 0.5, midis: [62, 65, 70] },     // B2: Bb Maj passing pedal (0.5b)
+      { restBeforeQ: 0, durationQ: 0.5, midis: [60, 65, 69] },     // B2.5: F Maj release (0.5b)
+      { restBeforeQ: 0, durationQ: 2.0, midis: [58, 62, 65, 70] }, // B3-4: Bb Maj IV (2.0b) -> 4.0b
+      { restBeforeQ: 0, durationQ: 1.0, midis: [57, 60, 65] },     // Bar 2 B1: F/A (1.0b)
+      { restBeforeQ: 0, durationQ: 1.0, midis: [55, 58, 64, 67] }, // B2: C7 V7 (1.0b)
+      { restBeforeQ: 0, durationQ: 2.0, midis: [57, 60, 65, 69] }  // B3-4: F Maj resolve (2.0b) -> 8.0b
     ];
   } else if (presetId === 'wide_stretch_polyphonic') {
     title =

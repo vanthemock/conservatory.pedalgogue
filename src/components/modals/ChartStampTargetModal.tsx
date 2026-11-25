@@ -153,7 +153,7 @@ export const ChartStampTargetModal: React.FC<ChartStampTargetModalProps> = ({
         return nonEmptySlices.length;
       }
       const totalBeats = payload.steps.reduce(
-        (acc, st) => (st.type === 'bar' ? acc : acc + getStepBeatValue(st, 'q')),
+        (acc, st) => (st.type === 'bar' ? acc : acc + getStepBeatValue(st, true)),
         0
       );
       const cap = getBeatsPerMeasure(chartDoc.timeSig || '4/4');

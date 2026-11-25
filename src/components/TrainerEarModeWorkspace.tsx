@@ -586,7 +586,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
       quizFretboardConfig: {
         blindMode: false,
         isAnswered: true,
-        instructionBanner: `📘 Theory Audition: ${item.title} (${item.formulaText})`,
+        instructionBanner: `Theory Audition: ${item.title} (${item.formulaText})`,
         cellBadges: neckMap.badges
       },
       quizInteractivePrompt: null
@@ -706,10 +706,10 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
 
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-slate-300">
-              ⏱ <strong className="text-sky-300">{liveQuestionElapsedSec.toFixed(1)}s</strong>
+              Time <strong className="text-sky-300">{liveQuestionElapsedSec.toFixed(1)}s</strong>
             </span>
             <span className="text-slate-300">
-              🔥 <strong className="text-amber-400">{streak}</strong>{' '}
+              Streak <strong className="text-amber-400">{streak}</strong>{' '}
               <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-black text-amber-300">
                 {mult}×
               </span>
@@ -728,7 +728,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
             }
           }}
           title="Tap empty space to gate/mute active sustain"
-          className="flex flex-col items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/90 p-3.5 sm:flex-row"
+          className="luthier-surface flex flex-col items-center justify-between gap-3 p-3.5 sm:flex-row"
         >
           <div className="flex flex-col gap-0.5 text-center sm:text-left">
             <div
@@ -750,9 +750,9 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
               data-testid="ear-replay-audio-btn"
               onClick={() => playQuestionEvents(currentQ, false)}
               data-tooltip="Replay prompt audio (Shortcut: R)"
-              className="min-h-[42px] touch-manipulation rounded-xl border border-emerald-400/60 bg-emerald-600 px-4 py-2 font-mono text-xs font-black text-white shadow-md hover:bg-emerald-500"
+              className="luthier-btn-live min-h-[42px] touch-manipulation px-4 py-2 font-mono text-xs"
             >
-              🔊 Replay Audio
+              Replay Audio
             </button>
             {currentQ.brokenEvents && (
               <button
@@ -760,9 +760,9 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                 data-testid="ear-break-interval-btn"
                 onClick={() => playQuestionEvents(currentQ, true)}
                 data-tooltip="Play notes broken/arpeggiated (Shortcut: B)"
-                className="min-h-[42px] touch-manipulation rounded-xl border border-sky-400/50 bg-sky-950/80 px-3.5 py-2 font-mono text-xs font-bold text-sky-200 hover:bg-sky-900"
+                className="luthier-btn min-h-[42px] touch-manipulation px-3.5 py-2 font-mono text-xs"
               >
-                🎶 {currentQ.engine === 'chord_id' || currentQ.engine === 'chord_inversion' ? 'Arpeggiate' : 'Break Interval'}
+                {currentQ.engine === 'chord_id' || currentQ.engine === 'chord_inversion' ? 'Arpeggiate' : 'Break Interval'}
               </button>
             )}
           </div>
@@ -773,7 +773,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
           data-testid={isAnswered ? 'ear-answer-feedback-banner' : 'ear-answer-feedback-slot'}
           className={`min-h-[46px] flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-1.5 font-mono text-xs transition-colors ${
             !isAnswered
-              ? 'border-slate-800/80 bg-slate-900/50 text-slate-400'
+              ? 'luthier-well text-slate-400'
               : isCurrentCorrect
               ? 'border-emerald-500/70 bg-emerald-950/50 text-emerald-200'
               : 'border-rose-500/70 bg-rose-950/50 text-rose-200'
@@ -804,15 +804,15 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                 data-testid="ear-next-question-btn"
                 onClick={() => handleAdvanceQuestion()}
                 data-tooltip="Advance to next prompt (Shortcut: Space)"
-                className="min-h-[34px] touch-manipulation rounded-lg bg-sky-600 px-3.5 py-1 font-mono text-xs font-black text-white shadow hover:bg-sky-500"
+                className="luthier-btn-brass min-h-[34px] touch-manipulation px-3.5 py-1 font-mono text-xs"
               >
                 {currentQIdx + 1 >= totalQs && !isArcadeSession ? 'Finish & View Stars ➔' : 'Next ➔'}
               </button>
             </>
           ) : (
             <div className="flex items-center justify-between w-full text-[11px] text-slate-400">
-              <span>🎧 Listen &amp; select your answer below</span>
-              <span className="text-slate-500">Fixed-Height Evaluation Bar</span>
+              <span>Listen &amp; select your answer below</span>
+              <span className="text-slate-500">Ready</span>
             </div>
           )}
         </div>
@@ -821,16 +821,16 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
         {isAnswered && !isCurrentCorrect && theoryHintOpen && currentQ.explanationShort && (
           <div
             data-testid="ear-why-explanation-card"
-            className="rounded-xl border border-sky-500/50 bg-slate-900/95 p-3 font-mono text-xs text-slate-200 space-y-1 shadow-lg"
+            className="luthier-surface p-3 font-mono text-xs text-slate-200 space-y-1"
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-300">
-                📘 Ear &amp; Theory Breakdown
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+                Ear &amp; Theory Breakdown
               </span>
               <button
                 type="button"
                 onClick={() => setTheoryHintOpen(false)}
-                className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] font-bold text-slate-400 hover:text-white cursor-pointer"
+                className="luthier-btn px-1.5 py-0.5 text-[11px]"
               >
                 ✕ Close
               </button>
@@ -869,9 +869,9 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
             <button
               type="button"
               onClick={() => setTheoryHintOpen(h => !h)}
-              className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-sky-300 hover:border-sky-400"
+              className="luthier-btn px-2.5 py-1 text-[11px]"
             >
-              📘 Theory Hint {theoryHintOpen ? '▴' : '▾'}
+              Theory Hint {theoryHintOpen ? '▴' : '▾'}
             </button>
             {theoryHintOpen && (
               <span className="ml-2 text-[11px] text-slate-300">
@@ -1013,31 +1013,31 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
             data-testid="ear-deficit-coaching-banner"
             className="rounded-xl border border-amber-500/60 bg-amber-950/40 px-3.5 py-2.5 font-mono text-xs font-bold text-amber-200"
           >
-            💡 {evalResult.deficitCoachingText}
+            {evalResult.deficitCoachingText}
           </div>
         )}
 
         {/* 4 Telemetry Summary Cards */}
         <div className="grid grid-cols-2 gap-2.5 text-center font-mono sm:grid-cols-4">
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-3">
+          <div className="luthier-well p-3">
             <div className="text-[10px] font-bold uppercase text-slate-400">Stars Earned</div>
             <div className="mt-1 text-lg font-black text-amber-400">
               {evalResult.stars} / 5 ★
             </div>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-3">
+          <div className="luthier-well p-3">
             <div className="text-[10px] font-bold uppercase text-slate-400">Accuracy</div>
             <div className="mt-1 text-lg font-black text-emerald-400">
               {evalResult.accuracyPct}% ({correctCount}/{ledger.length})
             </div>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-3">
+          <div className="luthier-well p-3">
             <div className="text-[10px] font-bold uppercase text-slate-400">Avg Latency</div>
             <div className="mt-1 text-lg font-black text-sky-400">
               {evalResult.avgLatencySec.toFixed(2)}s
             </div>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-3">
+          <div className="luthier-well p-3">
             <div className="text-[10px] font-bold uppercase text-slate-400">Total Score</div>
             <div className="mt-1 text-lg font-black text-white">
               {roundScore.toLocaleString()}
@@ -1070,7 +1070,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                     ? `✓ ${item.userAnswer}`
                     : `✗ ${item.userAnswer} → ${item.question.correctAnswer}`}
                 </span>
-                <span className="text-[11px] text-slate-400">⏱ {item.latencySec.toFixed(2)}s</span>
+                <span className="text-[11px] text-slate-400">{item.latencySec.toFixed(2)}s</span>
               </div>
               <button
                 type="button"
@@ -1084,9 +1084,9 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                     quizInteractivePrompt: null
                   });
                 }}
-                className="rounded-lg border border-sky-500/40 bg-sky-950/60 px-2.5 py-1 text-[11px] font-bold text-sky-200 hover:bg-sky-900"
+                className="luthier-btn px-2.5 py-1 text-[11px]"
               >
-                🔊 Replay &amp; View on Neck
+                Replay &amp; View on Neck
               </button>
             </div>
           ))}
@@ -1098,6 +1098,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
   // ============================================================================
   // STATE 1: CHAPTER HUB / ARCADE BLITZ / CUSTOM & PROGRAMS VIEW
   // ============================================================================
+  const cleanUiTitle = (t: string) => t.replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, '');
 
   // A. CLASSIC MODE (28 Chapters) & EASY MODE (12 Chapters)
   if (activeSubMode === 'ear_classic' || activeSubMode === 'ear_easy') {
@@ -1115,7 +1116,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
         {/* Level Switcher + Instructor Unlock Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           {isClassic ? (
-            <div className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-800 bg-slate-950 p-1 font-mono text-xs">
+            <div className="inline-flex flex-wrap gap-1 rounded-xl luthier-well p-1 font-mono text-xs">
               {([1, 2, 3, 4] as const).map(lvl => (
                 <button
                   key={lvl}
@@ -1126,9 +1127,9 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                     const firstInLvl = CLASSIC_EAR_CHAPTERS.find(c => c.level === lvl);
                     if (firstInLvl) setSelectedClassicChapterId(firstInLvl.id);
                   }}
-                  className={`rounded-lg px-3 py-1.5 font-extrabold transition ${
+                  className={`rounded-lg px-3 py-1.5 font-semibold transition cursor-pointer ${
                     selectedClassicLevel === lvl
-                      ? 'bg-emerald-600 text-white shadow'
+                      ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -1147,7 +1148,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
             </div>
           ) : (
             <div className="font-mono text-xs font-extrabold uppercase tracking-wider text-emerald-400">
-              🌱 Ear: Easy Onboarding Ramp — 12 Scaffolding Chapters
+              Ear: Foundations Onboarding — 12 Scaffolding Chapters
             </div>
           )}
 
@@ -1158,7 +1159,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
               onChange={e => setUnlockAllChapters(e.target.checked)}
               className="rounded text-emerald-500"
             />
-            <span>🔓 Unlock All Chapters</span>
+            <span>Unlock All Chapters</span>
           </label>
         </div>
 
@@ -1188,24 +1189,24 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                     if (isClassic) setSelectedClassicChapterId(ch.id);
                     else setSelectedEasyChapterId(ch.id);
                   }}
-                  className={`trainer-module-card drill-launch-card flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left font-mono transition ${
+                  className={`trainer-module-card drill-launch-card flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left font-mono transition cursor-pointer ${
                     isSelected
-                      ? 'border-emerald-500 bg-emerald-950/30 text-white shadow-md'
+                      ? 'luthier-surface border-[var(--pg-accent-amber)] text-white shadow-md'
                       : unlocked
-                      ? 'border-slate-800 bg-slate-950 text-slate-200 hover:border-slate-700'
+                      ? 'luthier-well text-slate-200 hover:border-slate-600'
                       : 'border-slate-900 bg-slate-950/50 text-slate-500 opacity-75'
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-emerald-400">
-                      <span>{unlocked ? '✓' : '🔒'}</span>
+                      <span>{unlocked ? 'Open' : 'Locked'}</span>
                       <span>Ch {ch.chapterNumber}</span>
                       <span>·</span>
                       <span className="text-slate-400">{ch.subtitleBadge}</span>
                     </div>
                     <div className="mt-0.5 truncate text-xs font-extrabold">{ch.title}</div>
                   </div>
-                  <span className="shrink-0 rounded-lg border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] font-extrabold text-amber-300">
+                  <span className="shrink-0 rounded-lg luthier-well px-2 py-1 text-[11px] font-extrabold text-amber-300">
                     {earnedStars}/{maxStars} ★
                   </span>
                 </button>
@@ -1214,14 +1215,14 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
           </div>
 
           {/* Right Pane: Active Chapter Drills & Theory Wizard Audition Popover */}
-          <div className="flex flex-col justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950 p-4 lg:col-span-7">
+          <div className="luthier-surface flex flex-col justify-between gap-3 p-4 lg:col-span-7">
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5" style={{ borderColor: 'var(--pg-border)' }}>
                 <div>
                   <span className="font-mono text-[10px] font-extrabold uppercase text-emerald-400">
                     Chapter {activeChapter.chapterNumber} · {activeChapter.subtitleBadge}
                   </span>
-                  <h4 className="font-console text-base font-extrabold text-white">
+                  <h4 className="font-display text-base font-semibold" style={{ color: 'var(--pg-text-main)' }}>
                     {activeChapter.title}
                   </h4>
                 </div>
@@ -1229,13 +1230,13 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                   type="button"
                   data-testid="theory-primer-audition-btn"
                   onClick={() => setTheoryAuditionOpen(o => !o)}
-                  className={`rounded-xl border px-3 py-1.5 font-mono text-xs font-extrabold transition ${
+                  className={`rounded-xl border px-3 py-1.5 font-mono text-xs font-bold transition cursor-pointer ${
                     theoryAuditionOpen
-                      ? 'border-amber-400 bg-amber-500 text-slate-950 shadow'
-                      : 'border-sky-500/50 bg-sky-950/60 text-sky-200 hover:bg-sky-900'
+                      ? 'border-transparent bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] shadow'
+                      : 'luthier-btn'
                   }`}
                 >
-                  📘 Theory Primer &amp; Audition {theoryAuditionOpen ? '▴' : '▾'}
+                  Theory Primer &amp; Audition {theoryAuditionOpen ? '▴' : '▾'}
                 </button>
               </div>
 
@@ -1243,11 +1244,11 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
               {theoryAuditionOpen && (
                 <div
                   data-testid="theory-audition-card"
-                  className="space-y-2 rounded-xl border border-sky-500/40 bg-sky-950/25 p-3 font-mono text-xs"
+                  className="luthier-well space-y-2 p-3 font-mono text-xs"
                 >
-                  <div className="flex items-center justify-between text-[11px] font-bold text-sky-300">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-amber-300">
                     <span>{activeChapter.theoryPrimerTitle}</span>
-                    <span className="text-[10px] text-amber-300">
+                    <span className="text-[10px] text-slate-400">
                       Tap any pill to hear &amp; illuminate on Slim Neck ↑
                     </span>
                   </div>
@@ -1268,9 +1269,9 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                           type="button"
                           data-testid={`audition-pill-${item.payloadId}`}
                           onClick={() => handleAuditionTheoryItem(item)}
-                          className="shrink-0 rounded-lg border border-emerald-500/50 bg-emerald-600/20 px-2.5 py-1 text-[11px] font-black text-emerald-200 hover:bg-emerald-600/40"
+                          className="luthier-btn-live shrink-0 px-2.5 py-1 text-[11px]"
                         >
-                          🔊 Audition
+                          Audition
                         </button>
                       </div>
                     ))}
@@ -1292,13 +1293,13 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                       data-module-id={drill.id}
                       data-module-title={`${drill.code}: ${drill.title}`}
                       data-module-accuracy={Math.min(100, stars * 20)}
-                      className="trainer-module-card drill-launch-card flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/80 px-3.5 py-2.5 font-mono text-xs hover:border-slate-700"
+                      className="trainer-module-card drill-launch-card luthier-well flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 font-mono text-xs hover:border-slate-600"
                     >
                       <div className="min-w-[180px] flex-1">
                         <span className="mr-2 rounded bg-slate-800 px-1.5 py-0.5 text-[11px] font-black text-emerald-300">
                           {drill.code}
                         </span>
-                        <span className="font-bold text-white">{drill.title}</span>
+                        <span className="font-bold text-white">{cleanUiTitle(drill.title)}</span>
                       </div>
 
                       <div className="flex items-center gap-3">
@@ -1308,9 +1309,9 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                           type="button"
                           data-testid={`play-ear-drill-${drill.code}`}
                           onClick={() => launchEarDrill(drill, false)}
-                          className="rounded-lg bg-emerald-600 px-3 py-1.5 font-extrabold text-white shadow hover:bg-emerald-500"
+                          className="luthier-btn-live px-3 py-1.5 text-xs"
                         >
-                          ▶ Play
+                          Play
                         </button>
                       </div>
                     </div>
@@ -1328,10 +1329,10 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
   if (activeSubMode === 'arcade_blitz') {
     return (
       <div data-testid="ear-arcade-blitz-view" className="space-y-3 font-mono">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-950/20 px-3.5 py-2.5 text-xs">
+        <div className="luthier-surface flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
           <div>
-            <span className="font-extrabold uppercase text-amber-300">
-              ⚡ Arcade Blitz — 21 High-Speed Reflex Drills (1× → 2× → 4× → 8× Streak Multipliers)
+            <span className="font-display text-sm font-semibold text-amber-300">
+              Arcade Blitz — 21 High-Speed Reflex Drills (1× → 2× → 4× → 8× Streak Multipliers)
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -1341,10 +1342,10 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                 key={sec}
                 type="button"
                 onClick={() => setArcadeBlitzDurationSec(sec)}
-                className={`rounded px-2 py-1 text-[11px] font-black ${
+                className={`rounded px-2 py-1 text-[11px] font-bold cursor-pointer ${
                   arcadeBlitzDurationSec === sec
-                    ? 'bg-amber-400 text-slate-950'
-                    : 'bg-slate-900 text-slate-300 border border-slate-700'
+                    ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)]'
+                    : 'luthier-btn'
                 }`}
               >
                 {sec / 60}m
@@ -1358,8 +1359,8 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
             <div
               key={blitz.id}
               data-module-id={blitz.id}
-              data-module-title={`${blitz.badge}: ${blitz.title}`}
-              className="trainer-module-card drill-launch-card flex flex-col justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 p-3 hover:border-amber-500/50"
+              data-module-title={`${blitz.badge}: ${cleanUiTitle(blitz.title)}`}
+              className="trainer-module-card drill-launch-card luthier-surface flex flex-col justify-between gap-2 p-3 hover:border-[var(--pg-accent-amber)]"
             >
               <div>
                 <div className="flex items-center justify-between text-[10px] font-bold uppercase">
@@ -1372,7 +1373,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                   </span>
                   <span className="text-slate-500">{blitz.questionTimeLimitSec}s / Q</span>
                 </div>
-                <div className="mt-1 text-xs font-extrabold text-white">{blitz.title}</div>
+                <div className="mt-1 text-xs font-extrabold text-white">{cleanUiTitle(blitz.title)}</div>
               </div>
 
               <button
@@ -1387,7 +1388,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                         id: blitz.id,
                         chapterId: 'arcade',
                         code: blitz.badge,
-                        title: blitz.title,
+                        title: cleanUiTitle(blitz.title),
                         engine: blitz.engine as EarDrillEngineId,
                         poolIds: blitz.poolIds,
                         directions: ['asc', 'desc', 'harm', 'gliss'],
@@ -1399,30 +1400,30 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                     );
                   }
                 }}
-                className="w-full rounded-lg bg-amber-500 py-1.5 text-xs font-black text-slate-950 shadow hover:bg-amber-400"
+                className="luthier-btn-brass w-full py-1.5 text-xs"
               >
-                ⚡ Launch Blitz ({arcadeBlitzDurationSec / 60}m)
+                Launch Blitz ({arcadeBlitzDurationSec / 60}m)
               </button>
             </div>
           ))}
         </div>
 
         {arcadeBoard.length > 0 && (
-          <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs">
+          <div className="luthier-surface p-3 text-xs">
             <div className="mb-2 font-extrabold uppercase text-amber-400">
-              🏆 Local Arcade Leaderboard
+              Local Arcade Leaderboard
             </div>
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
               {arcadeBoard.slice(0, 6).map((row, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[11px]"
+                  className="luthier-well flex items-center justify-between px-2.5 py-1.5 text-[11px]"
                 >
                   <span className="truncate font-bold text-white">
-                    #{idx + 1} {row.title}
+                    #{idx + 1} {cleanUiTitle(row.title)}
                   </span>
                   <span className="shrink-0 font-black text-emerald-400">
-                    {row.score.toLocaleString()} pts · 🔥{row.maxStreak}
+                    {row.score.toLocaleString()} pts · Streak {row.maxStreak}
                   </span>
                 </div>
               ))}
@@ -1450,32 +1451,36 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
 
   return (
     <div data-testid="ear-custom-programs-view" className="space-y-3 font-mono text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
-        <div className="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2" style={{ borderColor: 'var(--pg-border)' }}>
+        <div className="inline-flex rounded-xl luthier-well p-1">
           <button
             type="button"
             onClick={() => setCustomTab('sandbox')}
-            className={`rounded-lg px-3 py-1.5 font-extrabold ${
-              customTab === 'sandbox' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+            className={`rounded-lg px-3 py-1.5 font-semibold cursor-pointer ${
+              customTab === 'sandbox'
+                ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                : 'text-slate-400 hover:text-white'
             }`}
           >
-            🎛 A. Quick Custom Ear Sandbox
+            A. Quick Custom Ear Sandbox
           </button>
           <button
             type="button"
             data-testid="custom-program-builder-tab"
             onClick={() => setCustomTab('programs')}
-            className={`rounded-lg px-3 py-1.5 font-extrabold ${
-              customTab === 'programs' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+            className={`rounded-lg px-3 py-1.5 font-semibold cursor-pointer ${
+              customTab === 'programs'
+                ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                : 'text-slate-400 hover:text-white'
             }`}
           >
-            📚 B. Custom Program Builder &amp; Class Sharing
+            B. Custom Program Builder &amp; Class Sharing
           </button>
         </div>
       </div>
 
       {customTab === 'sandbox' ? (
-        <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950 p-4">
+        <div className="luthier-surface space-y-3 p-4">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
               <label className="block text-[10px] font-bold uppercase text-slate-400">
@@ -1512,10 +1517,10 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                           setSandboxDirections([...sandboxDirections, d]);
                         }
                       }}
-                      className={`rounded-lg border px-2.5 py-1.5 font-bold uppercase ${
+                      className={`rounded-lg border px-2.5 py-1.5 font-bold uppercase cursor-pointer ${
                         active
                           ? 'border-emerald-400 bg-emerald-600/30 text-emerald-200'
-                          : 'border-slate-700 bg-slate-900 text-slate-400'
+                          : 'luthier-btn'
                       }`}
                     >
                       {d}
@@ -1568,20 +1573,20 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                       targetPassSec: 3.5
                     });
                   }}
-                  className="flex-1 rounded-xl bg-emerald-600 px-4 py-2 font-extrabold text-white shadow hover:bg-emerald-500"
+                  className="luthier-btn-live flex-1 px-4 py-2 text-xs"
                 >
-                  ▶ Launch Sandbox Drill
+                  Launch Sandbox Drill
                 </button>
               </div>
             </div>
           </div>
         </div>
       ) : (
-        <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950 p-4">
+        <div className="luthier-surface space-y-3 p-4">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {/* Create / Export Shareable Program */}
-            <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-              <div className="font-extrabold text-indigo-300">
+            <div className="luthier-well space-y-2 p-3">
+              <div className="font-extrabold text-amber-300">
                 Create &amp; Share Custom Curriculum Program (#program=...)
               </div>
               <div className="flex gap-2">
@@ -1617,20 +1622,20 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                       localStorage.setItem(STORAGE_KEY_PROGRAMS, JSON.stringify(next));
                     } catch (e) {}
                   }}
-                  className="rounded-lg bg-indigo-600 px-3 py-1.5 font-extrabold text-white hover:bg-indigo-500"
+                  className="luthier-btn-brass px-3 py-1.5 text-xs"
                 >
                   + Save &amp; Encode URL
                 </button>
               </div>
               {shareHashPreview && (
-                <div className="rounded border border-indigo-500/40 bg-slate-950 p-2 text-[10px] text-indigo-200 break-all">
+                <div className="rounded border border-amber-500/40 bg-slate-950 p-2 text-[10px] text-amber-200 break-all">
                   Shareable Hash: {shareHashPreview}
                 </div>
               )}
             </div>
 
             {/* Import Program Hash */}
-            <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+            <div className="luthier-well space-y-2 p-3">
               <div className="font-extrabold text-emerald-300">
                 Import Class Program Hash (#program=...)
               </div>
@@ -1655,7 +1660,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                       } catch (e) {}
                     }
                   }}
-                  className="rounded-lg bg-emerald-600 px-3 py-1.5 font-extrabold text-white hover:bg-emerald-500"
+                  className="luthier-btn-live px-3 py-1.5 text-xs"
                 >
                   Import
                 </button>
@@ -1668,7 +1673,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
             {customPrograms.map(prog => (
               <div
                 key={prog.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/90 px-3.5 py-2.5"
+                className="luthier-well flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
               >
                 <div>
                   <div className="font-extrabold text-white">{prog.title}</div>
@@ -1680,17 +1685,17 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                   <button
                     type="button"
                     onClick={() => setShareHashPreview(encodeCustomProgramHash(prog))}
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] font-bold text-indigo-300"
+                    className="luthier-btn px-2.5 py-1 text-[11px]"
                   >
-                    🔗 Share URL Hash
+                    Share URL Hash
                   </button>
                   {prog.chapters[0]?.drills[0] && (
                     <button
                       type="button"
                       onClick={() => launchEarDrill(prog.chapters[0].drills[0], false)}
-                      className="rounded-lg bg-emerald-600 px-3 py-1 font-extrabold text-white"
+                      className="luthier-btn-live px-3 py-1 text-xs"
                     >
-                      ▶ Start Program
+                      Start Program
                     </button>
                   )}
                 </div>

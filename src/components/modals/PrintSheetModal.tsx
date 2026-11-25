@@ -98,7 +98,7 @@ export const PrintSheetModal: React.FC<PrintSheetModalProps> = ({
           <div className="px-5 py-3.5 flex items-center justify-between gap-4">
             <div className="min-w-0 flex-1">
               <h2 className="text-base font-extrabold text-white truncate">
-                🖨️ Multi-Page Paginated Grand Staff &amp; Synchronized Tablature Score
+                Multi-Page Paginated Grand Staff &amp; Synchronized Tablature Score
               </h2>
               <p className="text-[11px] text-slate-400">
                 {pagination.totalMeasures} Measure{pagination.totalMeasures === 1 ? '' : 's'} •{' '}
@@ -321,7 +321,7 @@ export const PrintSheetModal: React.FC<PrintSheetModalProps> = ({
                       '16': 0.25,
                       '32': 0.125
                     };
-                    let q = durMap[b.duration] || 1;
+                    let q = durMap[b.duration || 'q'] || 1;
                     if (b.dotted) q *= 1.5;
                     if (b.tuplet === 3) q *= 2 / 3;
                     runQ += q;

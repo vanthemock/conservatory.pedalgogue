@@ -546,14 +546,14 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
                   onClick={handleCopyJson}
                   className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-amber-300 cursor-pointer"
                 >
-                  📋 Copy JSON
+                  Copy JSON
                 </button>
                 <button
                   type="button"
                   onClick={handleImportJson}
                   className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white cursor-pointer"
                 >
-                  ⬇️ Import JSON
+                  Import JSON
                 </button>
               </div>
             </div>

@@ -370,7 +370,7 @@ export const ModeSplashAndTooltipHost: React.FC<ModeSplashAndTooltipHostProps> =
             </div>
 
             <div className="pg-splash-protip">
-              <strong>💡 Try this:</strong> {splashCfg.proTip}
+              <strong>Try this:</strong> {splashCfg.proTip}
             </div>
 
             <div className="pg-splash-footer">
@@ -388,7 +388,7 @@ export const ModeSplashAndTooltipHost: React.FC<ModeSplashAndTooltipHostProps> =
                 data-testid="pg-splash-open-guide-btn"
                 className="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-amber-300 border border-amber-500/30 font-bold text-xs transition-colors cursor-pointer"
               >
-                📖 Open Full Chapter in Guide
+                Open Full Chapter in Guide
               </button>
               <button
                 type="button"

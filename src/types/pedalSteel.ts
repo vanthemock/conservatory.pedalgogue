@@ -490,6 +490,7 @@ export interface NnsStampedNotationSnippet {
   label?: string;
   clef: 'treble' | 'bass' | 'grand' | 'nns_staff' | 'none';
   mode?: 'slash' | 'rhythm' | 'pitched';
+  scale?: number;
   events?: NnsMelodyNoteEvent[];
   notes?: NnsMelodyNoteEvent[];
   rawSummary?: string;
@@ -513,6 +514,7 @@ export interface NnsChordItem {
   chordMelodyClef?: 'treble' | 'bass' | 'grand' | 'nns_staff';
   stampedNotation?: NnsStampedNotationSnippet | null;
   stampedGrip?: NnsStampedGrip | null;
+  scale?: number;
 }
 
 export interface NnsStampedGrip {
@@ -524,6 +526,7 @@ export interface NnsStampedGrip {
   stringFrets?: (number | null)[];
   notesSummary: string; // e.g. "S3·S5·S6 (C·E·G)"
   customLabel?: string;
+  scale?: number;
 }
 
 export interface NnsMeasure {
@@ -557,6 +560,10 @@ export interface NnsMeasure {
   stampedLayerMode?: NotationStampLayerMode;
   stampedPhraseSpanBars?: number;
   stampedPhraseSliceIdx?: number;
+  elementScale?: number;
+  notationScale?: number;
+  gripScale?: number;
+  lyricsScale?: number;
 }
 
 export interface NnsChartRow {
@@ -570,6 +577,7 @@ export interface NnsChartRow {
   stampedTabSteps?: TabStep[] | null; // Optional stamped pedal steel tab lick beneath this row
   stampedTabLabel?: string;
   stampedLayerMode?: NotationStampLayerMode;
+  rowScale?: number;
 }
 
 export type ScoreViewFilter = 'full' | 'lead_sheet' | 'rhythm' | 'steel_arranger';

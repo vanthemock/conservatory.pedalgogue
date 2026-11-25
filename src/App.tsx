@@ -312,6 +312,7 @@ export default function App() {
     getRecommendedLayoutForMode('chord', densityMode).consoleMode
   );
   const [isFretboardCollapsed, setIsFretboardCollapsed] = React.useState<boolean>(false);
+  const [isTabStandMode, setIsTabStandMode] = React.useState<boolean>(false);
   const [isQuizSessionActive, setIsQuizSessionActive] = React.useState<boolean>(false);
   const [isSlimNeck, setIsSlimNeck] = usePersistedState<boolean>(
     STORAGE_KEY_SLIM_NECK,
@@ -1414,6 +1415,8 @@ export default function App() {
     soundEngine.stopAllVoices();
     setIsTabPlaying(false);
     setProgPlaying(false);
+    setIsTabStandMode(false);
+    if (mode !== activeMode) setActiveGripOverride(null);
     if (mode !== 'scale') setHighlightedPocketFrets([]);
     // When switching to Chord Identifier via mode tabs, keep selection clean unless explicitly sent via pipeline
     if (mode === 'gripanalyzer' && !gripLabToastShownRef.current) {
@@ -1519,6 +1522,7 @@ export default function App() {
     if (cand.chord) {
       setActiveLensChord(cand.chord);
     }
+    setActiveGripOverride(null);
     setActiveMode('gripanalyzer');
     const rec = getRecommendedLayoutForMode('gripanalyzer', densityMode);
     setConsoleLayoutMode(rec.consoleMode);
@@ -1940,6 +1944,7 @@ export default function App() {
             } else if (target === 'nnschart' || (target === 'auto' && activeMode === 'nnschart')) {
               handleStampGripToChart(cand, cand.chord?.name);
             } else if (target === 'gripanalyzer' || (target === 'auto' && activeMode === 'gripanalyzer')) {
+              setActiveGripOverride(null);
               setSelectedGripStrings(activeStrMap);
               setAnalyzedFret(cand.fret);
               setActiveMode('gripanalyzer');
@@ -2307,7 +2312,7 @@ export default function App() {
                     keyRoot: rootNote
                   });
                   if (matches[0]) {
-                    curr.chordLabel = matches[0].chordName;
+                    curr.chordLabel = matches[0].chordSymbol;
                   }
                 }
                 nextSteps[currIdx] = curr;
@@ -2580,6 +2585,10 @@ export default function App() {
                 <SequencerView
                   psg={psg}
                   rootKey={rootNote}
+                  onRootKeyChange={nextKey => {
+                    Note.setGlobalPreferFlats(isSmartFlatKey(nextKey));
+                    setRootNote(nextKey);
+                  }}
                   slots={progressionSlots}
                   onSlotsChange={setProgressionSlots}
                   anchorZone={progAnchorZone}
@@ -2656,7 +2665,7 @@ export default function App() {
                   activeGripOverride={activeGripOverride}
                   tabSteps={tabWriterState.steps}
                   onStampGripToChart={g => {
-                    handleStampGripToTab(g);
+                    handleStampGripToChart(g);
                   }}
                   onSendToTabWriter={(steps, title, bpm) => {
                     const nextTab = {
@@ -2668,14 +2677,14 @@ export default function App() {
                     };
                     setTabWriterState(nextTab);
                     setActiveMode('tabwriter');
-                    showToast('Exported Nashville Chart to Tab Writer!');
+                    showToast('Exported Nashville Chart to Tab & Staff Studio!');
                   }}
                   onSendToProgressionLab={(slots, keyRoot, bpm) => {
                     setProgressionSlots(slots);
                     setRootNote(keyRoot);
                     setProgBpm(bpm);
                     setActiveMode('progression');
-                    showToast('Sent Nashville Chart to Progression Lab!');
+                    showToast('Sent Nashville Chart to Voice-Leading Studio!');
                   }}
                   onSelectGripOnNeck={g => {
                     const act: Record<string, boolean> = {};
@@ -2715,13 +2724,16 @@ export default function App() {
                   }}
                   playbackSpeed={tabPlaybackSpeed}
                   onPlaybackSpeedChange={setTabPlaybackSpeed}
+                  highlightedFret={highlightedFret}
                   isFretboardCollapsed={isFretboardCollapsed}
                   onToggleFretboardCollapsed={() => setIsFretboardCollapsed(prev => !prev)}
-                  isSheetView={isFretboardCollapsed && consoleLayoutMode === 'compact'}
+                  isSheetView={isTabStandMode}
                   onToggleSheetView={() => {
-                    const nextSheet = !(isFretboardCollapsed && consoleLayoutMode === 'compact');
-                    setIsFretboardCollapsed(nextSheet);
-                    setConsoleLayoutMode(nextSheet ? 'compact' : 'three_bay');
+                    const nextStand = !isTabStandMode;
+                    setIsTabStandMode(nextStand);
+                    if (nextStand) {
+                      setIsFretboardCollapsed(true);
+                    }
                   }}
                   onAutoCollapseFretboard={() => {
                     if (typeof window !== 'undefined' && window.innerWidth < 640 && !isFretboardCollapsed) {

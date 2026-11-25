@@ -241,7 +241,7 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
               data-testid="trainer-band-chord-context-badge"
               className="px-2.5 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/70 text-amber-300 font-extrabold text-xs"
             >
-              🎸 Band Playing: [ {bandChordSymbol} ]
+              Band Playing: [ {bandChordSymbol} ]
             </span>
           )}
 
@@ -250,7 +250,7 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
               data-testid="trainer-interval-nodes-badge"
               className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-sky-300 font-bold text-[11px]"
             >
-              📍 S{nodeA.stringIdx + 1}@Fret {nodeA.fret}
+              S{nodeA.stringIdx + 1}@Fret {nodeA.fret}
               {isAnswered ? ` (${nodeA.noteName})` : ''} ↔ S{nodeB.stringIdx + 1}@Fret {nodeB.fret}
               {isAnswered ? ` (${nodeB.noteName})` : ''}
             </span>

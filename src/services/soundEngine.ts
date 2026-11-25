@@ -68,87 +68,87 @@ export interface TimbreProfileMeta {
 export const PG_SYNTH_PATCHES: TimbreProfileMeta[] = [
   {
     id: 'pedal_steel',
-    label: 'Pedal Steel (Studio Tube)',
+    label: 'Pedal Steel (Twin Tube Studio)',
     shortLabel: 'Pedal Steel',
-    synthesisArchitecture: 'Custom harmonic PeriodicWave + 18ms volume-pedal swell + delayed 5.2 Hz bar vibrato + spring reverb',
-    harmonics: [0, 1.0, 0.58, 0.32, 0.16, 0.09, 0.05, 0.015, 0.02],
-    attackSec: 0.018,
-    bloomSec: 0.075,
-    sustainRatio: 0.58,
-    cutoffMult: 7.2,
-    vibratoDepthRatio: 0.0022,
-    peakingFreq: 1950,
-    peakingGain: 2.6
+    synthesisArchitecture: '24-partial metallic steel harmonic choir + fingerpick transient + 28ms volume-pedal swell + 12AX7 tube warmth + Twin speaker EQ + stereo spring/plate',
+    harmonics: [0, 1.0, 0.72, 0.54, 0.38, 0.27, 0.21, 0.14, 0.11, 0.085, 0.068, 0.052, 0.04, 0.031, 0.024, 0.019, 0.015, 0.012, 0.009, 0.007, 0.005, 0.004, 0.003, 0.002, 0.0015],
+    attackSec: 0.022,
+    bloomSec: 0.082,
+    sustainRatio: 0.62,
+    cutoffMult: 7.4,
+    vibratoDepthRatio: 0.0023,
+    peakingFreq: 2150,
+    peakingGain: 3.1
   },
   {
     id: 'grand_piano',
-    label: 'Acoustic Grand Piano',
+    label: 'Concert Grand Piano (Steinway Hall)',
     shortLabel: 'Grand Piano',
-    synthesisArchitecture: 'Dual detuned oscillators (-2.5 / +2.5 cents) + 18ms bandpass hammer transient + dynamic lowpass decay',
-    harmonics: [0, 1.0, 0.42, 0.24, 0.14, 0.08, 0.04, 0.02, 0.01],
-    attackSec: 0.005,
-    bloomSec: 0.022,
-    sustainRatio: 0.34,
-    cutoffMult: 6.5,
-    vibratoDepthRatio: 0.0001,
-    peakingFreq: 2400,
-    peakingGain: 1.8
+    synthesisArchitecture: 'Triple-unison stretched piano choir + pitch-tracked felt-hammer noise transient + soundboard wood resonance + two-stage lowpass decay + stereo keybed spread',
+    harmonics: [0, 1.0, 0.56, 0.36, 0.24, 0.16, 0.11, 0.075, 0.052, 0.038, 0.028, 0.021, 0.016, 0.012, 0.009, 0.007, 0.005, 0.004, 0.003, 0.002, 0.0015, 0.001, 0.0008, 0.0006, 0.0004],
+    attackSec: 0.004,
+    bloomSec: 0.02,
+    sustainRatio: 0.36,
+    cutoffMult: 6.8,
+    vibratoDepthRatio: 0.00008,
+    peakingFreq: 1850,
+    peakingGain: 2.2
   },
   {
     id: 'rhodes',
-    label: 'Vintage Rhodes EP',
+    label: 'Suitcase Rhodes Mark I (Stereo)',
     shortLabel: 'Rhodes EP',
-    synthesisArchitecture: '2-Operator FM synthesis (14× metallic tine modulator with 95ms decay) + warm sine body + stereo tremolo',
-    harmonics: [0, 1.0, 0.28, 0.18, 0.04, 0.02, 0.08, 0.01, 0.005],
-    attackSec: 0.006,
-    bloomSec: 0.036,
-    sustainRatio: 0.48,
-    cutoffMult: 4.2,
-    vibratoDepthRatio: 0.0014,
-    peakingFreq: 1100,
-    peakingGain: 3.2
+    synthesisArchitecture: 'Warm tone-bar body + asymmetric 2× bark FM + inharmonic 7.1× metallic tine bell chime + Suitcase preamp + stereo auto-pan tremolo',
+    harmonics: [0, 1.0, 0.34, 0.19, 0.075, 0.042, 0.095, 0.028, 0.016, 0.011, 0.007, 0.005, 0.004, 0.003, 0.002, 0.0015, 0.001, 0.0008, 0.0006, 0.0005, 0.0004, 0.0003, 0.0002, 0.00015, 0.0001],
+    attackSec: 0.005,
+    bloomSec: 0.034,
+    sustainRatio: 0.52,
+    cutoffMult: 4.8,
+    vibratoDepthRatio: 0.0012,
+    peakingFreq: 1050,
+    peakingGain: 3.4
   },
   {
     id: 'drawbar_organ',
-    label: 'Hammond B3 / Drawbar Organ',
+    label: 'Hammond B3 (Leslie 122 Rotary)',
     shortLabel: 'Drawbar Organ',
-    synthesisArchitecture: 'Additive 5-drawbar harmonic stack (16\', 8\', 4\', 2⅔\', 2\') + 8ms key-click transient + rotary chorus',
-    harmonics: [0, 1.0, 0.85, 0.68, 0.55, 0.08, 0.36, 0.04, 0.24],
-    attackSec: 0.008,
-    bloomSec: 0.025,
-    sustainRatio: 0.92,
-    cutoffMult: 4.5,
-    vibratoDepthRatio: 0.0028,
-    peakingFreq: 1450,
-    peakingGain: 2.8
+    synthesisArchitecture: '9-drawbar tonewheel stack + 3rd-harmonic percussion chime + 7ms multi-contact key-click burst + Leslie 122 rotary stereo horn modulation',
+    harmonics: [0, 1.0, 0.88, 0.72, 0.58, 0.11, 0.39, 0.06, 0.27, 0.04, 0.19, 0.03, 0.14, 0.02, 0.09, 0.015, 0.06, 0.01, 0.04, 0.008, 0.03, 0.006, 0.02, 0.004, 0.015],
+    attackSec: 0.007,
+    bloomSec: 0.022,
+    sustainRatio: 0.94,
+    cutoffMult: 4.9,
+    vibratoDepthRatio: 0.0032,
+    peakingFreq: 1380,
+    peakingGain: 3.0
   },
   {
     id: 'acoustic_guitar',
-    label: 'Acoustic Guitar / Dobro',
+    label: 'Acoustic Dreadnought / Resonator',
     shortLabel: 'Acoustic / Dobro',
-    synthesisArchitecture: 'Sawtooth + triangle blend through steep pluck lowpass sweep (6.5 kHz → 750 Hz in 110ms) + 220 Hz body peak',
-    harmonics: [0, 1.0, 0.72, 0.48, 0.32, 0.22, 0.14, 0.08, 0.04],
-    attackSec: 0.004,
-    bloomSec: 0.018,
-    sustainRatio: 0.32,
-    cutoffMult: 6.8,
-    vibratoDepthRatio: 0.0005,
-    peakingFreq: 220,
-    peakingGain: 4.5
+    synthesisArchitecture: 'Plucked steel/spruce harmonic spectrum + 12ms pick-scrape transient + dual Helmholtz body cavity resonances (115 Hz / 245 Hz) + steep string damping',
+    harmonics: [0, 1.0, 0.82, 0.62, 0.44, 0.32, 0.24, 0.18, 0.13, 0.095, 0.072, 0.054, 0.041, 0.031, 0.023, 0.017, 0.013, 0.01, 0.0075, 0.0055, 0.004, 0.003, 0.0022, 0.0016, 0.0012],
+    attackSec: 0.003,
+    bloomSec: 0.016,
+    sustainRatio: 0.34,
+    cutoffMult: 7.4,
+    vibratoDepthRatio: 0.00045,
+    peakingFreq: 245,
+    peakingGain: 4.2
   },
   {
     id: 'warm_strings',
-    label: 'Warm String Ensemble',
+    label: 'Chamber String Ensemble (Stereo)',
     shortLabel: 'Warm Strings',
-    synthesisArchitecture: '3 detuned sawtooth oscillators (-7, 0, +7 cents) + slow 220ms bowed swell + warm 1.9 kHz lowpass filter',
-    harmonics: [0, 1.0, 0.65, 0.45, 0.34, 0.26, 0.19, 0.14, 0.1],
-    attackSec: 0.16,
-    bloomSec: 0.28,
-    sustainRatio: 0.86,
-    cutoffMult: 3.4,
-    vibratoDepthRatio: 0.0032,
-    peakingFreq: 980,
-    peakingGain: 2.4
+    synthesisArchitecture: '4-voice stereo string choir (-11/-4/+4/+11c) + bow-rosin breath layer + wooden violin/cello body formants + slow 180ms bowed swell',
+    harmonics: [0, 1.0, 0.72, 0.54, 0.41, 0.31, 0.24, 0.18, 0.14, 0.105, 0.082, 0.064, 0.049, 0.038, 0.029, 0.022, 0.017, 0.013, 0.01, 0.0075, 0.0055, 0.004, 0.003, 0.0022, 0.0015],
+    attackSec: 0.14,
+    bloomSec: 0.26,
+    sustainRatio: 0.88,
+    cutoffMult: 3.8,
+    vibratoDepthRatio: 0.0034,
+    peakingFreq: 310,
+    peakingGain: 2.8
   }
 ];
 
@@ -170,7 +170,7 @@ interface ActiveSynthVoice {
   startedAt: number;
   stopTime: number;
   stringIdx: number | null;
-  oscs: OscillatorNode[];
+  oscs: AudioScheduledSourceNode[];
   ampEnv: GainNode;
   cleanup: () => void;
 }
@@ -188,6 +188,8 @@ class SoundEngine {
   private ctx: AudioContext | null = null;
   private steelWave: PeriodicWave | null = null;
   private timbreWaves: Partial<Record<TimbreProfileId, PeriodicWave>> = {};
+  private velvetNoiseBuffer: AudioBuffer | null = null;
+  private tubeWarmthCurve: Float32Array<ArrayBuffer> | null = null;
   private masterBus: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private reverbConvolver: ConvolverNode | null = null;
@@ -344,7 +346,7 @@ class SoundEngine {
     startedAt: number,
     stopTime: number,
     stringIdx: number | null,
-    oscs: OscillatorNode[],
+    oscs: AudioScheduledSourceNode[],
     ampEnv: GainNode,
     cleanup: () => void
   ): number {
@@ -425,9 +427,9 @@ class SoundEngine {
   private setupPedalSteelChain() {
     if (!this.ctx) return;
 
-    const real = new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 0]);
     for (const profile of TIMBRE_PROFILES_META) {
       try {
+        const real = new Float32Array(profile.harmonics.length);
         const imag = new Float32Array(profile.harmonics);
         const wave = this.ctx.createPeriodicWave(real, imag, { disableNormalization: false });
         this.timbreWaves[profile.id] = wave;
@@ -437,38 +439,81 @@ class SoundEngine {
       } catch (e) {}
     }
 
+    // Pre-compute 1.5s pink/velvet noise buffer for hammer felt, fingerpick, key-click & bow breath transients
+    try {
+      const sr = this.ctx.sampleRate;
+      const nLen = Math.floor(sr * 1.5);
+      const noiseBuf = this.ctx.createBuffer(1, nLen, sr);
+      const ch = noiseBuf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < nLen; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.99886 * b0 + white * 0.0555179;
+        b1 = 0.99332 * b1 + white * 0.0750759;
+        b2 = 0.96900 * b2 + white * 0.1538520;
+        b3 = 0.86650 * b3 + white * 0.3104856;
+        b4 = 0.55000 * b4 + white * 0.5329522;
+        b5 = -0.7616 * b5 - white * 0.0168980;
+        ch[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+        b6 = white * 0.115926;
+      }
+      this.velvetNoiseBuffer = noiseBuf;
+    } catch (e) {}
+
+    // Pre-compute gentle 12AX7 asymmetric tube saturation curve
+    try {
+      const samples = 2048;
+      const curve = new Float32Array(samples);
+      const norm = Math.tanh(1.53);
+      for (let i = 0; i < samples; i++) {
+        const x = (i * 2) / (samples - 1) - 1;
+        curve[i] = Math.tanh(x * 1.45 + 0.08 * x * x) / norm;
+      }
+      this.tubeWarmthCurve = curve;
+    } catch (e) {}
+
     this.compressor = this.ctx.createDynamicsCompressor();
-    this.compressor.threshold.value = -16;
+    this.compressor.threshold.value = -15;
     this.compressor.knee.value = 18;
-    this.compressor.ratio.value = 4.0;
+    this.compressor.ratio.value = 3.8;
     this.compressor.attack.value = 0.006;
-    this.compressor.release.value = 0.20;
+    this.compressor.release.value = 0.22;
 
     this.masterBus = this.ctx.createGain();
-    this.masterBus.gain.value = 0.78;
+    this.masterBus.gain.value = 0.80;
 
+    // Lush stereo studio plate + subtle vintage spring tail with 14ms pre-delay & HF air damping
     try {
       const sampleRate = this.ctx.sampleRate;
-      const length = Math.floor(sampleRate * 1.35);
+      const length = Math.floor(sampleRate * 1.65);
+      const preDelaySamples = Math.floor(sampleRate * 0.014);
       const impulse = this.ctx.createBuffer(2, length, sampleRate);
+      const earlyTaps = [0.018, 0.029, 0.041, 0.058, 0.079].map(s => Math.floor(s * sampleRate));
       for (let ch = 0; ch < 2; ch++) {
         const data = impulse.getChannelData(ch);
-        for (let i = 0; i < length; i++) {
-          const t = i / sampleRate;
-          const env = Math.pow(1 - i / length, 2.8);
-          const springMod = 1 + 0.18 * Math.sin(t * 190 + ch * 1.4);
-          data[i] = (Math.random() * 2 - 1) * env * springMod * 0.32;
+        let lp = 0;
+        for (let i = preDelaySamples; i < length; i++) {
+          const t = (i - preDelaySamples) / sampleRate;
+          const env = Math.pow(1 - (i - preDelaySamples) / (length - preDelaySamples), 2.55);
+          const springMod = 1 + 0.14 * Math.sin(t * 175 + ch * 1.5);
+          const raw = (Math.random() * 2 - 1) * env * springMod;
+          lp = lp * 0.42 + raw * 0.58;
+          data[i] = lp * 0.34;
         }
+        earlyTaps.forEach((tapIdx, idx) => {
+          const pos = tapIdx + ch * 97;
+          if (pos < length) data[pos] += (idx % 2 === 0 ? 1 : -1) * (0.28 / (idx + 1));
+        });
       }
       this.reverbConvolver = this.ctx.createConvolver();
       this.reverbConvolver.buffer = impulse;
 
       const reverbFilter = this.ctx.createBiquadFilter();
       reverbFilter.type = 'lowpass';
-      reverbFilter.frequency.value = 2500;
+      reverbFilter.frequency.value = 3100;
 
       this.reverbWetGain = this.ctx.createGain();
-      this.reverbWetGain.gain.value = 0.22;
+      this.reverbWetGain.gain.value = 0.24;
 
       this.masterBus.connect(this.compressor);
       this.masterBus.connect(this.reverbConvolver);
@@ -590,100 +635,194 @@ class SoundEngine {
 
     const oscMain = this.ctx.createOscillator();
     const oscBody = this.ctx.createOscillator();
-    const extraOscs: OscillatorNode[] = [];
+    const extraOscs: AudioScheduledSourceNode[] = [];
     const extraNodes: AudioNode[] = [];
 
     const customWave = this.timbreWaves[profile.id] || this.steelWave;
-    if (activeTimbreId === 'warm_strings') {
-      // 3 detuned sawtooth oscillators (-7, 0, +7 cents)
-      oscMain.type = 'sawtooth';
-      oscBody.type = 'sawtooth';
-      oscMain.detune.setValueAtTime(-7, now);
-      oscBody.detune.setValueAtTime(7, now);
-    } else if (activeTimbreId === 'acoustic_guitar') {
-      oscMain.type = 'sawtooth';
-      oscBody.type = 'triangle';
+    const lowpass = this.ctx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.Q.setValueAtTime(activeTimbreId === 'acoustic_guitar' ? 2.1 : 1.35, now);
+
+    const mainMix = this.ctx.createGain();
+    mainMix.gain.value = 0.56;
+    const bodyMix = this.ctx.createGain();
+    bodyMix.gain.value = 0.44;
+
+    const spawnTransientNoise = (
+      centerHz: number,
+      qVal: number,
+      peakGain: number,
+      decaySec: number,
+      dest: AudioNode
+    ) => {
+      if (!this.ctx || !this.velvetNoiseBuffer) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.velvetNoiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(Math.min(9500, Math.max(120, centerHz)), now);
+      bp.Q.setValueAtTime(qVal, now);
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(peakGain, now);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + decaySec);
+      src.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(dest);
+      extraOscs.push(src);
+      extraNodes.push(bp, nGain);
+    };
+
+    const setPitchRamp = (osc: OscillatorNode, mult: number) => {
+      osc.frequency.setValueAtTime(startFreq * mult, now);
+      if (startFreq !== targetFreq) {
+        osc.frequency.setValueAtTime(startFreq * mult, now + 0.032);
+        osc.frequency.exponentialRampToValueAtTime(targetFreq * mult, now + 0.21);
+      }
+    };
+
+    if (activeTimbreId === 'pedal_steel') {
+      if (customWave) {
+        oscMain.setPeriodicWave(customWave);
+        oscBody.setPeriodicWave(customWave);
+      } else {
+        oscMain.type = 'sawtooth';
+        oscBody.type = 'triangle';
+      }
+      oscBody.detune.setValueAtTime(1.4, now);
+      mainMix.gain.value = 0.62;
+      bodyMix.gain.value = 0.36;
+      // 5ms crisp metal fingerpick transient
+      spawnTransientNoise(Math.min(4400, targetFreq * 5.5), 2.2, 0.075, 0.014, lowpass);
     } else if (activeTimbreId === 'grand_piano') {
       if (customWave) oscMain.setPeriodicWave(customWave);
       else oscMain.type = 'triangle';
+      if (customWave) oscBody.setPeriodicWave(customWave);
+      else oscBody.type = 'triangle';
+      oscMain.detune.setValueAtTime(-1.7, now);
+      oscBody.detune.setValueAtTime(1.9, now);
+      // 3rd unison string + pitch-tracked felt hammer noise & wooden soundboard thump
+      const osc3 = this.ctx.createOscillator();
+      if (customWave) osc3.setPeriodicWave(customWave);
+      else osc3.type = 'triangle';
+      osc3.detune.setValueAtTime(0.4, now);
+      setPitchRamp(osc3, 1);
+      const o3Mix = this.ctx.createGain();
+      o3Mix.gain.value = 0.34;
+      osc3.connect(o3Mix);
+      o3Mix.connect(lowpass);
+      extraOscs.push(osc3);
+      extraNodes.push(o3Mix);
+
+      mainMix.gain.value = 0.36;
+      bodyMix.gain.value = 0.34;
+      spawnTransientNoise(Math.min(3600, Math.max(600, targetFreq * 3.4)), 1.6, 0.14, 0.018, lowpass);
+      spawnTransientNoise(165, 1.4, 0.085, 0.028, lowpass);
+    } else if (activeTimbreId === 'rhodes') {
+      if (customWave) oscMain.setPeriodicWave(customWave);
+      else oscMain.type = 'sine';
+      oscBody.type = 'sine';
+      mainMix.gain.value = 0.45;
+      bodyMix.gain.value = 0.55;
+
+      // 2x asymmetric midrange bark FM
+      const barkOsc = this.ctx.createOscillator();
+      const barkGain = this.ctx.createGain();
+      barkOsc.type = 'sine';
+      barkOsc.frequency.setValueAtTime(targetFreq * 2, now);
+      barkGain.gain.setValueAtTime(targetFreq * 0.55, now);
+      barkGain.gain.exponentialRampToValueAtTime(targetFreq * 0.05, now + 0.14);
+      barkOsc.connect(barkGain);
+      barkGain.connect(oscMain.frequency);
+      extraOscs.push(barkOsc);
+      extraNodes.push(barkGain);
+
+      // Inharmonic 7.1x metallic tine chime ping
+      const tineOsc = this.ctx.createOscillator();
+      const tineGain = this.ctx.createGain();
+      tineOsc.type = 'sine';
+      tineOsc.frequency.setValueAtTime(Math.min(10500, targetFreq * 7.1), now);
+      tineGain.gain.setValueAtTime(targetFreq * 1.4, now);
+      tineGain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+      tineOsc.connect(tineGain);
+      tineGain.connect(oscMain.frequency);
+      extraOscs.push(tineOsc);
+      extraNodes.push(tineGain);
+    } else if (activeTimbreId === 'drawbar_organ') {
+      if (customWave) oscMain.setPeriodicWave(customWave);
+      else oscMain.type = 'triangle';
+      oscBody.type = 'sine'; // 16' sub drawbar
+      mainMix.gain.value = 0.62;
+      bodyMix.gain.value = 0.32;
+
+      // Hammond 3rd-harmonic percussion chime
+      const percOsc = this.ctx.createOscillator();
+      const percGain = this.ctx.createGain();
+      percOsc.type = 'sine';
+      percOsc.frequency.setValueAtTime(Math.min(7800, targetFreq * 3), now);
+      percGain.gain.setValueAtTime(0.11, now);
+      percGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+      percOsc.connect(percGain);
+      percGain.connect(lowpass);
+      extraOscs.push(percOsc);
+      extraNodes.push(percGain);
+
+      // Authentic 7ms key-click noise transient
+      spawnTransientNoise(2200, 2.0, 0.11, 0.009, lowpass);
+    } else if (activeTimbreId === 'acoustic_guitar') {
+      if (customWave) oscMain.setPeriodicWave(customWave);
+      else oscMain.type = 'sawtooth';
       oscBody.type = 'triangle';
-      oscMain.detune.setValueAtTime(-2.5, now);
-      oscBody.detune.setValueAtTime(2.5, now);
+      mainMix.gain.value = 0.64;
+      bodyMix.gain.value = 0.38;
+      // 12ms flatpick string-scrape transient
+      spawnTransientNoise(Math.min(5200, targetFreq * 4.5), 2.4, 0.13, 0.014, lowpass);
+    } else if (activeTimbreId === 'warm_strings') {
+      if (customWave) oscMain.setPeriodicWave(customWave);
+      else oscMain.type = 'sawtooth';
+      oscBody.type = 'sawtooth';
+      oscMain.detune.setValueAtTime(-11, now);
+      oscBody.detune.setValueAtTime(11, now);
+      mainMix.gain.value = 0.28;
+      bodyMix.gain.value = 0.28;
+
+      // Ensemble voices 3 & 4 (-4c / +4c)
+      [-4, 4].forEach(c => {
+        if (!this.ctx) return;
+        const ens = this.ctx.createOscillator();
+        ens.type = 'sawtooth';
+        ens.detune.setValueAtTime(c, now);
+        setPitchRamp(ens, 1);
+        const eMix = this.ctx.createGain();
+        eMix.gain.value = 0.22;
+        ens.connect(eMix);
+        eMix.connect(lowpass);
+        extraOscs.push(ens);
+        extraNodes.push(eMix);
+      });
+
+      // Soft bow-rosin breath layer synced to swell
+      spawnTransientNoise(2500, 1.5, 0.032, 0.22, lowpass);
     } else {
-      if (customWave) {
-        oscMain.setPeriodicWave(customWave);
-      } else {
-        oscMain.type = 'sawtooth';
-      }
+      if (customWave) oscMain.setPeriodicWave(customWave);
+      else oscMain.type = 'sawtooth';
       oscBody.type = 'sine';
     }
 
-    oscMain.frequency.setValueAtTime(startFreq, now);
-    oscBody.frequency.setValueAtTime(
-      activeTimbreId === 'drawbar_organ' ? startFreq * 0.5 : startFreq,
-      now
-    );
-
-    if (startFreq !== targetFreq) {
-      oscMain.frequency.setValueAtTime(startFreq, now + 0.035);
-      oscMain.frequency.exponentialRampToValueAtTime(targetFreq, now + 0.21);
-      oscBody.frequency.setValueAtTime(
-        activeTimbreId === 'drawbar_organ' ? startFreq * 0.5 : startFreq,
-        now + 0.035
-      );
-      oscBody.frequency.exponentialRampToValueAtTime(
-        activeTimbreId === 'drawbar_organ' ? targetFreq * 0.5 : targetFreq,
-        now + 0.21
-      );
-    }
-
-    // Rhodes 2-Operator FM Metallic Tine Modulator (14x carrier frequency, 95ms exponential decay)
-    if (activeTimbreId === 'rhodes') {
-      const fmModOsc = this.ctx.createOscillator();
-      const fmModGain = this.ctx.createGain();
-      fmModOsc.type = 'sine';
-      fmModOsc.frequency.setValueAtTime(Math.min(11000, targetFreq * 14), now);
-      fmModGain.gain.setValueAtTime(targetFreq * 2.2, now);
-      fmModGain.gain.exponentialRampToValueAtTime(0.01, now + 0.095);
-      fmModOsc.connect(fmModGain);
-      fmModGain.connect(oscMain.frequency);
-      extraOscs.push(fmModOsc);
-      extraNodes.push(fmModGain);
-    }
-
-    // Grand Piano / Drawbar Organ Attack Transient (Hammer Strike or 8ms Key-Click)
-    const lowpass = this.ctx.createBiquadFilter();
-    lowpass.type = 'lowpass';
-    lowpass.Q.setValueAtTime(activeTimbreId === 'acoustic_guitar' ? 2.4 : 1.5, now);
-
-    if (activeTimbreId === 'grand_piano' || activeTimbreId === 'drawbar_organ') {
-      const clickOsc = this.ctx.createOscillator();
-      const clickGain = this.ctx.createGain();
-      clickOsc.type = activeTimbreId === 'grand_piano' ? 'triangle' : 'square';
-      clickOsc.frequency.setValueAtTime(activeTimbreId === 'grand_piano' ? 2200 : 1850, now);
-      clickGain.gain.setValueAtTime(activeTimbreId === 'grand_piano' ? 0.065 : 0.045, now);
-      clickGain.gain.exponentialRampToValueAtTime(
-        0.0001,
-        now + (activeTimbreId === 'grand_piano' ? 0.018 : 0.009)
-      );
-      clickOsc.connect(clickGain);
-      clickGain.connect(lowpass);
-      extraOscs.push(clickOsc);
-      extraNodes.push(clickGain);
-    }
+    setPitchRamp(oscMain, 1);
+    setPitchRamp(oscBody, activeTimbreId === 'drawbar_organ' ? 0.5 : 1);
 
     const vibratoOsc = this.ctx.createOscillator();
     const vibratoGain = this.ctx.createGain();
     vibratoOsc.type = 'sine';
     vibratoOsc.frequency.setValueAtTime(
-      activeTimbreId === 'drawbar_organ' ? 6.3 : activeTimbreId === 'rhodes' ? 4.4 : 5.2,
+      activeTimbreId === 'drawbar_organ' ? 5.9 : activeTimbreId === 'rhodes' ? 4.2 : 5.2,
       now
     );
     const maxVibHz = Math.max(0.0001, targetFreq * profile.vibratoDepthRatio);
     vibratoGain.gain.setValueAtTime(0.0001, now);
     vibratoGain.gain.linearRampToValueAtTime(
       activeTimbreId === 'drawbar_organ' ? maxVibHz : 0.0001,
-      now + (activeTimbreId === 'pedal_steel' ? 0.32 : 0.16)
+      now + (activeTimbreId === 'pedal_steel' ? 0.30 : 0.16)
     );
     vibratoGain.gain.linearRampToValueAtTime(maxVibHz, now + 0.48);
     vibratoOsc.connect(vibratoGain);
@@ -692,17 +831,22 @@ class SoundEngine {
 
     const noteDuration = Math.max(0.28, Math.min(6.0, duration));
     if (activeTimbreId === 'acoustic_guitar') {
-      // Steep pluck lowpass sweep (6500 Hz -> 750 Hz in 110ms)
-      lowpass.frequency.setValueAtTime(6500, now);
-      lowpass.frequency.exponentialRampToValueAtTime(820, now + 0.11);
-      lowpass.frequency.exponentialRampToValueAtTime(620, now + noteDuration);
+      lowpass.frequency.setValueAtTime(7200, now);
+      lowpass.frequency.exponentialRampToValueAtTime(920, now + 0.095);
+      lowpass.frequency.exponentialRampToValueAtTime(580, now + noteDuration);
     } else if (activeTimbreId === 'warm_strings') {
-      lowpass.frequency.setValueAtTime(950, now);
-      lowpass.frequency.linearRampToValueAtTime(1950, now + 0.24);
-      lowpass.frequency.exponentialRampToValueAtTime(1400, now + noteDuration);
+      lowpass.frequency.setValueAtTime(900, now);
+      lowpass.frequency.linearRampToValueAtTime(2150, now + 0.24);
+      lowpass.frequency.exponentialRampToValueAtTime(1450, now + noteDuration);
+    } else if (activeTimbreId === 'grand_piano') {
+      const atkCutoff = Math.min(7800, Math.max(2400, targetFreq * 8.2));
+      const decCutoff = Math.min(2400, Math.max(720, targetFreq * 2.5));
+      lowpass.frequency.setValueAtTime(atkCutoff, now);
+      lowpass.frequency.exponentialRampToValueAtTime(decCutoff, now + 0.26);
+      lowpass.frequency.exponentialRampToValueAtTime(Math.max(480, decCutoff * 0.6), now + noteDuration);
     } else {
       const peakCutoff = Math.min(7200, Math.max(2000, targetFreq * profile.cutoffMult));
-      const sustainCutoff = Math.min(3200, Math.max(850, targetFreq * (profile.cutoffMult * 0.45)));
+      const sustainCutoff = Math.min(3400, Math.max(850, targetFreq * (profile.cutoffMult * 0.46)));
       lowpass.frequency.setValueAtTime(peakCutoff, now);
       lowpass.frequency.exponentialRampToValueAtTime(sustainCutoff, now + 0.19);
       lowpass.frequency.exponentialRampToValueAtTime(
@@ -714,19 +858,14 @@ class SoundEngine {
     const cabinetFilter = this.ctx.createBiquadFilter();
     cabinetFilter.type = 'peaking';
     cabinetFilter.frequency.setValueAtTime(profile.peakingFreq, now);
-    cabinetFilter.Q.setValueAtTime(1.2, now);
+    cabinetFilter.Q.setValueAtTime(1.25, now);
     cabinetFilter.gain.setValueAtTime(profile.peakingGain, now);
-
-    const mainMix = this.ctx.createGain();
-    mainMix.gain.value = activeTimbreId === 'warm_strings' ? 0.5 : 0.58;
-    const bodyMix = this.ctx.createGain();
-    bodyMix.gain.value = activeTimbreId === 'warm_strings' ? 0.5 : 0.42;
 
     // Polyphony headroom scaling: prevent multi-chord accumulation from clipping Web Audio buffers
     const polyphonyScale = 1 / Math.sqrt(Math.max(1, (this.activeVoices.length + 1) / 3.5));
-    const attackGain = 0.13 * polyphonyScale;
-    const bloomGain = 0.19 * polyphonyScale;
-    const sustainGain = 0.085 * polyphonyScale;
+    const attackGain = 0.135 * polyphonyScale;
+    const bloomGain = 0.195 * polyphonyScale;
+    const sustainGain = 0.088 * polyphonyScale;
 
     const ampEnv = this.ctx.createGain();
     ampEnv.gain.setValueAtTime(0.0001, now);
@@ -739,13 +878,55 @@ class SoundEngine {
     oscBody.connect(bodyMix);
     mainMix.connect(lowpass);
     bodyMix.connect(lowpass);
-    lowpass.connect(cabinetFilter);
+
+    // Route through optional tube warmth wave shaper for Pedal Steel, then cabinet EQ -> ampEnv
+    if (activeTimbreId === 'pedal_steel' && this.tubeWarmthCurve) {
+      const shaper = this.ctx.createWaveShaper();
+      shaper.curve = this.tubeWarmthCurve;
+      shaper.oversample = '2x';
+      lowpass.connect(shaper);
+      shaper.connect(cabinetFilter);
+      extraNodes.push(shaper);
+    } else if (activeTimbreId === 'acoustic_guitar') {
+      // Secondary Helmholtz air cavity peak (115 Hz) alongside 245 Hz top-plate resonance
+      const bodyAir = this.ctx.createBiquadFilter();
+      bodyAir.type = 'peaking';
+      bodyAir.frequency.setValueAtTime(115, now);
+      bodyAir.Q.setValueAtTime(2.0, now);
+      bodyAir.gain.setValueAtTime(3.2, now);
+      lowpass.connect(bodyAir);
+      bodyAir.connect(cabinetFilter);
+      extraNodes.push(bodyAir);
+    } else {
+      lowpass.connect(cabinetFilter);
+    }
     cabinetFilter.connect(ampEnv);
 
-    if (this.masterBus) {
-      ampEnv.connect(this.masterBus);
+    // Optional Stereo Imaging (keybed spread on Piano, auto-pan tremolo on Rhodes, rotary spin on Organ, ensemble spread on Strings)
+    const busTarget: AudioNode = this.masterBus || this.ctx.destination;
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const panner = this.ctx.createStereoPanner();
+      const rawMidi = typeof (noteObj as any).num === 'number' ? (noteObj as any).num : 60;
+      if (activeTimbreId === 'grand_piano') {
+        panner.pan.setValueAtTime(Math.max(-0.42, Math.min(0.42, (rawMidi - 60) / 36)), now);
+      } else if (activeTimbreId === 'rhodes' || activeTimbreId === 'drawbar_organ') {
+        const panLfo = this.ctx.createOscillator();
+        const panDepth = this.ctx.createGain();
+        panLfo.type = 'sine';
+        panLfo.frequency.setValueAtTime(activeTimbreId === 'rhodes' ? 3.8 : 5.8, now);
+        panDepth.gain.setValueAtTime(activeTimbreId === 'rhodes' ? 0.36 : 0.48, now);
+        panLfo.connect(panDepth);
+        panDepth.connect(panner.pan);
+        extraOscs.push(panLfo);
+        extraNodes.push(panDepth);
+      } else if (activeTimbreId === 'warm_strings') {
+        panner.pan.setValueAtTime(stringIdx !== null ? ((stringIdx % 2 === 0 ? -1 : 1) * 0.22) : 0, now);
+      }
+      ampEnv.connect(panner);
+      panner.connect(busTarget);
+      extraNodes.push(panner);
     } else {
-      ampEnv.connect(this.ctx.destination);
+      ampEnv.connect(busTarget);
     }
 
     const stopTime = now + noteDuration + 0.03;

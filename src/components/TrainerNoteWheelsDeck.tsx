@@ -241,7 +241,7 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
               className="min-h-[42px] min-w-[42px] touch-manipulation px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-sky-300 cursor-pointer"
               data-tooltip="Replay prompt audio"
             >
-              🔊 Hear Note
+              Hear Note
             </button>
           )}
           <button

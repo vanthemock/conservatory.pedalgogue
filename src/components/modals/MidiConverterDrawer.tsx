@@ -207,7 +207,7 @@ export const MidiConverterDrawer: React.FC<MidiConverterDrawerProps> = ({
       if (localStorage.getItem('pg_midi_autoconnect') === '1') {
         rescanMidi(false);
       } else {
-        setStatusText('Click "🎹 Connect MIDI" to enable USB MIDI hardware — or play Virtual Keys below');
+        setStatusText('Click "Connect MIDI" to enable USB MIDI hardware — or play Virtual Keys below');
       }
     } catch {
       // ignore storage errors
@@ -480,7 +480,7 @@ export const MidiConverterDrawer: React.FC<MidiConverterDrawerProps> = ({
             onClick={() => rescanMidi(true)}
             className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 border border-emerald-400 text-xs font-bold text-slate-950 cursor-pointer"
           >
-            🎹 Connect MIDI
+            Connect MIDI
           </button>
           <button
             type="button"

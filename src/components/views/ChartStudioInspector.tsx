@@ -1,14 +1,15 @@
 import React from 'react';
 import {
-  Sparkles,
-  Music,
-  FileSpreadsheet,
   Copy,
   ClipboardPaste,
   Plus,
   Trash2,
-  Wand2,
-  Keyboard
+  Keyboard,
+  ArrowLeft,
+  ArrowRight,
+  Sliders,
+  Volume2,
+  Wand2
 } from 'lucide-react';
 import {
   NnsChartRow,
@@ -16,10 +17,11 @@ import {
   NnsChordItem,
   NnsMelodyNoteEvent,
   NnsStampedNotationSnippet,
+  NnsStampedGrip,
   NoteDuration,
   NotationStampLayerMode
 } from '../../types/pedalSteel';
-import { nnsChordItemToChordSlot } from '../../utils/musicTheory';
+import { Chord, Note, PedalSteelGuitar, findChordPositions, nnsChordItemToChordSlot } from '../../utils/musicTheory';
 import {
   getChromaticDegreeMeta,
   getFunctionalChordSuggestions,
@@ -27,14 +29,14 @@ import {
   CADENCE_MACROS,
   RHYTHM_FIGURE_STAMPS,
   CadenceMacroPreset,
-  FunctionalChordSuggestion,
-  EngravedRhythmEvent
+  FunctionalChordSuggestion
 } from '../../utils/chartStudioEngine';
 import {
   EngravedRhythmSvg,
   EngravedRhythmFigureSvg,
   EngravedMelodyStaffSnippetSvg,
   convertBuilderEventsToRhythmEvents,
+  parseMelodyNotationTokens,
   staffOffsetToKeyDegreeEvent
 } from '../EngravedRhythmSvg';
 import {
@@ -43,6 +45,7 @@ import {
 } from '../../utils/notationEngravingEngine';
 import { soundEngine } from '../../services/soundEngine';
 import { NNS_QUALITIES } from './NnsChartWriterView';
+import { VerticalGripSlice } from '../VerticalGripSlice';
 
 export type StudioKeypadTab =
   | 'notes'
@@ -50,11 +53,16 @@ export type StudioKeypadTab =
   | 'articulations'
   | 'dynamics'
   | 'barlines'
-  | 'melody_steel';
+  | 'melody_steel'
+  | 'grips';
 
-export type StudioDeckId = 'deck1_core' | 'deck2_engraver' | 'deck3_harmony';
+export type StudioDeckId = 'deck1_core' | 'deck2_engraver' | 'deck_grips' | 'deck3_harmony';
+
+export type ChartSelectedElementType = 'chord' | 'notation' | 'grip' | 'tab' | 'lyrics' | 'row';
 
 interface ChartStudioInspectorProps {
+  psg: PedalSteelGuitar;
+  highlightedFret: number;
   keyRoot: string;
   selRow: NnsChartRow | null;
   selMeasure: NnsMeasure | null;
@@ -62,7 +70,16 @@ interface ChartStudioInspectorProps {
   copiedMeasure: NnsMeasure | null;
   rapidKeyMode: boolean;
   activeKeypadTab?: StudioKeypadTab;
+  selectedElementType?: ChartSelectedElementType;
+  currentElementScale?: number;
+  canMoveMeasurePrev?: boolean;
+  canMoveMeasureNext?: boolean;
   onSelectKeypadTab?: (tab: StudioKeypadTab) => void;
+  onSelectElementType?: (el: ChartSelectedElementType) => void;
+  onSelectChordId?: (chordId: string) => void;
+  onMoveMeasure?: (dir: -1 | 1) => void;
+  onMoveSplitChord?: (dir: -1 | 1) => void;
+  onScaleSelectedElement?: (scale: number) => void;
   onToggleRapidKeyMode: () => void;
   onUpdateSelectedChord: (updater: (ch: NnsChordItem) => NnsChordItem) => void;
   onUpdateSelectedMeasure: (updater: (m: NnsMeasure) => NnsMeasure) => void;
@@ -80,12 +97,15 @@ interface ChartStudioInspectorProps {
 }
 
 const mapTabToDeck = (tab?: StudioKeypadTab): StudioDeckId => {
+  if (tab === 'grips') return 'deck_grips';
   if (tab === 'harmony') return 'deck3_harmony';
   if (tab === 'dynamics' || tab === 'melody_steel') return 'deck2_engraver';
   return 'deck1_core';
 };
 
 export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
+  psg,
+  highlightedFret,
   keyRoot,
   selRow,
   selMeasure,
@@ -93,7 +113,16 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
   copiedMeasure,
   rapidKeyMode,
   activeKeypadTab,
+  selectedElementType = 'chord',
+  currentElementScale = 1,
+  canMoveMeasurePrev = true,
+  canMoveMeasureNext = true,
   onSelectKeypadTab,
+  onSelectElementType,
+  onSelectChordId,
+  onMoveMeasure,
+  onMoveSplitChord,
+  onScaleSelectedElement,
   onToggleRapidKeyMode,
   onUpdateSelectedChord,
   onUpdateSelectedMeasure,
@@ -112,6 +141,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
   const [activeDeck, setActiveDeck] = React.useState<StudioDeckId>(() =>
     mapTabToDeck(activeKeypadTab)
   );
+  const [liveSyncNotation, setLiveSyncNotation] = React.useState<boolean>(true);
+  const [customGripLabelInput, setCustomGripLabelInput] = React.useState<string>('');
 
   React.useEffect(() => {
     if (activeKeypadTab) {
@@ -123,10 +154,11 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
     setActiveDeck(deck);
     if (deck === 'deck1_core') onSelectKeypadTab?.('notes');
     else if (deck === 'deck2_engraver') onSelectKeypadTab?.('melody_steel');
+    else if (deck === 'deck_grips') onSelectKeypadTab?.('grips');
     else if (deck === 'deck3_harmony') onSelectKeypadTab?.('harmony');
   };
 
-  // Free-Input Engraved Notation Builder State (Item #6.1)
+  // Free-Input Engraved Notation Builder State
   const [engraverMode, setEngraverMode] = React.useState<'slash' | 'pitched'>('pitched');
   const [engraverClef, setEngraverClef] = React.useState<'treble' | 'bass' | 'grand'>('treble');
   const [engraverDuration, setEngraverDuration] = React.useState<NoteDuration>('q');
@@ -148,25 +180,160 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
   ]);
   const [stampLayerMode, setStampLayerMode] = React.useState<NotationStampLayerMode>('both');
 
-  // Sync existing stamped notation into the Free-Input Notation Builder when a chord/measure with a stamp is selected
+  const hydratedSignatureRef = React.useRef<string>('');
+
+  const serializeMelodyString = React.useCallback((evs: NnsMelodyNoteEvent[]) => {
+    return evs
+      .map(ev => {
+        const isRest = ev.isRest || ev.degree === 'R';
+        const octChar = !isRest && ev.octaveShift === -1 ? '↓' : !isRest && ev.octaveShift === 1 ? '↑' : '';
+        const durSuffix = `${ev.duration}${ev.dotted ? '.' : ''}${ev.tuplet ? 't' : ''}`;
+        const tieChar = ev.tieNext || ev.tied ? '~' : '';
+        const pullTag = !isRest && ev.pedalLabel ? `[${ev.pedalLabel}]` : '';
+        return `${isRest ? 'R' : ev.degree || '1'}${octChar}${pullTag}:${durSuffix}${tieChar}`;
+      })
+      .join(' ');
+  }, []);
+
+  // Hydrate Free-Input Notation Builder whenever selected chord or measure changes
   React.useEffect(() => {
     const existing = selChord?.stampedNotation || selMeasure?.stampedNotation;
+    let nextEvents: NnsMelodyNoteEvent[] | null = null;
+    let nextMode: 'slash' | 'pitched' = engraverMode;
+    let nextClef: 'treble' | 'bass' | 'grand' = engraverClef;
+
     if (existing && existing.events && existing.events.length > 0) {
-      setEngraverEvents(existing.events);
-      setEngraverMode(existing.mode === 'slash' || existing.mode === 'rhythm' ? 'slash' : 'pitched');
+      nextEvents = existing.events;
+      nextMode = existing.mode === 'slash' || existing.mode === 'rhythm' ? 'slash' : 'pitched';
       if (existing.clef === 'bass' || existing.clef === 'grand' || existing.clef === 'treble') {
-        setEngraverClef(existing.clef);
+        nextClef = existing.clef;
       }
+    } else {
+      const strSource = selChord?.chordMelodyNumbers || selMeasure?.melodyNumbers || '';
+      if (strSource.trim().length > 0) {
+        const targetClef: 'treble' | 'bass' =
+          selChord?.chordMelodyClef === 'bass' || selMeasure?.melodyClef === 'bass' ? 'bass' : 'treble';
+        const parsedTokens = parseMelodyNotationTokens(strSource, keyRoot, targetClef);
+        if (parsedTokens.length > 0) {
+          nextEvents = parsedTokens.map(tok => {
+            const cleanDeg = tok.degreeLabel.replace(/\[[^\]]+\]/g, '').replace(/[↓↑]/g, '');
+            const octShift = tok.rawToken.includes('↓') ? -1 : tok.rawToken.includes('↑') ? 1 : 0;
+            return {
+              degree: tok.isRest ? 'R' : cleanDeg || '1',
+              isRest: tok.isRest,
+              octaveShift: octShift,
+              duration: tok.duration,
+              dotted: tok.dotted,
+              tuplet: tok.tuplet,
+              tieNext: tok.tieNext,
+              pedalLabel: tok.pedalLabel,
+              midi: tok.isRest ? undefined : tok.midi,
+              staffLineOffset: tok.isRest ? undefined : tok.staffLineOffset
+            };
+          });
+          nextMode = 'pitched';
+          nextClef = targetClef;
+        }
+      }
+    }
+
+    if (nextEvents) {
+      hydratedSignatureRef.current = JSON.stringify({
+        evs: nextEvents,
+        mode: nextMode,
+        clef: nextClef,
+        chId: selChord?.id,
+        mId: selMeasure?.id
+      });
+      setEngraverEvents(nextEvents);
+      setEngraverMode(nextMode);
+      setEngraverClef(nextClef);
       setSelectedBeatIdx(0);
     }
+    setCustomGripLabelInput((selChord?.stampedGrip || selMeasure?.stampedGrip)?.customLabel || '');
   }, [selChord?.id, selMeasure?.id]);
+
+  // Real-time live sync: editing in Notation Engraver immediately updates the chart
+  React.useEffect(() => {
+    if (!liveSyncNotation || activeDeck !== 'deck2_engraver' || !selMeasure) return;
+    const currentSig = JSON.stringify({
+      evs: engraverEvents,
+      mode: engraverMode,
+      clef: engraverClef,
+      chId: selChord?.id,
+      mId: selMeasure?.id
+    });
+    if (currentSig === hydratedSignatureRef.current) return;
+    hydratedSignatureRef.current = currentSig;
+
+    const str = serializeMelodyString(engraverEvents);
+    const targetIsChord = Boolean(selChord?.stampedNotation || selChord?.chordMelodyNumbers);
+    const targetIsMeasure = Boolean(selMeasure?.stampedNotation || selMeasure?.melodyNumbers);
+
+    if (engraverEvents.length === 0) {
+      if (targetIsChord && selChord) {
+        onUpdateSelectedChord(c => ({
+          ...c,
+          stampedNotation: undefined,
+          chordMelodyNumbers: undefined
+        }));
+      } else if (targetIsMeasure) {
+        onUpdateSelectedMeasure(m => ({
+          ...m,
+          stampedNotation: undefined,
+          melodyNumbers: undefined
+        }));
+      }
+      return;
+    }
+
+    const snippet: NnsStampedNotationSnippet = {
+      id: `snip_live_${selMeasure.id}`,
+      label: engraverMode === 'slash' ? 'Rhythm Slash' : 'Staff Phrase',
+      clef: engraverMode === 'slash' ? 'none' : engraverClef,
+      mode: engraverMode,
+      events: engraverEvents.map(ev => ({ ...ev })),
+      rawSummary: str
+    };
+
+    if (targetIsChord && selChord) {
+      onUpdateSelectedChord(c => ({
+        ...c,
+        stampedNotation: snippet,
+        rhythmStampId: undefined,
+        chordMelodyClef: engraverMode === 'slash' ? 'none' : engraverClef === 'bass' ? 'bass' : 'treble',
+        chordMelodyNumbers: engraverMode === 'pitched' ? str : undefined
+      }));
+    } else {
+      onUpdateSelectedMeasure(m => ({
+        ...m,
+        stampedNotation: snippet,
+        rhythmFigureId: undefined,
+        melodyClef: engraverMode === 'slash' ? 'none' : engraverClef === 'bass' ? 'bass' : 'treble',
+        melodyNumbers: engraverMode === 'pitched' ? str : undefined
+      }));
+    }
+  }, [engraverEvents, engraverMode, engraverClef, activeDeck, liveSyncNotation]);
+
+  const slot = React.useMemo(
+    () => (selChord ? nnsChordItemToChordSlot(selChord, keyRoot) : null),
+    [selChord, keyRoot]
+  );
+
+  const solvedGripAlternatives = React.useMemo(() => {
+    if (!slot) return [];
+    try {
+      return findChordPositions(new Chord(slot.root, slot.type, slot.bass), psg, false, '4', false, 2);
+    } catch {
+      return [];
+    }
+  }, [slot, psg]);
 
   if (!selMeasure) return null;
 
   const chordDegree = selChord?.degree || '1';
   const chordQuality = selChord?.quality || '';
   const degreeMeta = getChromaticDegreeMeta(chordDegree, chordQuality);
-  const slot = selChord ? nnsChordItemToChordSlot(selChord, keyRoot) : null;
   const letterDisplay = slot ? formatConcertChordSlot(slot) : keyRoot;
   const keySigSpec = getKeySignatureSpec(keyRoot);
 
@@ -209,7 +376,6 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
     );
   };
 
-  // Append a note or rest to the Free-Input Notation Builder
   const handleAddEngraverEvent = (degOrRest: string) => {
     const isRest = degOrRest === 'R';
     const nextEv: NnsMelodyNoteEvent = {
@@ -230,7 +396,6 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
     });
   };
 
-  // Interactive Click-on-Staff Note Entry (mirrors Tab Writer's StandardStaffEngraver)
   const handleStaffClickPosition = (beatIdx: number, staffLineOffset: number) => {
     const activeClef: 'treble' | 'bass' = engraverClef === 'bass' ? 'bass' : 'treble';
     const mapped = staffOffsetToKeyDegreeEvent(
@@ -240,7 +405,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
       keyRoot
     );
     try {
-      soundEngine.playNote(mapped.midi, 0.35);
+      soundEngine.playNote(new Note(mapped.midi), { duration: 0.35 });
     } catch {
       // Ignore audio errors in headless environments
     }
@@ -280,21 +445,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
     setSelectedBeatIdx(beatIdx);
   };
 
-  // Serialize engraver events to melodyString for EngravedMelodyStaffSnippetSvg
-  const buildMelodyStringFromEvents = (evs: NnsMelodyNoteEvent[]) => {
-    return evs
-      .map(ev => {
-        const isRest = ev.isRest || ev.degree === 'R';
-        const octChar = !isRest && ev.octaveShift === -1 ? '↓' : !isRest && ev.octaveShift === 1 ? '↑' : '';
-        const durSuffix = `${ev.duration}${ev.dotted ? '.' : ''}${ev.tuplet ? 't' : ''}`;
-        const tieChar = ev.tieNext || ev.tied ? '~' : '';
-        const pullTag = !isRest && ev.pedalLabel ? `[${ev.pedalLabel}]` : '';
-        return `${ isRest ? 'R' : ev.degree || '1' }${octChar}${pullTag}:${durSuffix}${tieChar}`;
-      })
-      .join(' ');
-  };
-
-  const liveMelodyString = buildMelodyStringFromEvents(engraverEvents);
+  const liveMelodyString = serializeMelodyString(engraverEvents);
   const liveSlashEvents = convertBuilderEventsToRhythmEvents(engraverEvents);
 
   const handleStampNotationToSelectedChord = () => {
@@ -335,13 +486,79 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
     }));
   };
 
+  // Active Stamped Grip Editor Helpers
+  const activeGripTarget: NnsStampedGrip | undefined | null = selChord?.stampedGrip || selMeasure.stampedGrip;
+  const gripTargetOwner: 'chord' | 'measure' = selChord?.stampedGrip ? 'chord' : 'measure';
+
+  const buildGripNotesAndSummary = (fret: number, mechList: string[], stringsArr: (string | number)[]) => {
+    const tempPsg = psg.getCopy();
+    const act: Record<string, boolean> = {};
+    mechList.forEach(m => {
+      act[m] = true;
+    });
+    tempPsg.applyActuatedState(act);
+    const notesAtFret = tempPsg.getNotesAt(fret);
+    const activeLabels = stringsArr
+      .map((val, idx) => (val && notesAtFret[idx]?.note ? `S${idx + 1}(${notesAtFret[idx].note.toString()})` : null))
+      .filter(Boolean);
+    return {
+      notesAtFret,
+      notesSummary: activeLabels.join('·') || 'Custom Grip'
+    };
+  };
+
+  const updateActiveStampedGrip = (updater: (g: NnsStampedGrip) => NnsStampedGrip | null) => {
+    const defaultStrings = psg.notes.map((_, idx) => (idx >= 2 && idx <= 5 ? '•' : 0));
+    const baseGrip: NnsStampedGrip = activeGripTarget || {
+      fret: highlightedFret || 0,
+      mechList: [],
+      mechLabel: 'Open',
+      strings: defaultStrings,
+      notesSummary: 'S3·S4·S5·S6',
+      scale: 1
+    };
+    const rawNext = updater(baseGrip);
+    let next: NnsStampedGrip | null = null;
+    if (rawNext) {
+      const mList = rawNext.mechList || [];
+      const { notesSummary } = buildGripNotesAndSummary(rawNext.fret, mList, rawNext.strings);
+      next = {
+        ...rawNext,
+        mechList: mList,
+        mechLabel: mList.length > 0 ? mList.join('+') : 'Open',
+        notesSummary
+      };
+    }
+    if (gripTargetOwner === 'chord' && selChord?.stampedGrip) {
+      onUpdateSelectedChord(c => ({ ...c, stampedGrip: next }));
+    } else {
+      onUpdateSelectedMeasure(m => ({ ...m, stampedGrip: next }));
+    }
+  };
+
+  const availableControlCodes = Object.keys(psg.pedals || {}).slice(0, 12);
+
+  const elementTypeLabel: Record<ChartSelectedElementType, string> = {
+    chord: 'Chord',
+    notation: 'Notation',
+    grip: 'Grip',
+    tab: 'Tab Frame',
+    lyrics: 'Lyrics / Cue',
+    row: 'Row'
+  };
+
+  const displayScalePct = Math.round((currentElementScale || 1) * 100);
+
   return (
     <div
       data-testid="chart-studio-3deck-console"
-      className="nns-editor-palette no-print rounded-xl bg-slate-950 border border-slate-800 shadow-lg overflow-hidden text-xs font-mono"
+      className="nns-editor-palette no-print luthier-surface overflow-hidden text-xs font-mono"
     >
-      {/* Top Studio Score & Functional Harmony Telemetry Header */}
-      <div className="px-3.5 py-2.5 bg-slate-900/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+      {/* Top Studio Score & Telemetry Header */}
+      <div
+        className="px-3.5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2.5"
+        style={{ backgroundColor: 'var(--pg-bg-recessed)', borderColor: 'var(--pg-border)' }}
+      >
         <div className="flex items-center gap-2.5 flex-wrap">
           <span
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-console font-extrabold text-sm text-white shadow-xs"
@@ -359,72 +576,141 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
           </span>
 
           <div className="flex flex-col">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-200">
-                Concert: <strong className="text-amber-300">{letterDisplay}</strong>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-bold text-[var(--pg-text-primary)]">
+                Concert: <strong className="text-[var(--pg-accent-amber)]">{letterDisplay}</strong>
               </span>
-              <span className="text-slate-600">·</span>
-              <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-bold text-sky-300">
+              <span className="text-[var(--pg-text-muted)]">·</span>
+              <span className="px-1.5 py-0.5 rounded luthier-well text-[10px] font-bold text-[var(--pg-accent-amber)]">
                 {degreeMeta.functionalRole}
               </span>
+              <span className="px-1.5 py-0.5 rounded luthier-well text-[10px] font-semibold text-[var(--pg-text-secondary)]">
+                Target: {elementTypeLabel[selectedElementType]}
+              </span>
             </div>
-            <span className="text-[10px] text-slate-400">
-              Steel Copedent Guide: <strong className="text-emerald-300">{degreeMeta.steelPivotHint}</strong>
+            <span className="text-[10px] text-[var(--pg-text-secondary)]">
+              Steel Guide: <strong className="text-[var(--pg-accent-sage)]">{degreeMeta.steelPivotHint}</strong>
             </span>
           </div>
         </div>
 
-        {/* Right: Quick Measure & Compact ⌨ Key Entry Pill */}
+        {/* Right: Bar Reorder, Element Scale, Split, Copy/Paste & Rapid Entry */}
         <div className="flex items-center gap-1.5 flex-wrap">
+          {onMoveMeasure && (
+            <div className="inline-flex items-center rounded-md luthier-well p-0.5 gap-0.5">
+              <button
+                type="button"
+                data-testid="inspector-bar-move-prev-btn"
+                onClick={() => onMoveMeasure(-1)}
+                disabled={!canMoveMeasurePrev}
+                className="luthier-btn px-2 py-0.5 text-[11px] disabled:opacity-35"
+                title="Move active bar earlier"
+              >
+                <ArrowLeft className="w-3 h-3" />
+              </button>
+              <span className="px-1.5 text-[10px] font-bold text-[var(--pg-text-secondary)] uppercase">
+                Bar
+              </span>
+              <button
+                type="button"
+                data-testid="inspector-bar-move-next-btn"
+                onClick={() => onMoveMeasure(1)}
+                disabled={!canMoveMeasureNext}
+                className="luthier-btn px-2 py-0.5 text-[11px] disabled:opacity-35"
+                title="Move active bar later"
+              >
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+
+          {onScaleSelectedElement && (
+            <div
+              className="inline-flex items-center rounded-md luthier-well p-0.5 gap-0.5"
+              title="Scale the active element (Chord, Notation, Grip, Lyrics or Bar)"
+            >
+              <Sliders className="w-3 h-3 ml-1 text-[var(--pg-text-secondary)]" />
+              <button
+                type="button"
+                data-testid="inspector-element-scale-down"
+                onClick={() =>
+                  onScaleSelectedElement(Math.max(0.65, Number(((currentElementScale || 1) - 0.1).toFixed(2))))
+                }
+                className="luthier-btn px-1.5 py-0.5 text-[11px]"
+                title="Scale smaller (-10%)"
+              >
+                −
+              </button>
+              <span
+                data-testid="inspector-element-scale-value"
+                className="px-1.5 text-[10.5px] font-bold text-[var(--pg-accent-amber)] tabular-nums"
+              >
+                {displayScalePct}%
+              </span>
+              <button
+                type="button"
+                data-testid="inspector-element-scale-up"
+                onClick={() =>
+                  onScaleSelectedElement(Math.min(1.6, Number(((currentElementScale || 1) + 0.1).toFixed(2))))
+                }
+                className="luthier-btn px-1.5 py-0.5 text-[11px]"
+                title="Scale larger (+10%)"
+              >
+                +
+              </button>
+              {Math.abs((currentElementScale || 1) - 1) > 0.02 && (
+                <button
+                  type="button"
+                  data-testid="inspector-element-scale-reset"
+                  onClick={() => onScaleSelectedElement(1)}
+                  className="luthier-btn px-1.5 py-0.5 text-[9.5px]"
+                  title="Reset element scale to 100%"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
             onClick={onToggleRapidKeyMode}
             data-testid="chart-rapid-key-entry-btn"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-bold text-[11px] border transition-colors cursor-pointer ${
-              rapidKeyMode
-                ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-xs'
-                : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-700'
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md font-bold text-[11px] border transition-colors cursor-pointer ${
+              rapidKeyMode ? 'luthier-btn-brass' : 'luthier-btn'
             }`}
-            title="Rapid Score Keyboard Shortcuts (?): Press 1–7 to set degree, M for Minor, Q to cycle Quality, D for Diamond, P for Push, T for Tie, R for Rhythm Stamp, B for Boxed Bar, S to Split Bar, ←/→/↑/↓ to navigate"
+            title="Rapid Score Keyboard Shortcuts (?): 1–7 degrees, M minor, Q quality, D diamond, P push, T tie, R rhythm, B box, S split"
           >
             <Keyboard className="w-3.5 h-3.5" />
-            <span>⌨ Key Entry</span>
-            <span
-              className={`px-1 rounded text-[9.5px] font-black ${
-                rapidKeyMode ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-800 text-amber-300'
-              }`}
-            >
-              ?
-            </span>
+            <span>Keys</span>
           </button>
 
           <button
             type="button"
             onClick={onAddChordToMeasure}
             disabled={selMeasure.chords.length >= 4}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] cursor-pointer disabled:opacity-40"
-            title="Split this measure into multiple chords with a solid Nashville underline bar (Shortcut: S)"
+            className="luthier-btn inline-flex items-center gap-1 px-2 py-1 text-[11px] disabled:opacity-40"
+            title="Split this measure into multiple chords (Shortcut: S)"
           >
             <Plus className="w-3 h-3" />
-            <span>+ Split Bar ({selMeasure.chords.length}/4)</span>
+            <span>Split ({selMeasure.chords.length}/4)</span>
           </button>
 
           {selMeasure.chords.length > 1 && selChord && (
             <button
               type="button"
               onClick={() => onDeleteChordFromMeasure(selChord.id)}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-950 hover:bg-rose-900 border border-rose-700/60 text-rose-200 font-bold text-[11px] cursor-pointer"
-              title="Remove selected chord from split measure (Shortcut: Delete / Backspace)"
+              className="luthier-btn inline-flex items-center gap-1 px-2 py-1 text-[11px] text-rose-300"
+              title="Remove selected chord from split measure"
             >
               <Trash2 className="w-3 h-3" />
-              <span>Remove Split</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={onCopyMeasure}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-[11px] cursor-pointer"
+            className="luthier-btn inline-flex items-center gap-1 px-2 py-1 text-[11px]"
             title="Copy selected measure (Shortcut: C)"
           >
             <Copy className="w-3 h-3" />
@@ -435,8 +721,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
             type="button"
             onClick={onPasteMeasure}
             disabled={!copiedMeasure}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-bold text-[11px] cursor-pointer disabled:opacity-35"
-            title="Paste copied measure into currently selected bar (Shortcut: V)"
+            className="luthier-btn inline-flex items-center gap-1 px-2 py-1 text-[11px] disabled:opacity-35"
+            title="Paste copied measure (Shortcut: V)"
           >
             <ClipboardPaste className="w-3 h-3" />
             <span>Paste</span>
@@ -446,45 +732,37 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
             <button
               type="button"
               onClick={onToggleModal}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border font-bold text-[11px] cursor-pointer ${
-                isModal
-                  ? 'bg-amber-500 text-slate-950 border-amber-300'
-                  : 'bg-slate-800 hover:bg-slate-700 border-sky-500/40 text-sky-300'
-              }`}
-              title={
-                isModal
-                  ? 'Dock Studio Inspector back below the chart'
-                  : 'Pop out Studio & Functional Harmony Inspector as a floating modal'
-              }
+              className="luthier-btn px-2 py-1 text-[11px]"
+              title={isModal ? 'Dock inspector back above the chart' : 'Pop-out large inspector modal'}
             >
-              <span>{isModal ? '↙ Dock' : '↗ Pop-Out'}</span>
+              <span>{isModal ? '↙ Dock' : '↗ Modal'}</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* 3-Deck Studio Console Navigation Bar */}
+      {/* 4-Tab Studio Console Navigation Bar */}
       <div
-        className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 p-2 bg-slate-950 border-b border-slate-800"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 p-2 border-b"
+        style={{ backgroundColor: 'var(--pg-bg-recessed)', borderColor: 'var(--pg-border)' }}
         role="tablist"
-        aria-label="3-Deck Studio Console"
+        aria-label="Chart Inspector Decks"
       >
         <button
           type="button"
           role="tab"
           aria-selected={activeDeck === 'deck1_core'}
           data-testid="studio-deck-tab-1"
-          onClick={() => handleSelectDeck('deck1_core')}
-          className={`min-h-[42px] px-3 py-2 rounded-lg font-bold text-xs flex items-center justify-between gap-2 transition-all border cursor-pointer ${
-            activeDeck === 'deck1_core'
-              ? 'bg-sky-600 text-white border-sky-400 shadow-sm'
-              : 'bg-slate-900/90 text-slate-300 border-slate-800 hover:text-white hover:bg-slate-900'
+          onClick={() => {
+            handleSelectDeck('deck1_core');
+            onSelectElementType?.('chord');
+          }}
+          className={`min-h-[38px] px-3 py-1.5 rounded-lg font-bold text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+            activeDeck === 'deck1_core' ? 'luthier-btn-brass' : 'luthier-btn'
           }`}
         >
-          <span>Deck 1 · Chord, Rhythm &amp; Form</span>
-          <span className="px-1.5 py-0.5 rounded bg-slate-950/60 text-[10px] text-amber-300">
-            Core NNS Pad
-          </span>
+          <span>1. Chord &amp; Form</span>
+          <span className="text-[10px] opacity-75">NNS Pad</span>
         </button>
 
         <button
@@ -492,22 +770,34 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
           role="tab"
           aria-selected={activeDeck === 'deck2_engraver'}
           data-testid="studio-deck-tab-2"
-          onClick={() => handleSelectDeck('deck2_engraver')}
-          className={`min-h-[42px] px-3 py-2 rounded-lg font-bold text-xs flex items-center justify-between gap-2 transition-all border cursor-pointer ${
-            activeDeck === 'deck2_engraver'
-              ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-sm'
-              : 'bg-slate-900/90 text-slate-300 border-slate-800 hover:text-white hover:bg-slate-900'
+          onClick={() => {
+            handleSelectDeck('deck2_engraver');
+            onSelectElementType?.('notation');
+          }}
+          className={`min-h-[38px] px-3 py-1.5 rounded-lg font-bold text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+            activeDeck === 'deck2_engraver' ? 'luthier-btn-brass' : 'luthier-btn'
           }`}
         >
-          <span>Deck 2 · Notation, Tab &amp; Dynamics Engraver</span>
-          <span
-            className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
-              activeDeck === 'deck2_engraver'
-                ? 'bg-slate-950 text-amber-300'
-                : 'bg-amber-500/20 text-amber-300'
-            }`}
-          >
-            𝄞 + ⌗
+          <span>2. Notation Engraver</span>
+          <span className="text-[10px] opacity-75">Staff / Slash</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeDeck === 'deck_grips'}
+          data-testid="studio-deck-tab-grips"
+          onClick={() => {
+            handleSelectDeck('deck_grips');
+            onSelectElementType?.('grip');
+          }}
+          className={`min-h-[38px] px-3 py-1.5 rounded-lg font-bold text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+            activeDeck === 'deck_grips' ? 'luthier-btn-brass' : 'luthier-btn'
+          }`}
+        >
+          <span>3. Stamped Grips &amp; Tab</span>
+          <span className="text-[10px] opacity-75">
+            {activeGripTarget ? `Fr ${activeGripTarget.fret}` : 'Steel Grip'}
           </span>
         </button>
 
@@ -517,26 +807,22 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
           aria-selected={activeDeck === 'deck3_harmony'}
           data-testid="studio-deck-tab-3"
           onClick={() => handleSelectDeck('deck3_harmony')}
-          className={`min-h-[42px] px-3 py-2 rounded-lg font-bold text-xs flex items-center justify-between gap-2 transition-all border cursor-pointer ${
-            activeDeck === 'deck3_harmony'
-              ? 'bg-purple-600 text-white border-purple-400 shadow-sm'
-              : 'bg-slate-900/90 text-slate-300 border-slate-800 hover:text-white hover:bg-slate-900'
+          className={`min-h-[38px] px-3 py-1.5 rounded-lg font-bold text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+            activeDeck === 'deck3_harmony' ? 'luthier-btn-brass' : 'luthier-btn'
           }`}
         >
-          <span>Deck 3 · Harmony &amp; Pivot Assistant</span>
-          <span className="px-1.5 py-0.5 rounded bg-slate-950/60 text-[10px] text-emerald-300">
-            Cadences
-          </span>
+          <span>4. Harmony &amp; Cadences</span>
+          <span className="text-[10px] opacity-75">Pivots</span>
         </button>
       </div>
 
-      {/* DECK 1: CHORD, RHYTHM & FORM (Core NNS Pad — Zero Tab Switching) */}
+      {/* DECK 1: CHORD, RHYTHM & FORM */}
       {activeDeck === 'deck1_core' && (
         <div className="p-3.5 space-y-3" data-testid="studio-deck-1-panel">
-          {/* Row 1: Degrees (1–7) + Accidental Modifiers (b / #) + Split Chord Selector */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-slate-800/80">
+          {/* Row 1: Degrees (1–7) + Accidental Modifiers (b / #) + Clickable Split Chord Slots */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-[var(--pg-border-subtle)]">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[10px] font-bold uppercase text-amber-400 mr-1">
+              <span className="text-[10px] font-bold uppercase text-[var(--pg-accent-amber)] mr-1">
                 Degree (1–7):
               </span>
               {['1', '2', '3', '4', '5', '6', '7'].map(d => {
@@ -553,7 +839,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                       backgroundColor: isActive ? meta.colorHex : meta.bgSoftHex,
                       borderColor: isActive ? '#ffffff' : meta.borderHex
                     }}
-                    className={`min-h-[42px] min-w-[44px] px-3 py-1.5 rounded-lg font-console font-black text-sm text-white border transition-transform cursor-pointer ${
+                    className={`min-h-[40px] min-w-[42px] px-3 py-1 rounded-lg font-console font-black text-sm text-white border transition-transform cursor-pointer ${
                       isActive ? 'scale-105 ring-2 ring-white shadow-md' : 'hover:scale-102'
                     }`}
                     title={`Scale Degree ${fullDeg} (${meta.romanLabel} — ${meta.functionalRole})`}
@@ -563,17 +849,15 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                 );
               })}
 
-              <div className="inline-flex items-center gap-1 ml-1 pl-2 border-l border-slate-800">
+              <div className="inline-flex items-center gap-1 ml-1 pl-2 border-l border-[var(--pg-border)]">
                 <button
                   type="button"
                   data-testid="nns-accidental-flat-btn"
                   onClick={() => handleToggleAccidental('b')}
-                  className={`min-h-[42px] px-3 py-1.5 rounded-lg font-bold text-sm border cursor-pointer ${
-                    currentAccidental === 'b'
-                      ? 'bg-indigo-600 text-white border-indigo-300 shadow'
-                      : 'bg-slate-900 text-slate-300 border-slate-700 hover:text-white'
+                  className={`min-h-[40px] px-2.5 py-1 rounded-lg font-bold text-sm cursor-pointer ${
+                    currentAccidental === 'b' ? 'luthier-btn-brass' : 'luthier-btn'
                   }`}
-                  title="Toggle Flat (♭) accidental on active scale degree (e.g. b3, b6, b7)"
+                  title="Toggle Flat (♭) accidental on active scale degree"
                 >
                   ♭ Flat
                 </button>
@@ -581,46 +865,72 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                   type="button"
                   data-testid="nns-accidental-sharp-btn"
                   onClick={() => handleToggleAccidental('#')}
-                  className={`min-h-[42px] px-3 py-1.5 rounded-lg font-bold text-sm border cursor-pointer ${
-                    currentAccidental === '#'
-                      ? 'bg-sky-600 text-white border-sky-300 shadow'
-                      : 'bg-slate-900 text-slate-300 border-slate-700 hover:text-white'
+                  className={`min-h-[40px] px-2.5 py-1 rounded-lg font-bold text-sm cursor-pointer ${
+                    currentAccidental === '#' ? 'luthier-btn-brass' : 'luthier-btn'
                   }`}
-                  title="Toggle Sharp (♯) accidental on active scale degree (e.g. #4, #5)"
+                  title="Toggle Sharp (♯) accidental on active scale degree"
                 >
                   ♯ Sharp
                 </button>
               </div>
             </div>
 
-            {/* Active Split Chord Slot Selector when measure has multiple chords */}
+            {/* Interactive Split Chord Slot Selector & Split Reorder */}
             {selMeasure.chords.length > 1 && (
-              <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-lg border border-slate-800">
-                <span className="text-[10px] font-bold uppercase text-slate-400 px-1.5">
+              <div className="flex items-center gap-1 luthier-well p-1 rounded-lg flex-wrap">
+                <span className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)] px-1.5">
                   Split Slot:
                 </span>
                 {selMeasure.chords.map((ch, idx) => {
                   const isChSel = selChord?.id === ch.id;
                   return (
-                    <span
+                    <button
                       key={ch.id}
-                      className={`px-2 py-1 rounded text-xs font-extrabold ${
-                        isChSel ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
+                      type="button"
+                      data-testid={`inspector-split-slot-${idx}`}
+                      onClick={() => {
+                        onSelectChordId?.(ch.id);
+                        onSelectElementType?.('chord');
+                      }}
+                      className={`px-2 py-1 rounded text-xs font-extrabold cursor-pointer transition-colors ${
+                        isChSel ? 'luthier-btn-brass' : 'luthier-btn'
                       }`}
                     >
                       #{idx + 1}: {ch.degree}
                       {ch.quality}
-                    </span>
+                    </button>
                   );
                 })}
+                {onMoveSplitChord && (
+                  <div className="inline-flex items-center gap-0.5 pl-1 border-l border-[var(--pg-border)]">
+                    <button
+                      type="button"
+                      data-testid="inspector-split-move-left"
+                      onClick={() => onMoveSplitChord(-1)}
+                      className="luthier-btn px-1.5 py-1 text-[10px]"
+                      title="Move active split chord left"
+                    >
+                      ◀
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="inspector-split-move-right"
+                      onClick={() => onMoveSplitChord(1)}
+                      className="luthier-btn px-1.5 py-1 text-[10px]"
+                      title="Move active split chord right"
+                    >
+                      ▶
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
 
-          {/* Row 2: Clean Chord Qualities (Zero '(1)' Clutter) + Slash Bass Selector */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-slate-800/80">
+          {/* Row 2: Clean Chord Qualities + Slash Bass Selector */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-[var(--pg-border-subtle)]">
             <div className="flex items-center gap-1 flex-wrap flex-1">
-              <span className="text-[10px] font-bold uppercase text-sky-400 mr-1">
+              <span className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)] mr-1">
                 Quality:
               </span>
               {NNS_QUALITIES.map(q => {
@@ -631,10 +941,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     type="button"
                     data-testid={`nns-quality-btn-${q.val || 'maj'}`}
                     onClick={() => onUpdateSelectedChord(c => ({ ...c, quality: q.val }))}
-                    className={`min-h-[38px] px-2.5 py-1 rounded-md font-bold text-xs border transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-xs'
-                        : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-800'
+                    className={`min-h-[36px] px-2.5 py-1 rounded-md font-bold text-xs transition-colors cursor-pointer ${
+                      isSelected ? 'luthier-btn-brass' : 'luthier-btn'
                     }`}
                   >
                     {q.label}
@@ -644,7 +952,9 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <label className="text-[10px] font-bold uppercase text-slate-400">/ Bass:</label>
+              <label className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)]">
+                / Bass:
+              </label>
               <select
                 value={selChord?.bassDegree || ''}
                 onChange={e =>
@@ -654,7 +964,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                   }))
                 }
                 data-testid="nns-slash-bass-select"
-                className="min-h-[38px] px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-sky-300 font-bold text-xs cursor-pointer"
+                className="min-h-[36px] px-2 py-1 rounded-lg luthier-well text-[var(--pg-accent-amber)] font-bold text-xs cursor-pointer"
               >
                 <option value="">Root Bass</option>
                 {['1', '2', 'b3', '3', '4', '5', '6', 'b7', '7'].map(d => (
@@ -666,14 +976,14 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
             </div>
           </div>
 
-          {/* Row 3: Bar Splits, NNS Holds, Articulations & Barlines */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 flex-wrap">
+          {/* Row 3: NNS Holds, Articulations & Barlines + Inline Lyrics / Cue Inputs */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5 items-center">
+            <div className="xl:col-span-7 flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={onAddChordToMeasure}
                 disabled={selMeasure.chords.length >= 4}
-                className="min-h-[38px] px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white font-bold cursor-pointer"
+                className="luthier-btn min-h-[36px] px-2.5 py-1 font-bold disabled:opacity-40"
               >
                 + Split Bar
               </button>
@@ -682,10 +992,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                 type="button"
                 data-testid="nns-toggle-diamond-btn"
                 onClick={() => onUpdateSelectedChord(c => ({ ...c, diamond: !c.diamond }))}
-                className={`min-h-[38px] px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
-                  selChord?.diamond
-                    ? 'bg-amber-500 text-slate-950 border-amber-300'
-                    : 'bg-slate-900 text-slate-200 border-slate-700 hover:text-white'
+                className={`min-h-[36px] px-2.5 py-1 font-bold ${
+                  selChord?.diamond ? 'luthier-btn-brass' : 'luthier-btn'
                 }`}
               >
                 ◇ Diamond
@@ -695,10 +1003,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                 type="button"
                 data-testid="nns-toggle-push-btn"
                 onClick={() => onUpdateSelectedChord(c => ({ ...c, push: !c.push }))}
-                className={`min-h-[38px] px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
-                  selChord?.push
-                    ? 'bg-amber-500 text-slate-950 border-amber-300'
-                    : 'bg-slate-900 text-slate-200 border-slate-700 hover:text-white'
+                className={`min-h-[36px] px-2.5 py-1 font-bold ${
+                  selChord?.push ? 'luthier-btn-brass' : 'luthier-btn'
                 }`}
               >
                 ^ Push
@@ -708,10 +1014,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                 type="button"
                 data-testid="nns-toggle-tie-btn"
                 onClick={() => onUpdateSelectedChord(c => ({ ...c, tieNext: !c.tieNext }))}
-                className={`min-h-[38px] px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
-                  selChord?.tieNext
-                    ? 'bg-emerald-500 text-slate-950 border-emerald-300'
-                    : 'bg-slate-900 text-slate-200 border-slate-700 hover:text-white'
+                className={`min-h-[36px] px-2.5 py-1 font-bold ${
+                  selChord?.tieNext ? 'luthier-btn-brass' : 'luthier-btn'
                 }`}
               >
                 ⌢ Tie
@@ -725,10 +1029,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     cutOff: c.cutOff === 'dot' ? 'none' : 'dot'
                   }))
                 }
-                className={`min-h-[38px] px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
-                  selChord?.cutOff === 'dot'
-                    ? 'bg-rose-600 text-white border-rose-400'
-                    : 'bg-slate-900 text-slate-200 border-slate-700 hover:text-white'
+                className={`min-h-[36px] px-2.5 py-1 font-bold ${
+                  selChord?.cutOff === 'dot' ? 'luthier-btn-brass' : 'luthier-btn'
                 }`}
               >
                 • Staccato
@@ -742,10 +1044,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     cutOff: c.cutOff === 'fermata' ? 'none' : 'fermata'
                   }))
                 }
-                className={`min-h-[38px] px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
-                  selChord?.cutOff === 'fermata'
-                    ? 'bg-purple-600 text-white border-purple-400'
-                    : 'bg-slate-900 text-slate-200 border-slate-700 hover:text-white'
+                className={`min-h-[36px] px-2.5 py-1 font-bold ${
+                  selChord?.cutOff === 'fermata' ? 'luthier-btn-brass' : 'luthier-btn'
                 }`}
               >
                 𝄐 Fermata
@@ -754,10 +1054,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
               <button
                 type="button"
                 onClick={() => onUpdateSelectedMeasure(m => ({ ...m, boxed: !m.boxed }))}
-                className={`min-h-[38px] px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
-                  selMeasure.boxed
-                    ? 'bg-amber-500 text-slate-950 border-amber-300'
-                    : 'bg-slate-900 text-slate-200 border-slate-700 hover:text-white'
+                className={`min-h-[36px] px-2.5 py-1 font-bold ${
+                  selMeasure.boxed ? 'luthier-btn-brass' : 'luthier-btn'
                 }`}
               >
                 [ Box ]
@@ -768,101 +1066,115 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                 onClick={() =>
                   onUpdateSelectedMeasure(m => ({ ...m, repeatPrevBar: !m.repeatPrevBar }))
                 }
-                className={`min-h-[38px] px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
-                  selMeasure.repeatPrevBar
-                    ? 'bg-amber-500 text-slate-950 border-amber-300'
-                    : 'bg-slate-900 text-slate-200 border-slate-700 hover:text-white'
+                className={`min-h-[36px] px-2.5 py-1 font-bold ${
+                  selMeasure.repeatPrevBar ? 'luthier-btn-brass' : 'luthier-btn'
                 }`}
               >
                 % Repeat
               </button>
+
+              <div className="inline-flex items-center gap-1 ml-1 pl-1.5 border-l border-[var(--pg-border)]">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateSelectedMeasure(m => ({ ...m, repeatStart: !m.repeatStart }))
+                  }
+                  className={`min-h-[36px] px-2 py-1 font-bold ${
+                    selMeasure.repeatStart ? 'luthier-btn-brass' : 'luthier-btn'
+                  }`}
+                >
+                  ||:
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateSelectedMeasure(m => ({ ...m, repeatEnd: !m.repeatEnd }))}
+                  className={`min-h-[36px] px-2 py-1 font-bold ${
+                    selMeasure.repeatEnd ? 'luthier-btn-brass' : 'luthier-btn'
+                  }`}
+                >
+                  :||
+                </button>
+                {(['1', '2'] as const).map(endN => (
+                  <button
+                    key={endN}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSelectedMeasure(m => ({
+                        ...m,
+                        endingNum: m.endingNum === endN ? '' : endN
+                      }))
+                    }
+                    className={`min-h-[36px] px-2 py-1 font-bold ${
+                      selMeasure.endingNum === endN ? 'luthier-btn-brass' : 'luthier-btn'
+                    }`}
+                  >
+                    {endN}.
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Barlines & Endings */}
-            <div className="flex items-center gap-1 flex-wrap">
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateSelectedMeasure(m => ({ ...m, repeatStart: !m.repeatStart }))
-                }
-                className={`min-h-[38px] px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
-                  selMeasure.repeatStart
-                    ? 'bg-amber-500 text-slate-950 border-amber-300'
-                    : 'bg-slate-900 text-slate-300 border-slate-700'
-                }`}
-              >
-                ||:
-              </button>
-              <button
-                type="button"
-                onClick={() => onUpdateSelectedMeasure(m => ({ ...m, repeatEnd: !m.repeatEnd }))}
-                className={`min-h-[38px] px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
-                  selMeasure.repeatEnd
-                    ? 'bg-amber-500 text-slate-950 border-amber-300'
-                    : 'bg-slate-900 text-slate-300 border-slate-700'
-                }`}
-              >
-                :||
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateSelectedMeasure(m => ({
-                    ...m,
-                    endingVolta: m.endingVolta === '1' ? undefined : '1'
-                  }))
-                }
-                className={`min-h-[38px] px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
-                  selMeasure.endingVolta === '1'
-                    ? 'bg-sky-600 text-white border-sky-300'
-                    : 'bg-slate-900 text-slate-300 border-slate-700'
-                }`}
-              >
-                1.
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateSelectedMeasure(m => ({
-                    ...m,
-                    endingVolta: m.endingVolta === '2' ? undefined : '2'
-                  }))
-                }
-                className={`min-h-[38px] px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
-                  selMeasure.endingVolta === '2'
-                    ? 'bg-sky-600 text-white border-sky-300'
-                    : 'bg-slate-900 text-slate-300 border-slate-700'
-                }`}
-              >
-                2.
-              </button>
+            <div className="xl:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label className="text-[9.5px] font-bold uppercase text-[var(--pg-text-secondary)] block mb-0.5">
+                  Bar Lyric / Phrasing Line
+                </label>
+                <input
+                  type="text"
+                  data-testid="inspector-lyrics-input"
+                  value={selMeasure.lyricsBelow || ''}
+                  onChange={e => {
+                    onSelectElementType?.('lyrics');
+                    const v = e.target.value;
+                    onUpdateSelectedMeasure(m => ({ ...m, lyricsBelow: v || undefined }));
+                  }}
+                  placeholder="Lyric or feel note..."
+                  className="w-full min-h-[34px] px-2.5 py-1 rounded-md luthier-well text-xs text-[var(--pg-text-primary)]"
+                />
+              </div>
+              <div>
+                <label className="text-[9.5px] font-bold uppercase text-[var(--pg-text-secondary)] block mb-0.5">
+                  Arrangement / Cue Text
+                </label>
+                <input
+                  type="text"
+                  data-testid="inspector-cue-input"
+                  value={selMeasure.freestyleNote || ''}
+                  onChange={e => {
+                    const v = e.target.value;
+                    onUpdateSelectedMeasure(m => ({ ...m, freestyleNote: v || undefined }));
+                  }}
+                  placeholder="e.g. Steel solo, Swell..."
+                  className="w-full min-h-[34px] px-2.5 py-1 rounded-md luthier-well text-xs text-[var(--pg-text-primary)]"
+                />
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* DECK 2: NOTATION, TAB & DYNAMICS ENGRAVER (Free-Input Notation Builder + Layer Stamping) */}
+      {/* DECK 2: NOTATION & DYNAMICS ENGRAVER */}
       {activeDeck === 'deck2_engraver' && (
-        <div className="p-3.5 space-y-3.5" data-testid="studio-deck-2-panel">
-          {/* Live Custom Notation & Rhythm Engraver Strip (Item #6.1) */}
+        <div className="p-3.5 space-y-3" data-testid="studio-deck-2-panel">
+          {/* Live Custom Notation & Rhythm Engraver Strip */}
           <div
             data-testid="free-input-notation-engraver"
-            className="p-3 rounded-xl bg-slate-900/90 border border-amber-500/40 space-y-3"
+            className="p-3 rounded-xl luthier-well space-y-3"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--pg-border-subtle)] pb-2">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-console font-extrabold text-amber-300 text-xs uppercase tracking-wider">
-                  𝄞 Live Custom Notation &amp; Rhythm Engraver
+                <span className="font-console font-extrabold text-[var(--pg-accent-amber)] text-xs uppercase tracking-wider">
+                  Live Custom Notation &amp; Rhythm Engraver
                 </span>
-                <div className="inline-flex rounded-lg bg-slate-950 p-0.5 border border-slate-700">
+                <div className="inline-flex rounded-lg luthier-surface p-0.5">
                   <button
                     type="button"
                     data-testid="engraver-mode-pitched-btn"
                     onClick={() => setEngraverMode('pitched')}
                     className={`px-2.5 py-1 rounded-md font-bold text-[11px] cursor-pointer ${
                       engraverMode === 'pitched'
-                        ? 'bg-sky-600 text-white'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'luthier-btn-brass'
+                        : 'text-[var(--pg-text-secondary)] hover:text-white'
                     }`}
                   >
                     Pitched Staff (1–7)
@@ -873,8 +1185,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     onClick={() => setEngraverMode('slash')}
                     className={`px-2.5 py-1 rounded-md font-bold text-[11px] cursor-pointer ${
                       engraverMode === 'slash'
-                        ? 'bg-amber-500 text-slate-950'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'luthier-btn-brass'
+                        : 'text-[var(--pg-text-secondary)] hover:text-white'
                     }`}
                   >
                     Rhythmic Slash / Stem
@@ -882,7 +1194,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                 </div>
 
                 {engraverMode === 'pitched' && (
-                  <div className="inline-flex rounded-lg bg-slate-950 p-0.5 border border-slate-700">
+                  <div className="inline-flex rounded-lg luthier-surface p-0.5">
                     {(['treble', 'bass', 'grand'] as const).map(cl => (
                       <button
                         key={cl}
@@ -890,8 +1202,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                         onClick={() => setEngraverClef(cl)}
                         className={`px-2 py-1 rounded-md font-bold text-[10.5px] uppercase cursor-pointer ${
                           engraverClef === cl
-                            ? 'bg-indigo-600 text-white'
-                            : 'text-slate-400 hover:text-white'
+                            ? 'luthier-btn-brass'
+                            : 'text-[var(--pg-text-secondary)] hover:text-white'
                         }`}
                       >
                         {cl}
@@ -902,14 +1214,25 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
 
                 <span
                   data-testid="engraver-active-key-badge"
-                  className="px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 font-bold text-[10.5px]"
-                  title="Staff key signature, note placement, and contextual accidentals automatically reflect the chart's selected key"
+                  className="px-2 py-0.5 rounded luthier-surface text-[var(--pg-accent-sage)] font-bold text-[10.5px]"
+                  title="Staff key signature automatically follows the chart's selected key"
                 >
                   Key: {keyRoot} ({keySigSpec.count === 0 ? '♮' : `${keySigSpec.count}${keySigSpec.type === '#' ? '♯' : '♭'}`})
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  data-testid="inspector-engraver-livesync-toggle"
+                  onClick={() => setLiveSyncNotation(v => !v)}
+                  className={`px-2 py-1 rounded font-bold text-[11px] cursor-pointer ${
+                    liveSyncNotation ? 'luthier-btn-brass' : 'luthier-btn'
+                  }`}
+                  title="When active, changes made inside this Engraver sync directly to the selected chart bar"
+                >
+                  {liveSyncNotation ? 'Live Sync: On' : 'Live Sync: Manual'}
+                </button>
                 {selectedBeatIdx !== null && engraverEvents[selectedBeatIdx] && (
                   <button
                     type="button"
@@ -921,7 +1244,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                         return next;
                       });
                     }}
-                    className="px-2 py-1 rounded bg-slate-800 hover:bg-rose-900/70 border border-slate-700 text-rose-300 font-bold text-[11px] cursor-pointer"
+                    className="luthier-btn px-2 py-1 text-rose-300 font-bold text-[11px]"
                     title="Delete selected beat"
                   >
                     ✕ Beat #{selectedBeatIdx + 1}
@@ -937,7 +1260,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     })
                   }
                   disabled={engraverEvents.length === 0}
-                  className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-bold text-[11px] cursor-pointer disabled:opacity-40"
+                  className="luthier-btn px-2 py-1 font-bold text-[11px] disabled:opacity-40"
                 >
                   ⌫ Undo Note
                 </button>
@@ -948,7 +1271,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     setSelectedBeatIdx(null);
                   }}
                   disabled={engraverEvents.length === 0}
-                  className="px-2 py-1 rounded bg-rose-950/80 hover:bg-rose-900 border border-rose-700/50 text-rose-200 font-bold text-[11px] cursor-pointer disabled:opacity-40"
+                  className="luthier-btn px-2 py-1 text-rose-300 font-bold text-[11px] disabled:opacity-40"
                 >
                   ✕ Clear Strip
                 </button>
@@ -958,7 +1281,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
             {/* Duration, Modifiers, Accidental Input Mode, Octave, Articulation & Pedal Pull Controls */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1 flex-wrap">
-                <span className="text-[10px] font-bold uppercase text-slate-400 mr-1">
+                <span className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)] mr-1">
                   Duration:
                 </span>
                 {(
@@ -978,10 +1301,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                       setEngraverDuration(d.id);
                       updateSelectedBeatEvent(ev => ({ ...ev, duration: d.id }));
                     }}
-                    className={`min-h-[36px] px-2.5 py-1 rounded-md font-extrabold text-xs border cursor-pointer ${
-                      engraverDuration === d.id
-                        ? 'bg-amber-500 text-slate-950 border-amber-300'
-                        : 'bg-slate-950 text-slate-300 border-slate-800 hover:text-white'
+                    className={`min-h-[34px] px-2.5 py-1 rounded-md font-extrabold text-xs cursor-pointer ${
+                      engraverDuration === d.id ? 'luthier-btn-brass' : 'luthier-btn'
                     }`}
                   >
                     {d.label}
@@ -996,10 +1317,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     setEngraverDotted(next);
                     updateSelectedBeatEvent(ev => ({ ...ev, dotted: next }));
                   }}
-                  className={`min-h-[36px] px-2.5 py-1 rounded-md font-bold text-xs border cursor-pointer ${
-                    engraverDotted
-                      ? 'bg-sky-600 text-white border-sky-300'
-                      : 'bg-slate-950 text-slate-300 border-slate-800'
+                  className={`min-h-[34px] px-2.5 py-1 rounded-md font-bold text-xs cursor-pointer ${
+                    engraverDotted ? 'luthier-btn-brass' : 'luthier-btn'
                   }`}
                 >
                   • Dotted
@@ -1012,10 +1331,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     setEngraverTriplet(next);
                     updateSelectedBeatEvent(ev => ({ ...ev, tuplet: next }));
                   }}
-                  className={`min-h-[36px] px-2.5 py-1 rounded-md font-bold text-xs border cursor-pointer ${
-                    engraverTriplet
-                      ? 'bg-purple-600 text-white border-purple-300'
-                      : 'bg-slate-950 text-slate-300 border-slate-800'
+                  className={`min-h-[34px] px-2.5 py-1 rounded-md font-bold text-xs cursor-pointer ${
+                    engraverTriplet ? 'luthier-btn-brass' : 'luthier-btn'
                   }`}
                 >
                   3 Triplet
@@ -1028,10 +1345,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     setEngraverTie(next);
                     updateSelectedBeatEvent(ev => ({ ...ev, tieNext: next }));
                   }}
-                  className={`min-h-[36px] px-2.5 py-1 rounded-md font-bold text-xs border cursor-pointer ${
-                    engraverTie
-                      ? 'bg-emerald-600 text-white border-emerald-300'
-                      : 'bg-slate-950 text-slate-300 border-slate-800'
+                  className={`min-h-[34px] px-2.5 py-1 rounded-md font-bold text-xs cursor-pointer ${
+                    engraverTie ? 'luthier-btn-brass' : 'luthier-btn'
                   }`}
                 >
                   ⌢ Tie
@@ -1040,7 +1355,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                   type="button"
                   data-testid="engraver-add-rest-btn"
                   onClick={() => handleAddEngraverEvent('R')}
-                  className="min-h-[36px] px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 font-extrabold text-xs cursor-pointer"
+                  className="luthier-btn min-h-[34px] px-2.5 py-1 font-extrabold text-xs text-[var(--pg-accent-amber)]"
                 >
                   + Rest (𝄽)
                 </button>
@@ -1049,9 +1364,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
               <div className="flex items-center gap-1.5 flex-wrap">
                 {engraverMode === 'pitched' && (
                   <>
-                    {/* Accidental Input Mode Selector (for Click-on-Staff entry, matching Tab Writer) */}
                     <div
-                      className="inline-flex rounded-md bg-slate-950 p-0.5 border border-slate-800"
+                      className="inline-flex rounded-md luthier-surface p-0.5"
                       role="group"
                       aria-label="Staff Click Accidental Mode"
                     >
@@ -1070,8 +1384,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                           onClick={() => setAccidentalInput(acc.id)}
                           className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
                             accidentalInput === acc.id
-                              ? 'bg-amber-500 text-slate-950'
-                              : 'text-slate-400 hover:text-white'
+                              ? 'luthier-btn-brass'
+                              : 'text-[var(--pg-text-secondary)] hover:text-white'
                           }`}
                         >
                           {acc.label}
@@ -1079,7 +1393,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                       ))}
                     </div>
 
-                    <div className="inline-flex rounded-md bg-slate-950 p-0.5 border border-slate-800">
+                    <div className="inline-flex rounded-md luthier-surface p-0.5">
                       {(
                         [
                           { oct: -1, label: '↓ Low' },
@@ -1096,8 +1410,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                           }}
                           className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
                             engraverOctave === o.oct
-                              ? 'bg-sky-600 text-white'
-                              : 'text-slate-400 hover:text-white'
+                              ? 'luthier-btn-brass'
+                              : 'text-[var(--pg-text-secondary)] hover:text-white'
                           }`}
                         >
                           {o.label}
@@ -1116,7 +1430,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     updateSelectedBeatEvent(ev => ({ ...ev, articulation: val }));
                   }}
                   aria-label="Note or Slash Articulation"
-                  className="px-2 py-1 rounded bg-slate-950 border border-slate-700 text-sky-300 font-bold text-[11px]"
+                  className="px-2 py-1 rounded luthier-surface text-[var(--pg-text-primary)] font-bold text-[11px]"
                 >
                   <option value="none">Artic: None</option>
                   <option value="staccato">• Staccato</option>
@@ -1138,7 +1452,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                       }));
                     }}
                     aria-label="Pedal Pull Annotation"
-                    className="px-2 py-1 rounded bg-slate-950 border border-slate-700 text-amber-300 font-bold text-[11px]"
+                    className="px-2 py-1 rounded luthier-surface text-[var(--pg-accent-amber)] font-bold text-[11px]"
                   >
                     <option value="">Pull: None</option>
                     <option value="A">Pull: A</option>
@@ -1159,7 +1473,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               {engraverMode === 'pitched' ? (
                 <>
-                  <span className="text-[10px] font-bold uppercase text-emerald-400 mr-1">
+                  <span className="text-[10px] font-bold uppercase text-[var(--pg-accent-sage)] mr-1">
                     Add Note (1–7 or Click Staff Below):
                   </span>
                   {['1', 'b2', '2', 'b3', '3', '4', '#4', '5', 'b6', '6', 'b7', '7'].map(deg => (
@@ -1168,7 +1482,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                       type="button"
                       data-testid={`engraver-pitch-btn-${deg}`}
                       onClick={() => handleAddEngraverEvent(deg)}
-                      className="min-h-[38px] px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-sky-900/60 border border-slate-700 hover:border-sky-400 text-white font-extrabold text-xs cursor-pointer"
+                      className="luthier-btn min-h-[34px] px-2.5 py-1 font-extrabold text-xs"
                     >
                       +{deg}
                       {engraverOctave === -1 ? '↓' : engraverOctave === 1 ? '↑' : ''}
@@ -1177,14 +1491,14 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                 </>
               ) : (
                 <>
-                  <span className="text-[10px] font-bold uppercase text-amber-400 mr-1">
+                  <span className="text-[10px] font-bold uppercase text-[var(--pg-accent-amber)] mr-1">
                     Add Slash / Stem Kick:
                   </span>
                   <button
                     type="button"
                     data-testid="engraver-add-slash-hit-btn"
                     onClick={() => handleAddEngraverEvent('1')}
-                    className="min-h-[38px] px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer"
+                    className="luthier-btn-brass min-h-[36px] px-3 py-1 font-extrabold text-xs"
                   >
                     + Add Slash Hit ({engraverDuration.toUpperCase()}
                     {engraverDotted ? '•' : ''}
@@ -1207,7 +1521,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                         setEngraverEvents(mapped);
                         setSelectedBeatIdx(0);
                       }}
-                      className="min-h-[38px] px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-sky-300 font-bold text-[11px] cursor-pointer"
+                      className="luthier-btn min-h-[36px] px-2.5 py-1 font-bold text-[11px]"
                     >
                       Load {fig.label}
                     </button>
@@ -1216,8 +1530,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
               )}
             </div>
 
-            {/* Live Interactive Engraved SVG Preview + Stamp to Selected Chord / Bar(s) */}
-            <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            {/* Live Interactive Engraved SVG Preview + Stamp Buttons */}
+            <div className="p-2.5 rounded-lg luthier-surface flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3 overflow-x-auto py-1">
                 {engraverMode === 'pitched' ? (
                   <EngravedMelodyStaffSnippetSvg
@@ -1245,7 +1559,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     onClickStaffPosition={handleStaffClickPosition}
                   />
                 ) : engraverEvents.length === 0 ? (
-                  <span className="text-slate-500 text-xs">
+                  <span className="text-[var(--pg-text-muted)] text-xs">
                     Click &ldquo;+ Add Slash Hit&rdquo; or load a preset above to build a rhythmic slash figure...
                   </span>
                 ) : (
@@ -1275,7 +1589,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                       e.pedalLabel ? (
                         <span
                           key={idx}
-                          className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-[10px] font-bold text-amber-300"
+                          className="px-1.5 py-0.5 rounded luthier-well text-[10px] font-bold text-[var(--pg-accent-amber)]"
                         >
                           Note #{idx + 1}: {e.pedalLabel}
                         </span>
@@ -1291,91 +1605,27 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                   data-testid="engraver-stamp-chord-btn"
                   onClick={handleStampNotationToSelectedChord}
                   disabled={engraverEvents.length === 0}
-                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white font-extrabold text-xs cursor-pointer shadow"
+                  className="luthier-btn min-h-[36px] px-3 py-1 font-extrabold text-xs disabled:opacity-40"
                 >
-                  Stamp to Selected Chord
+                  Stamp to Chord
                 </button>
                 <button
                   type="button"
                   data-testid="engraver-stamp-bar-btn"
                   onClick={handleStampNotationToSelectedMeasure}
                   disabled={engraverEvents.length === 0}
-                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-extrabold text-xs cursor-pointer shadow"
+                  className="luthier-btn-brass min-h-[36px] px-3 py-1 font-extrabold text-xs disabled:opacity-40"
                 >
-                  Stamp to Selected Bar(s)
+                  Stamp to Bar
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Row 2: Tab & Grip Stamp Manager (With Notation Only | Tab Only | Both Layer Selector) + Dynamics + Section Markers */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-            {/* Column A: Tab & Fretboard Grip Stampers */}
-            <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase text-amber-300">
-                  Tab &amp; Grip Stamp Layer
-                </span>
-                <div
-                  className="inline-flex rounded bg-slate-950 p-0.5 border border-slate-700 text-[10px]"
-                  role="group"
-                  aria-label="Stamp Layer Selector"
-                >
-                  {(
-                    [
-                      { id: 'notation', label: '𝄞 Notation' },
-                      { id: 'tab', label: '⌗ Tab' },
-                      { id: 'both', label: '𝄞+⌗ Both' }
-                    ] as const
-                  ).map(m => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      data-testid={`inspector-stamp-layer-${m.id}`}
-                      onClick={() => {
-                        setStampLayerMode(m.id);
-                        onUpdateSelectedMeasure(meas => ({ ...meas, stampedLayerMode: m.id }));
-                      }}
-                      className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${
-                        (selMeasure.stampedLayerMode || stampLayerMode) === m.id
-                          ? 'bg-amber-500 text-slate-950'
-                          : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={onStampCurrentGripToMeasure}
-                  className="flex-1 min-h-[36px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer"
-                >
-                  + Stamp Neck Grip
-                </button>
-                <button
-                  type="button"
-                  onClick={onAutoSolveGripForMeasure}
-                  className="min-h-[36px] px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] cursor-pointer"
-                >
-                  Auto-Grip
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onStampTabToMeasureFrame(stampLayerMode)}
-                  className="w-full min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-amber-500/40 text-amber-300 font-bold text-[11px] cursor-pointer"
-                >
-                  + Stamp Active Tab Score ({stampLayerMode.toUpperCase()})
-                </button>
-              </div>
-            </div>
-
-            {/* Column B: Dynamics (pp..ff) & Volume Pedal Hairpins (< / >) */}
-            <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
-              <span className="text-[10px] font-bold uppercase text-sky-300 block">
+          {/* Dynamics & Road-Map Section Markers */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div className="p-2.5 rounded-xl luthier-well space-y-2">
+              <span className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)] block">
                 Dynamics &amp; Volume Pedal Swells
               </span>
               <div className="flex items-center gap-1 flex-wrap">
@@ -1389,10 +1639,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                         dynamicMark: m.dynamicMark === dyn ? undefined : dyn
                       }))
                     }
-                    className={`min-h-[34px] px-2 py-1 rounded font-serif italic font-black text-xs border cursor-pointer ${
-                      selMeasure.dynamicMark === dyn
-                        ? 'bg-amber-500 text-slate-950 border-amber-300'
-                        : 'bg-slate-950 text-slate-300 border-slate-800'
+                    className={`min-h-[32px] px-2 py-0.5 rounded font-serif italic font-black text-xs cursor-pointer ${
+                      selMeasure.dynamicMark === dyn ? 'luthier-btn-brass' : 'luthier-btn'
                     }`}
                   >
                     {dyn}
@@ -1406,10 +1654,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                       hairpin: m.hairpin === 'cresc' ? 'none' : 'cresc'
                     }))
                   }
-                  className={`min-h-[34px] px-2 py-1 rounded font-bold text-[11px] border cursor-pointer ${
-                    selMeasure.hairpin === 'cresc'
-                      ? 'bg-sky-600 text-white border-sky-300'
-                      : 'bg-slate-950 text-sky-300 border-slate-800'
+                  className={`min-h-[32px] px-2 py-0.5 rounded font-bold text-[11px] cursor-pointer ${
+                    selMeasure.hairpin === 'cresc' ? 'luthier-btn-brass' : 'luthier-btn'
                   }`}
                 >
                   &lt; Swell
@@ -1422,10 +1668,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                       hairpin: m.hairpin === 'dim' ? 'none' : 'dim'
                     }))
                   }
-                  className={`min-h-[34px] px-2 py-1 rounded font-bold text-[11px] border cursor-pointer ${
-                    selMeasure.hairpin === 'dim'
-                      ? 'bg-rose-600 text-white border-rose-300'
-                      : 'bg-slate-950 text-rose-300 border-slate-800'
+                  className={`min-h-[32px] px-2 py-0.5 rounded font-bold text-[11px] cursor-pointer ${
+                    selMeasure.hairpin === 'dim' ? 'luthier-btn-brass' : 'luthier-btn'
                   }`}
                 >
                   &gt; Fade
@@ -1433,9 +1677,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
               </div>
             </div>
 
-            {/* Column C: Section / Road-Map Markers (D.S., Coda, Segno, Rehearsal Marks) */}
-            <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
-              <span className="text-[10px] font-bold uppercase text-purple-300 block">
+            <div className="p-2.5 rounded-xl luthier-well space-y-2">
+              <span className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)] block">
                 Road-Map &amp; Section Markers
               </span>
               <div className="flex items-center gap-1 flex-wrap">
@@ -1449,29 +1692,25 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                         rehearsalMark: m.rehearsalMark === rm ? undefined : rm
                       }))
                     }
-                    className={`min-h-[34px] px-2 py-1 rounded font-bold text-[11px] border cursor-pointer ${
-                      selMeasure.rehearsalMark === rm
-                        ? 'bg-purple-600 text-white border-purple-300'
-                        : 'bg-slate-950 text-slate-300 border-slate-800'
+                    className={`min-h-[32px] px-2 py-0.5 rounded font-bold text-[11px] cursor-pointer ${
+                      selMeasure.rehearsalMark === rm ? 'luthier-btn-brass' : 'luthier-btn'
                     }`}
                   >
                     [{rm}]
                   </button>
                 ))}
-                {(['𝄋 Segno', '⊕ Coda', 'D.S. al Coda', 'Fine'] as const).map(nav => (
+                {(['Segno', 'Coda', 'D.S. al Coda', 'Fine'] as const).map(nav => (
                   <button
                     key={nav}
                     type="button"
                     onClick={() =>
                       onUpdateSelectedMeasure(m => ({
                         ...m,
-                        navigationMarker: m.navigationMarker === nav ? undefined : nav
+                        roadmapMark: m.roadmapMark === nav ? undefined : nav
                       }))
                     }
-                    className={`min-h-[34px] px-2 py-1 rounded font-bold text-[10.5px] border cursor-pointer ${
-                      selMeasure.navigationMarker === nav
-                        ? 'bg-amber-500 text-slate-950 border-amber-300'
-                        : 'bg-slate-950 text-amber-300 border-slate-800'
+                    className={`min-h-[32px] px-2 py-0.5 rounded font-bold text-[10.5px] cursor-pointer ${
+                      selMeasure.roadmapMark === nav ? 'luthier-btn-brass' : 'luthier-btn'
                     }`}
                   >
                     {nav}
@@ -1483,20 +1722,327 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
         </div>
       )}
 
-      {/* DECK 3: HARMONY & PIVOT ASSISTANT (Cadence Suggestions + 4-Bar Macros) */}
+      {/* DECK GRIPS: LIVE STAMPED GRIP EDITOR & TAB INTEGRATION */}
+      {activeDeck === 'deck_grips' && (
+        <div className="p-3.5 space-y-3" data-testid="studio-deck-grips-panel">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+            {/* Left: Interactive Vertical Fingerboard Grip Editor */}
+            <div className="lg:col-span-5 p-3 rounded-xl luthier-well flex flex-col items-center gap-2.5">
+              <div className="w-full flex items-center justify-between gap-2 border-b border-[var(--pg-border-subtle)] pb-1.5">
+                <span className="text-[10.5px] font-bold uppercase text-[var(--pg-accent-amber)]">
+                  Interactive Stamped Grip ({gripTargetOwner === 'chord' ? 'Chord' : 'Bar'})
+                </span>
+                {activeGripTarget && (
+                  <button
+                    type="button"
+                    data-testid="inspector-grip-audition-btn"
+                    onClick={() => {
+                      soundEngine.init();
+                      const { notesAtFret } = buildGripNotesAndSummary(
+                        activeGripTarget.fret,
+                        activeGripTarget.mechList || [],
+                        activeGripTarget.strings || []
+                      );
+                      soundEngine.strumGrip(notesAtFret, activeGripTarget.strings || []);
+                    }}
+                    className="luthier-btn px-2 py-0.5 text-[10.5px] inline-flex items-center gap-1"
+                  >
+                    <Volume2 className="w-3 h-3" />
+                    <span>Hear Grip</span>
+                  </button>
+                )}
+              </div>
+
+              {activeGripTarget ? (
+                <>
+                  <p className="text-[10px] text-[var(--pg-text-secondary)] text-center">
+                    Click any string row below to add or remove strings from this stamped slice.
+                  </p>
+                  <VerticalGripSlice
+                    psg={psg}
+                    fret={activeGripTarget.fret}
+                    isSlant={activeGripTarget.isSlant}
+                    mechs={activeGripTarget.mechList || []}
+                    strings={activeGripTarget.strings || []}
+                    stringFrets={activeGripTarget.stringFrets}
+                    totalStrings={psg.notes.length}
+                    label={
+                      activeGripTarget.customLabel ||
+                      `${letterDisplay} (Fr ${activeGripTarget.fret})`
+                    }
+                    compact={false}
+                    onToggleString={sIdx => {
+                      updateActiveStampedGrip(g => {
+                        const baseArr =
+                          g.strings && g.strings.length === psg.notes.length
+                            ? [...g.strings]
+                            : psg.notes.map(() => 0 as string | number);
+                        const wasActive = Boolean(baseArr[sIdx]);
+                        const activeCount = baseArr.filter(Boolean).length;
+                        if (wasActive && activeCount <= 1) return g;
+                        baseArr[sIdx] = wasActive ? 0 : '•';
+                        return { ...g, strings: baseArr };
+                      });
+                    }}
+                  />
+                </>
+              ) : (
+                <div className="py-6 text-center space-y-2.5">
+                  <p className="text-xs text-[var(--pg-text-secondary)]">
+                    No grip diagram is stamped on this chord or bar yet.
+                  </p>
+                  <div className="flex items-center justify-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={onStampCurrentGripToMeasure}
+                      className="luthier-btn-brass px-3 py-1.5 text-xs font-bold"
+                    >
+                      + Stamp Active Neck Grip
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onAutoSolveGripForMeasure}
+                      className="luthier-btn px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1"
+                    >
+                      <Wand2 className="w-3.5 h-3.5" />
+                      <span>Auto-Solve for {letterDisplay}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Right: Fret, Pedals/Levers, Alt Voicings, Custom Label & Active Tab Score Stamping */}
+            <div className="lg:col-span-7 space-y-3">
+              {/* Grip Controls */}
+              <div className="p-3 rounded-xl luthier-well space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)]">
+                      Bar Position:
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="inspector-grip-fret-down"
+                      onClick={() =>
+                        updateActiveStampedGrip(g => ({ ...g, fret: Math.max(0, g.fret - 1) }))
+                      }
+                      className="luthier-btn px-2.5 py-1 text-xs font-bold"
+                    >
+                      ◀
+                    </button>
+                    <span className="px-2.5 py-1 rounded luthier-surface text-xs font-bold text-[var(--pg-accent-amber)] min-w-[54px] text-center">
+                      Fr {activeGripTarget?.fret ?? highlightedFret ?? 0}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="inspector-grip-fret-up"
+                      onClick={() =>
+                        updateActiveStampedGrip(g => ({ ...g, fret: Math.min(24, g.fret + 1) }))
+                      }
+                      className="luthier-btn px-2.5 py-1 text-xs font-bold"
+                    >
+                      ▶
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={onStampCurrentGripToMeasure}
+                      className="luthier-btn px-2.5 py-1 text-[11px]"
+                    >
+                      Pull From Fretboard
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onAutoSolveGripForMeasure}
+                      className="luthier-btn-brass px-2.5 py-1 text-[11px] inline-flex items-center gap-1"
+                    >
+                      <Wand2 className="w-3 h-3" />
+                      <span>Auto-Solve</span>
+                    </button>
+                    {activeGripTarget && (
+                      <button
+                        type="button"
+                        data-testid="inspector-grip-clear-btn"
+                        onClick={() => updateActiveStampedGrip(() => null)}
+                        className="luthier-btn px-2.5 py-1 text-[11px] text-rose-300"
+                      >
+                        Remove Grip
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Pedal / Knee Lever Multi-Toggle */}
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)] block mb-1">
+                    Pedals &amp; Knee Levers:
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    {availableControlCodes.map(code => {
+                      const isOn = activeGripTarget?.mechList?.includes(code) || false;
+                      return (
+                        <button
+                          key={code}
+                          type="button"
+                          data-testid={`inspector-grip-pedal-pill-${code}`}
+                          onClick={() => {
+                            updateActiveStampedGrip(g => {
+                              const prev = g.mechList || [];
+                              const next = prev.includes(code)
+                                ? prev.filter(p => p !== code)
+                                : [...prev, code];
+                              return { ...g, mechList: next };
+                            });
+                          }}
+                          className={`px-2 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                            isOn ? 'luthier-btn-brass' : 'luthier-btn'
+                          }`}
+                        >
+                          {code}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Custom Grip Label */}
+                <div className="flex items-center gap-2">
+                  <label className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)] shrink-0">
+                    Caption:
+                  </label>
+                  <input
+                    type="text"
+                    data-testid="inspector-grip-custom-label-input"
+                    value={customGripLabelInput}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setCustomGripLabelInput(val);
+                      updateActiveStampedGrip(g => ({ ...g, customLabel: val || undefined }));
+                    }}
+                    placeholder={`e.g. ${letterDisplay} (Fr ${activeGripTarget?.fret ?? highlightedFret})`}
+                    className="flex-1 min-h-[32px] px-2.5 py-1 rounded luthier-surface text-xs text-[var(--pg-text-primary)]"
+                  />
+                </div>
+
+                {/* Alternative Solved Voicings for Active Chord */}
+                {solvedGripAlternatives.length > 0 && (
+                  <div>
+                    <span className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)] block mb-1">
+                      One-Click Solved {letterDisplay} Voicings:
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {solvedGripAlternatives.slice(0, 6).map((sol, idx) => {
+                        const pedalText = sol.mechList.length > 0 ? ` ${sol.mechList.join('+')}` : '';
+                        const activeStrList = sol.strings
+                          .map((v, sIdx) => (v ? sIdx + 1 : null))
+                          .filter(Boolean)
+                          .join('-');
+                        return (
+                          <button
+                            key={`${sol.fret}_${idx}`}
+                            type="button"
+                            data-testid={`inspector-grip-alt-voicing-${idx}`}
+                            onClick={() => {
+                              const { notesSummary } = buildGripNotesAndSummary(
+                                sol.fret,
+                                sol.mechList,
+                                sol.strings
+                              );
+                              const nextGrip: NnsStampedGrip = {
+                                fret: sol.fret,
+                                mechList: sol.mechList,
+                                mechLabel: sol.mechLabel || (sol.mechList.length ? sol.mechList.join('+') : 'Open'),
+                                strings: sol.strings,
+                                stringFrets: sol.stringFrets,
+                                notesSummary,
+                                scale: activeGripTarget?.scale ?? 1
+                              };
+                              if (gripTargetOwner === 'chord' && selChord?.stampedGrip) {
+                                onUpdateSelectedChord(c => ({ ...c, stampedGrip: nextGrip }));
+                              } else {
+                                onUpdateSelectedMeasure(m => ({ ...m, stampedGrip: nextGrip }));
+                              }
+                            }}
+                            className="luthier-btn px-2.5 py-1 text-[11px] font-semibold"
+                          >
+                            Fr {sol.fret}
+                            {pedalText} · Str {activeStrList}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Active Tab Frame Layer Stamping */}
+              <div className="p-3 rounded-xl luthier-well space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold uppercase text-[var(--pg-accent-amber)]">
+                    Active Tab Score &amp; Notation Frame Layer
+                  </span>
+                  <div
+                    className="inline-flex rounded luthier-surface p-0.5 text-[10px]"
+                    role="group"
+                    aria-label="Stamp Layer Selector"
+                  >
+                    {(
+                      [
+                        { id: 'notation', label: '𝄞 Notation' },
+                        { id: 'tab', label: '⌗ Tab' },
+                        { id: 'both', label: '𝄞+⌗ Both' }
+                      ] as const
+                    ).map(m => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        data-testid={`inspector-stamp-layer-${m.id}`}
+                        onClick={() => {
+                          setStampLayerMode(m.id);
+                          onUpdateSelectedMeasure(meas => ({ ...meas, stampedLayerMode: m.id }));
+                        }}
+                        className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                          (selMeasure.stampedLayerMode || stampLayerMode) === m.id
+                            ? 'luthier-btn-brass'
+                            : 'text-[var(--pg-text-secondary)] hover:text-white'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onStampTabToMeasureFrame(stampLayerMode)}
+                  className="luthier-btn w-full min-h-[34px] px-2.5 py-1 font-bold text-[11px] text-[var(--pg-accent-amber)]"
+                >
+                  + Stamp Active Tab Score ({stampLayerMode.toUpperCase()})
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DECK 4: HARMONY & CADENCE ASSISTANT */}
       {activeDeck === 'deck3_harmony' && (
         <div className="p-3.5 space-y-3" data-testid="studio-deck-3-panel">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
             {[
-              { title: 'Diatonic Resolutions', items: primarySugs, border: 'border-emerald-500/30' },
-              { title: 'Secondary Dominants (V7/X)', items: secondarySugs, border: 'border-amber-500/30' },
-              { title: 'Borrowed & Modal Interchange', items: borrowedSugs, border: 'border-purple-500/30' }
+              { title: 'Diatonic Resolutions', items: primarySugs, accent: 'var(--pg-accent-sage)' },
+              { title: 'Secondary Dominants (V7/X)', items: secondarySugs, accent: 'var(--pg-accent-amber)' },
+              { title: 'Borrowed & Modal Interchange', items: borrowedSugs, accent: '#b794f4' }
             ].map(group => (
               <div
                 key={group.title}
-                className={`p-2.5 rounded-xl bg-slate-900/75 border ${group.border} space-y-2`}
+                className="p-2.5 rounded-xl luthier-well space-y-2"
+                style={{ borderTop: `2px solid ${group.accent}` }}
               >
-                <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-300">
+                <div className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--pg-text-secondary)]">
                   {group.title}
                 </div>
                 <div className="space-y-1.5">
@@ -1505,9 +2051,9 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     return (
                       <div
                         key={sug.id}
-                        className="p-2 rounded-lg bg-slate-950 border border-slate-800 space-y-1"
+                        className="p-2 rounded-lg luthier-surface space-y-1.5"
                       >
-                        <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center justify-between gap-1 flex-wrap">
                           <span
                             style={{ backgroundColor: sMeta.colorHex }}
                             className="px-2 py-0.5 rounded font-console font-black text-xs text-white"
@@ -1520,28 +2066,28 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                             <button
                               type="button"
                               onClick={() => onApplyChordSuggestion(sug, 'replace')}
-                              className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold text-[10px] cursor-pointer"
+                              className="luthier-btn-brass px-2 py-0.5 text-[10px]"
                             >
                               Replace
                             </button>
                             <button
                               type="button"
                               onClick={() => onApplyChordSuggestion(sug, 'split')}
-                              className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-[10px] cursor-pointer"
+                              className="luthier-btn px-2 py-0.5 text-[10px]"
                             >
                               +Split
                             </button>
                             <button
                               type="button"
                               onClick={() => onApplyChordSuggestion(sug, 'next_measure')}
-                              className="px-2 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-[10px] cursor-pointer"
+                              className="luthier-btn px-2 py-0.5 text-[10px]"
                             >
-                              → Next Bar
+                              → Next
                             </button>
                           </div>
                         </div>
-                        <div className="text-[10px] text-slate-400">{sug.reason}</div>
-                        <div className="text-[10px] text-emerald-300 font-semibold">
+                        <div className="text-[10px] text-[var(--pg-text-secondary)]">{sug.reason}</div>
+                        <div className="text-[10px] text-[var(--pg-accent-sage)] font-semibold">
                           Pivot: {sug.steelExecution}
                         </div>
                       </div>
@@ -1553,8 +2099,8 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
           </div>
 
           {/* 4-Bar Cadence Macros */}
-          <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] font-bold uppercase text-amber-300 mr-1">
+          <div className="pt-2 border-t flex flex-wrap items-center gap-1.5" style={{ borderColor: 'var(--pg-border)' }}>
+            <span className="text-[10px] font-bold uppercase text-[var(--pg-accent-amber)] mr-1">
               4-Bar Row Cadence Macros:
             </span>
             {CADENCE_MACROS.map(macro => (
@@ -1562,10 +2108,10 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                 key={macro.id}
                 type="button"
                 onClick={() => onApplyCadenceMacroToRow(macro)}
-                className="min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold text-[11px] cursor-pointer"
-                title={macro.description}
+                className="luthier-btn min-h-[34px] px-2.5 py-1 text-[11px]"
+                title={macro.subtitle}
               >
-                {macro.label}
+                {macro.name}
               </button>
             ))}
           </div>

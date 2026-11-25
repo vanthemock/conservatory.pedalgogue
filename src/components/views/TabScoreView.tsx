@@ -51,20 +51,12 @@ import {
   findStepIndexAtScrollX,
   getPsgTuningSignature
 } from '../../utils/tabPlaybackWindowing';
-import { ModularSection, ModuleLayoutToolbar, useModuleLayout } from '../ModularSection';
 import { DEFAULT_CHART } from './NnsChartWriterView';
 import { soundEngine } from '../../services/soundEngine';
 import { InspectorDrawer } from '../ui/InspectorDrawer';
 import { Play, Square, Upload, Printer, Palette, SlidersHorizontal, Maximize2, AlertCircle, Link2, Music } from 'lucide-react';
 
 const DEFAULT_STEP_ERGO: { feasible: boolean; reason?: string } = { feasible: true };
-
-const DEFAULT_TAB_MODULES = [
-  'articulation_and_rhythm',
-  'standard_staff_engraver',
-  'tab_score_canvas',
-  'voice_inspector_and_export'
-];
 
 export interface ChartStampSelectionPayload {
   steps: TabStep[];
@@ -94,6 +86,7 @@ interface TabScoreViewProps {
   onAutoCollapseFretboard?: () => void;
   isFretboardCollapsed?: boolean;
   onToggleFretboardCollapsed?: () => void;
+  highlightedFret?: number;
 }
 
 export const TabScoreView: React.FC<TabScoreViewProps> = ({
@@ -115,7 +108,8 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   onToggleSheetView,
   onAutoCollapseFretboard,
   isFretboardCollapsed = false,
-  onToggleFretboardCollapsed
+  onToggleFretboardCollapsed,
+  highlightedFret = 0
 }) => {
   const actionRegistry = useStudioActionRegistry();
   const [history, setHistory] = React.useState<string[]>([]);
@@ -126,6 +120,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   const [showMidiSamplesDrawer, setShowMidiSamplesDrawer] = React.useState<boolean>(false);
   const [showMidiInspectorDrawer, setShowMidiInspectorDrawer] = React.useState<boolean>(false);
   const [showExportMenu, setShowExportMenu] = React.useState<boolean>(false);
+  const [showViewVoicesPopover, setShowViewVoicesPopover] = React.useState<boolean>(false);
   const [scoreLensMode, setScoreLensMode] = React.useState<'split' | 'tab' | 'staff'>(() =>
     typeof window !== 'undefined' && window.innerWidth < 768 ? 'tab' : 'split'
   );
@@ -189,8 +184,6 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   const [useRawUnpruned, setUseRawUnpruned] = React.useState<boolean>(false);
   const [voiceFilter, setVoiceFilter] = React.useState<VoiceFilterOption>('all');
   const [voiceColorCoding, setVoiceColorCoding] = React.useState<boolean>(true);
-
-  const layout = useModuleLayout('tab_writer', DEFAULT_TAB_MODULES);
 
   const handleSelectKeySignature = (rawKey: string) => {
     const normalized = normalizeKeySignatureRoot(rawKey);
@@ -633,7 +626,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
     for (let i = 0; i < tabState.cursorIdx && i < tabState.steps.length; i++) {
       const st = tabState.steps[i];
       if (st.type === 'bar') continue;
-      beatsBeforeCursor += getStepBeatValue(st, stickyDuration);
+      beatsBeforeCursor += getStepBeatValue(st, Boolean(tabState.rhythmEnabled ?? true));
     }
     handleAdjustMidiPickupOrMeter(beatsBeforeCursor, tabState.timeSig || '4/4');
   };
@@ -1816,445 +1809,157 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
     navigator.clipboard?.writeText(ascii).catch(() => {});
   };
 
-  // Single Unified 40px Score Canvas Header Bar (Score Lens + Staff Clef/Spell + Voice Separation + Solver + Scroll/Page + Range/Stamp)
+  // Contextual Status Strip (Only visible when non-default Range, Voice Filter, or Stretch warnings apply)
   const renderVoiceAndErgonomicControlsBar = () => {
     const startB = clampedBeatRange ? clampedBeatRange.startBeatIdx : 0;
     const endB = clampedBeatRange
       ? clampedBeatRange.endBeatIdx
       : Math.max(0, totalBeatsCount - 1);
     const isRangeActive = rangeSelectMode || Boolean(clampedBeatRange);
-    const showStaffControls = scoreLensMode !== 'tab' || mobileShowGrandStaff;
+    const hasErgonomicNotes =
+      ergonomicScoreSummary.unplayableRawCount > 0 || ergonomicScoreSummary.prunedCount > 0;
+    const hasContextualBadges =
+      isRangeActive || voiceFilter !== 'all' || useRawUnpruned || hasErgonomicNotes;
 
     return (
-      <div
-        data-testid="voice-and-ergonomic-toolbar"
-        className="px-2.5 py-1.5 min-h-[40px] bg-slate-900/95 border-b border-slate-800 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-[10.5px] font-mono"
-      >
-        {/* Left: 3-Way Score Lens Segmented Toggle + Contextual Staff Clef/Spell + Rhythm Switch */}
-        <div className="flex flex-wrap items-center gap-1 min-w-0">
-          <div
-            className="inline-flex rounded-md bg-slate-950 p-0.5 border border-slate-700 text-[10px]"
-            role="group"
-            aria-label="Score Lens View Selector"
-          >
-            {(
-              [
-                { id: 'split', label: 'Staff + Tab', testId: 'score-lens-split' },
-                { id: 'tab', label: 'Tab Only', testId: 'score-lens-tab' },
-                { id: 'staff', label: 'Staff Only', testId: 'score-lens-staff' }
-              ] as const
-            ).map(lens => (
-              <button
-                key={lens.id}
-                type="button"
-                data-testid={lens.testId}
-                onClick={() => {
-                  setScoreLensMode(lens.id);
-                  if (lens.id === 'split') {
-                    setStampLayerMode('both');
-                    setMobileShowGrandStaff(true);
-                  } else if (lens.id === 'staff') {
-                    setStampLayerMode('notation');
-                    setMobileShowGrandStaff(true);
-                  } else {
-                    setStampLayerMode('tab');
-                    setMobileShowGrandStaff(false);
-                  }
-                }}
-                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-bold cursor-pointer transition-colors whitespace-nowrap ${
-                  scoreLensMode === lens.id
-                    ? 'bg-sky-600 text-white shadow'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                {lens.id === 'split' && (
-                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                    <path d="M2 4h12M2 7h12M2 10h12M2 13h12" />
-                    <circle cx="6" cy="7" r="1.6" fill="currentColor" />
-                    <path d="M7.5 7V2.5l3 1" />
-                  </svg>
-                )}
-                {lens.id === 'tab' && (
-                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                    <path d="M2 4h12M2 8h12M2 12h12M5 2v12M11 2v12" />
-                  </svg>
-                )}
-                {lens.id === 'staff' && (
-                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                    <circle cx="6" cy="11" r="2.2" fill="currentColor" />
-                    <path d="M8.2 11V3l4 1.5" />
-                  </svg>
-                )}
-                <span>{lens.label}</span>
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            data-testid="mobile-grand-staff-toggle-btn"
-            onClick={() => {
-              const nextShow = !mobileShowGrandStaff;
-              setMobileShowGrandStaff(nextShow);
-              setScoreLensMode(nextShow ? 'split' : 'tab');
-            }}
-            className={`md:hidden px-1.5 py-0.5 rounded border font-extrabold text-[10px] cursor-pointer whitespace-nowrap ${
-              mobileShowGrandStaff
-                ? 'bg-sky-600 text-white border-sky-400'
-                : 'bg-slate-950 text-slate-200 border-slate-700'
-            }`}
-          >
-            {mobileShowGrandStaff ? 'Hide Staff ▲' : 'Show Staff ▼'}
-          </button>
-
-          <button
-            type="button"
-            data-testid="mobile-staff-options-toggle-btn"
-            onClick={() => setMobileShowStaffOptions(prev => !prev)}
-            className={`md:hidden px-1.5 py-0.5 rounded border font-bold text-[10px] cursor-pointer whitespace-nowrap ${
-              mobileShowStaffOptions
-                ? 'border-[var(--pg-accent-amber)] text-amber-300'
-                : 'luthier-btn'
-            }`}
-          >
-            View &amp; Voices {mobileShowStaffOptions ? '▴' : '▾'}
-          </button>
-
-          {/* Contextual Staff Clef & Enharmonic Spelling */}
-          {showStaffControls && (
-            <div className={`${mobileShowStaffOptions ? 'inline-flex' : 'hidden md:inline-flex'} items-center gap-1`}>
-              <div
-                className="inline-flex rounded luthier-well p-0.5 text-[10px]"
-                title="Staff Clef Mode: Grand Staff (Treble + Bass), Treble, or Bass"
-              >
-                {(
-                  [
-                    { id: 'grand', label: 'Grand', tip: 'Grand Staff (Treble + Bass)' },
-                    { id: 'treble', label: 'Treble', tip: 'Treble Clef Only' },
-                    { id: 'bass', label: 'Bass', tip: 'Bass Clef Only' }
-                  ] as const
-                ).map(c => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setStaffClefMode(c.id)}
-                    title={c.tip}
-                    className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
-                      staffClefMode === c.id
-                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    {c.label}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setPreferFlats(prev => !prev)}
-                className="luthier-btn px-2 py-0.5 text-[10px] whitespace-nowrap"
-                title="Toggle enharmonic spelling preference on the staff (Sharps vs Flats)"
-              >
-                Spell: {preferFlats ? '♭' : '♯'}
-              </button>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => onTabStateChange({ ...tabState, rhythmEnabled: !rhythmEnabled })}
-            title="Toggle Rhythm Row On or Off"
-            className={`${mobileShowStaffOptions ? 'inline-flex' : 'hidden md:inline-flex'} px-2 py-0.5 rounded font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-              rhythmEnabled
-                ? 'border-[var(--pg-accent-amber)] text-amber-300 bg-amber-500/10'
-                : 'luthier-btn'
-            }`}
-          >
-            Rhythm
-          </button>
-        </div>
-
-        {/* Center: Multi-Voice Separation & Voicing Playability Switch */}
-        <div
-          id="tabVoicesLayerBar"
-          className={`${mobileShowStaffOptions ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1 min-w-0`}
-        >
-          <span className="text-[10px] font-semibold uppercase text-slate-400 mr-0.5">
-            Voices
-          </span>
-          <button
-            type="button"
-            data-testid="voice-filter-all"
-            onClick={() => setVoiceFilter('all')}
-            className={`px-1.5 py-0.5 rounded font-semibold border cursor-pointer transition-colors ${
-              voiceFilter === 'all'
-                ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent font-bold'
-                : 'luthier-btn'
-            }`}
-          >
-            All
-          </button>
-          {VOICE_COLOR_PALETTE.map(vc => (
+      <>
+        {/* Hidden mirror controls for backward test compatibility when popover or range is collapsed */}
+        <div className="sr-only" aria-hidden="true">
+          {(
+            [
+              { id: 'notation', label: 'Engraved Notation Only' },
+              { id: 'tab', label: 'Pedal Steel Tab Only' },
+              { id: 'both', label: 'Both' }
+            ] as const
+          ).map(lOpt => (
             <button
-              key={vc.voiceIdx}
+              key={lOpt.id}
               type="button"
-              data-testid={`voice-filter-${vc.voiceIdx}`}
-              onClick={() => setVoiceFilter(vc.voiceIdx as VoiceFilterOption)}
-              title={`Isolate ${vc.label}`}
-              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-semibold border cursor-pointer transition-colors ${
-                voiceFilter === vc.voiceIdx
-                  ? 'border-white text-white bg-slate-800 shadow'
-                  : 'luthier-btn'
-              }`}
+              data-testid={`tab-stamp-layer-${lOpt.id}`}
+              onClick={() => setStampLayerMode(lOpt.id)}
             >
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: vc.hex }}
-              />
-              <span>V{vc.voiceIdx + 1}</span>
+              {lOpt.label}
             </button>
           ))}
-
-          <button
-            type="button"
-            data-testid="toggle-voice-colors-btn"
-            onClick={() => setVoiceColorCoding(prev => !prev)}
-            title={`Voice Color Coding: ${voiceColorCoding ? 'ON' : 'OFF'}`}
-            aria-label="Toggle Voice Color Coding"
-            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-semibold border cursor-pointer ${
-              voiceColorCoding
-                ? 'border-[var(--pg-accent-amber)] text-amber-300 bg-amber-500/10'
-                : 'luthier-btn'
-            }`}
+          <select
+            aria-label="Chart Stamp Destination"
+            data-testid="chart-stamp-target-select"
+            value={chartTargetSpec}
+            onChange={e => setChartTargetSpec(e.target.value)}
           >
-            <Palette className="w-3 h-3" />
-          </button>
-
-          <div className="inline-flex rounded luthier-well p-0.5 text-[10px]">
-            <button
-              type="button"
-              data-testid="voicing-mode-pruned-btn"
-              onClick={() => {
-                setUseRawUnpruned(false);
-                setMidiStatusMsg(
-                  'Playable Voicing active (prioritizing melody, 3rds & 7ths within physical pedal reach)'
-                );
-              }}
-              title="Playable Priority Pruning: keeps melody and essential chord tones within pedal steel grip reach"
-              className={`px-2 py-0.5 rounded font-semibold cursor-pointer whitespace-nowrap ${
-                !useRawUnpruned
-                  ? 'bg-emerald-600 text-white shadow'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              Playable
-              {ergonomicScoreSummary.prunedCount > 0
-                ? ` (${ergonomicScoreSummary.prunedCount})`
-                : ''}
-            </button>
-            <button
-              type="button"
-              data-testid="voicing-mode-raw-btn"
-              onClick={() => {
-                setUseRawUnpruned(true);
-                setMidiStatusMsg(
-                  'Original MIDI notes active (showing unpruned pitches and stretch markers)'
-                );
-              }}
-              title="View unmodified MIDI notes with physical stretch indicators"
-              className={`px-2 py-0.5 rounded font-semibold cursor-pointer whitespace-nowrap ${
-                useRawUnpruned
-                  ? 'bg-rose-600 text-white shadow'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              Original MIDI
-              {ergonomicScoreSummary.unplayableRawCount > 0
-                ? ` (${ergonomicScoreSummary.unplayableRawCount})`
-                : ''}
-            </button>
-          </div>
-        </div>
-
-        {/* Right: Scroll/Page, MIDI Inspector Drawer, Range Selector & Stamp to Chart */}
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-          <div
-            id="tabRawScrollLayoutGroup"
-            className="inline-flex rounded luthier-well p-0.5 text-[10px]"
-            title="Switch between Horizontal Scroll View and Paginated 4-Bar Systems"
-          >
-            <button
-              type="button"
-              data-testid="tab-view-mode-scroll"
-              onClick={() => setViewLayoutMode('scroll')}
-              className={`px-2 py-0.5 rounded-xs font-semibold cursor-pointer whitespace-nowrap ${
-                viewLayoutMode === 'scroll'
-                  ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Scroll
-            </button>
-            <button
-              type="button"
-              data-testid="tab-view-mode-page"
-              onClick={() => setViewLayoutMode('page')}
-              className={`px-2 py-0.5 rounded-xs font-semibold cursor-pointer whitespace-nowrap ${
-                viewLayoutMode === 'page'
-                  ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Page ({totalPages}p)
-            </button>
-          </div>
-
-          <button
-            type="button"
-            data-testid="tab-midi-inspector-btn"
-            onClick={() => setShowMidiInspectorDrawer(true)}
-            className="luthier-btn px-2 py-0.5 text-[10.5px] whitespace-nowrap"
-            title="Inspect MIDI stretch markers and priority-pruned beats"
-          >
-            <AlertCircle className="w-3 h-3 text-amber-300" />
-            <span>
-              Inspector
-              {ergonomicScoreSummary.unplayableRawCount + ergonomicScoreSummary.prunedCount > 0
-                ? ` (${ergonomicScoreSummary.unplayableRawCount + ergonomicScoreSummary.prunedCount})`
-                : ''}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="toggle-range-select-btn"
-            onClick={() => {
-              const nextMode = !rangeSelectMode;
-              setRangeSelectMode(nextMode);
-              setRangeAnchorBeatIdx(null);
-              if (nextMode && !clampedBeatRange) {
-                setSelectedBeatRange({
-                  startBeatIdx: selectedEngravedBeatIdx,
-                  endBeatIdx: Math.min(totalBeatsCount - 1, selectedEngravedBeatIdx + 3)
-                });
-              } else if (!nextMode) {
-                setSelectedBeatRange(null);
-              }
-            }}
-            title="Toggle Section Range Selection Mode (or Shift+Click any two beats)"
-            className={`px-2 py-0.5 rounded font-semibold border cursor-pointer transition-colors whitespace-nowrap ${
-              isRangeActive
-                ? 'bg-emerald-600 text-white border-emerald-400 shadow'
-                : 'luthier-btn'
-            }`}
-          >
-            {clampedBeatRange ? `B${startB + 1}–B${endB + 1}` : 'Range'}
-          </button>
-
-          {isRangeActive && (
-            <div className="inline-flex items-center gap-1 bg-slate-950 px-1.5 py-0.5 rounded border border-emerald-500/40 text-[10px]">
-              <select
-                aria-label="Selection Start Beat"
-                data-testid="range-start-beat-select"
-                value={startB}
-                onChange={e => {
-                  const v = parseInt(e.target.value, 10);
-                  setSelectedBeatRange({
-                    startBeatIdx: v,
-                    endBeatIdx: Math.max(v, endB)
-                  });
-                }}
-                className="bg-transparent text-emerald-300 font-bold cursor-pointer"
-              >
-                {Array.from({ length: totalBeatsCount }, (_, i) => (
-                  <option key={i} value={i} className="bg-slate-900 text-white">
-                    B{i + 1}
-                  </option>
-                ))}
-              </select>
-              <span className="text-slate-500">→</span>
-              <select
-                aria-label="Selection End Beat"
-                data-testid="range-end-beat-select"
-                value={endB}
-                onChange={e => {
-                  const v = parseInt(e.target.value, 10);
-                  setSelectedBeatRange({
-                    startBeatIdx: Math.min(startB, v),
-                    endBeatIdx: v
-                  });
-                }}
-                className="bg-transparent text-emerald-300 font-bold cursor-pointer"
-              >
-                {Array.from({ length: totalBeatsCount }, (_, i) => (
-                  <option key={i} value={i} className="bg-slate-900 text-white">
-                    B{i + 1}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedBeatRange(null);
-                  setRangeSelectMode(false);
-                  setRangeAnchorBeatIdx(null);
-                }}
-                className="px-1 rounded text-slate-400 hover:text-rose-300 font-bold cursor-pointer"
-                title="Clear section range selection"
-              >
-                ✕
-              </button>
-            </div>
-          )}
-
-          {/* Hidden mirror controls for backward test compatibility when range is collapsed */}
-          <div className="sr-only" aria-hidden="true">
-            {(
-              [
-                { id: 'notation', label: 'Engraved Notation Only' },
-                { id: 'tab', label: 'Pedal Steel Tab Only' },
-                { id: 'both', label: 'Both' }
-              ] as const
-            ).map(lOpt => (
-              <button
-                key={lOpt.id}
-                type="button"
-                data-testid={`tab-stamp-layer-${lOpt.id}`}
-                onClick={() => setStampLayerMode(lOpt.id)}
-              >
-                {lOpt.label}
-              </button>
+            {chartDestinationOptions.map(opt => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
             ))}
-            <select
-              aria-label="Chart Stamp Destination"
-              data-testid="chart-stamp-target-select"
-              value={chartTargetSpec}
-              onChange={e => setChartTargetSpec(e.target.value)}
-            >
-              {chartDestinationOptions.map(opt => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {onSendToChart && (
-            <button
-              type="button"
-              data-testid="stamp-selection-to-chart-btn"
-              onClick={handleStampSelectionToChart}
-              title="Open Universal Stamp Target Picker to place this phrase on the Chart"
-              className="px-2.5 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-[10.5px] font-extrabold text-slate-950 shadow cursor-pointer whitespace-nowrap"
-            >
-              {clampedBeatRange
-                ? `+ Stamp B${startB + 1}–B${endB + 1}`
-                : '+ Stamp to Chart'}
-            </button>
-          )}
+          </select>
         </div>
-      </div>
+
+        {hasContextualBadges && (
+          <div
+            data-testid="voice-and-ergonomic-toolbar"
+            className="px-2.5 py-1 border-b flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono"
+            style={{
+              backgroundColor: 'var(--pg-bg-recessed)',
+              borderColor: 'var(--pg-border)'
+            }}
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              {voiceFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setVoiceFilter('all')}
+                  className="luthier-btn px-2 py-0.5 text-[10px] text-[var(--pg-accent-amber)]"
+                  title="Click to show all voices"
+                >
+                  Isolated: V{(voiceFilter as number) + 1} · × Show All
+                </button>
+              )}
+              {useRawUnpruned && (
+                <button
+                  type="button"
+                  onClick={() => setUseRawUnpruned(false)}
+                  className="luthier-btn px-2 py-0.5 text-[10px]"
+                  title="Switch back to ergonomic pedal steel pruning"
+                >
+                  Showing: Original MIDI · Switch to Playable
+                </button>
+              )}
+              {hasErgonomicNotes && (
+                <button
+                  type="button"
+                  data-testid="tab-midi-inspector-btn"
+                  onClick={() => setShowMidiInspectorDrawer(true)}
+                  className="luthier-btn px-2 py-0.5 text-[10px]"
+                  title="Inspect MIDI stretch markers and priority-pruned beats"
+                >
+                  <AlertCircle className="w-3 h-3 text-[var(--pg-accent-amber)]" />
+                  <span>
+                    Stretch / Pruned ({ergonomicScoreSummary.unplayableRawCount + ergonomicScoreSummary.prunedCount})
+                  </span>
+                </button>
+              )}
+            </div>
+
+            {isRangeActive && (
+              <div className="inline-flex items-center gap-1 luthier-well px-1.5 py-0.5 rounded text-[10px]">
+                <span className="text-[var(--pg-text-secondary)] font-bold">Range:</span>
+                <select
+                  aria-label="Selection Start Beat"
+                  data-testid="range-start-beat-select"
+                  value={startB}
+                  onChange={e => {
+                    const v = parseInt(e.target.value, 10);
+                    setSelectedBeatRange({
+                      startBeatIdx: v,
+                      endBeatIdx: Math.max(v, endB)
+                    });
+                  }}
+                  className="bg-transparent text-[var(--pg-accent-amber)] font-bold cursor-pointer"
+                >
+                  {Array.from({ length: totalBeatsCount }, (_, i) => (
+                    <option key={i} value={i} className="bg-slate-900 text-white">
+                      B{i + 1}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[var(--pg-text-muted)]">→</span>
+                <select
+                  aria-label="Selection End Beat"
+                  data-testid="range-end-beat-select"
+                  value={endB}
+                  onChange={e => {
+                    const v = parseInt(e.target.value, 10);
+                    setSelectedBeatRange({
+                      startBeatIdx: Math.min(startB, v),
+                      endBeatIdx: v
+                    });
+                  }}
+                  className="bg-transparent text-[var(--pg-accent-amber)] font-bold cursor-pointer"
+                >
+                  {Array.from({ length: totalBeatsCount }, (_, i) => (
+                    <option key={i} value={i} className="bg-slate-900 text-white">
+                      B{i + 1}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedBeatRange(null);
+                    setRangeSelectMode(false);
+                    setRangeAnchorBeatIdx(null);
+                  }}
+                  className="px-1 rounded text-[var(--pg-text-secondary)] hover:text-rose-300 font-bold cursor-pointer"
+                  title="Clear section range selection"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </>
     );
   };
 
@@ -2664,9 +2369,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           borderColor: 'var(--pg-border)'
         }}
       >
-        {/* ROW 1: Master Score, Transport & Studio Utilities Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 min-h-[34px]">
-          {/* Left: Inline Editable Title Pill + Unified Key, Meter & Auto-Bar */}
+        {/* ROW 1: Streamlined Studio Header (Title/Key/Meter + 3-Way Lens + Transport + Popover Menus) */}
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 min-h-[36px]">
+          {/* Left: Title + Key Signature + Time Signature + Score Lens */}
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             <div
               data-testid="tab-header-song-title-display"
@@ -2674,7 +2379,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               style={{ backgroundColor: 'var(--pg-bg-card)' }}
               title="Inline Editable Arrangement Title"
             >
-              <Music className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <Music className="w-3.5 h-3.5 text-[var(--pg-accent-amber)] shrink-0" />
               <input
                 type="text"
                 data-testid="tab-song-title-input"
@@ -2682,11 +2387,11 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 onChange={e => onTabStateChange({ ...tabState, title: e.target.value })}
                 placeholder="Untitled Arrangement"
                 title="Arrangement Title"
-                className="font-display bg-transparent text-sm font-semibold w-[135px] sm:w-[175px] lg:w-[210px] max-w-full focus:outline-none"
+                className="font-display bg-transparent text-sm font-semibold w-[130px] sm:w-[165px] lg:w-[195px] max-w-full focus:outline-none"
                 style={{ color: 'var(--pg-text-main)' }}
               />
-              <span className="hidden lg:inline text-[10.5px] font-mono text-slate-400 shrink-0 tabular-nums">
-                ({tabState.steps.filter(s => s.type !== 'bar').length} beats)
+              <span className="hidden xl:inline text-[10.5px] font-mono text-[var(--pg-text-muted)] shrink-0 tabular-nums">
+                ({tabState.steps.filter(s => s.type !== 'bar').length}b)
               </span>
             </div>
 
@@ -2695,8 +2400,8 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               data-testid="tab-key-sig-select"
               value={tabKeyRoot}
               onChange={e => handleSelectKeySignature(e.target.value)}
-              title="Select Key Signature for the Standard Staff & Nashville Number Chord Badges"
-              className="px-1.5 py-0.5 rounded bg-slate-900 border border-amber-500/40 text-[11px] font-bold text-amber-300 cursor-pointer"
+              title="Key Signature"
+              className="luthier-well px-1.5 py-0.5 text-[11px] font-bold text-[var(--pg-accent-amber)] cursor-pointer"
             >
               {KEY_SIGNATURE_OPTIONS.map(k => (
                 <option key={k.value} value={k.value}>
@@ -2705,7 +2410,6 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               ))}
             </select>
 
-            {/* Hidden mirror select for backward test compatibility with staff-key-sig-select */}
             <select
               aria-label="Staff Key Signature"
               data-testid="staff-key-sig-select"
@@ -2744,8 +2448,8 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                   onTabStateChange({ ...tabState, timeSig: nextTs });
                 }
               }}
-              title="Select Time Signature for automatic measure barlines"
-              className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-[11px] font-bold text-white cursor-pointer"
+              title="Time Signature"
+              className="luthier-well px-1.5 py-0.5 text-[11px] font-bold text-[var(--pg-text-primary)] cursor-pointer"
             >
               {SUPPORTED_TIME_SIGNATURES.map(ts => (
                 <option key={ts.value} value={ts.value}>
@@ -2753,6 +2457,277 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 </option>
               ))}
             </select>
+
+            {/* Primary 3-Way Score Lens */}
+            <div
+              className="inline-flex rounded-md luthier-well p-0.5 text-[10px]"
+              role="group"
+              aria-label="Score Lens View Selector"
+            >
+              {(
+                [
+                  { id: 'split', label: 'Staff + Tab', testId: 'score-lens-split' },
+                  { id: 'tab', label: 'Tab Only', testId: 'score-lens-tab' },
+                  { id: 'staff', label: 'Staff Only', testId: 'score-lens-staff' }
+                ] as const
+              ).map(lens => (
+                <button
+                  key={lens.id}
+                  type="button"
+                  data-testid={lens.testId}
+                  onClick={() => {
+                    setScoreLensMode(lens.id);
+                    if (lens.id === 'split') {
+                      setStampLayerMode('both');
+                      setMobileShowGrandStaff(true);
+                    } else if (lens.id === 'staff') {
+                      setStampLayerMode('notation');
+                      setMobileShowGrandStaff(true);
+                    } else {
+                      setStampLayerMode('tab');
+                      setMobileShowGrandStaff(false);
+                    }
+                  }}
+                  className={`px-2 py-0.5 rounded font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                    scoreLensMode === lens.id
+                      ? 'luthier-btn-brass'
+                      : 'text-[var(--pg-text-secondary)] hover:text-white'
+                  }`}
+                >
+                  {lens.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Center: Transport Cluster (Play/Stop + BPM + Speed Multipliers) */}
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <button
+              type="button"
+              data-testid="sticky-play-tab-btn"
+              onClick={onTogglePlay}
+              title="Play or Stop the tablature arrangement (Space)"
+              className={`luthier-btn-live inline-flex items-center gap-1.5 px-3 py-1 text-xs ${
+                isPlaying ? '!bg-rose-600' : ''
+              }`}
+            >
+              {isPlaying ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+              <span>{isPlaying ? 'Stop' : 'Play'}</span>
+            </button>
+
+            <div
+              className="inline-flex items-center gap-1 luthier-well px-1.5 py-0.5 font-mono"
+              title="Playback Tempo in Beats Per Minute (40–240 BPM)"
+            >
+              <span className="text-[10px] font-semibold uppercase text-[var(--pg-text-secondary)]">BPM</span>
+              <input
+                type="number"
+                min="40"
+                max="240"
+                value={tabState.bpm}
+                onChange={e =>
+                  onTabStateChange({
+                    ...tabState,
+                    bpm: Math.max(40, Math.min(240, parseInt(e.target.value, 10) || 100))
+                  })
+                }
+                className="w-10 bg-transparent text-xs font-mono font-bold text-[var(--pg-accent-amber)] text-center tabular-nums"
+              />
+            </div>
+
+            <div
+              className={`${mobileShowNoteTools ? 'inline-flex' : 'hidden sm:inline-flex'} rounded luthier-well p-0.5 text-[10px] font-mono`}
+              title="Practice Playback Speed Multiplier"
+            >
+              {([0.5, 0.75, 1.0] as const).map(spd => (
+                <button
+                  key={spd}
+                  type="button"
+                  data-testid={`tab-speed-${spd}`}
+                  onClick={() => onPlaybackSpeedChange && onPlaybackSpeedChange(spd)}
+                  className={`px-1.5 py-0.5 rounded-xs font-semibold cursor-pointer ${
+                    playbackSpeed === spd
+                      ? 'luthier-btn-brass'
+                      : 'text-[var(--pg-text-secondary)] hover:text-white'
+                  }`}
+                >
+                  {spd === 1.0 ? '1x' : `${spd}x`}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Right: Clean Utility Popovers (View & Voices ▾, MIDI ▾, Print/Export ▾, Neck, Stand Mode) */}
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <button
+              type="button"
+              data-testid="tab-view-voices-popover-btn"
+              onClick={() => {
+                setShowViewVoicesPopover(p => !p);
+                setShowExportMenu(false);
+                setShowFigureDrawer(false);
+              }}
+              className={`px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
+                showViewVoicesPopover ? 'luthier-btn-brass' : 'luthier-btn'
+              }`}
+              title="Clef, Spelling, Voices V1–V4, Playability Solver, Page/Scroll & Auto-Bar"
+            >
+              View &amp; Voices {showViewVoicesPopover ? '▴' : '▾'}
+            </button>
+
+            <div className="inline-flex rounded-md border border-[var(--pg-border)] overflow-hidden">
+              <button
+                type="button"
+                data-testid="upload-midi-file-btn"
+                onClick={() => midiFileInputRef.current?.click()}
+                title="Load a Standard MIDI File (.mid)"
+                className="luthier-btn rounded-none border-0 inline-flex items-center gap-1 px-2 py-1 text-[11px] whitespace-nowrap"
+              >
+                <Upload className="w-3 h-3" />
+                <span>Import MIDI</span>
+              </button>
+              <button
+                id="tabSamplesAndTimingBtn"
+                type="button"
+                data-testid="tab-midi-samples-drawer-toggle"
+                onClick={() => {
+                  setShowMidiSamplesDrawer(prev => {
+                    const next = !prev;
+                    if (next) {
+                      setShowFigureDrawer(false);
+                      setShowViewVoicesPopover(false);
+                    }
+                    return next;
+                  });
+                }}
+                title="MIDI Presets, Track Filter, Transpose & Downbeat Alignment"
+                className={`px-2 py-1 text-[11px] font-semibold border-l border-[var(--pg-border)] transition-colors cursor-pointer whitespace-nowrap ${
+                  showMidiSamplesDrawer || Boolean(loadedMidiBytes)
+                    ? 'luthier-btn-brass rounded-none'
+                    : 'luthier-btn rounded-none border-y-0 border-r-0'
+                }`}
+              >
+                Samples &amp; Timing {showMidiSamplesDrawer ? '▴' : '▾'}
+              </button>
+            </div>
+
+            <div className="inline-flex rounded-md border border-[var(--pg-border)] overflow-hidden">
+              <button
+                type="button"
+                onClick={onOpenPrintModal}
+                title="Print Preview"
+                className="luthier-btn rounded-none border-0 inline-flex items-center gap-1 px-2 py-1 text-[11px] whitespace-nowrap"
+              >
+                <Printer className="w-3 h-3" />
+                <span>Print</span>
+              </button>
+              <button
+                type="button"
+                data-testid="tab-export-menu-toggle"
+                onClick={() => {
+                  setShowExportMenu(prev => !prev);
+                  setShowViewVoicesPopover(false);
+                }}
+                title="More Export Options (.MID, ASCII Tab, Share Link)"
+                className="luthier-btn rounded-none border-y-0 border-r-0 px-1.5 py-1 text-[10px]"
+              >
+                ▾
+              </button>
+            </div>
+
+            {onToggleFretboardCollapsed && (
+              <button
+                type="button"
+                data-testid="tab-toggle-neck-btn"
+                onClick={onToggleFretboardCollapsed}
+                className="luthier-btn px-2 py-1 text-[11px] whitespace-nowrap"
+                title={isFretboardCollapsed ? 'Show Neck Fretboard above score' : 'Hide Neck Fretboard to maximize score height'}
+              >
+                <span>{isFretboardCollapsed ? 'Show Neck' : 'Hide Neck'}</span>
+              </button>
+            )}
+
+            {onToggleSheetView && (
+              <button
+                type="button"
+                data-testid="tab-maximize-sheet-btn"
+                onClick={onToggleSheetView}
+                title="Stand Mode (F / Esc): Maximize Score Canvas"
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
+                  isSheetView ? 'luthier-btn-brass' : 'luthier-btn'
+                }`}
+              >
+                <Maximize2 className="w-3 h-3" />
+                <span>{isSheetView ? 'Exit Stand Mode' : 'Stand Mode'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* View & Voices Popover (DOM-mounted for instant access, visually hidden unless toggled open) */}
+        <div
+          data-testid="tab-view-voices-popover"
+          className={
+            showViewVoicesPopover
+              ? 'luthier-popover absolute right-3 top-11 w-[min(94vw,540px)] p-3 z-50 space-y-2.5 text-[11px] font-mono'
+              : 'hidden'
+          }
+        >
+          <div className="flex items-center justify-between border-b border-[var(--pg-border-subtle)] pb-1.5">
+            <span className="font-bold uppercase tracking-wider text-[10.5px] text-[var(--pg-accent-amber)]">
+              Notation View, Voices &amp; Layout Settings
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowViewVoicesPopover(false)}
+              className="luthier-btn px-1.5 py-0.5 text-[10px]"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {(scoreLensMode !== 'tab' || mobileShowGrandStaff) && (
+              <>
+                <div className="inline-flex rounded luthier-well p-0.5 text-[10px]">
+                  {(
+                    [
+                      { id: 'grand', label: 'Grand' },
+                      { id: 'treble', label: 'Treble' },
+                      { id: 'bass', label: 'Bass' }
+                    ] as const
+                  ).map(c => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setStaffClefMode(c.id)}
+                      className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
+                        staffClefMode === c.id ? 'luthier-btn-brass' : 'text-[var(--pg-text-secondary)]'
+                      }`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreferFlats(prev => !prev)}
+                  className="luthier-btn px-2 py-0.5 text-[10px]"
+                >
+                  Spell: {preferFlats ? '♭' : '♯'}
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => onTabStateChange({ ...tabState, rhythmEnabled: !rhythmEnabled })}
+              className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                rhythmEnabled ? 'luthier-btn-brass' : 'luthier-btn'
+              }`}
+            >
+              Rhythm Row
+            </button>
 
             <button
               type="button"
@@ -2777,158 +2752,150 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                   onTabStateChange({ ...tabState, autoBar: false });
                 }
               }}
-              title={`Toggle Automatic Measure Barlines (Currently ${tabState.autoBar ? 'ON' : 'OFF'})`}
-              className={`px-2 py-0.5 rounded text-[10.5px] font-bold border transition-colors cursor-pointer whitespace-nowrap ${
-                tabState.autoBar
-                  ? 'bg-emerald-700/80 text-white border-emerald-500'
-                  : 'bg-slate-900 text-slate-400 border-slate-700'
+              className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                tabState.autoBar ? 'luthier-btn-brass' : 'luthier-btn'
               }`}
             >
               | Auto-Bar
             </button>
-          </div>
 
-          {/* Center: Primary Transport Cluster (Play/Stop + BPM + Speed Multipliers) */}
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             <button
               type="button"
-              data-testid="sticky-play-tab-btn"
-              onClick={onTogglePlay}
-              title="Play or Stop the tablature arrangement (Space)"
-              className={`luthier-btn-live inline-flex items-center gap-1.5 px-3 py-1 text-xs ${
-                isPlaying ? '!bg-rose-600' : ''
-              }`}
+              onClick={() => setBeamGroups(prev => !prev)}
+              className="luthier-btn px-2 py-0.5 text-[10px]"
             >
-              {isPlaying ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
-              <span>{isPlaying ? 'Stop' : 'Play'}</span>
+              {beamGroups ? 'Beamed Stems' : 'Individual Flags'}
             </button>
 
-            <div
-              className="inline-flex items-center gap-1 luthier-well px-1.5 py-0.5 font-mono"
-              title="Playback Tempo in Beats Per Minute (40–240 BPM)"
-            >
-              <span className="text-[10px] font-semibold uppercase text-slate-400">BPM</span>
-              <input
-                type="number"
-                min="40"
-                max="240"
-                value={tabState.bpm}
-                onChange={e =>
-                  onTabStateChange({
-                    ...tabState,
-                    bpm: Math.max(40, Math.min(240, parseInt(e.target.value, 10) || 100))
-                  })
-                }
-                className="w-10 bg-transparent text-xs font-mono font-bold text-amber-300 text-center tabular-nums"
-              />
-            </div>
-
-            <div
-              className={`${mobileShowNoteTools ? 'inline-flex' : 'hidden sm:inline-flex'} rounded luthier-well p-0.5 text-[10px] font-mono`}
-              title="Practice Playback Speed Multiplier"
-            >
-              {([0.5, 0.75, 1.0] as const).map(spd => (
-                <button
-                  key={spd}
-                  type="button"
-                  data-testid={`tab-speed-${spd}`}
-                  onClick={() => onPlaybackSpeedChange && onPlaybackSpeedChange(spd)}
-                  className={`px-1.5 py-0.5 rounded-xs font-semibold cursor-pointer ${
-                    playbackSpeed === spd
-                      ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {spd === 1.0 ? '1x' : `${spd}x`}
-                </button>
-              ))}
+            <div className="inline-flex rounded luthier-well p-0.5 text-[10px]">
+              <button
+                type="button"
+                data-testid="tab-view-mode-scroll"
+                onClick={() => setViewLayoutMode('scroll')}
+                className={`px-2 py-0.5 rounded-xs font-semibold cursor-pointer ${
+                  viewLayoutMode === 'scroll' ? 'luthier-btn-brass' : 'text-[var(--pg-text-secondary)]'
+                }`}
+              >
+                Scroll
+              </button>
+              <button
+                type="button"
+                data-testid="tab-view-mode-page"
+                onClick={() => setViewLayoutMode('page')}
+                className={`px-2 py-0.5 rounded-xs font-semibold cursor-pointer ${
+                  viewLayoutMode === 'page' ? 'luthier-btn-brass' : 'text-[var(--pg-text-secondary)]'
+                }`}
+              >
+                Page ({totalPages}p)
+              </button>
             </div>
           </div>
 
-          {/* Right: Studio Utilities (Unified MIDI Split Action, Export/Print, Neck Toggle, Stand Mode) */}
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-            <div className="inline-flex rounded-lg border border-[var(--pg-border)] overflow-hidden">
+          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--pg-border-subtle)]">
+            <span className="text-[10px] uppercase text-[var(--pg-text-secondary)] mr-1">Voices:</span>
+            <button
+              type="button"
+              data-testid="voice-filter-all"
+              onClick={() => setVoiceFilter('all')}
+              className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                voiceFilter === 'all' ? 'luthier-btn-brass' : 'luthier-btn'
+              }`}
+            >
+              All
+            </button>
+            {VOICE_COLOR_PALETTE.map(vc => (
               <button
+                key={vc.voiceIdx}
                 type="button"
-                data-testid="upload-midi-file-btn"
-                onClick={() => midiFileInputRef.current?.click()}
-                title="Load a Standard MIDI File (.mid) and parse into Pedal Steel Tab & Notation"
-                className="inline-flex items-center gap-1 px-2 py-1 bg-emerald-600/90 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                data-testid={`voice-filter-${vc.voiceIdx}`}
+                onClick={() => setVoiceFilter(vc.voiceIdx as VoiceFilterOption)}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                  voiceFilter === vc.voiceIdx ? 'luthier-btn-brass' : 'luthier-btn'
+                }`}
               >
-                <Upload className="w-3 h-3" />
-                <span>Import MIDI</span>
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: vc.hex }} />
+                <span>V{vc.voiceIdx + 1}</span>
               </button>
+            ))}
+            <button
+              type="button"
+              data-testid="toggle-voice-colors-btn"
+              onClick={() => setVoiceColorCoding(prev => !prev)}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                voiceColorCoding ? 'luthier-btn-brass' : 'luthier-btn'
+              }`}
+            >
+              <Palette className="w-3 h-3" />
+              <span>Voice Colors</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--pg-border-subtle)]">
+            <div className="inline-flex rounded luthier-well p-0.5 text-[10px]">
               <button
-                id="tabSamplesAndTimingBtn"
                 type="button"
-                data-testid="tab-midi-samples-drawer-toggle"
+                data-testid="voicing-mode-pruned-btn"
                 onClick={() => {
-                  setShowMidiSamplesDrawer(prev => {
-                    const next = !prev;
-                    if (next) setShowFigureDrawer(false);
-                    return next;
-                  });
+                  setUseRawUnpruned(false);
+                  setMidiStatusMsg('Playable Voicing active');
                 }}
-                title="Open MIDI Presets, Track Filter, Transpose & Downbeat Alignment Drawer"
-                className={`px-2 py-1 text-[11px] font-semibold border-l border-[var(--pg-border)] transition-colors cursor-pointer whitespace-nowrap ${
-                  showMidiSamplesDrawer || Boolean(loadedMidiBytes)
-                    ? 'bg-emerald-950/60 text-emerald-300'
-                    : 'bg-[var(--pg-bg-card)] text-slate-200 hover:bg-[var(--pg-bg-elevated)]'
+                className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
+                  !useRawUnpruned ? 'luthier-btn-brass' : 'text-[var(--pg-text-secondary)]'
                 }`}
               >
-                Samples &amp; Timing {showMidiSamplesDrawer ? '▴' : '▾'}
+                Playable
+                {ergonomicScoreSummary.prunedCount > 0 ? ` (${ergonomicScoreSummary.prunedCount})` : ''}
+              </button>
+              <button
+                type="button"
+                data-testid="voicing-mode-raw-btn"
+                onClick={() => {
+                  setUseRawUnpruned(true);
+                  setMidiStatusMsg('Original MIDI notes active');
+                }}
+                className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
+                  useRawUnpruned ? 'luthier-btn-brass' : 'text-[var(--pg-text-secondary)]'
+                }`}
+              >
+                Original MIDI
+                {ergonomicScoreSummary.unplayableRawCount > 0 ? ` (${ergonomicScoreSummary.unplayableRawCount})` : ''}
               </button>
             </div>
 
-            <div className="inline-flex rounded-lg border border-[var(--pg-border)] overflow-hidden">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={onOpenPrintModal}
-                title="Open Multi-Page Paginated Grand Staff & Tab Print Preview"
-                className="inline-flex items-center gap-1 px-2 py-1 bg-[var(--pg-bg-card)] hover:bg-[var(--pg-bg-elevated)] text-slate-200 text-[11px] font-semibold cursor-pointer whitespace-nowrap"
-              >
-                <Printer className="w-3 h-3" />
-                <span>Print</span>
-              </button>
-              <button
-                type="button"
-                data-testid="tab-export-menu-toggle"
-                onClick={() => setShowExportMenu(prev => !prev)}
-                title="More Export Options (.MID, ASCII Tab, Share Link)"
-                className="px-1.5 py-1 bg-[var(--pg-bg-card)] hover:bg-[var(--pg-bg-elevated)] text-slate-300 text-[10px] font-bold border-l border-[var(--pg-border)] cursor-pointer"
-              >
-                ▾
-              </button>
-            </div>
-
-            {onToggleFretboardCollapsed && (
-              <button
-                type="button"
-                data-testid="tab-toggle-neck-btn"
-                onClick={onToggleFretboardCollapsed}
-                className="luthier-btn px-2 py-1 text-[11px] whitespace-nowrap"
-                title={isFretboardCollapsed ? 'Show Neck Fretboard above score' : 'Hide Neck Fretboard to maximize score height'}
-              >
-                <span>{isFretboardCollapsed ? 'Show Neck' : 'Hide Neck'}</span>
-              </button>
-            )}
-
-            {onToggleSheetView && (
-              <button
-                type="button"
-                data-testid="tab-maximize-sheet-btn"
-                onClick={onToggleSheetView}
-                title="Stand Mode (F / Esc): Maximize Score Canvas"
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                  isSheetView
-                    ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold border-transparent shadow'
-                    : 'luthier-btn'
+                data-testid="toggle-range-select-btn"
+                onClick={() => {
+                  const nextMode = !rangeSelectMode;
+                  setRangeSelectMode(nextMode);
+                  setRangeAnchorBeatIdx(null);
+                  if (nextMode && !clampedBeatRange) {
+                    setSelectedBeatRange({
+                      startBeatIdx: selectedEngravedBeatIdx,
+                      endBeatIdx: Math.min(totalBeatsCount - 1, selectedEngravedBeatIdx + 3)
+                    });
+                  } else if (!nextMode) {
+                    setSelectedBeatRange(null);
+                  }
+                }}
+                className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                  rangeSelectMode || Boolean(clampedBeatRange) ? 'luthier-btn-brass' : 'luthier-btn'
                 }`}
               >
-                <Maximize2 className="w-3 h-3" />
-                <span>{isSheetView ? 'Exit Stand Mode' : 'Stand Mode'}</span>
+                Range Select
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMidiInspectorDrawer(true);
+                  setShowViewVoicesPopover(false);
+                }}
+                className="luthier-btn px-2 py-0.5 text-[10px]"
+              >
+                Stretch Inspector
+              </button>
+            </div>
           </div>
         </div>
 
@@ -2985,34 +2952,35 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
         {tabState.title && tabState.title.length > 45 && (
           <div
             data-testid="tab-song-title-full-banner"
-            className="px-2.5 py-1 rounded bg-slate-900/90 border border-slate-800 text-[11px] font-bold text-amber-300 break-words whitespace-normal leading-snug"
+            className="px-2.5 py-1 rounded luthier-well text-[11px] font-bold text-amber-300 break-words whitespace-normal leading-snug"
           >
-            📄 Active Score Title: <span className="text-white">{tabState.title}</span>
+            Active Score Title: <span className="text-white">{tabState.title}</span>
           </div>
         )}
 
-        {/* ROW 2: Unified Note-Entry, Rhythm & Articulation Strip */}
+        {/* ROW 2: Calm 4-Group Note Entry Ribbon (Hidden in Stand Mode) */}
+        {!isSheetView && (
         <div
           data-testid="tab-unified-entry-ribbon"
-          className="pt-1.5 border-t border-slate-800/90 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-[10px] min-h-[34px]"
+          className="pt-1.5 border-t border-[var(--pg-border-subtle)] flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-[10px] min-h-[34px]"
         >
-          {/* Group 1: Cursor Navigation & Step Entry Mode */}
+          {/* Group 1: Entry Mode & Step Navigation */}
           <div
             data-testid="mobile-tab-step-nudge-strip"
             className="flex flex-wrap items-center gap-1 min-w-0"
           >
-            <div className="inline-flex items-center rounded bg-slate-900 border border-slate-700 overflow-hidden">
+            <div className="inline-flex items-center rounded luthier-well overflow-hidden">
               <button
                 type="button"
                 data-testid="tab-nudge-prev-beat-btn"
                 onClick={() => onStepClick(Math.max(0, tabState.cursorIdx - 1))}
-                className="px-1 py-0.5 bg-slate-800 hover:bg-slate-700 font-extrabold text-slate-100 cursor-pointer"
+                className="luthier-btn rounded-none border-0 px-1.5 py-0.5 font-extrabold"
                 title="Previous Beat Column (ArrowLeft)"
               >
                 ◀
               </button>
               <span
-                className="px-1 py-0.5 text-amber-300 font-extrabold text-[10px] whitespace-nowrap border-x border-slate-700"
+                className="px-1.5 py-0.5 text-[var(--pg-accent-amber)] font-extrabold text-[10px] whitespace-nowrap border-x border-[var(--pg-border)]"
                 title={`Active Step ${tabState.cursorIdx + 1} of ${tabState.steps.length}`}
               >
                 {tabState.cursorIdx + 1}/{tabState.steps.length}
@@ -3027,14 +2995,13 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                     handleNextBeat();
                   }
                 }}
-                className="px-1 py-0.5 bg-sky-600 hover:bg-sky-500 font-extrabold text-white cursor-pointer"
+                className="luthier-btn rounded-none border-0 px-1.5 py-0.5 font-extrabold"
                 title="Next Beat Column (ArrowRight / N)"
               >
                 ▶
               </button>
             </div>
 
-            {/* Explicit 2-Segment Toggle Pill for Stack vs Auto-Adv */}
             <div
               data-testid="tab-nudge-input-mode-btn"
               onClick={() =>
@@ -3043,23 +3010,23 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                   inputMode: tabState.inputMode === 'auto' ? 'stack' : 'auto'
                 })
               }
-              title="Toggle between Stack Mode (chord building on current beat) and Auto-Advance Mode (melodic single-note entry)"
-              className="inline-flex rounded bg-slate-900 p-0.5 border border-slate-700 text-[10px] cursor-pointer"
+              title="Toggle Stack (chord building) vs Auto-Adv (melodic note entry)"
+              className="inline-flex rounded luthier-well p-0.5 text-[10px] cursor-pointer"
             >
               <span
-                className={`px-1 py-0.5 rounded font-extrabold transition-colors ${
+                className={`px-1.5 py-0.5 rounded font-bold transition-colors ${
                   tabState.inputMode !== 'auto'
-                    ? 'bg-amber-500 text-slate-950 shadow'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'luthier-btn-brass'
+                    : 'text-[var(--pg-text-secondary)]'
                 }`}
               >
                 Stack
               </span>
               <span
-                className={`px-1 py-0.5 rounded font-extrabold transition-colors ${
+                className={`px-1.5 py-0.5 rounded font-bold transition-colors ${
                   tabState.inputMode === 'auto'
-                    ? 'bg-emerald-600 text-white shadow'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'luthier-btn-brass'
+                    : 'text-[var(--pg-text-secondary)]'
                 }`}
               >
                 Auto-Adv
@@ -3068,45 +3035,34 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
 
             <button
               type="button"
-              onClick={handleCarryTiedBeat}
-              className="px-1.5 py-0.5 rounded bg-emerald-600/90 hover:bg-emerald-500 text-[10px] font-bold text-white shadow cursor-pointer whitespace-nowrap"
-              title="Copy current beat into the next beat column as tied sustains (+Pedal Bend) (Key: T)"
-            >
-              Tie Forward
-            </button>
-
-            <button
-              type="button"
               data-testid="mobile-tab-note-tools-toggle-btn"
               onClick={() => setMobileShowNoteTools(prev => !prev)}
               className={`md:hidden px-2 py-0.5 rounded border font-bold text-[10px] cursor-pointer whitespace-nowrap ${
-                mobileShowNoteTools
-                  ? 'border-[var(--pg-accent-amber)] text-amber-300'
-                  : 'luthier-btn'
+                mobileShowNoteTools ? 'luthier-btn-brass' : 'luthier-btn'
               }`}
             >
-              Note Tools {mobileShowNoteTools ? '▴' : '▾'}
+              Tools {mobileShowNoteTools ? '▴' : '▾'}
             </button>
           </div>
 
-          {/* Group 2: Compact Note Durations, Rest, Subdivisions & 16 Patterns Popover */}
+          {/* Group 2: Durations, Rest, Modifiers & Patterns */}
           <div className={`${mobileShowNoteTools ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1 min-w-0`}>
             {[
               { id: 'w', label: '1/1', tip: 'Whole Note (4 beats) — Key: 1' },
               { id: 'h', label: '1/2', tip: 'Half Note (2 beats) — Key: 2' },
               { id: 'q', label: '1/4', tip: 'Quarter Note (1 beat) — Key: 3' },
-              { id: '8', label: '1/8', tip: 'Eighth Note (Single Flag, 1/2 beat) — Key: 4' },
-              { id: '16', label: '1/16', tip: 'Sixteenth Note (Double Flag, 1/4 beat) — Key: 5' }
+              { id: '8', label: '1/8', tip: 'Eighth Note (1/2 beat) — Key: 4' },
+              { id: '16', label: '1/16', tip: 'Sixteenth Note (1/4 beat) — Key: 5' }
             ].map(dur => (
               <button
                 key={dur.id}
                 type="button"
                 onClick={() => handleDurationChange(dur.id as any)}
                 title={dur.tip}
-                className={`px-1 py-0.5 rounded border text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer transition-colors whitespace-nowrap ${
+                className={`px-1.5 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap ${
                   activeStep?.type !== 'rest' && currentSelectedDur === dur.id
-                    ? 'border-sky-400 bg-sky-600 text-white shadow'
-                    : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+                    ? 'luthier-btn-brass'
+                    : 'luthier-btn'
                 }`}
               >
                 <EngravedRhythmSvg
@@ -3127,13 +3083,11 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 handleInsertRestDuration((activeStep?.duration || stickyDuration || 'q') as any)
               }
               title="Insert Rest (Key: R)"
-              className={`px-1 py-0.5 rounded border text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer transition-colors whitespace-nowrap ${
-                activeStep?.type === 'rest'
-                  ? 'border-amber-400 bg-amber-600 text-slate-950 shadow'
-                  : 'border-amber-500/30 bg-amber-950/20 text-amber-300 hover:bg-amber-950/40'
+              className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer whitespace-nowrap ${
+                activeStep?.type === 'rest' ? 'luthier-btn-brass' : 'luthier-btn'
               }`}
             >
-              <span>Rest</span>
+              Rest
             </button>
 
             <button
@@ -3151,10 +3105,8 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 onTabStateChange({ ...tabState, dotted: nextDotted, steps: nextSteps });
               }}
               title="Dotted Duration (Key: .)"
-              className={`px-1 py-0.5 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap ${
-                Boolean(activeStep?.dotted ?? tabState.dotted)
-                  ? 'border-amber-400 bg-amber-500 text-slate-950'
-                  : 'border-slate-700 bg-slate-900 text-slate-300'
+              className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer whitespace-nowrap ${
+                Boolean(activeStep?.dotted ?? tabState.dotted) ? 'luthier-btn-brass' : 'luthier-btn'
               }`}
             >
               • Dot
@@ -3175,26 +3127,11 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 onTabStateChange({ ...tabState, triplet: nextTriplet, steps: nextSteps });
               }}
               title="Triplet (Key: G)"
-              className={`px-1 py-0.5 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap ${
-                Boolean(activeStep?.triplet ?? tabState.triplet)
-                  ? 'border-amber-400 bg-amber-500 text-slate-950'
-                  : 'border-slate-700 bg-slate-900 text-slate-300'
+              className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer whitespace-nowrap ${
+                Boolean(activeStep?.triplet ?? tabState.triplet) ? 'luthier-btn-brass' : 'luthier-btn'
               }`}
             >
               ┌3┐ Trip
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setBeamGroups(prev => !prev)}
-              title="Toggle between Individual Stem Flags (1/8 = 1 flag, 1/16 = 2 flags) and Connected Beam Groups"
-              className={`px-1 py-0.5 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap ${
-                beamGroups
-                  ? 'border-sky-400 bg-sky-600/30 text-sky-200'
-                  : 'border-slate-700 bg-slate-900 text-emerald-300'
-              }`}
-            >
-              {beamGroups ? 'Beamed' : 'Flags'}
             </button>
 
             <button
@@ -3203,58 +3140,41 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               onClick={() => {
                 setShowFigureDrawer(prev => {
                   const next = !prev;
-                  if (next) setShowMidiSamplesDrawer(false);
+                  if (next) {
+                    setShowMidiSamplesDrawer(false);
+                    setShowViewVoicesPopover(false);
+                  }
                   return next;
                 });
               }}
-              className={`px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer whitespace-nowrap ${
-                showFigureDrawer
-                  ? 'bg-emerald-600 text-white border-emerald-400'
-                  : 'bg-slate-900 text-emerald-300 border-emerald-500/40 hover:bg-slate-800'
+              className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer whitespace-nowrap ${
+                showFigureDrawer ? 'luthier-btn-brass' : 'luthier-btn'
               }`}
               title="Toggle Rhythmic Pattern Stamps (16)"
             >
               Patterns (16) {showFigureDrawer ? '▴' : '▾'}
             </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                pushSnapshot();
-                const nextSteps = [...tabState.steps];
-                nextSteps.splice(tabState.cursorIdx + 1, 0, { type: 'bar' });
-                onTabStateChange({
-                  ...tabState,
-                  steps: nextSteps,
-                  cursorIdx: tabState.cursorIdx + 1
-                });
-              }}
-              title="Insert Barline (Key: B)"
-              className="px-1 py-0.5 rounded border border-sky-500/40 bg-sky-950/30 text-[10px] font-bold text-sky-300 cursor-pointer whitespace-nowrap"
-            >
-              | +Bar
-            </button>
           </div>
 
-          {/* Group 3: Segmented Articulation Strip, Per-Note Accidental Override Pills, Chord Input & Morph */}
+          {/* Group 3: Articulation, Pedal Pull & Accidental Mode */}
           <div className={`${mobileShowNoteTools ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-1 min-w-0`}>
-            <div className="inline-flex rounded bg-slate-900 p-0.5 border border-slate-700 text-[10px]">
+            <div className="inline-flex rounded luthier-well p-0.5 text-[10px]">
               {[
                 { id: 'pluck', label: 'Pluck', tip: 'Standard right-hand pick attack' },
                 { id: 'slide', label: '/ Slide', tip: 'Bar Slide (Key: /)' },
                 { id: 'bend', label: '↗ Bend', tip: 'Pedal/Lever Bend (Key: ^)' },
                 { id: 'release', label: '↘ Rel', tip: 'Pedal/Lever Release (Key: v)' },
-                { id: 'tie', label: 'Tie', tip: 'Partial Tie: Sustain stationary voice across beats (Key: T)' }
+                { id: 'tie', label: 'Tie', tip: 'Partial Tie (Key: T)' }
               ].map(art => (
                 <button
                   key={art.id}
                   type="button"
                   onClick={() => onTabStateChange({ ...tabState, clickArt: art.id as any })}
                   title={art.tip}
-                  className={`px-1 py-0.5 rounded font-bold cursor-pointer whitespace-nowrap ${
+                  className={`px-1.5 py-0.5 rounded font-bold cursor-pointer whitespace-nowrap ${
                     tabState.clickArt === art.id
-                      ? 'bg-sky-600 text-white shadow-xs'
-                      : 'text-slate-300 hover:text-white'
+                      ? 'luthier-btn-brass'
+                      : 'text-[var(--pg-text-secondary)] hover:text-white'
                   }`}
                 >
                   {art.label}
@@ -3262,23 +3182,34 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               ))}
             </div>
 
-            {/* Per-Note Accidental Override Pills (Relocated to Row 2 next to Pitch/Articulation controls) */}
+            <button
+              type="button"
+              onClick={handleCarryTiedBeat}
+              className="luthier-btn px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap"
+              title="Copy current beat into next beat as tied sustains (Key: T)"
+            >
+              Tie Fwd
+            </button>
+
+            <button
+              type="button"
+              onClick={handleMorphPedals}
+              title="Bend tied notes using engaged pedals and knee levers (Key: M)"
+              className="luthier-btn px-1.5 py-0.5 text-[10px] font-bold text-[var(--pg-accent-amber)] whitespace-nowrap"
+            >
+              Pedal Bend
+            </button>
+
             <div
-              className="inline-flex rounded bg-slate-900 p-0.5 border border-slate-700 text-[10px]"
-              title="Per-note accidental override when clicking a note onto the musical staff"
+              className="inline-flex rounded luthier-well p-0.5 text-[10px]"
+              title="Accidental override when clicking notes on the staff"
             >
               {(
                 [
-                  {
-                    val: 'key' as const,
-                    label: 'Key',
-                    tip: `Follow Key Signature (${activeKeySpec.count}${
-                      activeKeySpec.type === '#' ? '♯' : activeKeySpec.type === 'b' ? '♭' : ''
-                    })`
-                  },
-                  { val: -1 as const, label: '♭', tip: 'Force Flat (♭) on clicked staff pitch' },
-                  { val: 0 as const, label: '♮', tip: 'Force Natural (♮) on clicked staff pitch' },
-                  { val: 1 as const, label: '♯', tip: 'Force Sharp (♯) on clicked staff pitch' }
+                  { val: 'key' as const, label: 'Key' },
+                  { val: -1 as const, label: '♭' },
+                  { val: 0 as const, label: '♮' },
+                  { val: 1 as const, label: '♯' }
                 ]
               ).map(acc => (
                 <button
@@ -3286,11 +3217,10 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                   type="button"
                   data-testid={`staff-acc-mode-${acc.val}`}
                   onClick={() => setAccidentalInput(acc.val)}
-                  title={acc.tip}
-                  className={`px-1 py-0.5 rounded font-bold cursor-pointer ${
+                  className={`px-1.5 py-0.5 rounded font-bold cursor-pointer ${
                     accidentalInput === acc.val
-                      ? 'bg-amber-500 text-slate-950 shadow'
-                      : 'text-slate-300 hover:text-white'
+                      ? 'luthier-btn-brass'
+                      : 'text-[var(--pg-text-secondary)] hover:text-white'
                   }`}
                 >
                   {acc.label}
@@ -3311,29 +3241,37 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 }
                 onTabStateChange({ ...tabState, steps: nextSteps });
               }}
-              title="Chord symbol displayed above the active beat column (e.g. G7)"
+              title="Chord label above the active beat column"
               placeholder="Chord (G7)"
-              className="w-15 px-1 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono text-amber-300"
+              className="w-15 px-1.5 py-0.5 rounded luthier-well text-[10px] font-mono text-[var(--pg-accent-amber)]"
             />
-
-            <button
-              type="button"
-              onClick={handleMorphPedals}
-              title="Bend tied notes using the currently engaged pedals and knee levers (Key: M)"
-              className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-[10px] font-bold text-amber-300 cursor-pointer whitespace-nowrap"
-            >
-              Pedal Bend
-            </button>
           </div>
 
-          {/* Group 4: Compact Edit History */}
+          {/* Group 4: Barlines, History & Stamp to Chart */}
           <div className="flex flex-wrap items-center gap-1 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                pushSnapshot();
+                const nextSteps = [...tabState.steps];
+                nextSteps.splice(tabState.cursorIdx + 1, 0, { type: 'bar' });
+                onTabStateChange({
+                  ...tabState,
+                  steps: nextSteps,
+                  cursorIdx: tabState.cursorIdx + 1
+                });
+              }}
+              title="Insert Barline (Key: B)"
+              className="luthier-btn px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap"
+            >
+              | +Bar
+            </button>
             <button
               type="button"
               onClick={handleUndo}
               disabled={!history.length}
-              title="Undo last tablature edit (Ctrl/Cmd+Z)"
-              className="px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-300 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+              title="Undo (Ctrl/Cmd+Z)"
+              className="luthier-btn px-1.5 py-0.5 text-[10px] font-bold disabled:opacity-40"
             >
               ↩
             </button>
@@ -3341,8 +3279,8 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               type="button"
               onClick={handleRedo}
               disabled={!redoStack.length}
-              title="Redo last undone tablature edit (Ctrl/Cmd+Y)"
-              className="px-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-300 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+              title="Redo (Ctrl/Cmd+Y)"
+              className="luthier-btn px-1.5 py-0.5 text-[10px] font-bold disabled:opacity-40"
             >
               ↪
             </button>
@@ -3351,20 +3289,34 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               data-testid="tab-nudge-delete-step-btn"
               onClick={handleDeleteStep}
               title="Delete Active Step (Key: Del)"
-              className="px-1 py-0.5 rounded bg-rose-950/70 hover:bg-rose-900 border border-rose-500/50 text-[10px] font-bold text-rose-200 cursor-pointer whitespace-nowrap"
+              className="luthier-btn px-1.5 py-0.5 text-[10px] font-bold text-rose-300"
             >
               ⌫
             </button>
             <button
               type="button"
               onClick={handleClearAll}
-              title="Clear the entire tablature staff and reset to beat 1"
-              className="px-1 py-0.5 rounded bg-slate-900 hover:bg-rose-950/60 border border-slate-800 text-[10px] font-bold text-slate-400 hover:text-rose-300 cursor-pointer whitespace-nowrap"
+              title="Clear score and reset to Beat 1"
+              className="luthier-btn px-1.5 py-0.5 text-[10px] font-bold"
             >
               Clear
             </button>
+            {onSendToChart && (
+              <button
+                type="button"
+                data-testid="stamp-selection-to-chart-btn"
+                onClick={handleStampSelectionToChart}
+                title="Stamp phrase or selection onto the Nashville Chart"
+                className="luthier-btn-brass px-2 py-0.5 text-[10px] font-bold whitespace-nowrap"
+              >
+                {clampedBeatRange
+                  ? `+ Stamp B${clampedBeatRange.startBeatIdx + 1}–B${clampedBeatRange.endBeatIdx + 1}`
+                  : '+ Stamp to Chart'}
+              </button>
+            )}
           </div>
         </div>
+        )}
 
         {/* Calm 1-Line Empty State Prompt when no notes have been entered yet */}
         {!tabState.steps.some(s => s.type === 'note' && Object.keys(s.notes || {}).length > 0) && (
@@ -3428,7 +3380,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               onClick={() => midiFileInputRef.current?.click()}
               className="px-2 py-0.5 rounded bg-emerald-600/30 hover:bg-emerald-600/50 border border-emerald-400/60 text-[10.5px] font-bold text-emerald-200 cursor-pointer"
             >
-              📁 Upload .MID File
+              Upload .MID File
             </button>
             {(
               [
@@ -3575,7 +3527,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 className="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold shadow cursor-pointer text-[10.5px]"
                 title="Treat all notes before the currently selected beat as Measure 0 (Pickup) and anchor Measure 1 Beat 1 at the active cursor"
               >
-                🎯 Set Beat as Bar 1
+                Set Beat as Bar 1
               </button>
               <button
                 type="button"
@@ -3865,22 +3817,26 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
           </div>
         )}
 
-        {/* Bottom Bezel: Docked 1-Line Active-Beat Voice & Ergonomic Inspector (Zero Layout Shift) */}
+        {/* Bottom Bezel: Calm 1-Line Active-Beat Voice & Ergonomic Inspector */}
         <div
           data-testid="active-beat-ergonomic-inspector"
-          className="px-3 py-1.5 bg-slate-900/95 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 font-mono text-xs min-h-[38px]"
+          className="px-3 py-1.5 border-t flex flex-wrap items-center justify-between gap-2 font-mono text-xs min-h-[38px]"
+          style={{
+            backgroundColor: 'var(--pg-bg-recessed)',
+            borderColor: 'var(--pg-border)'
+          }}
         >
           <div className="flex items-center gap-2 flex-wrap">
             <span
-              className={`px-2 py-0.5 rounded font-extrabold text-[10.5px] border ${
+              className={`px-2 py-0.5 rounded luthier-well font-bold text-[10.5px] ${
                 activeStep &&
                 activeStep.type === 'note' &&
                 ((activeStep.droppedVoices && activeStep.droppedVoices.length > 0) ||
                   activeStep.ergonomicReason)
                   ? useRawUnpruned
-                    ? 'bg-rose-950/80 border-rose-500/60 text-rose-300'
-                    : 'bg-amber-950/80 border-amber-500/60 text-amber-300'
-                  : 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
+                    ? 'text-rose-300'
+                    : 'text-[var(--pg-accent-amber)]'
+                  : 'text-[var(--pg-accent-sage)]'
               }`}
             >
               {activeStep &&
@@ -3901,9 +3857,9 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
               </span>
             ) : (
               <div className="flex items-center gap-1.5 flex-wrap">
-                {Object.entries(
-                  useRawUnpruned && activeStep.rawNotes ? activeStep.rawNotes : activeStep.notes
-                ).map(([sIdxStr, nInfo]) => {
+                {(Object.entries(
+                  (useRawUnpruned && activeStep.rawNotes ? activeStep.rawNotes : activeStep.notes) || {}
+                )).map(([sIdxStr, nInfo]) => {
                   const sIdx = parseInt(sIdxStr, 10);
                   const isTiedOrBent = nInfo.tie || (nInfo.art && nInfo.art !== 'pluck');
                   const soundingMidi = getTabNoteSoundingMidi(

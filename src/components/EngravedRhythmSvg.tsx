@@ -1576,6 +1576,167 @@ export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetS
 
   const interactiveOffsets = [-3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
+  // Precompute metric beat-bucket beaming & VexFlow unified stem geometry
+  const beatDurMap: Record<NoteDuration, number> = {
+    w: 4,
+    h: 2,
+    q: 1,
+    '8': 0.5,
+    '16': 0.25,
+    '32': 0.125
+  };
+  interface SnippetBeamMeta {
+    beamCount: number;
+    stemUp: boolean;
+    stemX: number;
+    stemTopY: number;
+    groupId: number | null;
+    isGroupStart: boolean;
+    isGroupEnd: boolean;
+    groupEndStemX: number;
+    groupEndStemY: number;
+    connectNextSecondary: boolean;
+    fractionalStubDir: 'left' | 'right' | null;
+  }
+  const stemDx = interactive ? 4.0 : 3.4;
+  const stemLen = interactive ? 19 : compact ? 14 : 16.5;
+  const minStemLen = compact ? 11 : 14;
+  let runQ = 0;
+  const tokenTiming = tokens.map((tok, idx) => {
+    const q =
+      (beatDurMap[tok.duration] ?? 1) *
+      (tok.dotted ? 1.5 : 1) *
+      (tok.tuplet ? 2 / 3 : 1);
+    const barIdx = Math.floor((runQ + 0.0001) / 4);
+    const startInBar = runQ - barIdx * 4;
+    const beatBucket = Math.floor((startInBar + 0.0001) / 1.0);
+    runQ += q;
+    const cx = leftHeaderWidth + idx * noteSpacing + noteSpacing * 0.48;
+    const ny = getOffsetY(tok.staffLineOffset);
+    const beamCount =
+      !tok.isRest &&
+      (tok.duration === '8' || tok.duration === '16' || tok.duration === '32')
+        ? tok.duration === '32'
+          ? 3
+          : tok.duration === '16'
+          ? 2
+          : 1
+        : 0;
+    const defaultUp = tok.staffLineOffset < 4;
+    return {
+      tok,
+      idx,
+      barIdx,
+      beatBucket,
+      cx,
+      ny,
+      beamCount,
+      stemUp: defaultUp,
+      stemX: cx + (defaultUp ? stemDx : -stemDx),
+      stemTopY: ny + (defaultUp ? -stemLen : stemLen),
+      groupId: null as number | null,
+      groupIndices: null as number[] | null
+    };
+  });
+
+  // Partition into contiguous metric beam groups
+  let nextGrp = 1;
+  let scanIdx = 0;
+  while (scanIdx < tokenTiming.length) {
+    const startItem = tokenTiming[scanIdx];
+    if (startItem.beamCount === 0) {
+      scanIdx++;
+      continue;
+    }
+    const grpIndices = [scanIdx];
+    let look = scanIdx + 1;
+    while (look < tokenTiming.length) {
+      const cand = tokenTiming[look];
+      if (cand.beamCount === 0 || cand.barIdx !== startItem.barIdx) break;
+      const sameTriplet = Boolean(startItem.tok.tuplet && cand.tok.tuplet && grpIndices.length < 3);
+      if (cand.beatBucket !== startItem.beatBucket && !sameTriplet) break;
+      grpIndices.push(look);
+      look++;
+    }
+    if (grpIndices.length >= 2) {
+      const gId = nextGrp++;
+      const minOff = Math.min(...grpIndices.map(i => tokenTiming[i].tok.staffLineOffset));
+      const maxOff = Math.max(...grpIndices.map(i => tokenTiming[i].tok.staffLineOffset));
+      const groupStemUp = !(maxOff - 4 >= 4 - minOff);
+      const grpItems = grpIndices.map(i => {
+        const it = tokenTiming[i];
+        it.stemUp = groupStemUp;
+        it.stemX = it.cx + (groupStemUp ? stemDx : -stemDx);
+        it.stemTopY = it.ny + (groupStemUp ? -stemLen : stemLen);
+        it.groupId = gId;
+        it.groupIndices = grpIndices;
+        return it;
+      });
+      const firstIt = grpItems[0];
+      const lastIt = grpItems[grpItems.length - 1];
+      const dx = Math.max(1, lastIt.stemX - firstIt.stemX);
+      const rawSlope = (lastIt.stemTopY - firstIt.stemTopY) / dx;
+      const slope = Math.max(-0.15, Math.min(0.15, rawSlope));
+      let baseY = firstIt.stemTopY;
+      grpItems.forEach(it => {
+        const yOnLine = baseY + slope * (it.stemX - firstIt.stemX);
+        if (groupStemUp) {
+          const maxAllowedY = it.ny - minStemLen;
+          if (yOnLine > maxAllowedY) baseY -= yOnLine - maxAllowedY;
+        } else {
+          const minAllowedY = it.ny + minStemLen;
+          if (yOnLine < minAllowedY) baseY += minAllowedY - yOnLine;
+        }
+      });
+      grpItems.forEach(it => {
+        it.stemTopY = baseY + slope * (it.stemX - firstIt.stemX);
+      });
+    }
+    scanIdx = look;
+  }
+
+  const beamMetaByIdx: SnippetBeamMeta[] = tokenTiming.map((it, idx) => {
+    const gIndices = it.groupIndices;
+    if (!gIndices || gIndices.length < 2) {
+      return {
+        beamCount: it.beamCount,
+        stemUp: it.stemUp,
+        stemX: it.stemX,
+        stemTopY: it.stemTopY,
+        groupId: null,
+        isGroupStart: false,
+        isGroupEnd: false,
+        groupEndStemX: it.stemX,
+        groupEndStemY: it.stemTopY,
+        connectNextSecondary: false,
+        fractionalStubDir: null
+      };
+    }
+    const posInGrp = gIndices.indexOf(idx);
+    const prevGrpItem = posInGrp > 0 ? tokenTiming[gIndices[posInGrp - 1]] : null;
+    const nextGrpItem = posInGrp < gIndices.length - 1 ? tokenTiming[gIndices[posInGrp + 1]] : null;
+    const connectNextSecondary = Boolean(it.beamCount >= 2 && nextGrpItem && nextGrpItem.beamCount >= 2);
+    const prevConnectedSec = Boolean(it.beamCount >= 2 && prevGrpItem && prevGrpItem.beamCount >= 2);
+    let fractionalStubDir: 'left' | 'right' | null = null;
+    if (it.beamCount >= 2 && !connectNextSecondary && !prevConnectedSec) {
+      fractionalStubDir = posInGrp === 0 ? 'right' : 'left';
+    }
+    const endItem = tokenTiming[gIndices[gIndices.length - 1]];
+    return {
+      beamCount: it.beamCount,
+      stemUp: it.stemUp,
+      stemX: it.stemX,
+      stemTopY: it.stemTopY,
+      groupId: it.groupId,
+      isGroupStart: posInGrp === 0,
+      isGroupEnd: posInGrp === gIndices.length - 1,
+      groupEndStemX: endItem.stemX,
+      groupEndStemY: endItem.stemTopY,
+      connectNextSecondary,
+      fractionalStubDir
+    };
+  });
+
   return (
     <svg
       viewBox={`0 0 ${svgWidth} ${svgHeight}`}
@@ -1652,6 +1813,7 @@ export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetS
       {/* Beat Columns: Existing Tokens + Interactive Clickable Ghost Columns */}
       {Array.from({ length: totalCols }).map((_, idx) => {
         const tok = tokens[idx];
+        const bMeta = beamMetaByIdx[idx];
         const isGhostCol = !tok;
         const colLeftX = leftHeaderWidth + idx * noteSpacing;
         const cx = colLeftX + noteSpacing * 0.48;
@@ -1660,26 +1822,12 @@ export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetS
         const ny = tok ? getOffsetY(tok.staffLineOffset) : getOffsetY(4);
         const isHollow = tok ? tok.duration === 'w' || tok.duration === 'h' : false;
         const hasStem = tok ? tok.duration !== 'w' : true;
-        const stemUp = tok ? tok.staffLineOffset < 4 : true;
-        const stemLen = interactive ? 19 : compact ? 14 : 16.5;
-        const stemX = stemUp ? cx + (interactive ? 4.0 : 3.4) : cx - (interactive ? 4.0 : 3.4);
-        const stemTopY = stemUp ? ny - stemLen : ny + stemLen;
-
-        const nextTok = tokens[idx + 1];
-        const prevTok = tokens[idx - 1];
-        const isBeamable = Boolean(
-          tok && !tok.isRest && (tok.duration === '8' || tok.duration === '16')
-        );
-        const nextBeamable = Boolean(
-          nextTok && !nextTok.isRest && (nextTok.duration === '8' || nextTok.duration === '16')
-        );
-        const prevBeamable = Boolean(
-          prevTok && !prevTok.isRest && (prevTok.duration === '8' || prevTok.duration === '16')
-        );
-
-        // Pairwise beaming on even-indexed pairs (0->1, 2->3, etc.)
-        const connectRight = isBeamable && nextBeamable && idx % 2 === 0;
-        const connectedFromLeft = isBeamable && prevBeamable && idx % 2 === 1;
+        const stemUp = bMeta ? bMeta.stemUp : tok ? tok.staffLineOffset < 4 : true;
+        const stemX = bMeta ? bMeta.stemX : stemUp ? cx + stemDx : cx - stemDx;
+        const stemTopY = bMeta ? bMeta.stemTopY : stemUp ? ny - stemLen : ny + stemLen;
+        const nextBMeta = beamMetaByIdx[idx + 1];
+        const isBeamable = Boolean(bMeta && bMeta.beamCount > 0);
+        const isUnbeamedFlag = isBeamable && bMeta.groupId === null;
 
         return (
           <g key={idx}>
@@ -1809,50 +1957,47 @@ export const EngravedMelodyStaffSnippetSvg: React.FC<EngravedMelodyStaffSnippetS
                     />
                   )}
 
-                  {/* Beam to next note */}
-                  {connectRight && nextTok && (
-                    <g>
-                      <line
-                        x1={stemX}
-                        y1={stemTopY}
-                        x2={
-                          leftHeaderWidth +
-                          (idx + 1) * noteSpacing +
-                          noteSpacing * 0.48 +
-                          (stemUp ? (interactive ? 4.0 : 3.4) : -(interactive ? 4.0 : 3.4))
-                        }
-                        y2={
-                          stemUp
-                            ? getOffsetY(nextTok.staffLineOffset) - stemLen
-                            : getOffsetY(nextTok.staffLineOffset) + stemLen
-                        }
-                        stroke={beamColor}
-                        strokeWidth={2.3}
-                      />
-                      {(tok.duration === '16' || nextTok.duration === '16') && (
-                        <line
-                          x1={stemX}
-                          y1={stemUp ? stemTopY + 3.8 : stemTopY - 3.8}
-                          x2={
-                            leftHeaderWidth +
-                            (idx + 1) * noteSpacing +
-                            noteSpacing * 0.48 +
-                            (stemUp ? (interactive ? 4.0 : 3.4) : -(interactive ? 4.0 : 3.4))
-                          }
-                          y2={
-                            stemUp
-                              ? getOffsetY(nextTok.staffLineOffset) - stemLen + 3.8
-                              : getOffsetY(nextTok.staffLineOffset) + stemLen - 3.8
-                          }
-                          stroke={beamColor}
-                          strokeWidth={1.9}
-                        />
-                      )}
-                    </g>
+                  {/* Continuous Primary Beam across Entire Metric Group */}
+                  {bMeta?.isGroupStart && (
+                    <line
+                      x1={stemX}
+                      y1={stemTopY}
+                      x2={bMeta.groupEndStemX}
+                      y2={bMeta.groupEndStemY}
+                      stroke={beamColor}
+                      strokeWidth={2.5}
+                      strokeLinecap="butt"
+                    />
+                  )}
+
+                  {/* Secondary 16th Beam Between Contiguous 16th/32nd Notes */}
+                  {bMeta?.connectNextSecondary && nextBMeta && (
+                    <line
+                      x1={stemX}
+                      y1={stemUp ? stemTopY + 3.6 : stemTopY - 3.6}
+                      x2={nextBMeta.stemX}
+                      y2={stemUp ? nextBMeta.stemTopY + 3.6 : nextBMeta.stemTopY - 3.6}
+                      stroke={beamColor}
+                      strokeWidth={1.9}
+                      strokeLinecap="butt"
+                    />
+                  )}
+
+                  {/* Fractional Secondary Stub (e.g., dotted-8th + 16th) */}
+                  {bMeta?.fractionalStubDir && (
+                    <line
+                      x1={stemX}
+                      y1={stemUp ? stemTopY + 3.6 : stemTopY - 3.6}
+                      x2={stemX + (bMeta.fractionalStubDir === 'right' ? 7 : -7)}
+                      y2={stemUp ? stemTopY + 3.6 : stemTopY - 3.6}
+                      stroke={beamColor}
+                      strokeWidth={1.9}
+                      strokeLinecap="butt"
+                    />
                   )}
 
                   {/* Unbeamed flag (single for 8th, double for 16th) */}
-                  {isBeamable && !connectRight && !connectedFromLeft && (
+                  {isUnbeamedFlag && (
                     <g>
                       <path
                         d={

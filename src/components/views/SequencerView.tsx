@@ -4,7 +4,9 @@ import { ChordSlot, GripCandidate, MarkerStyle, ProgressionPathStep, VoicingType
 import {
   Chord,
   PedalSteelGuitar,
+  CHROMATIC_SMART,
   getChromaticScaleForKey,
+  getSmartKeySignatureMeta,
   parseChordSymbolToken,
   chordSlotToNnsItem,
   nnsChordItemToChordSlot,
@@ -30,6 +32,7 @@ import { SendActionMenu } from '../ui/SendActionMenu';
 interface SequencerViewProps {
   psg: PedalSteelGuitar;
   rootKey: string;
+  onRootKeyChange?: (nextKey: string) => void;
   slots: ChordSlot[];
   onSlotsChange: (slots: ChordSlot[]) => void;
   anchorZone: string;
@@ -63,6 +66,7 @@ interface SequencerViewProps {
 export const SequencerView: React.FC<SequencerViewProps> = ({
   psg,
   rootKey,
+  onRootKeyChange,
   slots,
   onSlotsChange,
   anchorZone,
@@ -98,7 +102,8 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
   const [mutedSlotSet, setMutedSlotSet] = React.useState<Set<number>>(new Set());
   const [soloSlotSet, setSoloSlotSet] = React.useState<Set<number>>(new Set());
   const [editingSlotPopoverIdx, setEditingSlotPopoverIdx] = React.useState<number | null>(null);
-  const [showRulesDrawer, setShowRulesDrawer] = React.useState<boolean>(false);
+  const [activeStudioDrawer, setActiveStudioDrawer] = React.useState<'none' | 'rules' | 'cadence'>('none');
+  const [transposeWithKey, setTransposeWithKey] = React.useState<boolean>(true);
 
   const toggleSlotMute = (idx: number) => {
     setMutedSlotSet(prev => {
@@ -267,19 +272,45 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
   };
 
   const handleTranspose = (semitones: number) => {
-    const scaleArr = getChromaticScaleForKey(rootKey || 'C');
+    const curKeyPc = ((new Chord(rootKey || 'C', 'M').rootNote.num % 12) + 12) % 12;
+    const keyScale = getChromaticScaleForKey(rootKey || 'C');
+    const nextKey = keyScale[((curKeyPc + semitones) % 12 + 12) % 12];
+    const targetScale = getChromaticScaleForKey(nextKey || 'C');
     const nextSlots = slots.map(slot => {
       const rPC = ((new Chord(slot.root, 'M').rootNote.num % 12) + 12) % 12;
-      const nextRoot = scaleArr[((rPC + semitones) % 12 + 12) % 12];
+      const nextRoot = targetScale[((rPC + semitones) % 12 + 12) % 12];
       let nextBass = slot.bass;
       if (nextBass.startsWith('note:')) {
         const bPC = ((new Chord(nextBass.slice(5), 'M').rootNote.num % 12) + 12) % 12;
-        nextBass = `note:${scaleArr[((bPC + semitones) % 12 + 12) % 12]}`;
+        nextBass = `note:${targetScale[((bPC + semitones) % 12 + 12) % 12]}`;
       }
       return { ...slot, root: nextRoot, bass: nextBass };
     });
     setStepOverrides({});
     onSlotsChange(nextSlots);
+    if (onRootKeyChange) onRootKeyChange(nextKey);
+  };
+
+  const handleMasterKeyChange = (nextKey: string) => {
+    const oldPc = ((new Chord(rootKey || 'C', 'M').rootNote.num % 12) + 12) % 12;
+    const newPc = ((new Chord(nextKey || 'C', 'M').rootNote.num % 12) + 12) % 12;
+    const delta = ((newPc - oldPc) % 12 + 12) % 12;
+    if (transposeWithKey && delta !== 0) {
+      const targetScale = getChromaticScaleForKey(nextKey || 'C');
+      const nextSlots = slots.map(slot => {
+        const rPC = ((new Chord(slot.root, 'M').rootNote.num % 12) + 12) % 12;
+        const nextRoot = targetScale[(rPC + delta) % 12];
+        let nextBass = slot.bass;
+        if (nextBass.startsWith('note:')) {
+          const bPC = ((new Chord(nextBass.slice(5), 'M').rootNote.num % 12) + 12) % 12;
+          nextBass = `note:${targetScale[(bPC + delta) % 12]}`;
+        }
+        return { ...slot, root: nextRoot, bass: nextBass };
+      });
+      setStepOverrides({});
+      onSlotsChange(nextSlots);
+    }
+    if (onRootKeyChange) onRootKeyChange(nextKey);
   };
 
   const safeFocusIdx = focusedSlotIdx !== null && focusedSlotIdx < slots.length ? focusedSlotIdx : Math.max(0, slots.length - 1);
@@ -316,6 +347,39 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
             <h2 className="font-display text-lg font-semibold" style={{ color: 'var(--pg-text-main)' }}>
               Voice-Leading Studio
             </h2>
+            {/* Master Key Selector + Transpose Toggle */}
+            <div
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md luthier-well font-mono text-xs"
+              title="Change Master Key for Nashville numerals, presets, and optional progression transposition"
+            >
+              <span className="text-[10px] font-bold uppercase text-amber-400">Key</span>
+              <select
+                data-testid="progression-master-key-select"
+                aria-label="Master Song Key"
+                value={rootKey}
+                onChange={e => handleMasterKeyChange(e.target.value)}
+                className="bg-transparent text-amber-300 font-bold text-xs focus:outline-none cursor-pointer"
+              >
+                {CHROMATIC_SMART.map(k => (
+                  <option key={k} value={k} className="bg-slate-900 text-white">
+                    {k} ({getSmartKeySignatureMeta(k).signatureBadge})
+                  </option>
+                ))}
+              </select>
+              <label
+                className="inline-flex items-center gap-1 pl-1.5 ml-1 border-l text-[10px] cursor-pointer select-none"
+                style={{ borderColor: 'var(--pg-border)', color: 'var(--pg-text-muted)' }}
+                title="When checked, changing the Master Key transposes all chord slots to preserve Nashville degree relationships"
+              >
+                <input
+                  type="checkbox"
+                  checked={transposeWithKey}
+                  onChange={e => setTransposeWithKey(e.target.checked)}
+                  className="rounded text-amber-500"
+                />
+                <span>Transpose</span>
+              </label>
+            </div>
             <span
               className="px-2 py-0.5 rounded luthier-well text-[11px] font-mono tabular-nums"
               style={{ color: 'var(--pg-text-muted)' }}
@@ -370,13 +434,24 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
 
             <button
               type="button"
-              onClick={() => setShowRulesDrawer(true)}
+              onClick={() => setActiveStudioDrawer('rules')}
               data-testid="progression-rules-drawer-btn"
               className="luthier-btn px-2.5 py-1.5 text-xs"
-              title={`Voicing rules (${zoneLabel} · ${voicingLabel}) and Cadence Suggestions`}
+              title={`Configure Solver Fret Zone (${zoneLabel}), Voicing Type (${voicingLabel}), and Auto-Tie`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Voicing Rules</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveStudioDrawer('cadence')}
+              data-testid="progression-cadence-drawer-btn"
+              className="luthier-btn px-2.5 py-1.5 text-xs text-amber-300"
+              title={`Explore functional chord continuations & cadences after Step #${safeFocusIdx + 1} (${refConcert})`}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Cadence Ideas</span>
             </button>
 
             <SendActionMenu
@@ -469,12 +544,13 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
           </div>
         </div>
 
+        {/* Prompt */}
         <div
           data-testid="progression-calm-prompt"
           className="text-[11px]"
           style={{ color: 'var(--pg-text-muted)' }}
         >
-          Click any chord card to edit its root, inversion, or override its voicing; engage Voicing Rules to constrain neck zone or explore cadence continuations.
+          Click any chord card to edit its root, inversion, or override its voicing. Use <strong>Voicing Rules</strong> to constrain solver neck pocket &amp; voicing shape, or open <strong>Cadence Ideas</strong> for next-chord suggestions.
         </div>
       </div>
 
@@ -1146,15 +1222,28 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
         </div>
       </div>
 
-      {/* Voicing Rules & Cadence Assistant Slide-Over Drawer */}
+      {/* Voicing Rules Slide-Over Drawer (Solver Rules Only — Strictly Separated from Cadence Suggestions) */}
       <InspectorDrawer
-        isOpen={showRulesDrawer}
-        onClose={() => setShowRulesDrawer(false)}
-        title="Voicing Rules & Cadence"
-        subtitle="Constrain solver fret range, voicing type, and insert functional continuations"
+        isOpen={activeStudioDrawer === 'rules'}
+        onClose={() => setActiveStudioDrawer('none')}
+        title="Voicing Rules"
+        subtitle="Constrain the voice-leading solver neck pocket, voicing shape, and auto-tie behavior"
         testId="progression-rules-drawer"
       >
         <div className="space-y-5 font-ui text-xs">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--pg-border)' }}>
+            <span className="text-[11px]" style={{ color: 'var(--pg-text-muted)' }}>
+              Active: <strong className="text-amber-300">{zoneLabel} · {voicingLabel}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveStudioDrawer('cadence')}
+              className="luthier-btn px-2 py-1 text-[11px] text-amber-300"
+            >
+              Switch to Cadence Ideas →
+            </button>
+          </div>
+
           {/* Fret Zone */}
           <div className="space-y-1.5">
             <label
@@ -1242,79 +1331,98 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               </div>
             </div>
           </label>
+        </div>
+      </InspectorDrawer>
 
-          {/* Cadence Assistant */}
-          {refSlot && refNns && (
-            <div className="space-y-2.5 pt-3 border-t" style={{ borderColor: 'var(--pg-border)' }}>
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className="text-[10.5px] font-semibold uppercase tracking-[0.12em]"
-                  style={{ color: 'var(--pg-text-muted)' }}
-                >
-                  Cadence Ideas After #{safeFocusIdx + 1} ({refConcert})
-                </span>
-              </div>
-              <div className="space-y-2">
-                {nextSugs.map(sug => {
-                  const meta = getChromaticDegreeMeta(sug.degree, sug.quality);
-                  const targetSlot = nnsChordItemToChordSlot(
-                    { id: sug.id, degree: sug.degree, quality: sug.quality, bassDegree: sug.bassDegree },
-                    rootKey || 'C'
-                  );
-                  const targetConcert = formatConcertChordSlot(targetSlot);
-                  return (
-                    <div
-                      key={sug.id}
-                      style={{ borderColor: meta.borderHex, backgroundColor: meta.bgSoftHex }}
-                      className="p-2.5 rounded-lg border text-[11px] space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-1.5">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            style={{ backgroundColor: meta.colorHex }}
-                            className="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] text-white"
-                          >
-                            {sug.nnsDisplay}
-                          </span>
-                          <span className="font-bold text-amber-300 text-xs">{targetConcert}</span>
-                        </div>
-                        <span className="text-[10px]" style={{ color: 'var(--pg-text-muted)' }}>
-                          {sug.category}
+      {/* Dedicated Cadence & Continuation Ideas Drawer (Strictly Separated from Voicing Rules) */}
+      <InspectorDrawer
+        isOpen={activeStudioDrawer === 'cadence'}
+        onClose={() => setActiveStudioDrawer('none')}
+        title="Cadence & Continuation Ideas"
+        subtitle={refSlot ? `Functional next chords after Step #${safeFocusIdx + 1} (${refConcert})` : 'Select a chord card to explore harmonic continuations'}
+        testId="progression-cadence-drawer"
+      >
+        <div className="space-y-4 font-ui text-xs">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--pg-border)' }}>
+            <span className="text-[11px]" style={{ color: 'var(--pg-text-muted)' }}>
+              Key of <strong className="text-amber-300">{rootKey}</strong> · Step #{safeFocusIdx + 1} ({refConcert || 'None'})
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveStudioDrawer('rules')}
+              className="luthier-btn px-2 py-1 text-[11px]"
+            >
+              Solver Rules →
+            </button>
+          </div>
+
+          {refSlot && refNns ? (
+            <div className="space-y-2.5">
+              {nextSugs.map(sug => {
+                const meta = getChromaticDegreeMeta(sug.degree, sug.quality);
+                const targetSlot = nnsChordItemToChordSlot(
+                  { degree: sug.degree, quality: sug.quality, bassDegree: sug.bassDegree },
+                  rootKey || 'C'
+                );
+                const targetConcert = formatConcertChordSlot(targetSlot);
+                return (
+                  <div
+                    key={sug.id}
+                    style={{ borderLeft: `3px solid ${meta.colorHex}` }}
+                    className="luthier-well p-3 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          style={{ backgroundColor: meta.colorHex }}
+                          className="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] text-white"
+                        >
+                          {sug.nnsDisplay}
                         </span>
+                        <span className="font-bold text-amber-300 text-xs">{targetConcert}</span>
                       </div>
-                      <p className="text-[11px] text-slate-200 leading-snug">{sug.reason}</p>
-                      <div className="flex items-center justify-end gap-1.5 pt-1">
-                        {safeFocusIdx < slots.length - 1 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const next = [...slots];
-                              next.splice(safeFocusIdx + 1, 0, targetSlot);
-                              onSlotsChange(next);
-                              setFocusedSlotIdx(safeFocusIdx + 1);
-                            }}
-                            className="luthier-btn px-2 py-0.5 text-[10.5px]"
-                          >
-                            + After #{safeFocusIdx + 1}
-                          </button>
-                        )}
+                      <span className="text-[10px] font-mono uppercase" style={{ color: 'var(--pg-text-muted)' }}>
+                        {sug.category}
+                      </span>
+                    </div>
+                    <p className="text-[11px] leading-snug" style={{ color: 'var(--pg-text-main)' }}>
+                      {sug.reason}
+                    </p>
+                    <div className="flex items-center justify-end gap-1.5 pt-1">
+                      {safeFocusIdx < slots.length - 1 && (
                         <button
                           type="button"
                           onClick={() => {
-                            const next = [...slots, targetSlot];
+                            const next = [...slots];
+                            next.splice(safeFocusIdx + 1, 0, targetSlot);
                             onSlotsChange(next);
-                            setFocusedSlotIdx(next.length - 1);
+                            setFocusedSlotIdx(safeFocusIdx + 1);
                           }}
-                          className="luthier-btn-brass px-2 py-0.5 text-[10.5px]"
+                          className="luthier-btn px-2 py-0.5 text-[10.5px]"
                         >
-                          + Append
+                          + Insert After #{safeFocusIdx + 1}
                         </button>
-                      </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = [...slots, targetSlot];
+                          onSlotsChange(next);
+                          setFocusedSlotIdx(next.length - 1);
+                        }}
+                        className="luthier-btn-brass px-2 py-0.5 text-[10.5px]"
+                      >
+                        + Append to End
+                      </button>
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                );
+              })}
             </div>
+          ) : (
+            <p className="text-xs" style={{ color: 'var(--pg-text-muted)' }}>
+              Click any chord card on the timeline to inspect cadence suggestions.
+            </p>
           )}
         </div>
       </InspectorDrawer>

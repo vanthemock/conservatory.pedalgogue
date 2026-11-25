@@ -1017,10 +1017,10 @@ export function buildSessionQuestionQueue(
       });
     } else if (mod === 'ear-dictation') {
       const qualKeyToWheelMap: Record<string, TrainerChordQualityId> = {
-        M: 'maj',
-        m: 'min',
+        M: 'Maj',
+        m: 'm',
         dom7: '7',
-        M7: 'maj7',
+        M7: 'Maj7',
         m7: 'm7',
         '6': '6',
         m7b5: 'm7b5',
@@ -2017,7 +2017,12 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     return ALL_MODULE_IDS;
   }, [mode, earWorld, earCategoryFilter, level, appliedCategoryFilter, selectedMods]);
 
-  const handleStartSession = (overrideQuestionList?: QuizQuestion[], overrideMods?: string[]) => {
+  const handleStartSession = (
+    overrideQuestionList?: QuizQuestion[],
+    overrideMods?: string[],
+    overrideFormat?: 'standard' | 'blitz',
+    overrideBlitzSec?: number
+  ) => {
     soundEngine.init();
     soundEngine.stopAllVoices();
     sessionRunIdRef.current += 1;
@@ -2038,7 +2043,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
     const maxFret = fretRange;
     const allowedMods = overrideMods && overrideMods.length > 0 ? overrideMods : resolveAllowedModules();
-    const isBlitz = sessionFormat === 'blitz';
+    const effectiveFormat = overrideFormat ?? sessionFormat;
+    const effectiveBlitzSec = overrideBlitzSec ?? blitzSec;
+    const isBlitz = effectiveFormat === 'blitz';
     const targetCount = isBlitz ? 40 : questionCount;
 
     // Ensure fretboard is expanded if any Applied Steel drill is in the session
@@ -2062,7 +2069,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           });
 
     if (isBlitz) {
-      setBlitzRemainingSec(blitzSec);
+      setBlitzRemainingSec(effectiveBlitzSec);
     }
 
     setQuestions(queue);
@@ -2297,20 +2304,20 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           setSessionFormat('blitz');
           setBlitzSec(countOrSec || 60);
         } else {
-          setSessionFormat('questions');
+          setSessionFormat('standard');
           setQuestionCount(countOrSec || 10);
         }
         if (moduleId.startsWith('tier-')) {
           const tLvl = parseInt(moduleId.replace('tier-', ''), 10) || 1;
           setAppliedCategoryFilter('tier');
           setLevel(tLvl);
-          handleStartSession(undefined, undefined);
+          handleStartSession(undefined, undefined, format, countOrSec);
         } else if (moduleId === 'all_applied') {
           setAppliedCategoryFilter('all_applied');
-          handleStartSession(undefined, APPLIED_STUDIES_MODULE_IDS);
+          handleStartSession(undefined, APPLIED_STUDIES_MODULE_IDS, format, countOrSec);
         } else {
           setAppliedCategoryFilter(moduleId);
-          handleStartSession(undefined, [moduleId]);
+          handleStartSession(undefined, [moduleId], format, countOrSec);
         }
       },
       setDifficultyTier: (tierLabel: string) => {
@@ -4281,7 +4288,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     >
                       {TIMBRE_PROFILES_META.map(t => (
                         <option key={t.id} value={t.id}>
-                          {t.icon} {t.shortLabel}
+                          {t.shortLabel}
                         </option>
                       ))}
                     </select>
@@ -5009,16 +5016,32 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                         type="button"
                         data-testid="clear-current-track-records-btn"
                         onClick={() => {
-                          setModuleStats({});
-                          try {
-                            localStorage.removeItem('psg_trainer_module_stats_v2');
-                            localStorage.removeItem('pg_trainer_lifetime_v1');
-                          } catch (e) {}
+                          if (mode === 'levels') {
+                            setModuleStats({});
+                            try {
+                              localStorage.removeItem('psg_trainer_module_stats_v2');
+                              localStorage.removeItem('pg_trainer_lifetime_v1');
+                            } catch (e) {}
+                          } else {
+                            try {
+                              localStorage.removeItem('pg_ear_progress_v1');
+                            } catch (e) {}
+                          }
                           setShowClearRecordsModal(false);
                         }}
                         className="w-full px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-200 font-bold text-xs cursor-pointer text-left"
                       >
-                        Reset Current Track Only ({hubTrack})
+                        Reset Current Track Only (
+                        {mode === 'levels'
+                          ? 'Applied Steel'
+                          : mode === 'ear_classic'
+                          ? 'Ear: Classic'
+                          : mode === 'ear_easy'
+                          ? 'Ear: Foundations'
+                          : mode === 'arcade_blitz'
+                          ? 'Arcade Blitz'
+                          : 'Custom Programs'}
+                        )
                       </button>
                       <button
                         type="button"

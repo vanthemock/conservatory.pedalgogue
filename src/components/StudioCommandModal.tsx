@@ -49,6 +49,7 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
 }) => {
   const [query, setQuery] = React.useState('');
   const [activeTab, setActiveTab] = React.useState<'quickstart' | 'search' | 'customize'>('quickstart');
+  const [selectedResultIdx, setSelectedResultIdx] = React.useState<number>(0);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
 
   React.useEffect(() => {
@@ -56,29 +57,37 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
       setTimeout(() => inputRef.current?.focus(), 40);
     } else {
       setQuery('');
+      setSelectedResultIdx(0);
     }
   }, [isOpen]);
 
-  if (!isOpen) return null;
-
   const commandResults = searchStudioCommands(query, currentNeck);
+
+  React.useEffect(() => {
+    setSelectedResultIdx(0);
+  }, [query]);
+
+  if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 no-print"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 no-print"
       onClick={onClose}
       data-testid="studio-command-modal"
     >
       <div
-        className="w-full max-w-3xl rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
+        className="luthier-popover w-full max-w-3xl overflow-hidden flex flex-col max-h-[88vh]"
         onClick={e => e.stopPropagation()}
       >
-        {/* Top Modal Header with Unified Top-Right Close ("X") */}
-        <div className="px-5 py-3.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-4">
+        {/* Top Modal Header */}
+        <div
+          className="px-5 py-3.5 border-b flex items-center justify-between gap-4"
+          style={{ backgroundColor: 'var(--pg-bg-recessed)', borderColor: 'var(--pg-border)' }}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <Compass className="w-4 h-4 text-amber-400 shrink-0" />
-            <h2 className="text-sm sm:text-base font-console font-bold text-white truncate">
-              Studio Quick-Start, Command Search &amp; Workspace Customizer
+            <h2 className="font-display text-base sm:text-lg font-semibold truncate" style={{ color: 'var(--pg-text-main)' }}>
+              Quick Jump, Workflows &amp; Studio Layout
             </h2>
           </div>
           <button
@@ -86,14 +95,14 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
             onClick={onClose}
             aria-label="Close modal"
             data-testid="close-command-modal-btn"
-            className="w-8 h-8 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white flex items-center justify-center text-lg font-bold leading-none shrink-0 cursor-pointer"
+            className="luthier-btn w-8 h-8 justify-center text-base font-bold leading-none shrink-0"
           >
             ×
           </button>
         </div>
 
         {/* Search Input Bar */}
-        <div className="p-3.5 bg-slate-950/60 border-b border-slate-800">
+        <div className="p-3.5 border-b" style={{ backgroundColor: 'var(--pg-bg-surface)', borderColor: 'var(--pg-border)' }}>
           <div className="relative flex items-center">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
             <input
@@ -108,15 +117,30 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
                 }
               }}
               onKeyDown={e => {
-                if (e.key === 'Escape') onClose();
-                if (e.key === 'Enter' && commandResults.length > 0) {
-                  onExecuteCommand(commandResults[0]);
+                if (e.key === 'Escape') {
+                  onClose();
+                } else if (e.key === 'ArrowDown' && commandResults.length > 0) {
+                  e.preventDefault();
+                  if (activeTab !== 'search') setActiveTab('search');
+                  setSelectedResultIdx(prev => (prev + 1) % commandResults.length);
+                } else if (e.key === 'ArrowUp' && commandResults.length > 0) {
+                  e.preventDefault();
+                  if (activeTab !== 'search') setActiveTab('search');
+                  setSelectedResultIdx(prev => (prev - 1 + commandResults.length) % commandResults.length);
+                } else if (e.key === 'Enter' && commandResults.length > 0) {
+                  const chosen = commandResults[Math.min(selectedResultIdx, commandResults.length - 1)] || commandResults[0];
+                  onExecuteCommand(chosen);
                   onClose();
                 }
               }}
-              placeholder="Jump to any chord (e.g. G7, Cmaj9, F#m7), scale (D dorian), fret (Fret 7), preset, or mode..."
+              placeholder="Jump to any chord (G7, Cmaj9), scale (D dorian), fret (Fret 7), preset, or mode..."
               aria-label="Search chords, scales, frets, presets, or modes"
-              className="w-full pl-10 pr-24 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-amber-400 font-mono"
+              className="w-full pl-10 pr-24 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none focus:border-[var(--pg-accent-amber)] font-mono"
+              style={{
+                backgroundColor: 'var(--pg-bg-recessed)',
+                borderColor: 'var(--pg-border)',
+                color: 'var(--pg-text-main)'
+              }}
             />
             {query && (
               <button
@@ -130,39 +154,39 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
           </div>
 
           {/* Segmented Section Tabs */}
-          <div className="flex items-center gap-1.5 mt-3 font-mono text-xs">
+          <div className="inline-flex items-center gap-1 mt-3 p-0.5 rounded-lg luthier-well font-ui text-xs">
             <button
               type="button"
               data-testid="command-tab-goals"
               onClick={() => setActiveTab('quickstart')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
                 activeTab === 'quickstart'
-                  ? 'bg-amber-500 text-slate-950'
-                  : 'bg-slate-900 text-slate-300 hover:text-white border border-slate-800'
+                  ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
-              1. Guided Quick-Start
+              1. Guided Workflows
             </button>
             <button
               type="button"
               data-testid="command-tab-layout"
               onClick={() => setActiveTab('customize')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
                 activeTab === 'customize'
-                  ? 'bg-amber-500 text-slate-950'
-                  : 'bg-slate-900 text-slate-300 hover:text-white border border-slate-800'
+                  ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
-              2. Customize Layout &amp; Density
+              2. Studio Layout
             </button>
             <button
               type="button"
               data-testid="command-tab-jump"
               onClick={() => setActiveTab('search')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
                 activeTab === 'search'
-                  ? 'bg-amber-500 text-slate-950'
-                  : 'bg-slate-900 text-slate-300 hover:text-white border border-slate-800'
+                  ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
               3. Quick Jump ({commandResults.length})
@@ -176,11 +200,11 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-console font-bold text-white">
+                  <h3 className="font-display text-base font-semibold" style={{ color: 'var(--pg-text-main)' }}>
                     Choose a Workflow Goal (Auto-Configures Your Workspace)
                   </h3>
                   <p className="text-xs text-slate-400">
-                    Each preset streamlines the screen so you only see the controls needed for your immediate musical task.
+                    Each preset tailors the neck geometry and panels for your immediate musical task.
                   </p>
                 </div>
               </div>
@@ -198,8 +222,8 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
                       }}
                       className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${
                         isCurrent
-                          ? 'bg-slate-800/90 border-amber-400'
-                          : 'bg-slate-950/80 hover:bg-slate-800/60 border-slate-800 hover:border-slate-600'
+                          ? 'luthier-surface border-[var(--pg-accent-amber)]'
+                          : 'luthier-well hover:border-slate-600'
                       }`}
                     >
                       <div className="space-y-1">
@@ -213,15 +237,15 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="text-sm font-console font-bold text-white">
+                        <div className="font-display text-sm font-semibold" style={{ color: 'var(--pg-text-main)' }}>
                           {goal.title}
                         </div>
                         <p className="text-xs text-slate-400 leading-relaxed">
                           {goal.subtitle}
                         </p>
                       </div>
-                      <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono text-sky-400">
-                        <span>Launch streamlined workspace</span>
+                      <div className="pt-2 border-t flex items-center justify-between text-[11px] font-mono text-amber-300" style={{ borderColor: 'var(--pg-border)' }}>
+                        <span>Launch workspace</span>
                         <span>→</span>
                       </div>
                     </button>
@@ -233,28 +257,23 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
 
           {activeTab === 'customize' && (
             <div className="space-y-5">
-              {/* Hardware Console Layout Mode */}
+              {/* Harmony Selector Ribbon Mode */}
               <div className="space-y-2">
-                <h3 className="text-sm font-console font-bold text-white flex items-center gap-2">
-                  <Sliders className="w-4 h-4 text-sky-400" />
-                  <span>Hardware Console Ergonomics</span>
+                <h3 className="font-display text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--pg-text-main)' }}>
+                  <Sliders className="w-4 h-4 text-amber-400" />
+                  <span>Harmony Selector Bar Style</span>
                 </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 font-mono text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 font-mono text-xs">
                   {[
                     {
                       id: 'compact' as ConsoleLayoutMode,
-                      title: '1-Line Compact Ribbon',
-                      desc: 'Minimal single-row bar for maximum vertical score & card space'
-                    },
-                    {
-                      id: 'two_bay' as ConsoleLayoutMode,
-                      title: '2-Bay Split (Harmony + Pedals)',
-                      desc: 'Clean side-by-side Root/Chord picker and Pedal/Lever treadles'
+                      title: 'Compact Harmony Ribbon',
+                      desc: 'Streamlined root and quality bar for maximum vertical card and score room'
                     },
                     {
                       id: 'three_bay' as ConsoleLayoutMode,
-                      title: 'Full 3-Bay Rack',
-                      desc: 'Adds Bay 3 live string-pull inspector, JI temperament & role legend'
+                      title: 'Full Studio Harmony Bar',
+                      desc: 'Expanded chord quality strip with Scale Maps sub-mode selector and Diatonic Key of C reference'
                     }
                   ].map(opt => (
                     <button
@@ -263,11 +282,11 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
                       onClick={() => onChangeConsoleLayoutMode(opt.id)}
                       className={`p-3 rounded-xl border text-left cursor-pointer transition-colors ${
                         consoleLayoutMode === opt.id
-                          ? 'bg-slate-800 border-sky-400 text-white'
-                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                          ? 'luthier-surface border-[var(--pg-accent-amber)]'
+                          : 'luthier-well hover:border-slate-600'
                       }`}
                     >
-                      <div className="font-bold text-sky-300">{opt.title}</div>
+                      <div className="font-bold text-amber-300">{opt.title}</div>
                       <p className="text-[11px] font-sans text-slate-400 mt-1">{opt.desc}</p>
                     </button>
                   ))}
@@ -275,18 +294,18 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
               </div>
 
               {/* Global Panel Visibility Toggles */}
-              <div className="space-y-2 pt-2 border-t border-slate-800">
-                <h3 className="text-sm font-console font-bold text-white flex items-center gap-2">
+              <div className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--pg-border)' }}>
+                <h3 className="font-display text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--pg-text-main)' }}>
                   <Layers className="w-4 h-4 text-emerald-400" />
-                  <span>Show / Hide Global Studio Panels</span>
+                  <span>Workspace Panels</span>
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-mono">
                   <button
                     type="button"
                     onClick={onToggleFretboardCollapsed}
-                    className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 flex items-center justify-between cursor-pointer"
+                    className="luthier-well p-2.5 hover:border-slate-600 flex items-center justify-between cursor-pointer"
                   >
-                    <span className="text-slate-200">Interactive Neck Fretboard</span>
+                    <span style={{ color: 'var(--pg-text-main)' }}>Interactive Neck Fretboard</span>
                     <span className={!isFretboardCollapsed ? 'text-emerald-400 font-bold' : 'text-slate-500'}>
                       {!isFretboardCollapsed ? 'Visible' : 'Collapsed'}
                     </span>
@@ -295,9 +314,9 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
                   <button
                     type="button"
                     onClick={onTogglePedalDock}
-                    className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 flex items-center justify-between cursor-pointer"
+                    className="luthier-well p-2.5 hover:border-slate-600 flex items-center justify-between cursor-pointer"
                   >
-                    <span className="text-slate-200">Floating Bottom Pedal Dock</span>
+                    <span style={{ color: 'var(--pg-text-main)' }}>Optional Bottom Mode Dock</span>
                     <span className={pedalDockVisible ? 'text-emerald-400 font-bold' : 'text-slate-500'}>
                       {pedalDockVisible ? 'Visible' : 'Hidden'}
                     </span>
@@ -306,9 +325,9 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
                   <button
                     type="button"
                     onClick={onToggleQuickStartBanner}
-                    className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 flex items-center justify-between cursor-pointer"
+                    className="luthier-well p-2.5 hover:border-slate-600 flex items-center justify-between cursor-pointer"
                   >
-                    <span className="text-slate-200">Top Orientation Guide Bar</span>
+                    <span style={{ color: 'var(--pg-text-main)' }}>Bottom Whisper Guide Bar</span>
                     <span className={showQuickStartBanner ? 'text-emerald-400 font-bold' : 'text-slate-500'}>
                       {showQuickStartBanner ? 'Visible' : 'Hidden'}
                     </span>
@@ -325,31 +344,37 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
                   No matching chords, scales, frets, or modes found. Try typing &ldquo;G7&rdquo;, &ldquo;C maj9&rdquo;, &ldquo;D dorian&rdquo;, or &ldquo;Fret 5&rdquo;.
                 </div>
               ) : (
-                <div className="divide-y divide-slate-800/80 rounded-xl border border-slate-800 bg-slate-950 overflow-hidden">
-                  {commandResults.map((cmd, idx) => (
-                    <button
-                      key={cmd.id}
-                      type="button"
-                      data-testid={`quick-jump-result-${idx}`}
-                      onClick={() => {
-                        onExecuteCommand(cmd);
-                        onClose();
-                      }}
-                      className="w-full px-4 py-2.5 text-left hover:bg-slate-800/80 flex items-center justify-between gap-3 transition-colors cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs sm:text-sm font-console font-bold text-white truncate">
-                          {cmd.label}
+                <div className="divide-y divide-slate-800/80 rounded-xl luthier-well overflow-hidden">
+                  {commandResults.map((cmd, idx) => {
+                    const isKbSel = idx === selectedResultIdx;
+                    return (
+                      <button
+                        key={cmd.id}
+                        type="button"
+                        data-testid={`quick-jump-result-${idx}`}
+                        onMouseEnter={() => setSelectedResultIdx(idx)}
+                        onClick={() => {
+                          onExecuteCommand(cmd);
+                          onClose();
+                        }}
+                        className={`w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                          isKbSel ? 'bg-[var(--pg-bg-elevated)]' : 'hover:bg-[var(--pg-bg-elevated)]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs sm:text-sm font-semibold truncate" style={{ color: 'var(--pg-text-main)' }}>
+                            {cmd.label}
+                          </div>
+                          <div className="text-[11px] text-slate-400 truncate">
+                            {cmd.detail}
+                          </div>
                         </div>
-                        <div className="text-[11px] text-slate-400 truncate">
-                          {cmd.detail}
-                        </div>
-                      </div>
-                      <span className="text-[11px] font-mono text-amber-400 uppercase shrink-0">
-                        {cmd.category} →
-                      </span>
-                    </button>
-                  ))}
+                        <span className="text-[11px] font-mono text-amber-400 uppercase shrink-0">
+                          {cmd.category} →
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>

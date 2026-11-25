@@ -52,7 +52,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
   const [queuedGrips, setQueuedGrips] = React.useState<QueuedGripItem[]>([]);
   const [dragQueueIdx, setDragQueueIdx] = React.useState<number | null>(null);
   const [showQueueDrawer, setShowQueueDrawer] = React.useState<boolean>(false);
-  const [showMatchDiagrams, setShowMatchDiagrams] = React.useState<boolean>(false);
+  const [showMatchDiagrams, setShowMatchDiagrams] = React.useState<boolean>(true);
 
   const sKeys = Object.keys(selectedStrings).map(Number).sort((a, b) => a - b);
   const activeEntries = sKeys.map(sIdx => {
@@ -265,43 +265,6 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
       onAction: () => setShowQueueDrawer(true),
       duration: 2600
     });
-  };
-
-  const renderStringSparkline = (grip: GripCandidate) => {
-    const total = psg.notes.length;
-    return (
-      <svg
-        viewBox={`0 0 64 ${total * 4 + 4}`}
-        className="w-16 h-10 rounded bg-slate-950 border border-slate-800 shrink-0"
-        aria-label="10-line string voicing sparkline"
-      >
-        {Array.from({ length: total }, (_, sIdx) => {
-          const y = 3 + sIdx * 4;
-          const role = grip.strings[sIdx];
-          const isActive = Boolean(role);
-          return (
-            <g key={sIdx}>
-              <line
-                x1={4}
-                y1={y}
-                x2={60}
-                y2={y}
-                stroke={isActive ? '#38bdf8' : '#334155'}
-                strokeWidth={isActive ? 1.8 : 0.75}
-              />
-              {isActive && (
-                <circle
-                  cx={32}
-                  cy={y}
-                  r={2.1}
-                  fill={role === 'R' ? '#f59e0b' : '#10b981'}
-                />
-              )}
-            </g>
-          );
-        })}
-      </svg>
-    );
   };
 
   const renderMatchTile = (m: any, mIdx: number, isRootless: boolean) => {
@@ -666,116 +629,146 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
               </div>
             </div>
 
-            {/* Hero Identified Chord Name */}
-            <div className="space-y-1">
-              <div className="flex items-baseline justify-between gap-2 flex-wrap">
-                <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight" style={{ color: 'var(--pg-text-main)' }}>
-                  {bassContextRoot && bassContextCandidates[0]
-                    ? bassContextCandidates[0].chordSymbol
-                    : effectiveLens?.name || 'Custom Voicing'}
-                </h2>
-                <span className="text-xs font-mono text-amber-300 font-semibold">
-                  {activeMechLabel}
-                </span>
-              </div>
-              <p className="text-xs font-mono" style={{ color: 'var(--pg-text-muted)' }}>
-                {bassContextRoot && bassContextCandidates[0]
-                  ? bassContextCandidates[0].contextSummary
-                  : directMatches[0]?.invLabel ||
-                    rootlessMatches[0]?.invLabel ||
-                    `${activeEntries.length} selected strings`}
-              </p>
-            </div>
-
-            {/* Sounding Voices & Interval Roles */}
-            <div
-              data-testid="grip-lab-mobile-summary-chip"
-              data-lens-name={effectiveLens?.name || 'Custom Grip'}
-              className="flex flex-wrap gap-1.5 font-mono text-[11px]"
-            >
-              {activeEntries
-                .slice()
-                .reverse()
-                .map(e => {
-                  const role = effectiveLens ? effectiveLens.contains(e.note) || '' : '';
-                  return (
-                    <span
-                      key={e.stringIdx}
-                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md luthier-well"
-                    >
-                      <span style={{ color: 'var(--pg-text-muted)' }}>S{e.stringIdx + 1}</span>
-                      <span className="font-semibold" style={{ color: 'var(--pg-text-main)' }}>
-                        {e.note?.getNameWithOctave()}
-                      </span>
-                      {role && (
-                        <span className={`px-1 py-0.2 rounded text-[10px] font-bold ${role}`}>
-                          {role}
-                        </span>
-                      )}
+            {/* Hero Identified Chord Name + Standardized Vertical Fingerboard Slice */}
+            <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
+              <div className="flex-1 min-w-0 space-y-3 w-full">
+                <div className="space-y-1">
+                  <div className="flex items-baseline justify-between gap-2 flex-wrap">
+                    <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight" style={{ color: 'var(--pg-text-main)' }}>
+                      {bassContextRoot && bassContextCandidates[0]
+                        ? bassContextCandidates[0].chordSymbol
+                        : effectiveLens?.name || 'Custom Voicing'}
+                    </h2>
+                    <span className="text-xs font-mono text-amber-300 font-semibold">
+                      {activeMechLabel}
                     </span>
-                  );
-                })}
-            </div>
+                  </div>
+                  <p className="text-xs font-mono" style={{ color: 'var(--pg-text-muted)' }}>
+                    {bassContextRoot && bassContextCandidates[0]
+                      ? bassContextCandidates[0].contextSummary
+                      : directMatches[0]?.invLabel ||
+                        rootlessMatches[0]?.invLabel ||
+                        `${activeEntries.length} selected strings`}
+                  </p>
+                </div>
 
-            {/* Actions Row: Play + Queue + Send */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => activeGripCandidate && auditionGripWithOptionalBass(activeGripCandidate)}
-                  className="luthier-btn-live px-3.5 py-1.5 text-xs"
-                  title="Play selected strings with optional implied bass note"
+                {/* Sounding Voices & Interval Roles */}
+                <div
+                  data-testid="grip-lab-mobile-summary-chip"
+                  data-lens-name={effectiveLens?.name || 'Custom Grip'}
+                  className="flex flex-wrap gap-1.5 font-mono text-[11px]"
                 >
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Play</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="grip-lab-queue-grip-btn"
-                  onClick={handleQueueCurrentGrip}
-                  disabled={!activeGripCandidate}
-                  className="luthier-btn px-2.5 py-1.5 text-xs"
-                  title="Save grip into your scratchpad queue"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Save</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="grip-lab-queue-drawer-toggle"
-                  onClick={() => setShowQueueDrawer(true)}
-                  className="luthier-btn px-2.5 py-1.5 text-xs"
-                >
-                  <Bookmark className="w-3.5 h-3.5" />
-                  <span>Queue ({queuedGrips.length})</span>
-                </button>
+                  {activeEntries
+                    .slice()
+                    .reverse()
+                    .map(e => {
+                      const role = effectiveLens ? effectiveLens.contains(e.note) || '' : '';
+                      return (
+                        <span
+                          key={e.stringIdx}
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md luthier-well"
+                        >
+                          <span style={{ color: 'var(--pg-text-muted)' }}>S{e.stringIdx + 1}</span>
+                          <span className="font-semibold" style={{ color: 'var(--pg-text-main)' }}>
+                            {e.note?.getNameWithOctave()}
+                          </span>
+                          {role && (
+                            <span className={`px-1 py-0.2 rounded text-[10px] font-bold ${role}`}>
+                              {role}
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })}
+                </div>
+
+                {/* Actions Row: Play + Queue + Send */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => activeGripCandidate && auditionGripWithOptionalBass(activeGripCandidate)}
+                      className="luthier-btn-live px-3.5 py-1.5 text-xs"
+                      title="Play selected strings with optional implied bass note"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>Play</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="grip-lab-queue-grip-btn"
+                      onClick={handleQueueCurrentGrip}
+                      disabled={!activeGripCandidate}
+                      className="luthier-btn px-2.5 py-1.5 text-xs"
+                      title="Save grip into your scratchpad queue"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Save</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="grip-lab-queue-drawer-toggle"
+                      onClick={() => setShowQueueDrawer(true)}
+                      className="luthier-btn px-2.5 py-1.5 text-xs"
+                    >
+                      <Bookmark className="w-3.5 h-3.5" />
+                      <span>Queue ({queuedGrips.length})</span>
+                    </button>
+                  </div>
+
+                  {activeGripCandidate && (
+                    <SendActionMenu
+                      activeMode="gripanalyzer"
+                      label="Send"
+                      onSendToTab={() => onStampGripToTab(activeGripCandidate, effectiveLens?.name)}
+                      onSendToCharts={
+                        onStampGripToChart
+                          ? () => onStampGripToChart(activeGripCandidate, effectiveLens?.name)
+                          : undefined
+                      }
+                      onSendToVoiceLeading={
+                        onSendGripToProgression
+                          ? () => onSendGripToProgression(activeGripCandidate, effectiveLens?.name)
+                          : undefined
+                      }
+                      onSendToChordAtlas={
+                        onOpenInChordAtlas && effectiveLens
+                          ? () =>
+                              onOpenInChordAtlas(
+                                effectiveLens.rootName,
+                                (effectiveLens as any).typeName || (effectiveLens as any).type || 'M'
+                              )
+                          : undefined
+                      }
+                    />
+                  )}
+                </div>
               </div>
 
               {activeGripCandidate && (
-                <SendActionMenu
-                  activeMode="gripanalyzer"
-                  label="Send"
-                  onSendToTab={() => onStampGripToTab(activeGripCandidate, effectiveLens?.name)}
-                  onSendToCharts={
-                    onStampGripToChart
-                      ? () => onStampGripToChart(activeGripCandidate, effectiveLens?.name)
-                      : undefined
-                  }
-                  onSendToVoiceLeading={
-                    onSendGripToProgression
-                      ? () => onSendGripToProgression(activeGripCandidate, effectiveLens?.name)
-                      : undefined
-                  }
-                  onSendToChordAtlas={
-                    onOpenInChordAtlas && effectiveLens
-                      ? () =>
-                          onOpenInChordAtlas(
-                            effectiveLens.rootName,
-                            (effectiveLens as any).typeName || (effectiveLens as any).type || 'M'
-                          )
-                      : undefined
-                  }
-                />
+                <div className="shrink-0 self-center sm:self-start" data-testid="grip-lab-hero-vertical-slice">
+                  <VerticalGripSlice
+                    fret={activeGripCandidate.fret}
+                    isSlant={activeGripCandidate.isSlant}
+                    maxFret={activeGripCandidate.maxFret}
+                    mechs={activeGripCandidate.mechList}
+                    strings={activeGripCandidate.strings}
+                    stringFrets={activeGripCandidate.stringFrets}
+                    totalStrings={psg.notes.length}
+                    psg={psg}
+                    notesData={activeGripCandidate.notesData}
+                    bassStringIdx={activeGripCandidate.bassStringIdx}
+                    isSelected={true}
+                    label={
+                      bassContextRoot && bassContextCandidates[0]
+                        ? bassContextCandidates[0].chordSymbol
+                        : effectiveLens?.name || 'Custom'
+                    }
+                    nnsBadge={primaryNns ? `${primaryNns.degree || '1'}${primaryNns.quality ?? ''}` : undefined}
+                    nnsColorHex={primaryDegMeta?.colorHex}
+                    onStrum={() => auditionGripWithOptionalBass(activeGripCandidate)}
+                  />
+                </div>
               )}
             </div>
           </div>
@@ -879,6 +872,38 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                   <p className="text-[11px]" style={{ color: 'var(--pg-text-muted)' }}>
                     Upper-structure polychord over {bassContextRoot} bass.
                   </p>
+                ) : showMatchDiagrams ? (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {bassContextCandidates.slice(0, 4).map((opt, bIdx) => {
+                      const bassCand = buildGripCandidateForLens(opt.chord);
+                      if (!bassCand) return null;
+                      const isSel = effectiveLens?.name === opt.chord.name;
+                      return (
+                        <div key={opt.id} data-testid={`grip-lab-bass-card-${bIdx}`}>
+                          <VerticalGripSlice
+                            fret={bassCand.fret}
+                            isSlant={bassCand.isSlant}
+                            maxFret={bassCand.maxFret}
+                            mechs={bassCand.mechList}
+                            strings={bassCand.strings}
+                            stringFrets={bassCand.stringFrets}
+                            totalStrings={psg.notes.length}
+                            psg={psg}
+                            notesData={bassCand.notesData}
+                            bassStringIdx={bassCand.bassStringIdx}
+                            compact={true}
+                            scale={0.9}
+                            isSelected={isSel}
+                            label={opt.chordSymbol}
+                            onStrum={() => {
+                              onSelectLensChord(opt.chord);
+                              auditionGripWithOptionalBass(bassCand);
+                            }}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
                 ) : (
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {bassContextCandidates.slice(0, 4).map((opt, bIdx) => {
@@ -924,7 +949,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                   onClick={() => setShowMatchDiagrams(prev => !prev)}
                   className="luthier-btn px-2 py-0.5 text-[11px]"
                 >
-                  {showMatchDiagrams ? 'List View' : 'Grip Diagrams'}
+                  {showMatchDiagrams ? 'Compact List' : 'Grip Slices'}
                 </button>
               </div>
 
@@ -1009,7 +1034,23 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
                 }}
                 className="p-2.5 rounded-lg luthier-well flex items-center gap-3 cursor-grab active:cursor-grabbing"
               >
-                {renderStringSparkline(item.grip)}
+                <div className="shrink-0">
+                  <VerticalGripSlice
+                    fret={item.grip.fret}
+                    isSlant={item.grip.isSlant}
+                    maxFret={item.grip.maxFret}
+                    mechs={item.grip.mechList}
+                    strings={item.grip.strings}
+                    stringFrets={item.grip.stringFrets}
+                    totalStrings={psg.notes.length}
+                    psg={psg}
+                    notesData={item.grip.notesData}
+                    bassStringIdx={item.grip.bassStringIdx}
+                    compact={true}
+                    scale={0.78}
+                    onStrum={() => auditionGripWithOptionalBass(item.grip)}
+                  />
+                </div>
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="text-xs font-semibold truncate" style={{ color: 'var(--pg-text-main)' }}>
                     {qIdx + 1}. {item.label}

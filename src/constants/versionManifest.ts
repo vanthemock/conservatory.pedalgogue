@@ -23,11 +23,36 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '4.0.0',
-  updatedAt: '2026-11-19',
-  releaseType: 'major',
-  releaseTitle: 'Mid-Century Luthier Studio — Bespoke Mode Workspaces & Modular Instrument Kit',
+  version: '4.2.0',
+  updatedAt: '2026-11-25',
+  releaseType: 'minor',
+  releaseTitle: 'Vertical Fingerboard Slices, Live Chart Authoring, Calm 2-Tier Score Studio & Hi-Fi Timbres',
   changelog: [
+    {
+      version: '4.2.0',
+      date: '2026-11-25',
+      type: 'minor',
+      title: 'Vertical Fingerboard Slices, Live Chart Authoring, Calm 2-Tier Score Studio & Hi-Fi Timbres',
+      highlights: [
+        'Rendered Chord Identifier hero, Bass Context, Saved Queue, and Matching Interpretations as standardized Vertical Fingerboard Slices by default',
+        'Promoted a clear Master Key selector in Voice-Leading Studio, cleanly separated mechanical Voicing Rules from Cadence & Continuation Ideas, and clarified Grip Spotlight clearing on the main neck',
+        'Fixed engraved metric 1-beat beaming and stem geometry in Nashville Charts, authored an accurate 8-bar Key-of-G Swing Low, Sweet Chariot arrangement, and fixed 4/4 sample MIDI phrasing',
+        'Enabled universal drag-and-drop and click reordering plus per-element scaling across Nashville Charts bars, rows, split chords, grips, notation, and lyrics with Live Sync Engraver and Interactive Stamped Grip inspection',
+        'Streamlined Tab & Staff Studio into a calm 2-tier Luthier chrome with View & Voices and MIDI popovers, and upgraded all 6 soundEngine instruments to 24-harmonic multi-layer synthesis with velvet transients and stereo plate/spring reverb'
+      ]
+    },
+    {
+      version: '4.1.0',
+      date: '2026-11-25',
+      type: 'minor',
+      title: 'Sheet-First Engraving, Stand Mode & Complete Modal/Context Parity',
+      highlights: [
+        'Added true Music Stand Mode toggle to Tab & Staff Studio to hide note-entry chrome during performance/reading and restored clean reactive state',
+        'Converted Nashville Charts into a sheet-first canvas with a single toggleable Bar & Notation Inspector drawer, fixed MIDI audition, Volta endings, Segno/Coda cues, and cadence macros',
+        'Restyled Quick Jump (⌘K) with full ArrowUp/ArrowDown/Enter keyboard navigation, modernized #pgContextMenu for Dark Lacquer and Nashville Parchment themes, and removed all colored UI emojis across Trainer decks and supporting modals',
+        'Resolved 17 subtle runtime and handler bugs across Tab & Staff, Nashville Charts, Sequence Ribbon, Copedent, and Trainer Quiz blitz/reset paths'
+      ]
+    },
     {
       version: '4.0.0',
       date: '2026-11-19',

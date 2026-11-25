@@ -434,7 +434,7 @@ export function buildContextSchemaForTarget(
   const verticalActions: StudioContextActionItem[] = [
     {
       id: 'primary_vertical_action',
-      icon: '🎯',
+      icon: '',
       label:
         category === 'fretboard-cell'
           ? `Lock Bar @ Fret ${f}`
@@ -448,7 +448,7 @@ export function buildContextSchemaForTarget(
   if (clip && (category === 'chord-card' || category === 'progression-step' || category === 'nns-measure')) {
     verticalActions.push({
       id: 'paste_adapt_musical_clipboard',
-      icon: '📋',
+      icon: '',
       label: `Paste & Adapt (${clip.label})`,
       onSelect: () => onRunAction('paste_adapt_musical_clipboard', clip)
     });
@@ -459,15 +459,15 @@ export function buildContextSchemaForTarget(
       ? [
           {
             id: 'locked_until_answered_grips',
-            icon: '🔒',
-            label: 'Answer first to inspect in Grip Lab',
+            icon: '',
+            label: 'Answer first to inspect in Chord Identifier',
             badge: 'Locked',
             disabled: true,
             onSelect: () => {}
           },
           {
             id: 'locked_until_answered_chords',
-            icon: '🔒',
+            icon: '',
             label: 'Answer first to inspect in Chords',
             badge: 'Locked',
             disabled: true,
@@ -477,16 +477,16 @@ export function buildContextSchemaForTarget(
       : [
           {
             id: 'send_to_grip_lab',
-            icon: '🔬',
-            label: `Inspect in Grip Lab (S${sNum} @ Fret ${f})`,
-            badge: 'Grip Lab',
+            icon: '',
+            label: `Inspect in Chord Identifier (S${sNum} @ Fret ${f})`,
+            badge: 'Chord ID',
             onSelect: () => onRunAction('send_grip_to_lab')
           },
           {
             id: 'send_to_chord_explorer',
-            icon: '🎸',
-            label: `Find Voicings in Chord Explorer`,
-            badge: 'Chords',
+            icon: '',
+            label: `Find Voicings in Chord Atlas`,
+            badge: 'Chord Atlas',
             onSelect: () => onRunAction('find_grips_in_chords')
           }
         ];
@@ -498,7 +498,7 @@ export function buildContextSchemaForTarget(
     headerAudioButtons: [
       {
         id: 'audition-primary',
-        label: '🔊 Audition',
+        label: 'Audition',
         onClick: () => onRunAction('audition_primary')
       }
     ],
@@ -760,7 +760,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       return {
         category: 'picking-bpm-badge',
         title: `METRONOME · ${bpmVal} BPM`,
-        subtitle: 'Picking Drills Tempo & Accent Control'
+        subtitle: 'Picking Studio Tempo & Accent Control'
       };
     }
 
@@ -1586,33 +1586,33 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       headerAudioButtons = [
         {
           id: 'audition-pluck-cell',
-          label: '🔊 Pluck',
+          label: 'Pluck',
           onClick: () => run('pluck_cell')
         }
       ];
       verticalActions = [
         {
           id: 'snap_bar_to_fret',
-          icon: '🎯',
+          icon: '',
           label: `Move Bar Here (Fret ${f})`,
           shortcut: 'Click',
           onSelect: () => run('snap_bar_to_fret')
         },
         {
           id: 'toggle_cell_in_grip',
-          icon: '🔒',
+          icon: '',
           label: `Toggle S${sNum} in Active Grip`,
           onSelect: () => run('toggle_cell_in_grip')
         },
         {
           id: 'set_note_as_key_root',
-          icon: '🎸',
+          icon: '',
           label: `Set ${pitchClass} (${t.noteName}) as Tonic / Key Root`,
           onSelect: () => run('set_note_as_key_root', { pitchClass })
         },
         {
           id: 'set_note_as_implied_bass',
-          icon: '🔊',
+          icon: '',
           label: `Set ${t.noteName} (S${sNum}F${f}) as Implied Bass`,
           onSelect: () => run('set_note_as_implied_bass', { pitchClass })
         }
@@ -1620,37 +1620,37 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'find_chords_with_note',
-          icon: '🔍',
+          icon: '',
           label: `Find Chords Containing ${pitchClass} at Fret ${f}`,
-          badge: 'Chords',
+          badge: 'Chord Atlas',
           onSelect: () => run('find_chords_with_note', { pitchClass, fret: f })
         },
         {
           id: 'highlight_scale_from_note',
-          icon: '🎼',
+          icon: '',
           label: `Highlight ${pitchClass} Major Scale Across Neck`,
-          badge: 'Scales',
+          badge: 'Scale Maps',
           onSelect: () => run('highlight_scale_from_note', { pitchClass })
         },
         {
           id: 'send_neck_to_grip_lab',
-          icon: '🧪',
-          label: 'Open Current Neck Grip in Grip Lab',
-          badge: 'Grip Lab',
+          icon: '',
+          label: 'Open Current Neck Grip in Chord Identifier',
+          badge: 'Chord ID',
           onSelect: () => run('send_neck_to_grip_lab')
         },
         {
           id: 'stamp_neck_to_progression',
-          icon: '➕',
-          label: 'Stamp Current Neck Grip to Progression Lab',
-          badge: 'Prog Lab',
+          icon: '',
+          label: 'Stamp Current Neck Grip to Voice-Leading Studio',
+          badge: 'Voice Studio',
           onSelect: () => run('stamp_neck_to_progression')
         },
         {
           id: 'stamp_cell_to_tab_beat',
-          icon: '✍️',
+          icon: '',
           label: `Stamp S${sNum}:F${f} to Active Tab Beat`,
-          badge: 'Tab Writer',
+          badge: 'Tab & Staff',
           onSelect: () => run('stamp_cell_to_tab_beat')
         }
       ];
@@ -1663,27 +1663,27 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       headerAudioButtons = [
         {
           id: 'audition-pluck-string',
-          label: '🔊 Pluck String',
+          label: 'Pluck String',
           onClick: () => run('pluck_cell')
         }
       ];
       verticalActions = [
         {
           id: 'toggle_string_mute',
-          icon: '🔇',
+          icon: '',
           label: `Toggle Mute / Unmute String S${sNum}`,
           shortcut: 'Click',
           onSelect: () => run('toggle_string_mute')
         },
         {
           id: 'unmute_all_strings',
-          icon: '🔊',
+          icon: '',
           label: 'Unmute All Strings on Neck',
           onSelect: () => run('unmute_all_strings')
         },
         {
           id: 'open_copedent_modal',
-          icon: '🔧',
+          icon: '',
           label: `Edit String S${sNum} Tuning & Pulls in Copedent...`,
           onSelect: () => run('open_copedent_modal')
         }
@@ -1691,16 +1691,16 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'stamp_cell_to_tab_beat',
-          icon: '✍️',
+          icon: '',
           label: `Stamp S${sNum}:F${f} to Active Tab Beat`,
-          badge: 'Tab Writer',
+          badge: 'Tab & Staff',
           onSelect: () => run('stamp_cell_to_tab_beat')
         },
         {
           id: 'send_neck_to_grip_lab',
-          icon: '🧪',
-          label: 'Open Current Neck Grip in Grip Lab',
-          badge: 'Grip Lab',
+          icon: '',
+          label: 'Open Current Neck Grip in Chord Identifier',
+          badge: 'Chord ID',
           onSelect: () => run('send_neck_to_grip_lab')
         }
       ];
@@ -1712,20 +1712,20 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       headerAudioButtons = [
         {
           id: 'audition-strum-fret',
-          label: '🔊 Strum Fret',
+          label: 'Strum Fret',
           onClick: () => run('strum_fret')
         }
       ];
       verticalActions = [
         {
           id: 'snap_bar_to_fret',
-          icon: '🎯',
+          icon: '',
           label: `Move Bar to Fret ${f}`,
           onSelect: () => run('snap_bar_to_fret')
         },
         {
           id: 'release_all_pedals_at_fret',
-          icon: '🔓',
+          icon: '',
           label: `Snap Bar to Fret ${f} (Open / Pedals Up)`,
           onSelect: () => run('release_all_pedals_at_fret')
         }
@@ -1733,23 +1733,23 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'send_neck_to_grip_lab',
-          icon: '🧪',
-          label: `Analyze Fret ${f} Voicing in Grip Lab`,
-          badge: 'Grip Lab',
+          icon: '',
+          label: `Analyze Fret ${f} Voicing in Chord Identifier`,
+          badge: 'Chord ID',
           onSelect: () => run('send_neck_to_grip_lab')
         },
         {
           id: 'stamp_neck_to_progression',
-          icon: '➕',
-          label: `Add Fret ${f} Grip to Progression Lab`,
-          badge: 'Prog Lab',
+          icon: '',
+          label: `Add Fret ${f} Grip to Voice-Leading Studio`,
+          badge: 'Voice Studio',
           onSelect: () => run('stamp_neck_to_progression')
         },
         {
           id: 'stamp_fret_grip_to_tab',
-          icon: '✍️',
-          label: `Stamp Fret ${f} Grip to Tab Writer`,
-          badge: 'Tab Writer',
+          icon: '',
+          label: `Stamp Fret ${f} Grip to Tab & Staff Studio`,
+          badge: 'Tab & Staff',
           onSelect: () => run('stamp_fret_grip_to_tab')
         }
       ];
@@ -1761,25 +1761,25 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       verticalActions = [
         {
           id: 'toggle_mech',
-          icon: '⚡',
+          icon: '',
           label: `Toggle ${mId} Engagement`,
           onSelect: () => run('toggle_mech')
         },
         {
           id: 'solo_mech',
-          icon: '🎯',
+          icon: '',
           label: `Solo ${mId} (Release Other Pedals/Levers)`,
           onSelect: () => run('solo_mech')
         },
         {
           id: 'release_all_mechs',
-          icon: '🔓',
+          icon: '',
           label: 'Release All Pedals & Levers (Open Neck)',
           onSelect: () => run('release_all_mechs')
         },
         {
           id: 'open_copedent_for_mech',
-          icon: '🔧',
+          icon: '',
           label: `Edit ${mId} Pulls in Copedent Designer...`,
           onSelect: () => run('open_copedent_for_mech')
         }
@@ -1787,23 +1787,23 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'filter_chords_by_mech',
-          icon: '🔍',
+          icon: '',
           label: `Filter Chords Using ${mId}`,
-          badge: 'Chords',
+          badge: 'Chord Atlas',
           onSelect: () => run('filter_chords_by_mech')
         },
         {
           id: 'send_mech_voicing_to_grip_lab',
-          icon: '🧪',
-          label: `Inspect Current ${mId} Voicing in Grip Lab`,
-          badge: 'Grip Lab',
+          icon: '',
+          label: `Inspect Current ${mId} Voicing in Chord Identifier`,
+          badge: 'Chord ID',
           onSelect: () => run('send_mech_voicing_to_grip_lab')
         },
         {
           id: 'launch_trainer_for_mech',
-          icon: '🏋️',
+          icon: '',
           label: `Launch "${mId} Mastery" Quiz in Trainer`,
-          badge: 'Trainer',
+          badge: 'Ear & Sight',
           onSelect: () => run('launch_trainer_for_mech')
         }
       ];
@@ -1827,19 +1827,19 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       verticalActions = [
         {
           id: 'lock_scale_overlay',
-          icon: '🎯',
+          icon: '',
           label: `Lock ${keyRoot} ${sLabel} Overlay on Main Fingerboard`,
           onSelect: () => run('lock_scale_overlay')
         },
         {
           id: 'switch_relative_scale',
-          icon: '🔀',
+          icon: '',
           label: 'Switch to Relative Major / Minor Equivalent',
           onSelect: () => run('switch_relative_scale')
         },
         {
           id: 'compare_parallel_mode',
-          icon: '🎹',
+          icon: '',
           label: `Compare Parallel Mode (${keyRoot} Major ↔ ${keyRoot} Minor)`,
           onSelect: () => run('compare_parallel_mode')
         }
@@ -1847,16 +1847,16 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'view_diatonic_chords_for_scale',
-          icon: '🎸',
+          icon: '',
           label: `View Diatonic Chords for ${keyRoot} ${sLabel}`,
-          badge: 'Chords',
+          badge: 'Chord Atlas',
           onSelect: () => run('view_diatonic_chords_for_scale')
         },
         {
           id: 'send_scale_run_to_tab',
-          icon: '🎼',
-          label: `Send ${keyRoot} ${sLabel} Scale Run to Tab Writer`,
-          badge: 'Tab Writer',
+          icon: '',
+          label: `Send ${keyRoot} ${sLabel} Scale Run to Tab & Staff Studio`,
+          badge: 'Tab & Staff',
           onSelect: () => run('send_scale_run_to_tab')
         }
       ];
@@ -1870,26 +1870,26 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       headerAudioButtons = [
         {
           id: 'strum-degree-chord',
-          label: '🔊 Strum',
+          label: 'Strum',
           onClick: () => run('strum_degree_chord')
         }
       ];
       verticalActions = [
         {
           id: 'highlight_degree_chord_tones',
-          icon: '🎯',
+          icon: '',
           label: `Highlight ${cName} Chord Tones Across Scale`,
           onSelect: () => run('highlight_degree_chord_tones')
         },
         {
           id: 'find_closest_degree_grip',
-          icon: '🎸',
+          icon: '',
           label: `Find Closest ${cName} Grip to Bar (Fret ${highlightedFret})`,
           onSelect: () => run('find_closest_degree_grip')
         },
         {
           id: 'preview_pedal_pivot_to_degree',
-          icon: '🔄',
+          icon: '',
           label: `Preview Pedal Pivot from I → ${roman}`,
           onSelect: () => run('preview_pedal_pivot_to_degree')
         }
@@ -1897,30 +1897,30 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'find_grips_in_chords',
-          icon: '🔍',
-          label: `Open All ${cName} Voicings in Chord Explorer`,
-          badge: 'Chords',
+          icon: '',
+          label: `Open All ${cName} Voicings in Chord Atlas`,
+          badge: 'Chord Atlas',
           onSelect: () => run('find_grips_in_chords')
         },
         {
           id: 'open_grip_in_grip_lab',
-          icon: '🧪',
-          label: `Analyze ${cName} in Grip Lab`,
-          badge: 'Grip Lab',
+          icon: '',
+          label: `Analyze ${cName} in Chord Identifier`,
+          badge: 'Chord ID',
           onSelect: () => run('open_grip_in_grip_lab')
         },
         {
           id: 'add_to_progression',
-          icon: '➕',
-          label: `Append ${cName} to Progression Lab`,
-          badge: 'Prog Lab',
+          icon: '',
+          label: `Append ${cName} to Voice-Leading Studio`,
+          badge: 'Voice Studio',
           onSelect: () => run('add_to_progression')
         },
         {
           id: 'stamp_grip_to_chart',
-          icon: '📄',
-          label: `Stamp ${degNum} (${cName}) to Chart Writer`,
-          badge: 'Chart Writer',
+          icon: '',
+          label: `Stamp ${degNum} (${cName}) to Nashville Charts`,
+          badge: 'Charts',
           onSelect: () => run('stamp_grip_to_chart')
         }
       ];
@@ -1932,12 +1932,12 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       headerAudioButtons = [
         {
           id: 'strum-griplab-lens',
-          label: '🔊 Strum',
+          label: 'Strum',
           onClick: () => run('griplab_strum_active')
         },
         {
           id: 'arp-griplab-lens',
-          label: '🎶 Arp',
+          label: 'Arp',
           onClick: () => run('griplab_arp_active')
         }
       ];
@@ -1949,19 +1949,19 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       verticalActions = [
         {
           id: 'griplab_cycle_inversion',
-          icon: '🔄',
+          icon: '',
           label: 'Cycle Enharmonic / Inversion Interpretation',
           onSelect: () => run('griplab_cycle_inversion')
         },
         {
           id: 'griplab_clear_strings',
-          icon: '🧹',
+          icon: '',
           label: 'Clear Picked Strings on Fingerboard',
           onSelect: () => run('griplab_clear_strings')
         },
         {
           id: 'griplab_lock_strings',
-          icon: '🔒',
+          icon: '',
           label: 'Lock Current Strings & Audition Pedal Combinations',
           onSelect: () => run('griplab_lock_strings')
         }
@@ -1969,30 +1969,30 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'find_grips_in_chords',
-          icon: '🔍',
-          label: `Find All ${cName} Grips Across Neck (Chords)`,
-          badge: 'Chords',
+          icon: '',
+          label: `Find All ${cName} Grips in Chord Atlas`,
+          badge: 'Chord Atlas',
           onSelect: () => run('find_grips_in_chords')
         },
         {
           id: 'add_to_progression',
-          icon: '➕',
-          label: 'Append Custom Grip to Progression Lab',
-          badge: 'Prog Lab',
+          icon: '',
+          label: 'Append Custom Grip to Voice-Leading Studio',
+          badge: 'Voice Studio',
           onSelect: () => run('add_to_progression')
         },
         {
           id: 'stamp_grip_to_chart',
-          icon: '📄',
-          label: 'Stamp Custom Grip to Chart Writer',
-          badge: 'Chart Writer',
+          icon: '',
+          label: 'Stamp Custom Grip to Nashville Charts',
+          badge: 'Charts',
           onSelect: () => run('stamp_grip_to_chart')
         },
         {
           id: 'stamp_grip_to_tab',
-          icon: '✍️',
-          label: 'Stamp Custom Grip to Tab Writer',
-          badge: 'Tab Writer',
+          icon: '',
+          label: 'Stamp Custom Grip to Tab & Staff Studio',
+          badge: 'Tab & Staff',
           onSelect: () => run('stamp_grip_to_tab')
         }
       ];
@@ -2008,7 +2008,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       headerAudioButtons = [
         {
           id: 'strum-griplab-card',
-          label: '🔊 Strum',
+          label: 'Strum',
           onClick: () => run('strum_grip')
         }
       ];
@@ -2021,13 +2021,13 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         },
         {
           id: 'griplab_highlight_guide_tones',
-          icon: '🎯',
+          icon: '',
           label: `Highlight Root (${root}) & Guide Tones (3rd/7th) Only`,
           onSelect: () => run('griplab_highlight_guide_tones')
         },
         {
           id: 'griplab_audition_with_bass',
-          icon: '🔊',
+          icon: '',
           label: `Audition ${cName} with Implied Acoustic Bass (${root}1)`,
           onSelect: () => run('griplab_audition_with_bass', { root })
         }
@@ -2035,37 +2035,37 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'find_grips_in_chords',
-          icon: '🔍',
-          label: `Find All ${cName} Grips Across Neck in Chords`,
-          badge: 'Chords',
+          icon: '',
+          label: `Find All ${cName} Grips in Chord Atlas`,
+          badge: 'Chord Atlas',
           onSelect: () => run('find_grips_in_chords')
         },
         {
           id: 'add_to_progression',
-          icon: '➕',
-          label: `Append ${cName} (${gSummary}) to Progression Lab`,
-          badge: 'Prog Lab',
+          icon: '',
+          label: `Append ${cName} (${gSummary}) to Voice-Leading Studio`,
+          badge: 'Voice Studio',
           onSelect: () => run('add_to_progression')
         },
         {
           id: 'stamp_grip_to_chart',
-          icon: '📄',
-          label: `Stamp ${cName} to Chart Writer`,
-          badge: 'Chart Writer',
+          icon: '',
+          label: `Stamp ${cName} to Nashville Charts`,
+          badge: 'Charts',
           onSelect: () => run('stamp_grip_to_chart')
         },
         {
           id: 'stamp_grip_to_tab',
-          icon: '✍️',
-          label: `Stamp ${cName} to Tab Writer`,
-          badge: 'Tab Writer',
+          icon: '',
+          label: `Stamp ${cName} to Tab & Staff Studio`,
+          badge: 'Tab & Staff',
           onSelect: () => run('stamp_grip_to_tab')
         },
         {
           id: 'practice_chord_in_trainer',
-          icon: '🏋️',
-          label: `Practice ${cName} Recognition in Trainer`,
-          badge: 'Trainer',
+          icon: '',
+          label: `Practice ${cName} in Ear & Neck Trainer`,
+          badge: 'Ear & Sight',
           onSelect: () => run('practice_chord_in_trainer')
         }
       ];
@@ -2078,7 +2078,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       headerAudioButtons = [
         {
           id: 'pluck-bass-and-grip',
-          label: '🔊 Pluck Bass + Grip',
+          label: 'Pluck Bass + Grip',
           onClick: () => run('griplab_audition_with_bass', { root: bNote })
         }
       ];
@@ -2091,19 +2091,19 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       verticalActions = [
         {
           id: 'griplab_snap_bass_lowest',
-          icon: '🎯',
+          icon: '',
           label: 'Snap Bass Root to Lowest Picked Steel String',
           onSelect: () => run('griplab_snap_bass_lowest')
         },
         {
           id: 'griplab_cycle_slash_bass',
-          icon: '🔄',
+          icon: '',
           label: 'Cycle Slash-Chord Bass Across Scale Degrees (I, IV, V, vi)',
           onSelect: () => run('griplab_cycle_slash_bass')
         },
         {
           id: 'griplab_disable_implied_bass',
-          icon: '❌',
+          icon: '',
           label: 'Disable Implied Bass (Analyze Steel Strings Alone)',
           onSelect: () => run('griplab_set_implied_bass', { note: 'Off' })
         }
@@ -2111,9 +2111,9 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'add_to_progression',
-          icon: '➕',
-          label: `Send Slash Voicing (${cName}/${bNote}) to Progression Lab`,
-          badge: 'Prog Lab',
+          icon: '',
+          label: `Send Slash Voicing (${cName}/${bNote}) to Voice-Leading Studio`,
+          badge: 'Voice Studio',
           onSelect: () => run('add_to_progression')
         }
       ];
@@ -2141,25 +2141,25 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       verticalActions = [
         {
           id: 'snap_bar_to_fret',
-          icon: '🎯',
+          icon: '',
           label: `Snap Bar to Fret ${highlightedFret} for This Drill`,
           onSelect: () => run('snap_bar_to_fret')
         },
         {
           id: 'picking_shift_strings_up',
-          icon: '🔄',
+          icon: '',
           label: 'Shift String Group Up 1 String Set (Toward S1)',
           onSelect: () => run('picking_shift_strings', { delta: -1 })
         },
         {
           id: 'picking_shift_strings_down',
-          icon: '🔄',
+          icon: '',
           label: 'Shift String Group Down 1 String Set (Toward S10)',
           onSelect: () => run('picking_shift_strings', { delta: 1 })
         },
         {
           id: 'picking_invert_direction',
-          icon: '🔀',
+          icon: '',
           label: 'Invert Picking Direction (Forward ↔ Reverse / Inside-Out)',
           onSelect: () => run('picking_invert_direction')
         }
@@ -2167,16 +2167,16 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'picking_export_to_tab',
-          icon: '✍️',
-          label: 'Export 1-Bar Picking Pattern to Tab Writer',
-          badge: 'Tab Writer',
+          icon: '',
+          label: 'Export 1-Bar Picking Pattern to Tab & Staff Studio',
+          badge: 'Tab & Staff',
           onSelect: () => run('picking_export_to_tab')
         },
         {
           id: 'send_neck_to_grip_lab',
-          icon: '🧪',
-          label: 'Analyze Picked String Set in Grip Lab',
-          badge: 'Grip Lab',
+          icon: '',
+          label: 'Analyze Picked String Set in Chord Identifier',
+          badge: 'Chord ID',
           onSelect: () => run('send_neck_to_grip_lab')
         }
       ];
@@ -2187,7 +2187,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       headerAudioButtons = [
         {
           id: 'drill-toggle-click',
-          label: '🔔 Toggle Click',
+          label: 'Toggle Click',
           onClick: () => run('picking_drill_start')
         }
       ];
@@ -2199,19 +2199,19 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       verticalActions = [
         {
           id: 'picking_speed_trainer',
-          icon: '📈',
+          icon: '',
           label: 'Enable Speed Trainer (+5 BPM Every 4 Bars)',
           onSelect: () => run('picking_set_bpm', { bpm: 105 })
         },
         {
           id: 'picking_accent_downbeat',
-          icon: '🥁',
+          icon: '',
           label: 'Accent Beat 1 Downbeat Only',
           onSelect: () => run('picking_drill_start')
         },
         {
           id: 'picking_accent_backbeat',
-          icon: '🥁',
+          icon: '',
           label: 'Accent Backbeat (Beats 2 & 4)',
           onSelect: () => run('picking_drill_start')
         }
@@ -2241,13 +2241,13 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       verticalActions = [
         {
           id: 'picking_next_step',
-          icon: '⏭',
+          icon: '',
           label: 'Skip to Next Workout Step',
           onSelect: () => run('picking_next_step')
         },
         {
           id: 'picking_reset_workout',
-          icon: '📋',
+          icon: '',
           label: 'Reset Full Workout Progress',
           onSelect: () => run('picking_reset_workout')
         }
@@ -2260,7 +2260,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       headerAudioButtons = [
         {
           id: 'pluck-drill-node',
-          label: '🔊 Pluck',
+          label: 'Pluck',
           onClick: () => run('pluck_cell')
         }
       ];
@@ -2272,13 +2272,13 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       verticalActions = [
         {
           id: 'picking_change_node_string',
-          icon: '🎯',
+          icon: '',
           label: `Change Target String for Step #${stepNum}`,
           onSelect: () => run('picking_shift_strings', { delta: 1 })
         },
         {
           id: 'picking_toggle_ghost_note',
-          icon: '🔇',
+          icon: '',
           label: `Toggle Mute / Ghost Pluck on Step #${stepNum}`,
           onSelect: () => run('pluck_cell')
         }
@@ -2297,7 +2297,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         },
         {
           id: 'trainer-start-blitz',
-          label: '⚡ 60s Blitz',
+          label: '60s Blitz',
           onClick: () => run('trainer_start_module', { moduleId: mId, format: 'blitz', count: 60 })
         }
       ];
@@ -2309,13 +2309,13 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       verticalActions = [
         {
           id: 'trainer_launch_focused',
-          icon: '🎯',
+          icon: '',
           label: `Launch Focused Session (${mTitle} Only)`,
           onSelect: () => run('trainer_start_module', { moduleId: mId, format: 'standard', count: 10 })
         },
         {
           id: 'trainer_reset_module_stats',
-          icon: '🗑',
+          icon: '',
           label: `Reset Proficiency Stats for ${mTitle} Only`,
           danger: true,
           onSelect: () => run('trainer_reset_module_stats', { moduleId: mId, moduleTitle: mTitle })
@@ -2324,9 +2324,9 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'trainer_open_study_mode',
-          icon: '📖',
-          label: 'Open Related Workstation Mode to Study This Topic ➔',
-          badge: 'Chords',
+          icon: '',
+          label: 'Study This Topic in Chord Atlas →',
+          badge: 'Chord Atlas',
           onSelect: () => run('find_grips_in_chords')
         }
       ];
@@ -2340,7 +2340,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       headerAudioButtons = [
         {
           id: 'trainer-replay-prompt',
-          label: '🔊 Replay Prompt',
+          label: 'Replay Prompt',
           onClick: () => run('trainer_strum_prompt')
         }
       ];
@@ -2348,25 +2348,25 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         verticalActions = [
           {
             id: 'trainer_strum_prompt',
-            icon: '🔊',
+            icon: '',
             label: 'Strum Target Notes Only',
             onSelect: () => run('trainer_strum_prompt')
           },
           {
             id: 'trainer_hear_slow_arp',
-            icon: '🎶',
+            icon: '',
             label: 'Hear Slow Arpeggio (Low → High)',
             onSelect: () => run('trainer_hear_slow_arp')
           },
           {
             id: 'trainer_reveal_hint',
-            icon: '💡',
+            icon: '',
             label: 'Reveal 1-Step Hint (Fret Zone Only)',
             onSelect: () => run('trainer_reveal_hint')
           },
           {
             id: 'trainer_skip_question',
-            icon: '⏭',
+            icon: '',
             label: 'Skip Question',
             onSelect: () => run('trainer_skip_question')
           }
@@ -2374,8 +2374,8 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         horizontalActions = [
           {
             id: 'trainer_locked_spoiler_guard',
-            icon: '🔒',
-            label: 'Answer first to inspect in Grip Lab / Chords',
+            icon: '',
+            label: 'Answer first to inspect in Chord Identifier / Atlas',
             disabled: true,
             onSelect: () => {}
           }
@@ -2384,7 +2384,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         verticalActions = [
           {
             id: 'trainer_strum_prompt',
-            icon: '🔊',
+            icon: '',
             label: 'Hear Target vs. Your Answer Back-to-Back',
             onSelect: () => run('trainer_strum_prompt')
           }
@@ -2392,23 +2392,23 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         horizontalActions = [
           {
             id: 'open_grip_in_grip_lab',
-            icon: '🧪',
-            label: `Inspect ${revealedName} in Grip Lab`,
-            badge: 'Grip Lab',
+            icon: '',
+            label: `Inspect ${revealedName} in Chord Identifier`,
+            badge: 'Chord ID',
             onSelect: () => run('open_grip_in_grip_lab')
           },
           {
             id: 'find_grips_in_chords',
-            icon: '🔍',
-            label: `View All ${revealedName} Positions in Chords`,
-            badge: 'Chords',
+            icon: '',
+            label: `View All ${revealedName} Positions in Chord Atlas`,
+            badge: 'Chord Atlas',
             onSelect: () => run('find_grips_in_chords')
           },
           {
             id: 'add_to_progression',
-            icon: '➕',
-            label: `Save ${revealedName} to Progression Lab`,
-            badge: 'Prog Lab',
+            icon: '',
+            label: `Save ${revealedName} to Voice-Leading Studio`,
+            badge: 'Voice Studio',
             onSelect: () => run('add_to_progression')
           }
         ];
@@ -2421,25 +2421,25 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       headerAudioButtons = [
         {
           id: 'audition-strum-grip',
-          label: '🔊 Strum',
+          label: 'Strum',
           onClick: () => run('strum_grip')
         },
         {
           id: 'audition-arp-grip',
-          label: '🎶 Arp',
+          label: 'Arp',
           onClick: () => run('arpeggiate_grip')
         }
       ];
       verticalActions = [
         {
           id: 'snap_grip_to_neck',
-          icon: '🎯',
+          icon: '',
           label: `Show ${cName} on Fretboard (Fret ${t.fret ?? highlightedFret})`,
           onSelect: () => run('snap_grip_to_neck')
         },
         {
           id: 'cycle_next_voicing',
-          icon: '🔄',
+          icon: '',
           label: 'Audition Next Closest Voicing',
           onSelect: () => run('cycle_next_voicing')
         }
@@ -2447,37 +2447,37 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'open_grip_in_grip_lab',
-          icon: '🧪',
-          label: `Inspect ${cName} in Grip Lab`,
-          badge: 'Grip Lab',
+          icon: '',
+          label: `Inspect ${cName} in Chord Identifier`,
+          badge: 'Chord ID',
           onSelect: () => run('open_grip_in_grip_lab')
         },
         {
           id: 'add_to_progression',
-          icon: '➕',
-          label: `Append ${cName} to Progression Lab`,
-          badge: 'Prog Lab',
+          icon: '',
+          label: `Append ${cName} to Voice-Leading Studio`,
+          badge: 'Voice Studio',
           onSelect: () => run('add_to_progression')
         },
         {
           id: 'stamp_grip_to_chart',
-          icon: '📄',
-          label: `Stamp ${cName} to Chart Writer`,
-          badge: 'Chart Writer',
+          icon: '',
+          label: `Stamp ${cName} to Nashville Charts`,
+          badge: 'Charts',
           onSelect: () => run('stamp_grip_to_chart')
         },
         {
           id: 'stamp_grip_to_tab',
-          icon: '✍️',
-          label: `Stamp ${cName} to Tab Writer`,
-          badge: 'Tab Writer',
+          icon: '',
+          label: `Stamp ${cName} to Tab & Staff Studio`,
+          badge: 'Tab & Staff',
           onSelect: () => run('stamp_grip_to_tab')
         },
         {
           id: 'practice_chord_in_trainer',
-          icon: '🏋️',
-          label: `Practice ${cName} in Trainer`,
-          badge: 'Trainer',
+          icon: '',
+          label: `Practice ${cName} in Ear & Neck Trainer`,
+          badge: 'Ear & Sight',
           onSelect: () => run('practice_chord_in_trainer')
         }
       ];
@@ -2490,31 +2490,31 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       headerAudioButtons = [
         {
           id: 'audition-strum-slot',
-          label: '🔊 Strum Slot',
+          label: 'Strum Slot',
           onClick: () => run('strum_grip')
         },
         {
           id: 'audition-arp-slot',
-          label: '🎶 Arp',
+          label: 'Arp',
           onClick: () => run('arpeggiate_grip')
         }
       ];
       verticalActions = [
         {
           id: 'snap_grip_to_neck',
-          icon: '🎯',
+          icon: '',
           label: `Snap Bar & Pedals to Slot #${slotNum} (${cName})`,
           onSelect: () => run('snap_grip_to_neck')
         },
         {
           id: 'duplicate_progression_slot',
-          icon: '📋',
+          icon: '',
           label: `Duplicate Slot #${slotNum} (${cName})`,
           onSelect: () => run('duplicate_progression_slot')
         },
         {
           id: 'remove_progression_slot',
-          icon: '🗑️',
+          icon: '',
           label: `Remove Slot #${slotNum}`,
           danger: true,
           onSelect: () => run('remove_progression_slot')
@@ -2523,30 +2523,30 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'open_grip_in_grip_lab',
-          icon: '🧪',
-          label: `Inspect ${cName} Voicing in Grip Lab`,
-          badge: 'Grip Lab',
+          icon: '',
+          label: `Inspect ${cName} Voicing in Chord Identifier`,
+          badge: 'Chord ID',
           onSelect: () => run('open_grip_in_grip_lab')
         },
         {
           id: 'find_grips_in_chords',
-          icon: '🔍',
-          label: `Find Alternative ${cName} Grips in Chords`,
-          badge: 'Chords',
+          icon: '',
+          label: `Find Alternative ${cName} Grips in Chord Atlas`,
+          badge: 'Chord Atlas',
           onSelect: () => run('find_grips_in_chords')
         },
         {
           id: 'stamp_grip_to_chart',
-          icon: '📄',
-          label: `Send ${cName} to Chart Writer`,
-          badge: 'Chart Writer',
+          icon: '',
+          label: `Send ${cName} to Nashville Charts`,
+          badge: 'Charts',
           onSelect: () => run('stamp_grip_to_chart')
         },
         {
           id: 'stamp_grip_to_tab',
-          icon: '✍️',
-          label: `Stamp ${cName} to Tab Writer`,
-          badge: 'Tab Writer',
+          icon: '',
+          label: `Stamp ${cName} to Tab & Staff Studio`,
+          badge: 'Tab & Staff',
           onSelect: () => run('stamp_grip_to_tab')
         }
       ];
@@ -2566,7 +2566,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       headerAudioButtons = [
         {
           id: 'chart-strum-bar',
-          label: '🔊 Strum Bar',
+          label: 'Strum Bar',
           onClick: () => run('chart_strum_bar', { barNumber: barNum })
         },
         {
@@ -2575,7 +2575,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
           onClick: () => run('chart_play_from_bar', { barNumber: barNum })
         }
       ];
-      segmentedPills = ['1 Chord', '➗ Split 2', '➗ Split 4', '♦ Hold', '^ Push', '% Repeat'].map(
+      segmentedPills = ['1 Chord', 'Split 2', 'Split 4', '♦ Hold', '^ Push', '% Repeat'].map(
         modeLabel => ({
           id: `chart-split-${modeLabel}`,
           label: modeLabel,
@@ -2585,37 +2585,37 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       verticalActions = [
         {
           id: 'chart_stamp_current_grip',
-          icon: '🪄',
+          icon: '',
           label: `Stamp Current Neck Grip to Bar #${barNum}`,
           onSelect: () => run('chart_stamp_current_grip', { barNumber: barNum })
         },
         {
           id: 'chart_cycle_closest_grip',
-          icon: '🔄',
+          icon: '',
           label: `Cycle Closest Steel Grip for ${cName} (Fret ${fretVal} · ${pullLabel})`,
           onSelect: () => run('chart_cycle_closest_grip', { barNumber: barNum })
         },
         {
           id: 'chart_suggest_turnaround',
-          icon: '🔮',
+          icon: '',
           label: `Suggest Turnaround / Pivot Cadence Into Bar #${barNum + 1}`,
           onSelect: () => run('chart_suggest_turnaround', { barNumber: barNum })
         },
         {
           id: 'chart_insert_bar_before',
-          icon: '➕',
+          icon: '',
           label: `Insert Empty Bar Before Bar #${barNum}`,
           onSelect: () => run('chart_insert_bar_before', { barNumber: barNum })
         },
         {
           id: 'chart_duplicate_bar',
-          icon: '📋',
+          icon: '',
           label: `Duplicate Bar #${barNum}`,
           onSelect: () => run('chart_duplicate_bar', { barNumber: barNum })
         },
         {
           id: 'chart_delete_bar',
-          icon: '🗑',
+          icon: '',
           label: `Delete Bar #${barNum}`,
           danger: true,
           onSelect: () => run('chart_delete_bar', { barNumber: barNum })
@@ -2624,30 +2624,30 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'find_grips_in_chords',
-          icon: '🔍',
-          label: `Find All ${cName} Voicings in Chords`,
-          badge: 'Chords',
+          icon: '',
+          label: `Find All ${cName} Voicings in Chord Atlas`,
+          badge: 'Chord Atlas',
           onSelect: () => run('find_grips_in_chords')
         },
         {
           id: 'open_grip_in_grip_lab',
-          icon: '🧪',
-          label: `Open ${cName} (Fret ${fretVal} · ${pullLabel}) in Grip Lab`,
-          badge: 'Grip Lab',
+          icon: '',
+          label: `Open ${cName} (Fret ${fretVal} · ${pullLabel}) in Chord Identifier`,
+          badge: 'Chord ID',
           onSelect: () => run('open_grip_in_grip_lab')
         },
         {
           id: 'add_to_progression',
-          icon: '➕',
-          label: `Append ${cName} (${noteCount} notes @ Fret ${fretVal} · ${pullLabel}) to Progression Lab`,
-          badge: 'Prog Lab',
+          icon: '',
+          label: `Append ${cName} (${noteCount} notes @ Fret ${fretVal} · ${pullLabel}) to Voice-Leading Studio`,
+          badge: 'Voice Studio',
           onSelect: () => run('add_to_progression')
         },
         {
           id: 'stamp_grip_to_tab',
-          icon: '✍️',
-          label: `Stamp ${cName} Grip to Active Tab Writer Beat`,
-          badge: 'Tab Writer',
+          icon: '',
+          label: `Stamp ${cName} Grip to Tab & Staff Studio`,
+          badge: 'Tab & Staff',
           onSelect: () => run('stamp_grip_to_tab')
         }
       ];
@@ -2666,7 +2666,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         },
         {
           id: 'chart-loop-section',
-          label: '🔁 Loop Section',
+          label: 'Loop Section',
           onClick: () => run('chart_play_section', { sectionIdx: secIdx })
         }
       ];
@@ -2678,25 +2678,25 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       verticalActions = [
         {
           id: 'chart_insert_row_below',
-          icon: '➕',
+          icon: '',
           label: 'Insert 4-Bar Phrase Row Below',
           onSelect: () => run('chart_insert_row_below', { sectionIdx: secIdx })
         },
         {
           id: 'chart_duplicate_section',
-          icon: '📋',
+          icon: '',
           label: `Duplicate Entire Section (${secLabel})`,
           onSelect: () => run('chart_duplicate_section', { sectionIdx: secIdx })
         },
         {
           id: 'chart_autostamp_section_grips',
-          icon: '🪄',
+          icon: '',
           label: 'Auto-Stamp Voice-Led Steel Grips Across Section',
           onSelect: () => run('chart_autostamp_section_grips', { sectionIdx: secIdx })
         },
         {
           id: 'chart_delete_section_row',
-          icon: '🗑',
+          icon: '',
           label: 'Delete Section Row',
           danger: true,
           onSelect: () => run('chart_delete_section_row', { sectionIdx: secIdx })
@@ -2705,16 +2705,16 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'chart_export_section_to_prog',
-          icon: '➕',
-          label: `Export ${secLabel} (${bCount} Bars) to Progression Lab`,
-          badge: 'Prog Lab',
+          icon: '',
+          label: `Export ${secLabel} (${bCount} Bars) to Voice-Leading Studio`,
+          badge: 'Voice Studio',
           onSelect: () => run('chart_export_section_to_prog', { sectionIdx: secIdx })
         },
         {
           id: 'chart_export_section_to_tab',
-          icon: '✍️',
-          label: `Export ${secLabel} Arrangement to Tab Writer`,
-          badge: 'Tab Writer',
+          icon: '',
+          label: `Export ${secLabel} Arrangement to Tab & Staff Studio`,
+          badge: 'Tab & Staff',
           onSelect: () => run('chart_export_section_to_tab', { sectionIdx: secIdx })
         }
       ];
@@ -2736,7 +2736,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       headerAudioButtons = [
         {
           id: 'tab-play-beat',
-          label: '🔊 Play Beat',
+          label: 'Play Beat',
           onClick: () => run('tab_play_beat', { stepIdx })
         },
         {
@@ -2762,31 +2762,31 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       verticalActions = [
         {
           id: 'tab_morph_beat',
-          icon: '🔄',
+          icon: '',
           label: `Morph Beat #${beatNum} (Clone & Toggle Pedals into Beat #${beatNum + 1})`,
           onSelect: () => run('tab_morph_beat', { stepIdx })
         },
         {
           id: 'tab_stamp_fretboard_grip',
-          icon: '🎸',
+          icon: '',
           label: `Stamp Highlighted Fretboard Grip onto Beat #${beatNum}`,
           onSelect: () => run('tab_stamp_fretboard_grip', { stepIdx })
         },
         {
           id: 'tab_set_duration_eighth',
-          icon: '⏱',
+          icon: '',
           label: 'Set Beat Duration: [ 1/4 | 1/8 | 1/16 | • Dot | 3-Trip ]',
           onSelect: () => run('tab_set_beat_duration', { stepIdx, durLabel: '1/8' })
         },
         {
           id: 'tab_insert_beat_before',
-          icon: '➕',
+          icon: '',
           label: `Insert Beat Before Beat #${beatNum}`,
           onSelect: () => run('tab_insert_beat_before', { stepIdx })
         },
         {
           id: 'tab_duplicate_beat',
-          icon: '📋',
+          icon: '',
           label: `Duplicate Beat #${beatNum}`,
           onSelect: () => run('tab_duplicate_beat', { stepIdx })
         },
@@ -2798,7 +2798,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         },
         {
           id: 'tab_clear_beat_notes',
-          icon: '🗑',
+          icon: '',
           label: `Clear All Notes in Beat #${beatNum}`,
           danger: true,
           onSelect: () => run('tab_clear_beat_notes', { stepIdx })
@@ -2807,36 +2807,36 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'snap_grip_to_neck',
-          icon: '🎯',
+          icon: '',
           label: `Snap Main Fingerboard Bar & Pedals to Beat #${beatNum}`,
           onSelect: () => run('snap_grip_to_neck')
         },
         {
           id: 'open_grip_in_grip_lab',
-          icon: '🧪',
-          label: `Analyze Beat #${beatNum} Voicing in Grip Lab`,
-          badge: 'Grip Lab',
+          icon: '',
+          label: `Analyze Beat #${beatNum} Voicing in Chord Identifier`,
+          badge: 'Chord ID',
           onSelect: () => run('open_grip_in_grip_lab')
         },
         {
           id: 'find_grips_in_chords',
-          icon: '🔍',
-          label: 'Find Matching Voicings in Chord Explorer',
-          badge: 'Chords',
+          icon: '',
+          label: 'Find Matching Voicings in Chord Atlas',
+          badge: 'Chord Atlas',
           onSelect: () => run('find_grips_in_chords')
         },
         {
           id: 'add_to_progression',
-          icon: '➕',
-          label: `Append Beat #${beatNum} Chord to Progression Lab`,
-          badge: 'Prog Lab',
+          icon: '',
+          label: `Append Beat #${beatNum} Chord to Voice-Leading Studio`,
+          badge: 'Voice Studio',
           onSelect: () => run('add_to_progression')
         },
         {
           id: 'stamp_grip_to_chart',
-          icon: '📄',
-          label: `Stamp Measure #${measureNum} to Chart Writer...`,
-          badge: 'Chart Writer',
+          icon: '',
+          label: `Stamp Measure #${measureNum} to Nashville Charts...`,
+          badge: 'Charts',
           onSelect: () => run('stamp_grip_to_chart')
         }
       ];
@@ -2855,7 +2855,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         },
         {
           id: 'tab-loop-measure',
-          label: '🔁 Loop Measure',
+          label: 'Loop Measure',
           onClick: () => run('tab_play_from_beat', { stepIdx })
         }
       ];
@@ -2874,25 +2874,25 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         },
         {
           id: 'tab_set_bar1_downbeat',
-          icon: '🎯',
+          icon: '',
           label: `Set Beat 1 of Measure #${measureNum} as Song Downbeat (Bar 1)`,
           onSelect: () => run('tab_set_bar1_downbeat', { stepIdx })
         },
         {
           id: 'tab_insert_measure_before',
-          icon: '➕',
+          icon: '',
           label: `Insert Empty Measure Before Measure #${measureNum}`,
           onSelect: () => run('tab_insert_measure_before', { measureIdx })
         },
         {
           id: 'tab_duplicate_measure',
-          icon: '📋',
+          icon: '',
           label: `Duplicate Measure #${measureNum}`,
           onSelect: () => run('tab_duplicate_measure', { measureIdx })
         },
         {
           id: 'tab_delete_measure',
-          icon: '🗑',
+          icon: '',
           label: `Delete Measure #${measureNum}`,
           danger: true,
           onSelect: () => run('tab_delete_measure', { measureIdx })
@@ -2901,9 +2901,9 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'stamp_grip_to_chart',
-          icon: '📄',
-          label: `Stamp Measure #${measureNum} to Chart Writer...`,
-          badge: 'Chart Writer',
+          icon: '',
+          label: `Stamp Measure #${measureNum} to Nashville Charts...`,
+          badge: 'Charts',
           onSelect: () => run('stamp_grip_to_chart')
         }
       ];
@@ -2920,7 +2920,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       headerAudioButtons = [
         {
           id: 'staff-pluck-note',
-          label: '🔊 Pluck Note',
+          label: 'Pluck Note',
           onClick: () => run('staff_pluck_note', { stepIdx, stringIdx: sIdx, midi })
         }
       ];
@@ -2932,19 +2932,19 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       verticalActions = [
         {
           id: 'staff_cycle_position',
-          icon: '🔄',
+          icon: '',
           label: `Reassign ${pitchName} to Alternative String/Fret Position`,
           onSelect: () => run('staff_cycle_position', { stepIdx, stringIdx: sIdx })
         },
         {
           id: 'staff_transpose_up_oct',
-          icon: '⬆',
+          icon: '',
           label: 'Transpose Note +1 Octave (+12 Semitones)',
           onSelect: () => run('staff_transpose_octave', { stepIdx, stringIdx: sIdx, deltaSemitones: 12 })
         },
         {
           id: 'staff_transpose_down_oct',
-          icon: '⬇',
+          icon: '',
           label: 'Transpose Note -1 Octave (-12 Semitones)',
           onSelect: () => run('staff_transpose_octave', { stepIdx, stringIdx: sIdx, deltaSemitones: -12 })
         },
@@ -2959,15 +2959,15 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'snap_bar_to_fret',
-          icon: '🎯',
+          icon: '',
           label: `Highlight ${pitchName} (S${sNum}F${fretNum}) on Main Fingerboard`,
           onSelect: () => run('snap_bar_to_fret')
         },
         {
           id: 'trainer_sightread_launch',
-          icon: '🏋️',
+          icon: '',
           label: 'Practice Staff-to-Tab Sight Reading in Trainer',
-          badge: 'Trainer',
+          badge: 'Ear & Sight',
           onSelect: () =>
             run('trainer_start_module', {
               moduleId: 'staff-sightread',
@@ -2992,7 +2992,7 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       verticalActions = [
         {
           id: 'clear_copedent_cell',
-          icon: '🧹',
+          icon: '',
           label: `Clear ${mId} Pull on String S${sNum}`,
           onSelect: () => run('set_copedent_pull', 0)
         }
@@ -3000,9 +3000,9 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
       horizontalActions = [
         {
           id: 'filter_chords_by_mech',
-          icon: '🔍',
-          label: `Test ${mId} Chords in Chord Explorer`,
-          badge: 'Chords',
+          icon: '',
+          label: `Test ${mId} Chords in Chord Atlas`,
+          badge: 'Chord Atlas',
           onSelect: () => run('filter_chords_by_mech')
         }
       ];
@@ -3027,36 +3027,36 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         top: `${menuState.y}px`,
         zIndex: 99999
       }}
-      className="is-open w-[324px] max-w-[94vw] rounded-xl bg-slate-950/95 backdrop-blur-md border border-slate-700/90 shadow-[0_18px_50px_rgba(0,0,0,0.85)] text-slate-100 font-sans text-xs overflow-hidden select-none"
+      className="is-open w-[324px] max-w-[94vw] font-sans text-xs overflow-hidden select-none"
       onContextMenu={e => {
         e.preventDefault();
         e.stopPropagation();
       }}
     >
       {/* ZONE 1: Object Identity & Instant Audio Audition Header */}
-      <div className="px-3 py-2.5 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2">
+      <div className="pg-ctx-header">
         <div className="min-w-0 flex-1">
           <div
             data-testid="pg-context-menu-title"
-            className="font-mono font-extrabold text-[11px] text-amber-400 tracking-wide truncate"
+            className="pg-ctx-title font-mono"
           >
             {t.title}
           </div>
           {t.subtitle && (
-            <div className="text-[10px] text-slate-400 font-mono truncate mt-0.5">
+            <div className="text-[10px] font-mono truncate mt-0.5" style={{ color: 'var(--pg-text-muted)' }}>
               {t.subtitle}
             </div>
           )}
         </div>
         {headerAudioButtons.length > 0 && (
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="pg-ctx-header-actions">
             {headerAudioButtons.map(btn => (
               <button
                 key={btn.id}
                 type="button"
                 data-testid={btn.id}
                 onClick={btn.onClick}
-                className="px-2 py-1 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/50 text-emerald-300 font-mono font-bold text-[10px] cursor-pointer transition-colors"
+                className="pg-ctx-mini-btn font-mono"
               >
                 {btn.label}
               </button>
@@ -3067,18 +3067,14 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
 
       {/* ZONE 2: Segmented Inline Quick-Edit Pills (Row 1) */}
       {segmentedPills.length > 0 && (
-        <div className="px-2.5 py-2 bg-slate-950 border-b border-slate-800/80 flex items-center gap-1 flex-wrap">
+        <div className="pg-ctx-segmented">
           {segmentedPills.map(pill => (
             <button
               key={pill.id}
               type="button"
               data-testid={`pg-ctx-pill-${pill.id}`}
               onClick={pill.onSelect}
-              className={`flex-1 min-w-[38px] px-1.5 py-1 rounded text-[10px] font-mono font-bold border transition-colors cursor-pointer ${
-                pill.active
-                  ? 'bg-amber-500 text-slate-950 border-amber-400'
-                  : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700'
-              }`}
+              className={`pg-ctx-seg-pill font-mono ${pill.active ? 'is-active' : ''}`}
             >
               {pill.label}
             </button>
@@ -3088,18 +3084,14 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
 
       {/* ZONE 2B: Segmented Inline Quick-Edit Pills (Row 2 — e.g. Copedent Pulls on Tab String) */}
       {segmentedPills2.length > 0 && (
-        <div className="px-2.5 py-1.5 bg-slate-950 border-b border-slate-800/80 flex items-center gap-1 flex-wrap">
+        <div className="pg-ctx-segmented">
           {segmentedPills2.map(pill => (
             <button
               key={pill.id}
               type="button"
               data-testid={`pg-ctx-pill2-${pill.id}`}
               onClick={pill.onSelect}
-              className={`flex-1 min-w-[36px] px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border transition-colors cursor-pointer ${
-                pill.active
-                  ? 'bg-sky-500 text-slate-950 border-sky-400'
-                  : 'bg-slate-900 hover:bg-slate-800 text-sky-200 border-slate-700'
-              }`}
+              className={`pg-ctx-seg-pill font-mono ${pill.active ? 'is-active' : ''}`}
             >
               {pill.label}
             </button>
@@ -3109,8 +3101,8 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
 
       {/* ZONE 3: Vertical Actions (In This Mode) */}
       {verticalActions.length > 0 && (
-        <div className="py-1.5 px-1.5 border-b border-slate-800/80">
-          <div className="px-2 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider text-slate-400">
+        <div className="py-1 px-0.5">
+          <div className="pg-ctx-group-label font-mono">
             In This Mode
           </div>
           {verticalActions.map(item => (
@@ -3121,18 +3113,20 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
               disabled={item.disabled}
               data-testid={`pg-ctx-action-${item.id}`}
               onClick={item.onSelect}
-              className={`w-full px-2 py-1.5 rounded-lg flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
-                item.danger
-                  ? 'text-rose-300 hover:bg-rose-500/20'
-                  : 'text-slate-100 hover:bg-slate-800/90'
-              } ${item.disabled ? 'opacity-40 pointer-events-none' : ''}`}
+              className={`pg-ctx-item ${item.danger ? 'is-danger' : ''} ${
+                item.disabled ? 'opacity-40 pointer-events-none' : ''
+              }`}
             >
               <span className="flex items-center gap-2 min-w-0">
-                <span className="w-4 text-center shrink-0">{item.icon}</span>
+                {item.icon && (
+                  <span className="w-3.5 text-center shrink-0 font-mono text-[11px] opacity-75">
+                    {item.icon}
+                  </span>
+                )}
                 <span className="truncate font-medium">{item.label}</span>
               </span>
               {item.shortcut && (
-                <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                <span className="pg-ctx-kbd">
                   {item.shortcut}
                 </span>
               )}
@@ -3141,11 +3135,11 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
         </div>
       )}
 
-      {/* ZONE 4: Horizontal Cross-Mode Transport Actions (Send To Mode ➔) */}
+      {/* ZONE 4: Horizontal Cross-Mode Transport Actions (Send To Mode →) */}
       {horizontalActions.length > 0 && (
-        <div className="py-1.5 px-1.5 bg-slate-950/80">
-          <div className="px-2 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider text-sky-400">
-            Send To Mode ➔
+        <div className="py-1 px-0.5 border-t" style={{ borderColor: 'var(--pg-border)' }}>
+          <div className="pg-ctx-group-label font-mono" style={{ color: 'var(--pg-live)' }}>
+            Send To Mode →
           </div>
           {horizontalActions.map(item => (
             <button
@@ -3155,16 +3149,20 @@ export const StudioContextMenu: React.FC<StudioContextMenuProps> = ({
               disabled={item.disabled}
               data-testid={`pg-ctx-action-${item.id}`}
               onClick={item.onSelect}
-              className={`w-full px-2 py-1.5 rounded-lg flex items-center justify-between gap-2 text-left text-slate-100 hover:bg-sky-500/15 hover:text-sky-200 transition-colors cursor-pointer ${
-                item.disabled ? 'opacity-50 pointer-events-none text-amber-300' : ''
+              className={`pg-ctx-item is-horizontal-route ${
+                item.disabled ? 'opacity-50 pointer-events-none' : ''
               }`}
             >
               <span className="flex items-center gap-2 min-w-0">
-                <span className="w-4 text-center shrink-0">{item.icon}</span>
+                {item.icon && (
+                  <span className="w-3.5 text-center shrink-0 font-mono text-[11px] opacity-75">
+                    {item.icon}
+                  </span>
+                )}
                 <span className="truncate font-medium">{item.label}</span>
               </span>
               {item.badge && (
-                <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 font-mono font-bold text-[9px] shrink-0">
+                <span className="pg-ctx-kbd font-mono font-bold">
                   {item.badge}
                 </span>
               )}
