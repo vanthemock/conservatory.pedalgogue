@@ -17,6 +17,7 @@ export interface TrainerNoteWheelsDeckProps {
   isCorrect?: boolean;
   correctAnswerSymbol?: string;
   notationSystem?: NotationSystemId;
+  requireExactSpelling?: boolean;
   activeSlotLabel?: string;
   submitButtonLabel?: string;
   onAuditionNote?: () => void;
@@ -82,11 +83,27 @@ function createWedgePath(
   ].join(' ');
 }
 
+const CHROMATIC_RIBBON_ACCIDENTALS: Array<{
+  letter: TrainerNoteLetterId;
+  acc: TrainerAccidentalId;
+  canonical: string;
+  display: string;
+}> = [
+  { letter: 'C', acc: '#', canonical: 'C#', display: 'C♯/D♭' },
+  { letter: 'D', acc: '#', canonical: 'D#', display: 'D♯/E♭' },
+  { letter: 'F', acc: '#', canonical: 'F#', display: 'F♯/G♭' },
+  { letter: 'G', acc: '#', canonical: 'G#', display: 'G♯/A♭' },
+  { letter: 'A', acc: '#', canonical: 'A#', display: 'A♯/B♭' }
+];
+
+const CHROMATIC_RIBBON_NATURALS: TrainerNoteLetterId[] = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+
 export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
   isAnswered,
   isCorrect,
   correctAnswerSymbol,
-  notationSystem = 'letters',
+  notationSystem = 'english',
+  requireExactSpelling = false,
   activeSlotLabel,
   submitButtonLabel,
   onAuditionNote,
@@ -97,6 +114,9 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
   const [selectedAccidental, setSelectedAccidental] = React.useState<TrainerAccidentalId | null>(null);
   const [textValue, setTextValue] = React.useState<string>('');
   const [parseError, setParseError] = React.useState<boolean>(false);
+  const [inputMode, setInputMode] = React.useState<'ribbon' | 'wheel'>(
+    requireExactSpelling || Boolean(activeSlotLabel) ? 'wheel' : 'ribbon'
+  );
 
   // Reset state to blank when a new question arrives (P3.3)
   React.useEffect(() => {
@@ -199,6 +219,130 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
       data-board-type="note-wheels"
       className="p-3 sm:p-3.5 rounded-2xl bg-slate-950/95 border border-slate-800 space-y-3 font-mono"
     >
+      {/* Input Mode Switcher: Quick 1-Tap Chromatic Pitch Ribbon vs Exact Enharmonic 7x5 Wheel */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex rounded-lg luthier-well p-0.5 text-[11px]">
+          <button
+            type="button"
+            data-testid="note-input-mode-ribbon"
+            onClick={() => setInputMode('ribbon')}
+            className={`px-2.5 py-1 rounded-md font-bold cursor-pointer transition-colors ${
+              inputMode === 'ribbon'
+                ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] shadow'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Quick Pitch (1-Tap)
+          </button>
+          <button
+            type="button"
+            data-testid="note-input-mode-wheel"
+            onClick={() => setInputMode('wheel')}
+            className={`px-2.5 py-1 rounded-md font-bold cursor-pointer transition-colors ${
+              inputMode === 'wheel'
+                ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] shadow'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Enharmonic Wheel (7×5)
+          </button>
+        </div>
+
+        {onAuditionNote && inputMode === 'ribbon' && (
+          <button
+            type="button"
+            data-testid="trainer-wheels-audition-note-btn"
+            onClick={onAuditionNote}
+            className="min-h-[34px] px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-sky-300 cursor-pointer"
+          >
+            Hear Pitch
+          </button>
+        )}
+      </div>
+
+      {inputMode === 'ribbon' ? (
+        <div data-testid="chromatic-quick-ribbon" className="space-y-2 pt-1">
+          {/* Upper Accidental Row (Sharp/Flat Pairs) */}
+          <div className="grid grid-cols-5 gap-1.5 sm:px-6">
+            {CHROMATIC_RIBBON_ACCIDENTALS.map(item => {
+              const targetParsed = correctAnswerSymbol ? parseTrainerNoteSymbol(correctAnswerSymbol) : null;
+              const thisParsed = parseTrainerNoteSymbol(item.canonical);
+              const isExpectedMatch = Boolean(
+                isAnswered &&
+                  targetParsed &&
+                  thisParsed &&
+                  targetParsed.pitchClass === thisParsed.pitchClass
+              );
+              const formattedAcc =
+                notationSystem === 'english'
+                  ? item.display
+                  : formatPitchByNotationSystem(item.canonical, notationSystem);
+
+              return (
+                <button
+                  key={item.canonical}
+                  type="button"
+                  data-testid={`quick-pitch-${item.canonical}`}
+                  disabled={isAnswered}
+                  onClick={() => {
+                    if (isAnswered) return;
+                    setSelectedLetter(item.letter);
+                    setSelectedAccidental(item.acc);
+                    setTextValue(item.canonical);
+                    onSubmitNoteAnswer(item.canonical, item.letter, item.acc);
+                  }}
+                  className={`min-h-[46px] rounded-xl border px-2 py-2 text-xs font-black transition-all cursor-pointer ${
+                    isExpectedMatch
+                      ? 'border-emerald-400 bg-emerald-600 text-white shadow-lg ring-2 ring-emerald-300/60'
+                      : 'border-slate-700 bg-slate-900 text-amber-200 hover:border-amber-400 hover:bg-slate-800 disabled:opacity-55'
+                  }`}
+                >
+                  {formattedAcc}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Lower Natural Row (C..B) */}
+          <div className="grid grid-cols-7 gap-1.5">
+            {CHROMATIC_RIBBON_NATURALS.map(letter => {
+              const targetParsed = correctAnswerSymbol ? parseTrainerNoteSymbol(correctAnswerSymbol) : null;
+              const thisParsed = parseTrainerNoteSymbol(letter);
+              const isExpectedMatch = Boolean(
+                isAnswered &&
+                  targetParsed &&
+                  thisParsed &&
+                  targetParsed.pitchClass === thisParsed.pitchClass
+              );
+              const label = formatPitchByNotationSystem(letter, notationSystem);
+
+              return (
+                <button
+                  key={letter}
+                  type="button"
+                  data-testid={`quick-pitch-${letter}`}
+                  disabled={isAnswered}
+                  onClick={() => {
+                    if (isAnswered) return;
+                    setSelectedLetter(letter);
+                    setSelectedAccidental('nat');
+                    setTextValue(letter);
+                    onSubmitNoteAnswer(letter, letter, 'nat');
+                  }}
+                  className={`min-h-[54px] rounded-xl border px-1.5 py-2.5 text-sm font-black transition-all cursor-pointer ${
+                    isExpectedMatch
+                      ? 'border-emerald-400 bg-emerald-600 text-white shadow-lg ring-2 ring-emerald-300/60'
+                      : 'border-slate-600 bg-slate-800/90 text-white hover:border-sky-400 hover:bg-slate-700 disabled:opacity-55'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <>
       {/* Top Bar: Synchronized Text Input + Active Selection Readout + Submit Button */}
       <form
         onSubmit={handleSubmit}
@@ -464,6 +608,8 @@ export const TrainerNoteWheelsDeck: React.FC<TrainerNoteWheelsDeckProps> = ({
           </svg>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

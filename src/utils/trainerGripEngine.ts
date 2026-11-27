@@ -2245,20 +2245,20 @@ export function generateChordInputCandidates(params: {
       const rootPc = rootEntry.pitchClass;
       const displaySymbol = formatTrainerChordSymbol(rootEntry.root, qualId);
 
-      // Search for a canonical playable grip on the active copedent
-      let foundGrip: {
+      // Collect up to 6 playable grips across varied frets & pedal combos so Chord Input spans the neck
+      const playableMatches: Array<{
         fret: number;
         combo: string[];
         mechLabel: string;
         strSet: number[];
         grip: GripCandidate;
         noteNamesSummary: string;
-      } | null = null;
+      }> = [];
 
       for (const fret of fretsToScan) {
-        if (foundGrip) break;
+        if (playableMatches.length >= 6) break;
         for (const combo of mechCombos) {
-          if (foundGrip) break;
+          if (playableMatches.length >= 6) break;
           const tempPsg = psg.getCopy();
           const actMap: Record<string, boolean> = {};
           combo.forEach(m => {
@@ -2334,18 +2334,23 @@ export function generateChordInputCandidates(params: {
               .map(e => `S${e.sIdx + 1}:${e.cell!.note!.getName()}(${stringsMask[e.sIdx]})`)
               .join(' · ');
 
-            foundGrip = {
+            playableMatches.push({
               fret,
               combo,
               mechLabel,
               strSet,
               grip,
               noteNamesSummary
-            };
+            });
             break;
           }
         }
       }
+
+      const foundGrip =
+        playableMatches.length > 0
+          ? playableMatches[itemCounter % playableMatches.length]
+          : null;
 
       if (!foundGrip) continue;
 

@@ -28,6 +28,7 @@ export const WhisperBar: React.FC<WhisperBarProps> = ({
   const modeMeta = getStudioModeMeta(activeMode);
 
   const liveMechanicalLine = React.useMemo(() => {
+    if (activeMode === 'quiz') return null;
     const activeMechs = Object.keys(psg.actuated || {}).filter(k => psg.actuated[k]);
     if (activeMechs.length === 0) return null;
 
@@ -47,7 +48,7 @@ export const WhisperBar: React.FC<WhisperBarProps> = ({
       return `${engagedMechsLabel} engaged at Fret ${highlightedFret}`;
     }
     return `${engagedMechsLabel} engaged at Fret ${highlightedFret}: ${changes.join(', ')}`;
-  }, [psg, highlightedFret, engagedMechsLabel]);
+  }, [activeMode, psg, highlightedFret, engagedMechsLabel]);
 
   if (isDismissed) {
     return (

@@ -23,11 +23,23 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '4.2.0',
-  updatedAt: '2026-11-25',
+  version: '4.3.0',
+  updatedAt: '2026-11-26',
   releaseType: 'minor',
-  releaseTitle: 'Vertical Fingerboard Slices, Live Chart Authoring, Calm 2-Tier Score Studio & Hi-Fi Timbres',
+  releaseTitle: 'Next-Gen Ear & Neck Trainer: Challenge-First Prompts, Tailored Inputs, True Procedural Engines & Conservatory Gamification',
   changelog: [
+    {
+      version: '4.3.0',
+      date: '2026-11-26',
+      type: 'minor',
+      title: 'Next-Gen Ear & Neck Trainer: Challenge-First Prompts, Tailored Inputs, True Procedural Engines & Conservatory Gamification',
+      highlights: [
+        'Added Challenge Hero Focal Strips and interactive Step-by-Step Audio Stages with 0.65x slow playback, individual [Play A]/[Play B] comparison triggers, and cadential priming across Applied Steel and Ear Training',
+        'Tailored input workflows per question type: 1-Tap Quick Pitch Chromatic Ribbon alongside the 7x5 Enharmonic Wheel in Note Radar, 1-Tap Quick Quality Pads alongside Theory Wheels in Ear Drills, mirrored In-Card Pedal & Knee Lever Consoles for Copedent & Pivot drills, and pre-filled anchor slots with Backspace/Enter hotkeys in Dictation & Spelling',
+        'Fixed Ear mode prop wiring (Applied Steel Blitz launcher, Slim Neck click entry, Audio Options notation & key locks, Progress reset), stripped all answer-leaking (#N) prompt suffixes, and eliminated deterministic modulo coupling across interval, chord, staff sight-reading, string-target, and melodic dictation engines',
+        'Introduced unified Conservatory Gamification across all modes: 12 Mastery Ranks, XP & speed-multiplier combos (1x-8x), Daily XP Goal Ring, Practice Streak with Freeze Shields, and an Adaptive Spaced-Repetition Weak-Spots workout deck'
+      ]
+    },
     {
       version: '4.2.0',
       date: '2026-11-25',

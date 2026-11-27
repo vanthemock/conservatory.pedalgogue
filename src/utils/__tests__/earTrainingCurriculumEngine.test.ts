@@ -142,6 +142,7 @@ test('All 11 Fretboard-Integrated Ear Drill Engines generate valid Slim Neck bad
     });
     assert.ok(q.promptBadge.length > 0, `Missing promptBadge for ${engine}`);
     assert.ok(q.playbackEvents.length > 0, `Missing playbackEvents for ${engine}`);
+    assert.ok(q.challengeSpecs && q.challengeSpecs.heroToken.length > 0, `Missing challengeSpecs for ${engine}`);
     assert.ok(
       Object.keys(q.promptFretboardConfig.cellBadges || {}).length > 0,
       `Expected promptFretboardConfig badges on Slim Neck for ${engine}`
@@ -151,4 +152,104 @@ test('All 11 Fretboard-Integrated Ear Drill Engines generate valid Slim Neck bad
       `Expected revealFretboardConfig badges on Slim Neck for ${engine}`
     );
   }
+});
+
+test('Uncorrelated procedural randomization across interval_id, interval_compare, and modal melodic_dictation', () => {
+  const psg = new PedalSteelGuitar(DEFAULT_E9_COPEDENT, E9_EXCLUSIVITY);
+
+  // 1. m3/M3 with asc/desc must NOT modulo-couple (m3 must appear descending as well as ascending)
+  const combos = new Set<string>();
+  for (let i = 0; i < 40; i++) {
+    const q = generateEarDrillQuestion({
+      engine: 'interval_id',
+      poolIds: ['m3', 'M3'],
+      directions: ['asc', 'desc'],
+      psg,
+      neckType: 'e9',
+      seedIndex: i
+    });
+    combos.add(`${q.correctAnswer}:${q.promptBadge.includes('Desc') ? 'desc' : 'asc'}`);
+  }
+  assert.ok(combos.has('m3:asc'), 'Expected m3 ascending');
+  assert.ok(combos.has('m3:desc'), 'Expected m3 descending (must not modulo-couple)');
+  assert.ok(combos.has('M3:asc'), 'Expected M3 ascending');
+  assert.ok(combos.has('M3:desc'), 'Expected M3 descending');
+
+  // 2. interval_compare must generate A is Wider, B is Wider, AND Equal outcomes
+  const outcomes = new Set<string>();
+  for (let i = 0; i < 60; i++) {
+    const q = generateEarDrillQuestion({
+      engine: 'interval_compare',
+      poolIds: ['m3', 'M3', 'P4', 'P5'],
+      psg,
+      neckType: 'e9',
+      seedIndex: i
+    });
+    outcomes.add(q.correctAnswer);
+  }
+  assert.ok(outcomes.has('A is Wider'), 'Expected A is Wider');
+  assert.ok(outcomes.has('B is Wider'), 'Expected B is Wider');
+  assert.ok(outcomes.has('Equal'), 'Expected Equal comparison outcome');
+
+  // 3. Modal melodic dictation (Ch 26) must produce 5-6 note contours with audioSteps
+  const modalQ = generateEarDrillQuestion({
+    engine: 'melodic_dictation',
+    poolIds: ['dorian', 'blues'],
+    psg,
+    neckType: 'e9',
+    seedIndex: 5
+  });
+  assert.ok((modalQ.expectedSlots?.length ?? 0) >= 5, 'Modal melodic dictation must generate >= 5 notes');
+  assert.equal(modalQ.audioSteps?.length, modalQ.expectedSlots?.length, 'Expected 1 audioStep per melody note');
+});
+
+test('Conservatory Gamification Engine: ranks, combo XP bonuses, daily streak + freeze shield, and weak-spot SRS', async () => {
+  const {
+    createDefaultGamificationProfile,
+    getRankForXp,
+    computeQuestionXpGain,
+    computeRoundCompletionBonusXp,
+    recordPracticeActivityForDate,
+    recordConceptAttempt,
+    getActiveWeakSpots
+  } = await import('../trainerGamificationEngine');
+
+  assert.equal(getRankForXp(0).level, 1);
+  assert.equal(getRankForXp(250).level, 2);
+  assert.equal(getRankForXp(25000).level, 12);
+
+  const fastComboXp = computeQuestionXpGain({
+    isCorrect: true,
+    streakAfterAnswer: 6, // 4x multiplier
+    responseLatencySec: 1.4, // lightning speed (+6)
+    targetFastSec: 2.0,
+    isWeakSpotRemediation: true // 1.5x remediation bonus
+  });
+  assert.equal(fastComboXp.multiplier, 4);
+  assert.equal(fastComboXp.speedBonusXp, 6);
+  assert.equal(fastComboXp.totalXp, Math.round((10 * 4 + 6) * 1.5));
+  assert.equal(computeRoundCompletionBonusXp(5, 10), 60);
+
+  let prof = createDefaultGamificationProfile();
+  prof = recordPracticeActivityForDate(prof, 100, '2026-11-20');
+  assert.equal(prof.currentDayStreak, 1);
+  assert.equal(prof.streakFreezes, 2); // earned +1 shield for meeting 100 XP daily goal
+
+  // Miss 1 day (2026-11-21 skipped -> practice 2026-11-22): consumes 1 shield and preserves + increments streak!
+  prof = recordPracticeActivityForDate(prof, 40, '2026-11-22');
+  assert.equal(prof.currentDayStreak, 2);
+  assert.equal(prof.streakFreezes, 1);
+
+  prof = recordConceptAttempt(prof, {
+    key: 'ear:interval_id:m6',
+    category: 'ear',
+    moduleOrEngine: 'interval_id',
+    label: 'Minor 6th',
+    isCorrect: false,
+    latencyMs: 3100
+  });
+  const weak = getActiveWeakSpots(prof, 'ear');
+  assert.equal(weak.length, 1);
+  assert.equal(weak[0].key, 'ear:interval_id:m6');
+  assert.ok(weak[0].masteryScore < 70);
 });

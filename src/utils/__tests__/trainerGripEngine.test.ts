@@ -1293,3 +1293,49 @@ test('v2.8.2 Right-Click Studio OS Context Menu Pass 2: Sanitization, Payload Re
   );
 });
 
+test('v4.3.0 Trainer Overhaul: zero (#N) prompt leaks, full-neck staff sight-reading frets, and Challenge Specs across modules', async () => {
+  const { buildSessionQuestionQueue } = await import('../../components/views/TrainerQuizView');
+  const e9Psg = new PedalSteelGuitar(DEFAULT_E9_COPEDENT, E9_EXCLUSIVITY);
+
+  const queue = buildSessionQuestionQueue(60, {
+    allowedMods: [
+      'note-radar',
+      'string-target',
+      'copedent-mech',
+      'name-that-interval',
+      'grip-anatomy',
+      'grip-chord-id',
+      'chord-input',
+      'pedal-pivot',
+      'staff-sightread',
+      'ear-interval',
+      'ear-scale-degree'
+    ],
+    psg: e9Psg,
+    currentNeck: 'e9',
+    earTonicKey: 'random',
+    maxFret: 12,
+    gripDifficulty: 2
+  });
+
+  assert.equal(queue.length, 60);
+  for (const q of queue) {
+    assert.equal(/\(#\d+\)/.test(q.prompt), false, `Prompt leaked (#N) suffix: "${q.prompt}"`);
+    assert.ok(q.challengeSpecs && q.challengeSpecs.heroToken.length > 0, `Missing challengeSpecs on ${q.moduleId}`);
+  }
+
+  // Staff-sightread must sample frets beyond 0 and 3
+  const staffQueue = buildSessionQuestionQueue(20, {
+    allowedMods: ['staff-sightread'],
+    psg: e9Psg,
+    currentNeck: 'e9',
+    earTonicKey: 'random',
+    maxFret: 12,
+    gripDifficulty: 2
+  });
+  assert.ok(
+    staffQueue.some(q => (q.targetFret ?? 0) >= 5),
+    'Staff sight-reading should cover mid/upper frets >= 5, not just frets 0 & 3'
+  );
+});
+

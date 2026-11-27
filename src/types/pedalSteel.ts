@@ -455,6 +455,16 @@ export interface QuizQuestion {
   earRevealBadges?: QuizFretboardCellBadge[];
   staffSteps?: TabStep[];
   staffClef?: 'treble' | 'bass' | 'grand';
+  challengeSpecs?: {
+    actionLabel: string;
+    heroToken: string;
+    secondaryToken?: string;
+    pills: Array<{
+      label: string;
+      value: string;
+      tone?: 'brass' | 'emerald' | 'sky' | 'neutral';
+    }>;
+  };
 }
 
 export type NotationStampLayerMode = 'notation' | 'tab' | 'both';

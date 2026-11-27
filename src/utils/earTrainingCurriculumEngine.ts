@@ -693,13 +693,13 @@ export const ARCADE_BLITZ_DRILLS: ArcadeBlitzDrill[] = [
   { id: 'blitz-13', title: 'Cadence-Primed Scale Degrees', badge: 'Ear Blitz 13', track: 'ear', engine: 'functional_harmony', poolIds: ['1', '2', '3', '4', '5', '6', '7'], questionTimeLimitSec: 6, defaultBlitzDurationSec: 60 },
   { id: 'blitz-14', title: 'Nashville Turnaround Blitz', badge: 'Ear Blitz 14', track: 'ear', engine: 'chord_progressions', poolIds: ['I-IV-V-I', 'I-V-vi-IV', 'ii-V-I-vi', 'I-IV-iv-I'], questionTimeLimitSec: 10, defaultBlitzDurationSec: 120 },
   // Applied Steel Blitzes (15 - 21)
-  { id: 'blitz-15', title: '📍 Fretboard Note Radar Blitz', badge: 'Steel Blitz 15', track: 'applied_steel', engine: 'note-radar', poolIds: [], questionTimeLimitSec: 6, defaultBlitzDurationSec: 60 },
-  { id: 'blitz-16', title: '🎯 String Target Finder Blitz', badge: 'Steel Blitz 16', track: 'applied_steel', engine: 'string-target', poolIds: [], questionTimeLimitSec: 6, defaultBlitzDurationSec: 60 },
-  { id: 'blitz-17', title: '⚙️ Copedent Pulls Reflex Blitz', badge: 'Steel Blitz 17', track: 'applied_steel', engine: 'copedent-mech', poolIds: [], questionTimeLimitSec: 7, defaultBlitzDurationSec: 60 },
-  { id: 'blitz-18', title: '🧩 Grip Voicing Anatomy Blitz', badge: 'Steel Blitz 18', track: 'applied_steel', engine: 'grip-anatomy', poolIds: [], questionTimeLimitSec: 7, defaultBlitzDurationSec: 60 },
-  { id: 'blitz-19', title: '🏷 Grip Chord ID (Name That Grip) Blitz', badge: 'Steel Blitz 19', track: 'applied_steel', engine: 'grip-chord-id', poolIds: [], questionTimeLimitSec: 9, defaultBlitzDurationSec: 120 },
-  { id: 'blitz-20', title: '🎼 Staff-to-Tab Sightread Blitz', badge: 'Steel Blitz 20', track: 'applied_steel', engine: 'staff-sightread', poolIds: [], questionTimeLimitSec: 8, defaultBlitzDurationSec: 120 },
-  { id: 'blitz-21', title: '🧭 Same-Fret Stationary Pivot Blitz', badge: 'Steel Blitz 21', track: 'applied_steel', engine: 'pedal-pivot', poolIds: [], questionTimeLimitSec: 9, defaultBlitzDurationSec: 120 }
+  { id: 'blitz-15', title: 'Fretboard Note Radar Blitz', badge: 'Steel Blitz 15', track: 'applied_steel', engine: 'note-radar', poolIds: [], questionTimeLimitSec: 6, defaultBlitzDurationSec: 60 },
+  { id: 'blitz-16', title: 'String Target Finder Blitz', badge: 'Steel Blitz 16', track: 'applied_steel', engine: 'string-target', poolIds: [], questionTimeLimitSec: 6, defaultBlitzDurationSec: 60 },
+  { id: 'blitz-17', title: 'Copedent Pulls Reflex Blitz', badge: 'Steel Blitz 17', track: 'applied_steel', engine: 'copedent-mech', poolIds: [], questionTimeLimitSec: 7, defaultBlitzDurationSec: 60 },
+  { id: 'blitz-18', title: 'Grip Voicing Anatomy Blitz', badge: 'Steel Blitz 18', track: 'applied_steel', engine: 'grip-anatomy', poolIds: [], questionTimeLimitSec: 7, defaultBlitzDurationSec: 60 },
+  { id: 'blitz-19', title: 'Grip Chord ID (Name That Grip) Blitz', badge: 'Steel Blitz 19', track: 'applied_steel', engine: 'grip-chord-id', poolIds: [], questionTimeLimitSec: 9, defaultBlitzDurationSec: 120 },
+  { id: 'blitz-20', title: 'Staff-to-Tab Sightread Blitz', badge: 'Steel Blitz 20', track: 'applied_steel', engine: 'staff-sightread', poolIds: [], questionTimeLimitSec: 8, defaultBlitzDurationSec: 120 },
+  { id: 'blitz-21', title: 'Same-Fret Stationary Pivot Blitz', badge: 'Steel Blitz 21', track: 'applied_steel', engine: 'pedal-pivot', poolIds: [], questionTimeLimitSec: 9, defaultBlitzDurationSec: 120 }
 ];
 
 export interface DrillStarEvaluation {
@@ -825,6 +825,33 @@ export function decodeCustomProgramHash(hashOrString: string): CustomProgramDefi
   }
 }
 
+export interface EarQuestionChallengeContextPill {
+  label: string;
+  value: string;
+  tone?: 'brass' | 'emerald' | 'sky' | 'neutral';
+}
+
+export interface EarQuestionChallengeSpecs {
+  actionLabel: string;
+  heroToken: string;
+  contextPills: EarQuestionChallengeContextPill[];
+  givenFirstSlot?: boolean;
+  rawPoolCount?: number;
+}
+
+export interface EarAudioStepDescriptor {
+  id: string;
+  label: string;
+  startSec: number;
+  durationSec: number;
+  events: Array<{
+    midi: number;
+    delaySec: number;
+    durationSec: number;
+    startMidi?: number;
+  }>;
+}
+
 export interface EarGeneratedQuestion {
   id: string;
   engine: EarDrillEngineId;
@@ -847,6 +874,13 @@ export interface EarGeneratedQuestion {
     delaySec: number;
     durationSec: number;
   }>;
+  cadenceEvents?: Array<{
+    midi: number;
+    delaySec: number;
+    durationSec: number;
+  }>;
+  audioSteps?: EarAudioStepDescriptor[];
+  challengeSpecs?: EarQuestionChallengeSpecs;
   promptFretboardConfig: QuizFretboardConfig;
   revealFretboardConfig: QuizFretboardConfig;
   revealActuated?: Record<string, boolean>;
@@ -924,6 +958,50 @@ export function mapMidiNotesToSlimNeckBadges(
 
 const SPELLING_ROOTS_POOL = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'F', 'Bb', 'Eb', 'Ab', 'Db'];
 
+/**
+ * Uncorrelated multiplicative hash per dimension so a single seedIndex
+ * NEVER modulo-couples root, fret, target pool item, direction, or contour.
+ */
+function deriveUncorrelatedHash(seedIndex: number, prime: number, entropySalt = 0): number {
+  let h = (Math.imul((seedIndex | 0) + 17, prime) ^ Math.imul((entropySalt | 0) + 31, 0x9e3779b1)) >>> 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b) >>> 0;
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35) >>> 0;
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
+function buildKeyCadenceEvents(anchorMidi: number, isMinor = false): Array<{ midi: number; delaySec: number; durationSec: number }> {
+  const baseRoot = anchorMidi >= 60 ? anchorMidi - 12 : anchorMidi;
+  const chords = isMinor
+    ? [
+        [0, 3, 7, 12],
+        [5, 8, 12, 17],
+        [7, 11, 14, 17],
+        [0, 3, 7, 12]
+      ]
+    : [
+        [0, 4, 7, 12],
+        [5, 9, 12, 17],
+        [7, 11, 14, 17],
+        [0, 4, 7, 12]
+      ];
+  const events: Array<{ midi: number; delaySec: number; durationSec: number }> = [];
+  chords.forEach((intervals, idx) => {
+    const startSec = idx * 0.34;
+    const durSec = idx === chords.length - 1 ? 0.5 : 0.3;
+    intervals.forEach((semi, vIdx) => {
+      events.push({
+        midi: baseRoot + semi,
+        delaySec: startSec + vIdx * 0.012,
+        durationSec: durSec
+      });
+    });
+  });
+  return events;
+}
+
 export function generateEarDrillQuestion(params: {
   engine: EarDrillEngineId;
   poolIds: string[];
@@ -931,40 +1009,68 @@ export function generateEarDrillQuestion(params: {
   psg: PedalSteelGuitar;
   neckType: NeckType;
   seedIndex?: number;
+  entropySalt?: number;
   easyMode?: boolean;
+  fixedRoot?: string | null;
+  cadentialPriming?: boolean;
+  notationSystem?: NotationSystemId;
+  noteCountOverride?: number;
 }): EarGeneratedQuestion {
   const {
     engine,
     poolIds,
     directions = ['asc', 'desc', 'harm'],
     psg,
-    seedIndex = Math.floor(Math.random() * 1000),
-    easyMode = false
+    seedIndex = Math.floor(Math.random() * 10000),
+    entropySalt = 0,
+    easyMode = false,
+    fixedRoot = null,
+    cadentialPriming = false,
+    notationSystem = 'english',
+    noteCountOverride
   } = params;
 
-  const rootSpelling = SPELLING_ROOTS_POOL[seedIndex % SPELLING_ROOTS_POOL.length];
-  const rootNoteObj = new Note(`${rootSpelling.replace('b', 'b')}3`);
-  const anchorMidi = Math.max(48, Math.min(67, rootNoteObj.num || 60));
-  const anchorFret = [3, 5, 7, 8, 10][seedIndex % 5];
+  const rootHash = deriveUncorrelatedHash(seedIndex, 0x27d4eb2d, entropySalt);
+  const fretHash = deriveUncorrelatedHash(seedIndex, 0x165667b1, entropySalt);
+  const targetHash = deriveUncorrelatedHash(seedIndex, 0x9e3779b9, entropySalt);
+  const dirHash = deriveUncorrelatedHash(seedIndex, 0x85ebca77, entropySalt);
+  const auxHash = deriveUncorrelatedHash(seedIndex, 0xc2b2ae3d, entropySalt);
+  const registerHash = deriveUncorrelatedHash(seedIndex, 0x2c1b3c6d, entropySalt);
+
+  const normalizedFixedRoot =
+    fixedRoot && fixedRoot !== 'random' ? normalizeNoteSpellingToken(fixedRoot) : null;
+  const rootSpelling =
+    normalizedFixedRoot && SPELLING_ROOTS_POOL.some(r => normalizeNoteSpellingToken(r) === normalizedFixedRoot)
+      ? normalizedFixedRoot
+      : SPELLING_ROOTS_POOL[rootHash % SPELLING_ROOTS_POOL.length];
+
+  const octaveBase = 48 + (registerHash % 10); // C3..A3 base spread so not locked to 1 register
+  const rootNoteObj = new Note(`${rootSpelling}3`);
+  const rawRootPc = rootNoteObj.num % 12;
+  const anchorMidi = Math.max(48, Math.min(67, octaveBase - (octaveBase % 12) + rawRootPc + (octaveBase % 12 > rawRootPc ? 12 : 0)));
+  const anchorFret = [0, 2, 3, 5, 7, 8, 10, 12][fretHash % 8];
+  const prettyRoot = formatPrettyNoteSpelling(rootSpelling);
+  const displayRoot = formatPitchByNotationSystem(rootSpelling, notationSystem, rawRootPc);
+  const cadenceEvents = cadentialPriming ? buildKeyCadenceEvents(anchorMidi, false) : undefined;
 
   const promptAnchorMap = mapMidiNotesToSlimNeckBadges(
     psg,
-    [{ midi: anchorMidi, label: formatPrettyNoteSpelling(rootSpelling), variant: 'quiz-grip' }],
+    [{ midi: anchorMidi, label: prettyRoot, variant: 'quiz-grip' }],
     anchorFret
   );
 
   const promptFretboardConfig: QuizFretboardConfig = {
     blindMode: true,
     isAnswered: false,
-    instructionBanner: `🎧 Anchor: ${formatPrettyNoteSpelling(rootSpelling)}`,
+    instructionBanner: `Anchor: ${prettyRoot}`,
     cellBadges: promptAnchorMap.badges
   };
 
   if (engine === 'interval_id') {
     const validPool = poolIds.length > 0 ? poolIds : ['m2', 'M2', 'm3', 'M3', 'P4', 'P5', 'P8'];
-    const targetId = validPool[seedIndex % validPool.length];
+    const targetId = validPool[targetHash % validPool.length];
     const def = EAR_INTERVALS_24.find(i => i.id === targetId) || EAR_INTERVALS_24[4];
-    const dir = directions[seedIndex % directions.length] || 'asc';
+    const dir = directions[dirHash % Math.max(1, directions.length)] || 'asc';
     const secondMidi = dir === 'desc' ? anchorMidi - def.semitones : anchorMidi + def.semitones;
     const targetSpell = spellIntervalTarget(rootSpelling, def.id, dir === 'desc' ? 'desc' : 'asc');
 
@@ -989,19 +1095,48 @@ export function generateEarDrillQuestion(params: {
       { midi: secondMidi, delaySec: 0.65, durationSec: 1.2 }
     ];
 
+    const audioSteps: EarAudioStepDescriptor[] =
+      dir === 'harm'
+        ? [
+            {
+              id: 'harm-dyad',
+              label: `Harmonic Dyad (${displayRoot} + ?)`,
+              startSec: 0,
+              durationSec: 1.5,
+              events: playbackEvents
+            }
+          ]
+        : [
+            {
+              id: 'anchor-tone',
+              label: `1 · Anchor (${displayRoot})`,
+              startSec: 0,
+              durationSec: 0.58,
+              events: [{ midi: anchorMidi, delaySec: 0, durationSec: 0.65 }]
+            },
+            {
+              id: 'target-tone',
+              label: `2 · Target (?)`,
+              startSec: 0.62,
+              durationSec: 1.25,
+              events: [{ midi: secondMidi, delaySec: 0, durationSec: 1.15, startMidi: dir === 'gliss' ? anchorMidi : undefined }]
+            }
+          ];
+
     const revealMap = mapMidiNotesToSlimNeckBadges(
       psg,
       [
-        { midi: anchorMidi, label: `1:${formatPrettyNoteSpelling(rootSpelling)}`, variant: 'quiz-grip' },
+        { midi: anchorMidi, label: `1:${prettyRoot}`, variant: 'quiz-grip' },
         { midi: secondMidi, label: `${def.short}:${targetSpell.display}`, variant: 'quiz-correct' }
       ],
       anchorFret
     );
 
     const dirLabel =
-      dir === 'harm' ? 'Harmonic ‖' : dir === 'gliss' ? 'Pedal Gliss ↗' : dir === 'desc' ? 'Melodic ↓' : 'Melodic ↑';
+      dir === 'harm' ? 'Harmonic Dyad' : dir === 'gliss' ? 'Pedal Gliss' : dir === 'desc' ? 'Descending' : 'Ascending';
+    const dirArrow = dir === 'harm' ? '‖' : dir === 'gliss' ? '↗' : dir === 'desc' ? '↓' : '↑';
 
-    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)} → ${targetSpell.display} (${def.short})`;
+    const revealContextLabel = `${prettyRoot} → ${targetSpell.display} (${def.short})`;
     const revealMusicalObject = createIntervalRevealMusicalObject({
       nodeAPitchClass: anchorMidi % 12,
       nodeBPitchClass: ((secondMidi % 12) + 12) % 12,
@@ -1010,42 +1145,83 @@ export function generateEarDrillQuestion(params: {
     });
 
     return {
-      id: `ear-int-${seedIndex}-${Date.now()}`,
+      id: `ear-int-${seedIndex}-${targetHash}-${Date.now()}`,
       engine,
-      promptBadge: `Identify Interval (${dirLabel})`,
-      subBadge: `Anchor: ${formatPrettyNoteSpelling(rootSpelling)}`,
+      promptBadge: `Identify ${dirLabel} Interval ${dirArrow}`,
+      subBadge: `Anchor: ${displayRoot}`,
       correctAnswer: def.short,
       options: validPool.map(id => EAR_INTERVALS_24.find(i => i.id === id)?.short || id),
       rootSpelling,
       anchorMidi,
       playbackEvents,
       brokenEvents,
+      cadenceEvents,
+      audioSteps,
+      challengeSpecs: {
+        actionLabel: 'IDENTIFY INTERVAL BY EAR',
+        heroToken: `${dirLabel.toUpperCase()} ${dirArrow}`,
+        contextPills: [
+          { label: 'ANCHOR', value: displayRoot, tone: 'brass' },
+          { label: 'POOL', value: `${validPool.length} Intervals`, tone: 'neutral' }
+        ],
+        rawPoolCount: validPool.length
+      },
       promptFretboardConfig,
       revealFretboardConfig: {
         blindMode: true,
         isAnswered: true,
-        instructionBanner: `✓ ${def.name} (${formatPrettyNoteSpelling(rootSpelling)} → ${targetSpell.display})`,
+        instructionBanner: `✓ ${def.name} (${prettyRoot} → ${targetSpell.display})`,
         cellBadges: revealMap.badges,
         revealMusicalObject,
         revealContextLabel
       },
-      explanationShort: `${formatPrettyNoteSpelling(rootSpelling)} → ${targetSpell.display} (${def.name} · ${def.semitones} st)`
+      explanationShort: `${prettyRoot} → ${targetSpell.display} (${def.name} · ${def.semitones} st)`
     };
   }
 
   if (engine === 'interval_compare') {
     const validPool = poolIds.length >= 2 ? poolIds : ['m2', 'M2', 'm3', 'M3', 'P4', 'P5'];
-    const defA = EAR_INTERVALS_24.find(i => i.id === validPool[seedIndex % validPool.length]) || EAR_INTERVALS_24[2];
-    const defB = EAR_INTERVALS_24.find(i => i.id === validPool[(seedIndex + 1) % validPool.length]) || EAR_INTERVALS_24[4];
+    const idxA = targetHash % validPool.length;
+    // Pick desired comparison outcome independently so A_wider (~41%), B_wider (~41%), Equal (~18%)
+    const outcomeRoll = auxHash % 11; // 0..10
+    let defA = EAR_INTERVALS_24.find(i => i.id === validPool[idxA]) || EAR_INTERVALS_24[2];
+    let defB = defA;
 
+    if (outcomeRoll <= 1 || validPool.length < 2) {
+      // Equal span! Transpose Interval B's start pitch by +2 or -2 semitones so it tests relative width, not identical pitch
+      defB = defA;
+    } else {
+      const otherCandidates = validPool.filter(id => id !== defA.id);
+      const pickedOtherId = otherCandidates[dirHash % Math.max(1, otherCandidates.length)];
+      const otherDef = EAR_INTERVALS_24.find(i => i.id === pickedOtherId) || EAR_INTERVALS_24[4];
+      const wantAWider = outcomeRoll <= 5;
+      if (wantAWider && defA.semitones < otherDef.semitones) {
+        const tmp = defA;
+        defA = otherDef;
+        defB = tmp;
+      } else if (!wantAWider && defB.semitones >= defA.semitones) {
+        defB = otherDef;
+        if (defB.semitones < defA.semitones) {
+          const tmp = defA;
+          defA = defB;
+          defB = tmp;
+        }
+      } else {
+        defB = otherDef;
+      }
+    }
+
+    const startShiftB = defA.semitones === defB.semitones ? ((fretHash % 2 === 0 ? 2 : -2)) : ((auxHash % 3) - 1) * 2;
+    const midiA1 = anchorMidi;
     const midiA2 = anchorMidi + defA.semitones;
-    const midiB2 = anchorMidi + defB.semitones;
+    const midiB1 = anchorMidi + startShiftB;
+    const midiB2 = midiB1 + defB.semitones;
 
     const correctAnswer =
       easyMode
-        ? midiB2 > midiA2
+        ? defB.semitones > defA.semitones
           ? 'B is Higher / Wider'
-          : midiA2 > midiB2
+          : defA.semitones > defB.semitones
           ? 'A is Higher / Wider'
           : 'Equal'
         : defA.semitones > defB.semitones
@@ -1061,40 +1237,62 @@ export function generateEarDrillQuestion(params: {
     const revealMap = mapMidiNotesToSlimNeckBadges(
       psg,
       [
-        { midi: anchorMidi, label: 'Root', variant: 'quiz-grip' },
+        { midi: midiA1, label: 'A1', variant: 'quiz-grip' },
         { midi: midiA2, label: `A:${defA.short}`, variant: 'quiz-target' },
         { midi: midiB2, label: `B:${defB.short}`, variant: 'quiz-correct' }
       ],
       anchorFret
     );
 
-    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)} Span A (${defA.short}) vs B (${defB.short})`;
+    const revealContextLabel = `${prettyRoot} Span A (${defA.short}) vs B (${defB.short})`;
     const revealMusicalObject = createScaleRevealMusicalObject({
       rootPitchClass: anchorMidi % 12,
       intervals: [0, defA.semitones, defB.semitones],
       label: revealContextLabel
     });
 
+    const eventsA = [
+      { midi: midiA1, delaySec: 0, durationSec: 0.45 },
+      { midi: midiA2, delaySec: 0.48, durationSec: 0.65 }
+    ];
+    const eventsB = [
+      { midi: midiB1, delaySec: 0, durationSec: 0.45 },
+      { midi: midiB2, delaySec: 0.48, durationSec: 0.7 }
+    ];
+
     return {
-      id: `ear-cmp-${seedIndex}-${Date.now()}`,
+      id: `ear-cmp-${seedIndex}-${targetHash}-${Date.now()}`,
       engine,
-      promptBadge: easyMode ? 'Compare Pair A vs. Pair B' : 'Which Interval Span Is Wider?',
-      subBadge: 'Plays A → 400ms Pause → Plays B',
+      promptBadge: easyMode ? 'Compare Interval A vs. Interval B' : 'Which Interval Span Is Wider?',
+      subBadge: 'Listen to A, then B — tap [Play A] or [Play B] to isolate',
       correctAnswer,
       options,
       rootSpelling,
       anchorMidi,
       playbackEvents: [
-        { midi: anchorMidi, delaySec: 0, durationSec: 0.45 },
-        { midi: midiA2, delaySec: 0.48, durationSec: 0.65 },
-        { midi: anchorMidi, delaySec: 1.55, durationSec: 0.45 },
-        { midi: midiB2, delaySec: 2.03, durationSec: 0.75 }
+        ...eventsA,
+        { midi: midiB1, delaySec: 1.5, durationSec: 0.45 },
+        { midi: midiB2, delaySec: 1.98, durationSec: 0.72 }
       ],
+      cadenceEvents,
+      audioSteps: [
+        { id: 'cmp-a', label: 'Interval A', startSec: 0, durationSec: 1.1, events: eventsA },
+        { id: 'cmp-b', label: 'Interval B', startSec: 1.5, durationSec: 1.2, events: eventsB }
+      ],
+      challengeSpecs: {
+        actionLabel: 'COMPARE INTERVAL WIDTH',
+        heroToken: 'A   vs   B',
+        contextPills: [
+          { label: 'ANCHOR A', value: displayRoot, tone: 'brass' },
+          { label: 'GOAL', value: 'Wider Semitone Span', tone: 'sky' }
+        ],
+        rawPoolCount: 3
+      },
       promptFretboardConfig,
       revealFretboardConfig: {
         blindMode: true,
         isAnswered: true,
-        instructionBanner: `✓ A=${defA.short} vs B=${defB.short}`,
+        instructionBanner: `✓ A=${defA.short} (${defA.semitones}st) vs B=${defB.short} (${defB.semitones}st)`,
         cellBadges: revealMap.badges,
         revealMusicalObject,
         revealContextLabel
@@ -1105,9 +1303,9 @@ export function generateEarDrillQuestion(params: {
 
   if (engine === 'interval_spell') {
     const validPool = poolIds.length > 0 ? poolIds : ['m3', 'M3', 'P4', 'P5', 'm6', 'M6', 'm7', 'M7'];
-    const targetId = validPool[seedIndex % validPool.length];
+    const targetId = validPool[targetHash % validPool.length];
     const def = EAR_INTERVALS_24.find(i => i.id === targetId) || EAR_INTERVALS_24[4];
-    const dir = directions[seedIndex % directions.length] === 'desc' ? 'desc' : 'asc';
+    const dir = directions[dirHash % Math.max(1, directions.length)] === 'desc' ? 'desc' : 'asc';
     const targetSpell = spellIntervalTarget(rootSpelling, def.id, dir);
     const secondMidi = dir === 'desc' ? anchorMidi - def.semitones : anchorMidi + def.semitones;
     const arrow = dir === 'desc' ? '↓' : '↑';
@@ -1115,13 +1313,13 @@ export function generateEarDrillQuestion(params: {
     const revealMap = mapMidiNotesToSlimNeckBadges(
       psg,
       [
-        { midi: anchorMidi, label: formatPrettyNoteSpelling(rootSpelling), variant: 'quiz-grip' },
+        { midi: anchorMidi, label: prettyRoot, variant: 'quiz-grip' },
         { midi: secondMidi, label: targetSpell.display, variant: 'quiz-correct' }
       ],
       anchorFret
     );
 
-    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)} ${arrow} ${def.short} = ${targetSpell.display}`;
+    const revealContextLabel = `${prettyRoot} ${arrow} ${def.short} = ${targetSpell.display}`;
     const revealMusicalObject = createIntervalRevealMusicalObject({
       nodeAPitchClass: anchorMidi % 12,
       nodeBPitchClass: ((secondMidi % 12) + 12) % 12,
@@ -1129,39 +1327,54 @@ export function generateEarDrillQuestion(params: {
       label: revealContextLabel
     });
 
+    const playbackEvents = [
+      { midi: anchorMidi, delaySec: 0, durationSec: 0.65 },
+      { midi: secondMidi, delaySec: 0.68, durationSec: 1.2 }
+    ];
+
     return {
-      id: `ear-ispell-${seedIndex}-${Date.now()}`,
+      id: `ear-ispell-${seedIndex}-${targetHash}-${Date.now()}`,
       engine,
-      promptBadge: `[ ${formatPrettyNoteSpelling(rootSpelling)} ]  ${arrow} ${def.short}  =  [ ? ]`,
-      subBadge: `Spell Exact Enharmonic Pitch (${def.name})`,
+      promptBadge: `Spell Target Pitch: ${prettyRoot} ${arrow} ${def.short}`,
+      subBadge: `${def.name} · Exact Enharmonic Spelling`,
       correctAnswer: targetSpell.display,
       options: [],
       slotLabels: [`${arrow} ${def.short}`],
       expectedSlots: [targetSpell.display],
       rootSpelling,
       anchorMidi,
-      playbackEvents: [
-        { midi: anchorMidi, delaySec: 0, durationSec: 0.65 },
-        { midi: secondMidi, delaySec: 0.68, durationSec: 1.2 }
+      playbackEvents,
+      cadenceEvents,
+      audioSteps: [
+        { id: 'spell-root', label: `Root (${prettyRoot})`, startSec: 0, durationSec: 0.65, events: [playbackEvents[0]] },
+        { id: 'spell-target', label: `Target (${arrow} ${def.short})`, startSec: 0.68, durationSec: 1.2, events: [{ ...playbackEvents[1], delaySec: 0 }] }
       ],
+      challengeSpecs: {
+        actionLabel: 'SPELL EXACT ENHARMONIC NOTE',
+        heroToken: `${prettyRoot}   ${arrow} ${def.short}   =   ?`,
+        contextPills: [
+          { label: 'INTERVAL', value: def.name, tone: 'brass' },
+          { label: 'SEMITONES', value: `${def.semitones} st ${dir === 'desc' ? 'Down' : 'Up'}`, tone: 'sky' }
+        ]
+      },
       promptFretboardConfig,
       revealFretboardConfig: {
         blindMode: true,
         isAnswered: true,
-        instructionBanner: `✓ ${formatPrettyNoteSpelling(rootSpelling)} ${arrow} ${def.short} = ${targetSpell.display}`,
+        instructionBanner: `✓ ${prettyRoot} ${arrow} ${def.short} = ${targetSpell.display}`,
         cellBadges: revealMap.badges,
         revealMusicalObject,
         revealContextLabel
       },
-      explanationShort: `${formatPrettyNoteSpelling(rootSpelling)} ${arrow} ${def.short} = ${targetSpell.display}`
+      explanationShort: `${prettyRoot} ${arrow} ${def.short} = ${targetSpell.display}`
     };
   }
 
   if (engine === 'chord_id') {
     const validPool = poolIds.length > 0 ? poolIds : ['Maj', 'm', 'dim', 'aug', '7', 'Maj7', 'm7'];
-    const targetId = validPool[seedIndex % validPool.length];
+    const targetId = validPool[targetHash % validPool.length];
     const def = EAR_CHORD_TYPES_36.find(c => c.id === targetId) || EAR_CHORD_TYPES_36[0];
-    const dir = directions[seedIndex % directions.length] || 'harm';
+    const dir = directions[dirHash % Math.max(1, directions.length)] || 'harm';
 
     const chordMidis = def.intervals.map(semi => anchorMidi + semi);
     const playbackEvents =
@@ -1177,6 +1390,12 @@ export function generateEarDrillQuestion(params: {
       durationSec: 1.15
     }));
 
+    const blockEvents = chordMidis.map((m, idx) => ({
+      midi: m,
+      delaySec: idx * 0.025,
+      durationSec: 1.5
+    }));
+
     const spelled = spellChordTones(rootSpelling, def.id);
     const revealMap = mapMidiNotesToSlimNeckBadges(
       psg,
@@ -1188,7 +1407,7 @@ export function generateEarDrillQuestion(params: {
       anchorFret
     );
 
-    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)}${def.short} Chord Tones`;
+    const revealContextLabel = `${prettyRoot}${def.short} Chord Tones`;
     const revealMusicalObject = createChordRevealMusicalObject({
       rootName: rootSpelling,
       intervals: def.intervals,
@@ -1196,39 +1415,54 @@ export function generateEarDrillQuestion(params: {
     });
 
     return {
-      id: `ear-chd-${seedIndex}-${Date.now()}`,
+      id: `ear-chd-${seedIndex}-${targetHash}-${Date.now()}`,
       engine,
       promptBadge: `Identify Chord Quality`,
-      subBadge: `Root: ${formatPrettyNoteSpelling(rootSpelling)}`,
+      subBadge: `Given Root: ${displayRoot} · ${dir === 'harm' ? 'Block Strum' : 'Arpeggiated'}`,
       correctAnswer: def.short,
       options: validPool.map(id => EAR_CHORD_TYPES_36.find(c => c.id === id)?.short || id),
       rootSpelling,
       anchorMidi,
       playbackEvents,
       brokenEvents,
+      cadenceEvents,
+      audioSteps: [
+        { id: 'chord-strum', label: 'Block Voicing', startSec: 0, durationSec: 1.5, events: blockEvents },
+        { id: 'chord-arp', label: 'Arpeggiate Voices', startSec: 0, durationSec: chordMidis.length * 0.26 + 0.5, events: brokenEvents }
+      ],
+      challengeSpecs: {
+        actionLabel: 'IDENTIFY CHORD QUALITY',
+        heroToken: `${displayRoot}  [ ? ]`,
+        contextPills: [
+          { label: 'GIVEN ROOT', value: displayRoot, tone: 'brass' },
+          { label: 'VOICES', value: `${def.intervals.length} Tones`, tone: 'neutral' },
+          { label: 'POOL', value: `${validPool.length} Qualities`, tone: 'sky' }
+        ],
+        rawPoolCount: validPool.length
+      },
       promptFretboardConfig,
       revealFretboardConfig: {
         blindMode: true,
         isAnswered: true,
-        instructionBanner: `✓ ${formatPrettyNoteSpelling(rootSpelling)}${def.short}`,
+        instructionBanner: `✓ ${prettyRoot}${def.short}`,
         cellBadges: revealMap.badges,
         activeGripStringIndices: revealMap.activeStrings,
         revealMusicalObject,
         revealContextLabel
       },
-      explanationShort: `${formatPrettyNoteSpelling(rootSpelling)}${def.short} (${spelled.map(s => s.display).join(' – ')})`
+      explanationShort: `${prettyRoot}${def.short} (${spelled.map(s => s.display).join(' – ')})`
     };
   }
 
   if (engine === 'chord_inversion') {
     const validPool = poolIds.length > 0 ? poolIds : ['Maj', 'm', '7', 'Maj7'];
-    const targetChordId = validPool[seedIndex % validPool.length];
+    const targetChordId = validPool[targetHash % validPool.length];
     const def = EAR_CHORD_TYPES_36.find(c => c.id === targetChordId) || EAR_CHORD_TYPES_36[0];
     const isSeventh = def.intervals.length >= 4;
     const invOptions = isSeventh
       ? ['Root Pos', '1st Inv', '2nd Inv', '3rd Inv']
       : ['Root Pos', '1st Inv', '2nd Inv'];
-    const invIdx = seedIndex % invOptions.length;
+    const invIdx = auxHash % invOptions.length;
     const correctAnswer = invOptions[invIdx];
 
     const rotatedIntervals = def.intervals.map((semi, idx) =>
@@ -1258,7 +1492,7 @@ export function generateEarDrillQuestion(params: {
       anchorFret
     );
 
-    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)}${def.short} (${correctAnswer})`;
+    const revealContextLabel = `${prettyRoot}${def.short} (${correctAnswer})`;
     const revealMusicalObject = createChordRevealMusicalObject({
       rootName: rootSpelling,
       intervals: def.intervals,
@@ -1266,33 +1500,47 @@ export function generateEarDrillQuestion(params: {
     });
 
     return {
-      id: `ear-inv-${seedIndex}-${Date.now()}`,
+      id: `ear-inv-${seedIndex}-${targetHash}-${Date.now()}`,
       engine,
-      promptBadge: `Identify Chord Inversion (${formatPrettyNoteSpelling(rootSpelling)}${def.short})`,
-      subBadge: `[B] Bass Anchor Illuminated on Reveal`,
+      promptBadge: `Identify Chord Inversion`,
+      subBadge: `Voicing: ${prettyRoot}${def.short} · Listen for Lowest Bass Voice`,
       correctAnswer,
       options: invOptions,
       rootSpelling,
       anchorMidi,
       playbackEvents,
       brokenEvents,
+      cadenceEvents,
+      audioSteps: [
+        { id: 'inv-bass', label: 'Isolate Bass Voice', startSec: 0, durationSec: 0.9, events: [{ midi: chordMidis[0], delaySec: 0, durationSec: 1.0 }] },
+        { id: 'inv-arp', label: 'Arpeggiate Low → High', startSec: 0, durationSec: chordMidis.length * 0.28 + 0.4, events: brokenEvents }
+      ],
+      challengeSpecs: {
+        actionLabel: 'HEAR BASS VOICE & INVERSION',
+        heroToken: `${prettyRoot}${def.short}  ·  [ ? INV ]`,
+        contextPills: [
+          { label: 'CHORD', value: `${prettyRoot}${def.short}`, tone: 'brass' },
+          { label: 'VOICES', value: `${chordMidis.length}-Note Grip`, tone: 'sky' }
+        ],
+        rawPoolCount: invOptions.length
+      },
       promptFretboardConfig,
       revealFretboardConfig: {
         blindMode: true,
         isAnswered: true,
-        instructionBanner: `✓ ${formatPrettyNoteSpelling(rootSpelling)}${def.short} (${correctAnswer})`,
+        instructionBanner: `✓ ${prettyRoot}${def.short} (${correctAnswer})`,
         cellBadges: revealMap.badges,
         activeGripStringIndices: revealMap.activeStrings,
         revealMusicalObject,
         revealContextLabel
       },
-      explanationShort: `${formatPrettyNoteSpelling(rootSpelling)}${def.short} in ${correctAnswer}`
+      explanationShort: `${prettyRoot}${def.short} in ${correctAnswer}`
     };
   }
 
   if (engine === 'chord_spell') {
     const validPool = poolIds.length > 0 ? poolIds : ['Maj', 'm', 'dim', 'aug', '7', 'Maj7', 'm7', 'm7b5'];
-    const targetId = validPool[seedIndex % validPool.length];
+    const targetId = validPool[targetHash % validPool.length];
     const def = EAR_CHORD_TYPES_36.find(c => c.id === targetId) || EAR_CHORD_TYPES_36[0];
     const spelled = spellChordTones(rootSpelling, def.id);
 
@@ -1306,47 +1554,66 @@ export function generateEarDrillQuestion(params: {
       anchorFret
     );
 
-    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)}${def.short} Chord Tones`;
+    const revealContextLabel = `${prettyRoot}${def.short} Chord Tones`;
     const revealMusicalObject = createChordRevealMusicalObject({
       rootName: rootSpelling,
       intervals: def.intervals,
       label: revealContextLabel
     });
 
+    const playbackEvents = spelled.map((s, idx) => ({
+      midi: anchorMidi + s.semitones,
+      delaySec: idx * 0.22,
+      durationSec: 1.35
+    }));
+
     return {
-      id: `ear-cspell-${seedIndex}-${Date.now()}`,
+      id: `ear-cspell-${seedIndex}-${targetHash}-${Date.now()}`,
       engine,
-      promptBadge: `Spell: [ ${formatPrettyNoteSpelling(rootSpelling)} ${def.short} ]`,
-      subBadge: `Formula: ${def.degreeSlots.join(' – ')}`,
+      promptBadge: `Spell Chord: [ ${prettyRoot} ${def.short} ]`,
+      subBadge: `Formula: ${def.degreeSlots.join(' – ')} · Root Given in Slot 1`,
       correctAnswer: spelled.map(s => s.display).join(' '),
       options: [],
-      slotLabels: spelled.map(s => s.degree),
+      slotLabels: spelled.map((s, idx) => (idx === 0 ? `${s.degree} (Root)` : s.degree)),
       expectedSlots: spelled.map(s => s.display),
       rootSpelling,
       anchorMidi,
-      playbackEvents: spelled.map((s, idx) => ({
-        midi: anchorMidi + s.semitones,
-        delaySec: idx * 0.22,
-        durationSec: 1.35
+      playbackEvents,
+      cadenceEvents,
+      audioSteps: spelled.map((s, idx) => ({
+        id: `cspell-${idx}`,
+        label: `Deg ${s.degree}`,
+        startSec: idx * 0.22,
+        durationSec: 0.45,
+        events: [{ midi: anchorMidi + s.semitones, delaySec: 0, durationSec: 0.9 }]
       })),
+      challengeSpecs: {
+        actionLabel: 'SPELL ALL CHORD TONES',
+        heroToken: `${prettyRoot} ${def.short}`,
+        contextPills: [
+          { label: 'FORMULA', value: def.degreeSlots.join(' · '), tone: 'brass' },
+          { label: 'ROOT (GIVEN)', value: spelled[0]?.display || prettyRoot, tone: 'emerald' }
+        ],
+        givenFirstSlot: true
+      },
       promptFretboardConfig,
       revealFretboardConfig: {
         blindMode: true,
         isAnswered: true,
-        instructionBanner: `✓ ${formatPrettyNoteSpelling(rootSpelling)}${def.short} = ${spelled.map(s => s.display).join(' – ')}`,
+        instructionBanner: `✓ ${prettyRoot}${def.short} = ${spelled.map(s => s.display).join(' – ')}`,
         cellBadges: revealMap.badges,
         revealMusicalObject,
         revealContextLabel
       },
-      explanationShort: `${formatPrettyNoteSpelling(rootSpelling)}${def.short} = ${spelled.map(s => s.display).join(' – ')}`
+      explanationShort: `${prettyRoot}${def.short} = ${spelled.map(s => s.display).join(' – ')}`
     };
   }
 
   if (engine === 'scale_id') {
     const validPool = poolIds.length > 0 ? poolIds : ['ionian', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'aeolian'];
-    const targetId = validPool[seedIndex % validPool.length];
+    const targetId = validPool[targetHash % validPool.length];
     const def = EAR_SCALES_28.find(s => s.id === targetId) || EAR_SCALES_28[0];
-    const dir = directions[seedIndex % directions.length] || 'asc';
+    const dir = directions[dirHash % Math.max(1, directions.length)] === 'desc' ? 'desc' : 'asc';
 
     const scaleMidis = [...def.intervals, 12].map(semi => anchorMidi + semi);
     const orderedMidis = dir === 'desc' ? [...scaleMidis].reverse() : scaleMidis;
@@ -1367,7 +1634,7 @@ export function generateEarDrillQuestion(params: {
       anchorFret
     );
 
-    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)} ${def.short}`;
+    const revealContextLabel = `${prettyRoot} ${def.short}`;
     const revealMusicalObject = createScaleRevealMusicalObject({
       rootPitchClass: anchorMidi % 12,
       intervals: def.intervals,
@@ -1375,31 +1642,49 @@ export function generateEarDrillQuestion(params: {
     });
 
     return {
-      id: `ear-scl-${seedIndex}-${Date.now()}`,
+      id: `ear-scl-${seedIndex}-${targetHash}-${Date.now()}`,
       engine,
       promptBadge: `Identify Scale / Mode (${dir === 'desc' ? 'Desc ↓' : 'Asc ↑'})`,
-      subBadge: `Tonic: ${formatPrettyNoteSpelling(rootSpelling)}`,
+      subBadge: `Tonic: ${displayRoot} · ${def.intervals.length} Notes`,
       correctAnswer: def.short,
       options: validPool.map(id => EAR_SCALES_28.find(s => s.id === id)?.short || id),
       rootSpelling,
       anchorMidi,
       playbackEvents,
+      cadenceEvents,
+      audioSteps: orderedMidis.map((m, idx) => ({
+        id: `scl-step-${idx}`,
+        label: idx === 0 ? (dir === 'desc' ? '8va' : '1') : `${idx + 1}`,
+        startSec: idx * 0.24,
+        durationSec: 0.24,
+        events: [{ midi: m, delaySec: 0, durationSec: 0.45 }]
+      })),
+      challengeSpecs: {
+        actionLabel: 'IDENTIFY SCALE OR MODE',
+        heroToken: `${displayRoot}  [ ? MODE ]`,
+        contextPills: [
+          { label: 'TONIC', value: displayRoot, tone: 'brass' },
+          { label: 'CONTOUR', value: dir === 'desc' ? 'Descending ↓' : 'Ascending ↑', tone: 'sky' },
+          { label: 'POOL', value: `${validPool.length} Scales`, tone: 'neutral' }
+        ],
+        rawPoolCount: validPool.length
+      },
       promptFretboardConfig,
       revealFretboardConfig: {
         blindMode: true,
         isAnswered: true,
-        instructionBanner: `✓ ${formatPrettyNoteSpelling(rootSpelling)} ${def.name}`,
+        instructionBanner: `✓ ${prettyRoot} ${def.name}`,
         cellBadges: revealMap.badges,
         revealMusicalObject,
         revealContextLabel
       },
-      explanationShort: `${formatPrettyNoteSpelling(rootSpelling)} ${def.name} (${def.degreeFormula.join(' ')})`
+      explanationShort: `${prettyRoot} ${def.name} (${def.degreeFormula.join(' ')})`
     };
   }
 
   if (engine === 'scale_spell') {
     const validPool = poolIds.length > 0 ? poolIds : ['ionian', 'dorian', 'lydian', 'mixolydian', 'aeolian'];
-    const targetId = validPool[seedIndex % validPool.length];
+    const targetId = validPool[targetHash % validPool.length];
     const def = EAR_SCALES_28.find(s => s.id === targetId) || EAR_SCALES_28[0];
     const spelled = spellScaleDegrees(rootSpelling, def.id);
 
@@ -1413,58 +1698,93 @@ export function generateEarDrillQuestion(params: {
       anchorFret
     );
 
-    const revealContextLabel = `${formatPrettyNoteSpelling(rootSpelling)} ${def.short}`;
+    const revealContextLabel = `${prettyRoot} ${def.short}`;
     const revealMusicalObject = createScaleRevealMusicalObject({
       rootPitchClass: anchorMidi % 12,
       intervals: def.intervals,
       label: revealContextLabel
     });
 
+    const playbackEvents = spelled.map((s, idx) => ({
+      midi: anchorMidi + s.semitones,
+      delaySec: idx * 0.22,
+      durationSec: 0.45
+    }));
+
     return {
-      id: `ear-sspell-${seedIndex}-${Date.now()}`,
+      id: `ear-sspell-${seedIndex}-${targetHash}-${Date.now()}`,
       engine,
-      promptBadge: `Spell: [ ${formatPrettyNoteSpelling(rootSpelling)} ${def.short} ]`,
-      subBadge: `Degrees: ${def.degreeFormula.join(' – ')}`,
+      promptBadge: `Spell Scale: [ ${prettyRoot} ${def.short} ]`,
+      subBadge: `Degrees: ${def.degreeFormula.join(' – ')} · Tonic Given in Slot 1`,
       correctAnswer: spelled.map(s => s.display).join(' '),
       options: [],
-      slotLabels: spelled.map(s => s.degree),
+      slotLabels: spelled.map((s, idx) => (idx === 0 ? `${s.degree} (Tonic)` : s.degree)),
       expectedSlots: spelled.map(s => s.display),
       rootSpelling,
       anchorMidi,
-      playbackEvents: spelled.map((s, idx) => ({
-        midi: anchorMidi + s.semitones,
-        delaySec: idx * 0.22,
-        durationSec: 0.45
+      playbackEvents,
+      cadenceEvents,
+      audioSteps: spelled.map((s, idx) => ({
+        id: `sspell-${idx}`,
+        label: `Deg ${s.degree}`,
+        startSec: idx * 0.22,
+        durationSec: 0.22,
+        events: [{ midi: anchorMidi + s.semitones, delaySec: 0, durationSec: 0.55 }]
       })),
+      challengeSpecs: {
+        actionLabel: 'SPELL SCALE DEGREES',
+        heroToken: `${prettyRoot} ${def.name}`,
+        contextPills: [
+          { label: 'FORMULA', value: def.degreeFormula.join(' · '), tone: 'brass' },
+          { label: 'TONIC (GIVEN)', value: spelled[0]?.display || prettyRoot, tone: 'emerald' }
+        ],
+        givenFirstSlot: true
+      },
       promptFretboardConfig,
       revealFretboardConfig: {
         blindMode: true,
         isAnswered: true,
-        instructionBanner: `✓ ${formatPrettyNoteSpelling(rootSpelling)} ${def.short}`,
+        instructionBanner: `✓ ${prettyRoot} ${def.short}`,
         cellBadges: revealMap.badges,
         revealMusicalObject,
         revealContextLabel
       },
-      explanationShort: `${formatPrettyNoteSpelling(rootSpelling)} ${def.name}: ${spelled.map(s => s.display).join(' – ')}`
+      explanationShort: `${prettyRoot} ${def.name}: ${spelled.map(s => s.display).join(' – ')}`
     };
   }
 
   if (engine === 'melodic_dictation') {
-    const scaleId = poolIds[0] || 'ionian';
+    const validScaleIds = poolIds.length > 0 ? poolIds : ['ionian'];
+    const scaleId = validScaleIds[targetHash % validScaleIds.length] || 'ionian';
     const scaleDef = EAR_SCALES_28.find(s => s.id === scaleId) || EAR_SCALES_28[0];
-    const spelled = spellScaleDegrees(rootSpelling, scaleId);
-    const phraseLen = easyMode ? 3 : 4;
-    const patterns = [
-      [0, 1, 2, 4],
-      [0, 2, 1, 0],
-      [4, 2, 1, 0],
-      [0, 2, 3, 4],
-      [0, 4, 2, 0]
-    ];
-    const pat = patterns[seedIndex % patterns.length].slice(0, phraseLen);
+    const spelled = spellScaleDegrees(rootSpelling, scaleDef.id);
+    const hasModalOrBlues = validScaleIds.some(id =>
+      ['dorian', 'mixolydian', 'blues', 'harmonic_minor', 'melodic_minor'].includes(id)
+    );
+    const phraseLen = noteCountOverride
+      ? Math.max(3, Math.min(8, noteCountOverride))
+      : easyMode
+      ? 3
+      : hasModalOrBlues
+      ? 5 + (auxHash % 2) // 5 or 6 notes for Ch 26
+      : 4;
+
+    // Procedurally generate an idiomatic singable contour always starting on scale degree 0 (Tonic)
+    const pat: number[] = [0];
+    const stepChoices = [-2, -1, 1, 2, 1, -1, 3];
+    for (let s = 1; s < phraseLen; s++) {
+      const h = deriveUncorrelatedHash(seedIndex + s * 13, 0x45d9f3b, entropySalt + s);
+      const prev = pat[s - 1];
+      let delta = stepChoices[h % stepChoices.length];
+      let next = prev + delta;
+      if (next < 0) next = Math.min(spelled.length - 1, Math.abs(delta));
+      if (next >= spelled.length) next = Math.max(0, spelled.length - 1 - ((next - spelled.length) + 1));
+      if (next === prev) next = (prev + 1) % spelled.length;
+      pat.push(next);
+    }
     const phraseNotes = pat.map(idx => spelled[idx % spelled.length]);
 
-    const revealContextLabel = `Key of ${formatPrettyNoteSpelling(rootSpelling)} (${scaleDef.short})`;
+    const revealContextLabel = `Key of ${prettyRoot} (${scaleDef.short})`;
     const revealMusicalObject = createScaleRevealMusicalObject({
       rootPitchClass: anchorMidi % 12,
       intervals: scaleDef.intervals,
@@ -1480,7 +1800,7 @@ export function generateEarDrillQuestion(params: {
       return {
         blindMode: true,
         isAnswered: true,
-        instructionBanner: `♪ Note ${stepIdx + 1}: ${n.display}`,
+        instructionBanner: `Note ${stepIdx + 1}: ${n.display}`,
         cellBadges: m.badges,
         revealMusicalObject,
         revealContextLabel
@@ -1497,22 +1817,41 @@ export function generateEarDrillQuestion(params: {
       anchorFret
     );
 
+    const playbackEvents = phraseNotes.map((n, idx) => ({
+      midi: anchorMidi + n.semitones,
+      delaySec: idx * 0.48,
+      durationSec: 0.45
+    }));
+
     return {
-      id: `ear-dict-${seedIndex}-${Date.now()}`,
+      id: `ear-dict-${seedIndex}-${targetHash}-${Date.now()}`,
       engine,
       promptBadge: `Transcribe ${phraseLen}-Note Melody`,
-      subBadge: `Key of ${formatPrettyNoteSpelling(rootSpelling)} · Note 1 = ${phraseNotes[0].display}`,
+      subBadge: `${displayRoot} ${scaleDef.name} · Note 1 = ${formatPitchByNotationSystem(phraseNotes[0].display, notationSystem, rawRootPc)}`,
       correctAnswer: phraseNotes.map(n => n.display).join(' '),
       options: spelled.map(s => s.display),
-      slotLabels: phraseNotes.map((_, idx) => `Note ${idx + 1}`),
+      slotLabels: phraseNotes.map((_, idx) => (idx === 0 ? 'Note 1 (Given)' : `Note ${idx + 1}`)),
       expectedSlots: phraseNotes.map(n => n.display),
       rootSpelling,
       anchorMidi,
-      playbackEvents: phraseNotes.map((n, idx) => ({
-        midi: anchorMidi + n.semitones,
-        delaySec: idx * 0.48,
-        durationSec: 0.45
+      playbackEvents,
+      cadenceEvents,
+      audioSteps: phraseNotes.map((n, idx) => ({
+        id: `mel-note-${idx}`,
+        label: idx === 0 ? `N1 (${formatPitchByNotationSystem(n.display, notationSystem, rawRootPc)})` : `N${idx + 1}`,
+        startSec: idx * 0.48,
+        durationSec: 0.45,
+        events: [{ midi: anchorMidi + n.semitones, delaySec: 0, durationSec: 0.6 }]
       })),
+      challengeSpecs: {
+        actionLabel: 'MELODIC DICTATION',
+        heroToken: `${phraseLen}-NOTE PHRASE`,
+        contextPills: [
+          { label: 'SCALE', value: `${displayRoot} ${scaleDef.short}`, tone: 'brass' },
+          { label: 'NOTE 1 (GIVEN)', value: formatPitchByNotationSystem(phraseNotes[0].display, notationSystem, rawRootPc), tone: 'emerald' }
+        ],
+        givenFirstSlot: true
+      },
       promptFretboardConfig,
       revealFretboardConfig: {
         blindMode: true,
@@ -1543,11 +1882,10 @@ export function generateEarDrillQuestion(params: {
       '7': { semi: 11, display: '7 / vii°', roman: 'vii°' }
     };
     const validPool = poolIds.length > 0 ? poolIds : ['1', '2', '3', '4', '5', '6', '7'];
-    const targetKey = validPool[seedIndex % validPool.length];
+    const targetKey = validPool[targetHash % validPool.length];
     const targetMeta = degreeMap[targetKey] || degreeMap['1'];
     const targetMidi = anchorMidi + targetMeta.semi;
 
-    // Cadence I - IV - V - I followed by target tone
     const playbackEvents = [
       { midi: anchorMidi, delaySec: 0, durationSec: 0.35 },
       { midi: anchorMidi + 4, delaySec: 0, durationSec: 0.35 },
@@ -1567,13 +1905,13 @@ export function generateEarDrillQuestion(params: {
     const revealMap = mapMidiNotesToSlimNeckBadges(
       psg,
       [
-        { midi: anchorMidi, label: `1:${formatPrettyNoteSpelling(rootSpelling)}`, variant: 'quiz-grip' },
+        { midi: anchorMidi, label: `1:${prettyRoot}`, variant: 'quiz-grip' },
         { midi: targetMidi, label: targetMeta.display, variant: 'quiz-correct' }
       ],
       anchorFret
     );
 
-    const revealContextLabel = `Key of ${formatPrettyNoteSpelling(rootSpelling)} · Degree ${targetMeta.display}`;
+    const revealContextLabel = `Key of ${prettyRoot} · Degree ${targetMeta.display}`;
     const revealMusicalObject = createScaleRevealMusicalObject({
       rootPitchClass: anchorMidi % 12,
       intervals: [0, 2, 4, 5, 7, 9, 11, targetMeta.semi],
@@ -1582,15 +1920,33 @@ export function generateEarDrillQuestion(params: {
     });
 
     return {
-      id: `ear-func-${seedIndex}-${Date.now()}`,
+      id: `ear-func-${seedIndex}-${targetHash}-${Date.now()}`,
       engine,
       promptBadge: `Identify Scale Degree / Function`,
-      subBadge: `Key of ${formatPrettyNoteSpelling(rootSpelling)} (I–IV–V–I Primed)`,
+      subBadge: `Key of ${displayRoot} (I–IV–V–I Primed)`,
       correctAnswer: targetMeta.display,
       options: validPool.map(k => degreeMap[k]?.display || k),
       rootSpelling,
       anchorMidi,
       playbackEvents,
+      brokenEvents: [{ midi: anchorMidi, delaySec: 0, durationSec: 0.5 }, { midi: targetMidi, delaySec: 0.55, durationSec: 1.1 }],
+      cadenceEvents,
+      audioSteps: [
+        { id: 'fh-1', label: 'I', startSec: 0, durationSec: 0.38, events: playbackEvents.slice(0, 3) },
+        { id: 'fh-4', label: 'IV', startSec: 0.4, durationSec: 0.38, events: playbackEvents.slice(3, 6).map(e => ({ ...e, delaySec: 0 })) },
+        { id: 'fh-5', label: 'V', startSec: 0.8, durationSec: 0.38, events: playbackEvents.slice(6, 9).map(e => ({ ...e, delaySec: 0 })) },
+        { id: 'fh-1b', label: 'I', startSec: 1.2, durationSec: 0.48, events: playbackEvents.slice(9, 12).map(e => ({ ...e, delaySec: 0 })) },
+        { id: 'fh-target', label: 'Target (?)', startSec: 2.0, durationSec: 1.25, events: [{ midi: targetMidi, delaySec: 0, durationSec: 1.25 }] }
+      ],
+      challengeSpecs: {
+        actionLabel: 'IDENTIFY DEGREE IN TONAL CENTER',
+        heroToken: `KEY OF ${displayRoot}  ·  [ ? ]`,
+        contextPills: [
+          { label: 'CADENCE', value: 'I – IV – V – I', tone: 'sky' },
+          { label: 'TARGET', value: 'Mystery Tone', tone: 'brass' }
+        ],
+        rawPoolCount: validPool.length
+      },
       promptFretboardConfig,
       revealFretboardConfig: {
         blindMode: true,
@@ -1600,13 +1956,13 @@ export function generateEarDrillQuestion(params: {
         revealMusicalObject,
         revealContextLabel
       },
-      explanationShort: `Degree ${targetMeta.display} in Key of ${formatPrettyNoteSpelling(rootSpelling)}`
+      explanationShort: `Degree ${targetMeta.display} in Key of ${prettyRoot}`
     };
   }
 
   // Default: chord_progressions (3.11)
   const progPool = poolIds.length > 0 ? poolIds : ['I-IV-V-I', 'I-V-vi-IV', 'ii-V-I-vi', 'I-IV-iv-I'];
-  const targetProg = progPool[seedIndex % progPool.length];
+  const targetProg = progPool[targetHash % progPool.length];
   const bars = targetProg.split('-');
 
   const romanOffsets: Record<string, number[]> = {
@@ -1622,16 +1978,31 @@ export function generateEarDrillQuestion(params: {
   };
 
   const playbackEvents: Array<{ midi: number; delaySec: number; durationSec: number }> = [];
+  const audioSteps: EarAudioStepDescriptor[] = [];
   const stepConfigs: QuizFretboardConfig[] = [];
 
   bars.forEach((barRoman, barIdx) => {
     const offsets = romanOffsets[barRoman] || [0, 4, 7];
+    const barEvents: Array<{ midi: number; delaySec: number; durationSec: number }> = [];
     offsets.forEach((off, vIdx) => {
       playbackEvents.push({
         midi: anchorMidi + off,
         delaySec: barIdx * 0.72 + vIdx * 0.025,
         durationSec: 0.65
       });
+      barEvents.push({
+        midi: anchorMidi + off,
+        delaySec: vIdx * 0.025,
+        durationSec: 0.65
+      });
+    });
+
+    audioSteps.push({
+      id: `prog-bar-${barIdx}`,
+      label: barIdx === 0 ? `Bar 1 (${barRoman})` : `Bar ${barIdx + 1}`,
+      startSec: barIdx * 0.72,
+      durationSec: 0.68,
+      events: barEvents
     });
 
     const stepMap = mapMidiNotesToSlimNeckBadges(
@@ -1643,7 +2014,7 @@ export function generateEarDrillQuestion(params: {
       })),
       anchorFret
     );
-    const barContextLabel = `Key of ${formatPrettyNoteSpelling(rootSpelling)} · Bar ${barIdx + 1}: ${barRoman}`;
+    const barContextLabel = `Key of ${prettyRoot} · Bar ${barIdx + 1}: ${barRoman}`;
     const barRevealMusicalObj = createScaleRevealMusicalObject({
       rootPitchClass: (anchorMidi + offsets[0]) % 12,
       intervals: offsets.map(o => o - offsets[0]),
@@ -1662,20 +2033,31 @@ export function generateEarDrillQuestion(params: {
   });
 
   return {
-    id: `ear-prog-${seedIndex}-${Date.now()}`,
+    id: `ear-prog-${seedIndex}-${targetHash}-${Date.now()}`,
     engine: 'chord_progressions',
     promptBadge: `Transcribe ${bars.length}-Bar Chord Progression`,
-    subBadge: `Key of ${formatPrettyNoteSpelling(rootSpelling)} · Bar 1 = ${bars[0]}`,
+    subBadge: `Key of ${displayRoot} · Bar 1 = ${bars[0]}`,
     correctAnswer: bars.join(' – '),
     options: ['I', 'ii', 'iii', 'IV', 'iv', 'V', 'vi', 'VI7', 'bVII'],
-    slotLabels: bars.map((_, i) => `Bar ${i + 1}`),
+    slotLabels: bars.map((_, i) => (i === 0 ? 'Bar 1 (Given)' : `Bar ${i + 1}`)),
     expectedSlots: bars,
     rootSpelling,
     anchorMidi,
     playbackEvents,
+    cadenceEvents,
+    audioSteps,
+    challengeSpecs: {
+      actionLabel: 'TRANSCRIBE HARMONIC PROGRESSION',
+      heroToken: `${bars.length}-BAR PROGRESSION`,
+      contextPills: [
+        { label: 'KEY', value: displayRoot, tone: 'brass' },
+        { label: 'BAR 1 (GIVEN)', value: bars[0], tone: 'emerald' }
+      ],
+      givenFirstSlot: true
+    },
     promptFretboardConfig,
     revealFretboardConfig: stepConfigs[bars.length - 1] || promptFretboardConfig,
     stepFretboardConfigs: stepConfigs,
-    explanationShort: `Progression: ${bars.join(' → ')} in ${formatPrettyNoteSpelling(rootSpelling)}`
+    explanationShort: `Progression: ${bars.join(' → ')} in ${prettyRoot}`
   };
 }
