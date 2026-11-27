@@ -255,6 +255,30 @@ export function computeStaticStickyColumnLayout(
   };
 }
 
+export interface StaticStickyHeaderLayout {
+  /** Unscaled height (in pre-transform CSS px) so visual height = baseHeightPx. */
+  unscaledHeaderHeightPx: number;
+  /** Counter-scale factor (1 / scale) applied to inner header content so text stays constant size. */
+  innerCounterScale: number;
+}
+
+/**
+ * Computes unscaled height and inner counter-scale for the top fret-number header row
+ * so that zooming in on the fretboard keeps the top row visually static in height,
+ * maximizing vertical viewport space for the actual strings and frets.
+ */
+export function computeStaticStickyHeaderLayout(
+  baseHeightPx: number,
+  scale: number
+): StaticStickyHeaderLayout {
+  const s = clampCameraScale(scale);
+  const safeBaseH = Math.max(20, baseHeightPx);
+  return {
+    unscaledHeaderHeightPx: safeBaseH / s,
+    innerCounterScale: 1 / s
+  };
+}
+
 /**
  * Determines whether a raw contextmenu or long-press touch trigger inside the
  * fretboard viewport should be suppressed so touchscreen zoom/pan gestures never

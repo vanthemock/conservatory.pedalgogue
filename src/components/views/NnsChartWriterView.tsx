@@ -4594,6 +4594,94 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                 <span>● Linked to Neck</span>
                               </div>
                             )}
+                            {/* Inline Per-Element Scale Bar inside Selected Chart Cell */}
+                            {isSel && !isPaperPreview && (
+                              <div
+                                data-testid="nns-cell-inline-scale-bar"
+                                onClick={e => e.stopPropagation()}
+                                className="no-print mb-1.5 flex items-center justify-between gap-1 px-1.5 py-1 rounded bg-slate-950/95 border border-amber-500/40 text-[9px] font-mono shadow-xs"
+                              >
+                                <div className="flex items-center gap-0.5 flex-wrap">
+                                  {(
+                                    [
+                                      { id: 'chord', label: 'Chord', show: true },
+                                      {
+                                        id: 'notation',
+                                        label: 'Notes',
+                                        show: Boolean(
+                                          meas.stampedNotation || meas.chords.some(c => c.stampedNotation)
+                                        )
+                                      },
+                                      {
+                                        id: 'grip',
+                                        label: 'Grip',
+                                        show: Boolean(meas.stampedGrip || meas.chords.some(c => c.stampedGrip))
+                                      },
+                                      { id: 'lyrics', label: 'Lyric', show: Boolean(meas.lyrics) },
+                                      { id: 'measure', label: 'Cell', show: true }
+                                    ] as const
+                                  )
+                                    .filter(item => item.show)
+                                    .map(item => (
+                                      <button
+                                        key={item.id}
+                                        type="button"
+                                        data-testid={`nns-inline-scale-target-${item.id}`}
+                                        onClick={e => {
+                                          e.stopPropagation();
+                                          setSelectedElementType(item.id);
+                                        }}
+                                        className={`px-1 py-0.2 rounded text-[8.5px] font-bold transition-colors cursor-pointer ${
+                                          selectedElementType === item.id
+                                            ? 'bg-amber-500 text-slate-950'
+                                            : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                                        }`}
+                                        title={`Select ${item.label} to scale`}
+                                      >
+                                        {item.label}
+                                      </button>
+                                    ))}
+                                </div>
+                                <div className="flex items-center gap-0.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    data-testid="nns-inline-scale-dec"
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      handleScaleSelectedElement(currentElementScale - 0.1);
+                                    }}
+                                    className="w-4 h-4 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold leading-none flex items-center justify-center cursor-pointer"
+                                    title="Scale down selected element (-10%)"
+                                  >
+                                    −
+                                  </button>
+                                  <button
+                                    type="button"
+                                    data-testid="nns-inline-scale-reset"
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      handleScaleSelectedElement(1);
+                                    }}
+                                    className="px-1 text-[8.5px] font-bold text-amber-300 hover:text-white tabular-nums cursor-pointer"
+                                    title="Click to reset element scale to 100%"
+                                  >
+                                    {Math.round(currentElementScale * 100)}%
+                                  </button>
+                                  <button
+                                    type="button"
+                                    data-testid="nns-inline-scale-inc"
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      handleScaleSelectedElement(currentElementScale + 0.1);
+                                    }}
+                                    className="w-4 h-4 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold leading-none flex items-center justify-center cursor-pointer"
+                                    title="Scale up selected element (+10%)"
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              </div>
+                            )}
                             {/* Engraved Rehearsal Mark [A], 1st/2nd Ending Volta Bracket, Tempo Text & Roadmap Mark */}
                             {(meas.rehearsalMark || meas.endingNum || meas.tempoText || meas.roadmapMark) && (
                               <div className="flex items-center justify-between gap-1 -mt-1.5 mb-1 flex-wrap">
@@ -5854,7 +5942,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                     </div>
                                   )}
 
-                                  {/* Compact 10-string Mini Tab Grid */}
+                                  {/* Compact 10-string Mini Tab Grid (Strict Vertical Column Alignment) */}
                                   {(meas.stampedLayerMode || 'both') !== 'notation' && (
                                     <div className="overflow-x-auto studio-scroll">
                                       <div className="inline-flex flex-col min-w-full divide-y divide-slate-800/30">
@@ -5862,10 +5950,14 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                           const hasAnyOnString = meas.stampedTabSteps!.some(
                                             st => st.notes && st.notes[sIdx]
                                           );
+                                          const tabGridCols = `22px ${meas.stampedTabSteps!
+                                            .map(st => (st.type === 'bar' ? '10px' : 'minmax(26px, 1fr)'))
+                                            .join(' ')}`;
                                           return (
                                             <div
                                               key={sIdx}
-                                              className={`flex items-center ${
+                                              style={{ gridTemplateColumns: tabGridCols }}
+                                              className={`grid items-center tabular-nums ${
                                                 hasAnyOnString
                                                   ? isPaperPreview
                                                     ? 'text-slate-950 font-bold'
@@ -5873,26 +5965,24 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                                   : 'text-slate-500'
                                               }`}
                                             >
-                                              <span className="w-5 shrink-0 text-[8px] opacity-75">
+                                              <span className="text-[8px] opacity-75 text-left pr-0.5">
                                                 S{sIdx + 1}
                                               </span>
-                                              <div className="flex-1 flex items-center justify-around">
-                                                {meas.stampedTabSteps!.map((st, stIdx) => {
-                                                  if (st.type === 'bar') {
-                                                    return (
-                                                      <span key={stIdx} className="px-0.5 opacity-60">
-                                                        |
-                                                      </span>
-                                                    );
-                                                  }
-                                                  const n = st.notes?.[sIdx];
+                                              {meas.stampedTabSteps!.map((st, stIdx) => {
+                                                if (st.type === 'bar') {
                                                   return (
-                                                    <span key={stIdx} className="px-1">
-                                                      {n ? formatTabNoteCell(n) : '─'}
+                                                    <span key={stIdx} className="text-center opacity-60">
+                                                      |
                                                     </span>
                                                   );
-                                                })}
-                                              </div>
+                                                }
+                                                const n = st.notes?.[sIdx];
+                                                return (
+                                                  <span key={stIdx} className="text-center px-0.5 whitespace-nowrap">
+                                                    {n ? formatTabNoteCell(n) : '─'}
+                                                  </span>
+                                                );
+                                              })}
                                             </div>
                                           );
                                         })}
@@ -6074,10 +6164,14 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                         <div className="inline-flex flex-col min-w-full divide-y divide-slate-800/30">
                                           {Array.from({ length: psg.notes.length }, (_, sIdx) => {
                                             const hasAny = barSteps.some(st => st.notes && st.notes[sIdx]);
+                                            const spanGridCols = `22px ${barSteps
+                                              .map(st => (st.type === 'bar' ? '10px' : 'minmax(24px, 1fr)'))
+                                              .join(' ')}`;
                                             return (
                                               <div
                                                 key={sIdx}
-                                                className={`flex items-center ${
+                                                style={{ gridTemplateColumns: spanGridCols }}
+                                                className={`grid items-center tabular-nums ${
                                                   hasAny
                                                     ? isPaperPreview
                                                       ? 'text-slate-950 font-bold'
@@ -6085,17 +6179,22 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                                     : 'text-slate-500'
                                                 }`}
                                               >
-                                                <span className="w-5 shrink-0 text-[8px] opacity-75">S{sIdx + 1}</span>
-                                                <div className="flex-1 flex items-center justify-around">
-                                                  {barSteps.map((st, stIdx) => {
-                                                    const n = st.notes?.[sIdx];
+                                                <span className="text-[8px] opacity-75 text-left pr-0.5">S{sIdx + 1}</span>
+                                                {barSteps.map((st, stIdx) => {
+                                                  if (st.type === 'bar') {
                                                     return (
-                                                      <span key={stIdx} className="px-1">
-                                                        {n ? formatTabNoteCell(n) : '─'}
+                                                      <span key={stIdx} className="text-center opacity-60">
+                                                        |
                                                       </span>
                                                     );
-                                                  })}
-                                                </div>
+                                                  }
+                                                  const n = st.notes?.[sIdx];
+                                                  return (
+                                                    <span key={stIdx} className="text-center px-0.5 whitespace-nowrap">
+                                                      {n ? formatTabNoteCell(n) : '─'}
+                                                    </span>
+                                                  );
+                                                })}
                                               </div>
                                             );
                                           })}
@@ -6196,17 +6295,30 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                     {(row.stampedLayerMode || 'both') !== 'notation' && (
                       <div className="overflow-x-auto studio-scroll py-1 text-[10px]">
                         <div className="inline-flex flex-col min-w-full">
-                          {Array.from({ length: psg.notes.length }, (_, sIdx) => (
-                            <div key={sIdx} className="flex items-center border-b border-slate-800/30 py-0.2">
-                              <span className="w-8 shrink-0 opacity-75 font-bold">S{sIdx + 1}</span>
-                              <div className="flex items-center gap-3">
+                          {Array.from({ length: psg.notes.length }, (_, sIdx) => {
+                            const rowGridCols = `28px ${row.stampedTabSteps!
+                              .map(st => (st.type === 'bar' ? '14px' : 'minmax(32px, 1fr)'))
+                              .join(' ')}`;
+                            return (
+                              <div
+                                key={sIdx}
+                                style={{ gridTemplateColumns: rowGridCols }}
+                                className="grid items-center border-b border-slate-800/30 py-0.2 tabular-nums"
+                              >
+                                <span className="opacity-75 font-bold text-left">S{sIdx + 1}</span>
                                 {row.stampedTabSteps!.map((st, sStepIdx) => {
-                                  if (st.type === 'bar') return <span key={sStepIdx} className="opacity-60">|</span>;
+                                  if (st.type === 'bar') {
+                                    return (
+                                      <span key={sStepIdx} className="text-center opacity-60">
+                                        |
+                                      </span>
+                                    );
+                                  }
                                   const cell = st.notes?.[sIdx];
                                   return (
                                     <span
                                       key={sStepIdx}
-                                      className={`w-8 text-center ${
+                                      className={`text-center whitespace-nowrap ${
                                         cell
                                           ? isPaperPreview
                                             ? 'text-slate-950 font-extrabold'
@@ -6219,8 +6331,8 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                   );
                                 })}
                               </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     )}

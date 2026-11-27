@@ -55,6 +55,7 @@ import {
   computeFretboardTouchAction,
   computePinchZoomPan,
   computeStaticStickyColumnLayout,
+  computeStaticStickyHeaderLayout,
   computeStickyColumnCounterOffset,
   computeWheelTargetScale,
   interpolateCameraState,
@@ -312,8 +313,20 @@ export const Fretboard: React.FC<FretboardProps> = ({
     const canvasEl = zoomCanvasRef.current;
     const vw = container?.clientWidth || 1000;
     const vh = container?.clientHeight || 260;
-    const cw = Math.max(vw, tableEl?.offsetWidth || canvasEl?.offsetWidth || vw);
-    const ch = Math.max(vh, tableEl?.offsetHeight || canvasEl?.offsetHeight || vh);
+    const cw = Math.max(
+      vw,
+      tableEl?.scrollWidth || 0,
+      tableEl?.offsetWidth || 0,
+      canvasEl?.scrollWidth || 0,
+      canvasEl?.offsetWidth || 0
+    );
+    const ch = Math.max(
+      vh,
+      tableEl?.scrollHeight || 0,
+      tableEl?.offsetHeight || 0,
+      canvasEl?.scrollHeight || 0,
+      canvasEl?.offsetHeight || 0
+    );
     return {
       viewportWidth: vw,
       viewportHeight: vh,
@@ -330,6 +343,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
       const stickyOffsetY = computeStickyColumnCounterOffset(state.panY, state.scale);
       const { baseWidthPx, basePadPx } = getBaseStickyColSpec();
       const stickyLayout = computeStaticStickyColumnLayout(baseWidthPx, state.scale, basePadPx);
+      const headerLayout = computeStaticStickyHeaderLayout(32, state.scale);
 
       if (canvas) {
         canvas.style.transform = `translate3d(${state.panX.toFixed(2)}px, ${state.panY.toFixed(2)}px, 0) scale(${state.scale.toFixed(4)})`;
@@ -343,6 +357,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
           dims: getViewportDims(),
           isVerticalMode: isMobileVerticalMode
         });
+        container.style.setProperty('--fb-header-unscaled-h', `${headerLayout.unscaledHeaderHeightPx.toFixed(2)}px`);
+        container.style.setProperty('--fb-header-inner-scale', `${headerLayout.innerCounterScale.toFixed(4)}`);
         container.style.touchAction = nextTouchAction;
         container.setAttribute('data-touch-action', nextTouchAction);
         container.style.setProperty('--fb-zoom-x', state.scale.toFixed(3));
@@ -1533,6 +1549,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
     fbZoom.x,
     baseStickyColPadPx
   );
+  const stickyHeaderMetrics = computeStaticStickyHeaderLayout(32, fbZoom.x);
   const totalWidthPx = isPocketWindow
     ? undefined
     : baseStickyColWidthPx + totalFretWidthSum;
@@ -3227,7 +3244,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
             '--fb-sticky-unscaled-w': `${stickyColMetrics.unscaledColWidthPx.toFixed(2)}px`,
             '--fb-sticky-pad-x': `${stickyColMetrics.unscaledPadPx.toFixed(2)}px`,
             '--fb-sticky-inner-w': `${stickyColMetrics.innerContentWidthPx.toFixed(2)}px`,
-            '--fb-sticky-inner-scale': `${stickyColMetrics.innerCounterScale.toFixed(4)}`
+            '--fb-sticky-inner-scale': `${stickyColMetrics.innerCounterScale.toFixed(4)}`,
+            '--fb-header-unscaled-h': `${stickyHeaderMetrics.unscaledHeaderHeightPx.toFixed(2)}px`,
+            '--fb-header-inner-scale': `${stickyHeaderMetrics.innerCounterScale.toFixed(4)}`
           } as React.CSSProperties
         }
         onMouseEnter={() => setIsHoveringFretboard(true)}
@@ -3372,7 +3391,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
         } ${
           isDraggingPan
             ? 'cursor-grabbing'
-            : fbZoom.x > 1.02
+            : fbZoom.x > 1.02 || fbMaxFret > 12
             ? 'cursor-grab'
             : ''
         } ${
@@ -3561,7 +3580,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   style={{
                     width: isPocketWindow
                       ? undefined
-                      : `${(((fretWidths[f] || 48) / totalFretWidthSum) * 100).toFixed(3)}%`
+                      : `calc((100% - ${stickyColMetrics.unscaledColWidthPx.toFixed(2)}px) * ${((fretWidths[f] || 48) / totalFretWidthSum).toFixed(6)})`
                   }}
                 />
               ))}
@@ -3635,27 +3654,29 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           : `Click to highlight Fret ${f}`
                       }
                     >
-                      <div>{f}</div>
-                      {hasFretSteps ? (
-                        <div
-                          data-testid={`fret-header-step-badge-f${f}`}
-                          className={`text-[9px] leading-none mt-0.5 font-extrabold ${
-                            isHi
-                              ? 'text-white'
-                              : isMultiFretPivot
-                              ? 'text-amber-300'
-                              : 'text-emerald-300'
-                          }`}
-                        >
-                          {fretStepBadgeText}
-                        </div>
-                      ) : suitInfo ? (
-                        <div className={`text-[9px] leading-none mt-0.5 ${isHi ? 'text-white' : suitInfo.color}`}>
-                          {markerStyle === 'dots' ? suitInfo.dotSymbol : suitInfo.symbol}
-                        </div>
-                      ) : (
-                        <div className="text-[9px] leading-none mt-0.5 opacity-0">·</div>
-                      )}
+                      <div className="fb-header-inner">
+                        <div>{f}</div>
+                        {hasFretSteps ? (
+                          <div
+                            data-testid={`fret-header-step-badge-f${f}`}
+                            className={`text-[9px] leading-none mt-0.5 font-extrabold ${
+                              isHi
+                                ? 'text-white'
+                                : isMultiFretPivot
+                                ? 'text-amber-300'
+                                : 'text-emerald-300'
+                            }`}
+                          >
+                            {fretStepBadgeText}
+                          </div>
+                        ) : suitInfo ? (
+                          <div className={`text-[9px] leading-none mt-0.5 ${isHi ? 'text-white' : suitInfo.color}`}>
+                            {markerStyle === 'dots' ? suitInfo.dotSymbol : suitInfo.symbol}
+                          </div>
+                        ) : (
+                          <div className="text-[9px] leading-none mt-0.5 opacity-0">·</div>
+                        )}
+                      </div>
                     </th>
                   );
                 })}

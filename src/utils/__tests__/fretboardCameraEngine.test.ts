@@ -7,6 +7,7 @@ import {
   computeFretboardTouchAction,
   computePinchZoomPan,
   computeStaticStickyColumnLayout,
+  computeStaticStickyHeaderLayout,
   computeStickyColumnCounterOffset,
   computeWheelTargetScale,
   hasVerticalCameraOverflow,
@@ -51,6 +52,28 @@ test('clampCameraPan locks pan to (0, 0) at 1x when content fits viewport, and a
   const pastLeftTop = clampCameraPan(80, 40, 2.0, sampleDims);
   assert.equal(pastLeftTop.panX, 0);
   assert.equal(pastLeftTop.panY, 0);
+
+  // In 24-fret mode where contentWidth > viewportWidth at 1.0x, panning to frets 13-24 is permitted
+  const dims24Fret: ViewportDimensions = {
+    viewportWidth: 1000,
+    viewportHeight: 280,
+    contentWidth: 1450,
+    contentHeight: 280
+  };
+  const pan24At1x = clampCameraPan(-450, 0, 1.0, dims24Fret);
+  assert.equal(pan24At1x.minPanX, -450);
+  assert.equal(pan24At1x.panX, -450);
+});
+
+test('computeStaticStickyHeaderLayout keeps visual fret-header row height constant across zoom levels', () => {
+  const at1x = computeStaticStickyHeaderLayout(32, 1.0);
+  assert.equal(at1x.unscaledHeaderHeightPx, 32);
+  assert.equal(at1x.innerCounterScale, 1);
+
+  const at2x = computeStaticStickyHeaderLayout(32, 2.0);
+  assert.equal(at2x.unscaledHeaderHeightPx, 16);
+  assert.equal(at2x.innerCounterScale, 0.5);
+  assert.equal(at2x.unscaledHeaderHeightPx * 2.0, 32);
 });
 
 test('computeFocalPointZoom keeps the exact fretboard coordinate under the mouse cursor stationary', () => {
