@@ -4336,7 +4336,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
   return (
     <div className="space-y-3" data-testid="ear-neck-trainer-view">
-      <div className="luthier-surface p-4 space-y-3.5">
+      <div className="luthier-surface p-2.5 sm:p-4 space-y-2.5 sm:space-y-3.5">
         {/* Conservatory XP, Daily Goal Ring, Practice Streak & Weak-Spot SRS Bar */}
         <TrainerMasteryBar
           profile={gamificationProfile}

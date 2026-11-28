@@ -1368,6 +1368,14 @@ html.theme-light .studio-scroll::-webkit-scrollbar-thumb { background: #94a3b8; 
     background: transparent !important;
   }
 
+  .nns-danger-highlight {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    background-color: #fde047 !important;
+    color: #090d16 !important;
+    border-color: #ca8a04 !important;
+  }
+
   .nns-diamond-svg {
     overflow: visible !important;
   }
@@ -2431,5 +2439,21 @@ body[data-instrument-family="lap"] #pedalLeverBay {
 .chart-writer-workspace.is-paper-mode .nns-action-bar span,
 .chart-writer-workspace.is-paper-mode .nns-action-bar select {
   color: #0f172a !important;
+}
+
+/* Bandstand Danger-Zone Highlighter Pen (Screen + Paper Preview) */
+.nns-danger-highlight {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background-color: #fde047 !important;
+  color: #0f172a !important;
+  font-weight: 900;
+  border-radius: 3px;
+  padding: 1px 6px;
+  border: 1px solid #eab308;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 

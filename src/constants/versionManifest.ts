@@ -23,11 +23,23 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '4.3.0',
-  updatedAt: '2026-11-26',
+  version: '4.4.0',
+  updatedAt: '2026-11-27',
   releaseType: 'minor',
-  releaseTitle: 'Next-Gen Ear & Neck Trainer: Challenge-First Prompts, Tailored Inputs, True Procedural Engines & Conservatory Gamification',
+  releaseTitle: 'Bandstand Chart Writer Overhaul & Studio Ledger Ruled-Lane Tablature',
   changelog: [
+    {
+      version: '4.4.0',
+      date: '2026-11-27',
+      type: 'minor',
+      title: 'Bandstand Chart Writer Overhaul & Studio Ledger Ruled-Lane Tablature',
+      highlights: [
+        'Introduced Studio Ledger ruled-lane pedal steel tablature with semitone pitch-shift shorthand (+, ++, -, --) toggleable with explicit A/B pedals, 1:1 fixed-pixel alignment with engraved staves, and notehead-to-notehead musical ties and slurs',
+        'Upgraded inline chart mini-tabs with toggleable contiguous active-string Auto-Crop (4-8, 3-7), integrated beams/stems/tuplets/rests directly under the tab lanes, SQ (volume squeeze), RLS (release), circled target grips, and * chimes',
+        'Added bandstand NNS markings: Beat-Count Dots above split bars, Mid-Line Extension Dots (·), Partial Split-Bar Diamonds, <NC> No-Chord and Fermata Diamonds, oversized Winged Repeat Brackets with x2/x3/x4 multipliers, unbroken cross-barline chord ties, and Two-Column 1-page overflow breaks',
+        'Added optional P/U Pickup header row, Swing/Feel badge, combined section labels (V1,2 / C1,2), quick Sideman Cues, multi-bar Continuity Arrows, yellow Danger-Zone Highlighter Pen for roadmaps and modulations, and a streamlined 4-deck Bar Inspector'
+      ]
+    },
     {
       version: '4.3.0',
       date: '2026-11-26',

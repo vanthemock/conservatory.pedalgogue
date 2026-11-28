@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Note, Chord, Scale, PedalSteelGuitar, CHROMATIC_SMART, isSmartFlatKey, normalizeSmartKeyRoot, parseChordSymbolToken, computeProgressionVoiceLeading, applyAutoBarlines } from './musicTheory.ts';
+import { Note, Chord, Scale, PedalSteelGuitar, CHROMATIC_SMART, isSmartFlatKey, normalizeSmartKeyRoot, parseChordSymbolToken, computeProgressionVoiceLeading, applyAutoBarlines, computeTabNoteSemitoneDelta, formatFranklinTabNoteCell, resolveTabConnectionKind } from './musicTheory.ts';
 import { DEFAULT_C6_COPEDENT, DEFAULT_E9_COPEDENT, C6_EXCLUSIVITY, E9_EXCLUSIVITY } from '../constants/copedents.ts';
 
 test('Note class correctly parses pitch names and octaves', () => {
@@ -173,4 +173,49 @@ test('Smart Key Signatures spell flat keys and system-wide notes with flats (Bb,
   // Reset to sharp/default
   Note.setGlobalPreferFlats(false);
   assert.equal(bFlatNote.getName(), 'A#');
+});
+
+test('Paul Franklin semitone shorthand formatter computes +, ++, -, -- and supports pedal toggle', () => {
+  const e9 = new PedalSteelGuitar(DEFAULT_E9_COPEDENT, E9_EXCLUSIVITY);
+  // E9 String 5 (index 4) + Pedal A (+2 semitones) -> "13++"
+  const aPedalNote = { fret: 13, mechs: ['A'] };
+  assert.equal(computeTabNoteSemitoneDelta(aPedalNote, 4, e9), 2);
+  assert.equal(formatFranklinTabNoteCell(aPedalNote, 4, e9, 'semitone'), '13++');
+  assert.equal(formatFranklinTabNoteCell(aPedalNote, 4, e9, 'pedal'), '13A');
+
+  // E9 String 3 (index 2) + Pedal B (+1 semitone) -> "8+"
+  const bPedalNote = { fret: 8, mechs: ['B'] };
+  assert.equal(computeTabNoteSemitoneDelta(bPedalNote, 2, e9), 1);
+  assert.equal(formatFranklinTabNoteCell(bPedalNote, 2, e9, 'semitone'), '8+');
+  assert.equal(formatFranklinTabNoteCell(bPedalNote, 2, e9, 'pedal'), '8B');
+
+  // E9 String 4 (index 3) + RKL/E-lower (-1 semitone via midi fallback or copedent)
+  const lowerFallback = { fret: 5, mechs: ['LKR'], midi: 68, openNoteMidi: 64 };
+  assert.equal(computeTabNoteSemitoneDelta(lowerFallback, 3, e9), -1);
+  assert.equal(formatFranklinTabNoteCell(lowerFallback, 3, e9, 'semitone'), '5-');
+
+  // Open / no mechanisms -> plain fret number
+  assert.equal(formatFranklinTabNoteCell({ fret: 10, mechs: [] }, 4, e9, 'semitone'), '10');
+
+  // Musical tie vs slur modeling
+  // Same pitch + tie flag -> true 'tie'
+  assert.equal(
+    resolveTabConnectionKind({ fret: 8, mechs: ['A'] }, { fret: 8, mechs: ['A'], tie: true }, 4, e9),
+    'tie'
+  );
+  // Pedal squeeze (same fret, different pitch via Pedal A) -> 'slur'
+  assert.equal(
+    resolveTabConnectionKind({ fret: 13, mechs: [] }, { fret: 13, mechs: ['A'], art: 'bend' }, 4, e9),
+    'slur'
+  );
+  // Bar slide (fret 8 -> 9) -> 'slur'
+  assert.equal(
+    resolveTabConnectionKind({ fret: 8, mechs: [] }, { fret: 9, mechs: [], art: 'slide' }, 4, e9),
+    'slur'
+  );
+  // Two separate plucks -> null
+  assert.equal(
+    resolveTabConnectionKind({ fret: 8, mechs: [] }, { fret: 8, mechs: [] }, 4, e9),
+    null
+  );
 });

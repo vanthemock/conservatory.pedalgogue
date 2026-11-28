@@ -11,6 +11,7 @@ import {
   chordSlotToNnsItem,
   nnsChordItemToChordSlot,
   computeProgressionVoiceLeading,
+  findChordPositions,
   VOICING_TYPE_CATALOG,
   VOICING_CATEGORY_GROUPS
 } from '../../utils/musicTheory';
@@ -558,6 +559,65 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
       <div className="luthier-surface p-3.5 sm:p-4 space-y-3">
         {/* Mobile Horizontal Timeline + Active Step Editor (< 768px) */}
         <div className="md:hidden space-y-2.5" data-testid="mobile-progression-timeline-section">
+          {/* Compact Mobile Transport & Tempo Strip */}
+          <div
+            data-testid="mobile-sequencer-transport"
+            className="flex items-center justify-between gap-1.5 font-mono text-[11px]"
+          >
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                data-testid="mobile-seq-play-btn"
+                onClick={onTogglePlay}
+                className={`px-2.5 py-1 rounded-lg font-bold inline-flex items-center gap-1 cursor-pointer ${
+                  isPlaying ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
+                }`}
+              >
+                {isPlaying ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+                <span>{isPlaying ? 'Stop' : 'Play'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onLoopChange(!loop)}
+                className={`px-2 py-1 rounded-lg border font-bold text-[10.5px] cursor-pointer ${
+                  loop ? 'luthier-btn-brass' : 'luthier-btn'
+                }`}
+              >
+                Loop
+              </button>
+            </div>
+            <div className="inline-flex items-center rounded-lg luthier-well overflow-hidden">
+              <button
+                type="button"
+                onClick={() => onBpmChange(Math.max(40, bpm - 5))}
+                className="px-2 py-1 text-slate-300 font-bold cursor-pointer"
+              >
+                -5
+              </button>
+              <span className="px-1.5 text-amber-300 font-bold tabular-nums">{bpm} BPM</span>
+              <button
+                type="button"
+                onClick={() => onBpmChange(Math.min(220, bpm + 5))}
+                className="px-2 py-1 text-slate-300 font-bold cursor-pointer"
+              >
+                +5
+              </button>
+            </div>
+            <button
+              type="button"
+              data-testid="mobile-seq-add-chord-btn"
+              onClick={() => {
+                const last = focusedSlot || slots[slots.length - 1] || { root: rootKey || 'C', type: 'M', bass: 'any' };
+                const next = [...slots, { root: last.root, type: last.type, bass: last.bass }];
+                onSlotsChange(next);
+                setFocusedSlotIdx(next.length - 1);
+              }}
+              className="px-2 py-1 rounded-lg luthier-btn text-[10.5px] font-bold"
+            >
+              + Chord
+            </button>
+          </div>
+
           <div
             data-testid="mobile-progression-timeline"
             className="flex items-center gap-2 overflow-x-auto snap-x snap-mandatory studio-scroll pb-1.5"
@@ -615,9 +675,29 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
               className="p-2.5 rounded-xl luthier-well space-y-2 font-mono text-xs"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-amber-300">
-                  Step #{safeFocusIdx + 1} of {slots.length}
-                </span>
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={safeFocusIdx <= 0}
+                    onClick={() => setFocusedSlotIdx(Math.max(0, safeFocusIdx - 1))}
+                    className="px-1.5 py-0.5 rounded luthier-btn text-[10px] font-bold disabled:opacity-40"
+                    aria-label="Previous Chord Step"
+                  >
+                    ◀
+                  </button>
+                  <span className="font-bold text-amber-300">
+                    Step #{safeFocusIdx + 1}/{slots.length}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safeFocusIdx >= slots.length - 1}
+                    onClick={() => setFocusedSlotIdx(Math.min(slots.length - 1, safeFocusIdx + 1))}
+                    className="px-1.5 py-0.5 rounded luthier-btn text-[10px] font-bold disabled:opacity-40"
+                    aria-label="Next Chord Step"
+                  >
+                    ▶
+                  </button>
+                </div>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -724,6 +804,46 @@ export const SequencerView: React.FC<SequencerViewProps> = ({
                   ))}
                 </select>
               </div>
+              {(() => {
+                const cObj = new Chord(focusedSlot.root, focusedSlot.type, focusedSlot.bass);
+                let altGrips = findChordPositions(cObj, psg, false, 'all');
+                if (altGrips.length === 0 && focusedSlot.bass !== 'any') {
+                  altGrips = findChordPositions(new Chord(focusedSlot.root, focusedSlot.type, 'any'), psg, false, 'all');
+                }
+                const topAlts = altGrips.slice(0, 5);
+                if (topAlts.length === 0) return null;
+                const activeLockedFret = (focusedSlot.lockedGrip || computedPath[safeFocusIdx])?.fret;
+                return (
+                  <div
+                    data-testid="mobile-seq-alt-grips"
+                    className="flex items-center gap-1 overflow-x-auto no-scrollbar pt-1"
+                  >
+                    <span className="text-[9.5px] text-slate-400 shrink-0 uppercase">Grips:</span>
+                    {topAlts.map((g, gIdx) => {
+                      const isCurFret = activeLockedFret === g.fret && (!focusedSlot.lockedGrip || focusedSlot.lockedGrip.mechLabel === g.mechLabel);
+                      return (
+                        <button
+                          key={`${g.fret}-${g.mechLabel}-${gIdx}`}
+                          type="button"
+                          onClick={() => {
+                            const next = [...slots];
+                            next[safeFocusIdx] = { ...next[safeFocusIdx], lockedGrip: g };
+                            onSlotsChange(next);
+                            onSelectGrip(g);
+                          }}
+                          className={`px-2 py-0.5 rounded-md border text-[10px] font-bold shrink-0 cursor-pointer ${
+                            isCurFret
+                              ? 'bg-amber-500 text-slate-950 border-amber-300'
+                              : 'bg-slate-900 text-sky-300 border-slate-700'
+                          }`}
+                        >
+                          Fr {g.fret} {g.mechLabel && g.mechLabel !== 'Open' ? `(${g.mechLabel})` : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>

@@ -462,6 +462,119 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
 
   return (
     <div className="space-y-3" data-testid="chord-identifier-inspector">
+      {/* Bespoke Mobile Thumb String-Tap Picker (< 768px) */}
+      <div
+        data-testid="mobile-grip-string-picker"
+        className="md:hidden luthier-surface p-2.5 space-y-2 font-mono text-[11px]"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="inline-flex items-center rounded-lg luthier-well overflow-hidden shrink-0">
+            <button
+              type="button"
+              data-testid="mobile-grip-fret-prev"
+              onClick={() => handleSlideGrip(-1)}
+              className="px-2 py-1 text-slate-200 hover:bg-slate-800 font-bold cursor-pointer"
+              aria-label="Fret down"
+            >
+              ◀
+            </button>
+            <span className="px-2 text-[11px] font-black text-amber-300 tabular-nums">
+              Bar Fr {highlightedFret}
+            </span>
+            <button
+              type="button"
+              data-testid="mobile-grip-fret-next"
+              onClick={() => handleSlideGrip(1)}
+              className="px-2 py-1 text-slate-200 hover:bg-slate-800 font-bold cursor-pointer"
+              aria-label="Fret up"
+            >
+              ▶
+            </button>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="mobile-grip-strum-btn"
+              onClick={() => {
+                if (activeGripCandidate) {
+                  auditionGripWithOptionalBass(activeGripCandidate);
+                } else {
+                  soundEngine.init();
+                  soundEngine.strumGrip(
+                    psg.getNotesAt(highlightedFret),
+                    psg.notes.map((_, i) => (selectedStrings[i] !== undefined ? 1 : 0))
+                  );
+                }
+              }}
+              className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[11px] cursor-pointer"
+            >
+              Strum
+            </button>
+            {sKeys.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onSelectStrings({})}
+                className="px-2 py-1 rounded-lg luthier-btn text-[10.5px] font-bold"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+        <div
+          className={`grid gap-1 ${
+            psg.notes.length >= 12 ? 'grid-cols-6' : 'grid-cols-5'
+          }`}
+        >
+          {psg.notes.map((_, sIdx) => {
+            const pickedFret = selectedStrings[sIdx];
+            const isActive = pickedFret !== undefined;
+            const targetFret = pickedFret ?? highlightedFret;
+            const cellD = psg.getNoteAt(sIdx, targetFret);
+            const noteLabel = cellD?.note ? cellD.note.getName() : '·';
+            const pulledMechs = Object.keys(psg.actuated).filter(
+              m => psg.actuated[m] && psg.pedals[m]?.[sIdx]
+            );
+            return (
+              <button
+                key={sIdx}
+                type="button"
+                data-testid={`mobile-grip-str-btn-${sIdx}`}
+                onClick={() => {
+                  const next = { ...selectedStrings };
+                  if (next[sIdx] !== undefined) {
+                    delete next[sIdx];
+                  } else {
+                    next[sIdx] = highlightedFret;
+                    const d = psg.getNoteAt(sIdx, highlightedFret);
+                    if (d?.note) {
+                      soundEngine.init();
+                      soundEngine.playNote(d.note, {
+                        startNote: d.openFretNote,
+                        stringIdx: sIdx,
+                        fret: highlightedFret
+                      });
+                    }
+                  }
+                  onSelectStrings(next);
+                }}
+                className={`min-h-[42px] px-1 py-1 rounded-lg border flex flex-col items-center justify-center leading-tight cursor-pointer transition-all ${
+                  isActive
+                    ? 'bg-amber-500 text-slate-950 border-amber-300 font-black shadow-xs'
+                    : 'bg-slate-900/90 text-slate-300 border-slate-700'
+                }`}
+              >
+                <span className="text-[9.5px] opacity-80">
+                  S{sIdx + 1}
+                  {pulledMechs.length > 0 ? `·${pulledMechs.join('')}` : ''}
+                </span>
+                <span className="text-xs font-extrabold">{noteLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Empty / Single-String Guided Readout */}
       {activeEntries.length < 2 ? (
         <div

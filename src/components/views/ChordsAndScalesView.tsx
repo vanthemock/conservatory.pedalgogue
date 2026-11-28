@@ -128,6 +128,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   const [pedalFilter, setPedalFilter] = React.useState<'all' | 'open' | 'pedals' | 'latched'>('all');
   const [fretZoneFilter, setFretZoneFilter] = React.useState<'all' | 'low' | 'mid' | 'high'>('all');
   const [showFiltersDrawer, setShowFiltersDrawer] = React.useState<boolean>(false);
+  const [mobileVoicingLayout, setMobileVoicingLayout] = React.useState<'deck' | 'list'>('deck');
   const [showSisterGuide, setShowSisterGuide] = React.useState<boolean>(false);
   const [showScaleReferenceDrawer, setShowScaleReferenceDrawer] = React.useState<boolean>(false);
 
@@ -712,26 +713,68 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5">
-            {positions.map((grip, gIdx) => (
-              <GripCard
-                key={`${grip.fret}-${grip.mechLabel}-${grip.strings.join('.')}-${gIdx}`}
-                grip={grip}
-                psg={psg}
-                chord={chord}
-                songKeyCenter={refKeyCenter}
-                markerStyle={markerStyle}
-                isSelected={
-                  activeGripOverride?.fret === grip.fret &&
-                  activeGripOverride?.mechLabel === grip.mechLabel &&
-                  activeGripOverride?.strings.join(',') === grip.strings.join(',')
-                }
-                onSelectGrip={onSelectGrip}
-                onStampGripToTab={onStampGripToTab}
-                onStampGripToChart={onStampGripToChart}
-                onSendGripToProgression={onSendGripToProgression}
-              />
-            ))}
+          <div className="space-y-2">
+            <div className="sm:hidden flex items-center justify-between gap-2 font-mono text-[11px]">
+              <span className="text-slate-400">
+                <strong className="text-amber-300">{positions.length}</strong> Voicings —{' '}
+                {mobileVoicingLayout === 'deck' ? 'Swipe Deck' : 'Vertical List'}
+              </span>
+              <div
+                data-testid="mobile-voicing-layout-toggle"
+                className="inline-flex rounded-lg luthier-well p-0.5 text-[10.5px]"
+              >
+                <button
+                  type="button"
+                  onClick={() => setMobileVoicingLayout('deck')}
+                  className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                    mobileVoicingLayout === 'deck' ? 'luthier-btn-brass' : 'text-slate-400'
+                  }`}
+                >
+                  Deck
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileVoicingLayout('list')}
+                  className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                    mobileVoicingLayout === 'list' ? 'luthier-btn-brass' : 'text-slate-400'
+                  }`}
+                >
+                  List
+                </button>
+              </div>
+            </div>
+            <div
+              data-testid="chord-voicings-container"
+              className={
+                mobileVoicingLayout === 'deck'
+                  ? 'flex overflow-x-auto snap-x snap-mandatory gap-2.5 pb-2 studio-scroll sm:flex-wrap sm:overflow-visible sm:pb-0'
+                  : 'grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5'
+              }
+            >
+              {positions.map((grip, gIdx) => (
+                <div
+                  key={`${grip.fret}-${grip.mechLabel}-${grip.strings.join('.')}-${gIdx}`}
+                  className={mobileVoicingLayout === 'deck' ? 'snap-center shrink-0 w-[268px] sm:w-auto' : undefined}
+                >
+                  <GripCard
+                    grip={grip}
+                    psg={psg}
+                    chord={chord}
+                    songKeyCenter={refKeyCenter}
+                    markerStyle={markerStyle}
+                    isSelected={
+                      activeGripOverride?.fret === grip.fret &&
+                      activeGripOverride?.mechLabel === grip.mechLabel &&
+                      activeGripOverride?.strings.join(',') === grip.strings.join(',')
+                    }
+                    onSelectGrip={onSelectGrip}
+                    onStampGripToTab={onStampGripToTab}
+                    onStampGripToChart={onStampGripToChart}
+                    onSendGripToProgression={onSendGripToProgression}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>

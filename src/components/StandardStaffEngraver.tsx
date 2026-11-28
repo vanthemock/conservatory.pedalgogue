@@ -35,6 +35,7 @@ interface StandardStaffEngraverProps {
   leftHeaderWidth?: number;
   paperMode?: boolean;
   lightMode?: boolean;
+  themeMode?: 'auto' | 'light' | 'dark';
   voiceColorCoding?: boolean;
   showErgonomicWarnings?: boolean;
   showTabAnnotations?: boolean;
@@ -338,6 +339,8 @@ interface StaffBeatColumnProps {
   layout: EngravedBeatLayout | undefined;
   nextMeasureIdx: number | null;
   hasNextLayout: boolean;
+  nextLayout?: EngravedBeatLayout;
+  nextColX?: number;
   stemGeom: StemGeom;
   nextStemGeom: StemGeom | undefined;
   colX: number;
@@ -386,6 +389,8 @@ const StaffBeatColumn: React.FC<StaffBeatColumnProps> = React.memo(
     layout,
     nextMeasureIdx,
     hasNextLayout,
+    nextLayout,
+    nextColX,
     stemGeom,
     nextStemGeom,
     colX,
@@ -1044,21 +1049,57 @@ const StaffBeatColumn: React.FC<StaffBeatColumnProps> = React.memo(
           </text>
         )}
 
-        {/* Tie Curves to Next Beat */}
+        {/* Exact Notehead-to-Notehead Tie & Slur Curves */}
         {!isGhostColumn &&
-          layout.beat.ties?.some(Boolean) &&
-          hasNextLayout && (
-            <path
-              d={`M ${centerX + 5} ${sysTopY + staffHeight / 2 + 6} Q ${
-                centerX + columnWidth / 2
-              } ${sysTopY + staffHeight / 2 + 16}, ${
-                centerX + columnWidth - 5
-              } ${sysTopY + staffHeight / 2 + 6}`}
-              fill="none"
-              stroke={isLightEngraving ? '#000000' : '#38bdf8'}
-              strokeWidth={1.6}
-            />
-          )}
+          hasNextLayout &&
+          nextLayout &&
+          !nextLayout.beat.isRest &&
+          (() => {
+            const nextAllNotes = [...nextLayout.trebleNotes, ...nextLayout.bassNotes];
+            if (allNotes.length === 0 || nextAllNotes.length === 0) return null;
+            const resolvedNextColX = typeof nextColX === 'number' ? nextColX : colX + columnWidth;
+            const nextCenterX = resolvedNextColX + columnWidth / 2;
+            const tieCurves: React.ReactNode[] = [];
+
+            allNotes.forEach((srcNote, nIdx) => {
+              const dstNote =
+                nextAllNotes.find(nn => nn.stringIdx === srcNote.stringIdx) ||
+                nextAllNotes.find(nn => nn.midi === srcNote.midi);
+              if (!dstNote) return;
+
+              const isTied =
+                Boolean(layout.beat.ties?.[srcNote.stringIdx]) ||
+                Boolean(nextLayout.beat.ties?.[srcNote.stringIdx]);
+              if (!isTied) return;
+
+              const x1 = centerX + srcNote.noteheadXOffset + (compact ? 4.5 : 5.5);
+              const x2 = nextCenterX + dstNote.noteheadXOffset - (compact ? 4.5 : 5.5);
+              if (x2 <= x1 + 2) return;
+
+              const y1 = getOffsetY(srcNote.clef, srcNote.staffLineOffset);
+              const y2 = getOffsetY(dstNote.clef, dstNote.staffLineOffset);
+              // Curve away from the stem direction for clean classical engraving
+              const curveDir = layout.stemDirection === 'up' ? 1 : -1;
+              const startY = y1 + curveDir * (compact ? 3.5 : 4.2);
+              const endY = y2 + curveDir * (compact ? 3.5 : 4.2);
+              const midX = (x1 + x2) / 2;
+              const midY = (startY + endY) / 2 + curveDir * (compact ? 6.5 : 8.0);
+
+              tieCurves.push(
+                <path
+                  key={`tie-${bIdx}-${srcNote.stringIdx}-${nIdx}`}
+                  data-testid={`staff-tie-${bIdx}-s${srcNote.stringIdx}`}
+                  d={`M ${x1.toFixed(1)} ${startY.toFixed(1)} Q ${midX.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${endY.toFixed(1)}`}
+                  fill="none"
+                  stroke={isLightEngraving ? '#000000' : '#38bdf8'}
+                  strokeWidth={compact ? 1.35 : 1.65}
+                  strokeLinecap="round"
+                />
+              );
+            });
+
+            return tieCurves.length > 0 ? <g pointerEvents="none">{tieCurves}</g> : null;
+          })()}
 
         {/* Dynamic Marking underneath staff */}
         {!isGhostColumn && layout.beat.dynamic && (
@@ -1159,6 +1200,7 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
   leftHeaderWidth = 118,
   paperMode = false,
   lightMode = false,
+  themeMode = 'auto',
   voiceColorCoding = false,
   showErgonomicWarnings = true,
   showTabAnnotations = true,
@@ -1195,7 +1237,12 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
   }, [activeBeatIdx]);
 
   const domThemeLight = useIsLightTheme();
-  const isLightEngraving = paperMode || lightMode || domThemeLight;
+  const isLightEngraving =
+    themeMode === 'light'
+      ? true
+      : themeMode === 'dark'
+      ? false
+      : paperMode || lightMode || domThemeLight;
 
   const psgTuningKey = React.useMemo(() => getPsgTuningSignature(psg), [psg]);
   const stableTuningPsgRef = React.useRef<{ key: string; psg: PedalSteelGuitar }>({
@@ -1609,6 +1656,8 @@ export const StandardStaffEngraver: React.FC<StandardStaffEngraverProps> = ({
         layout={layout}
         nextMeasureIdx={nextLayout ? nextLayout.measureIdx : null}
         hasNextLayout={Boolean(nextLayout)}
+        nextLayout={nextLayout}
+        nextColX={bIdx + 1 < layouts.length ? getBeatColX(bIdx + 1) : colX + columnWidth}
         stemGeom={stemGeom}
         nextStemGeom={stemGeometryByBeat[bIdx + 1]}
         colX={colX}

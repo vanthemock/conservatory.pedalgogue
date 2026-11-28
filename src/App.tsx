@@ -242,7 +242,9 @@ export default function App() {
     return typeof window !== 'undefined' && window.innerWidth < 768 ? 'pocket' : 'scroll';
   });
   const [mobileActiveBay, setMobileActiveBay] = React.useState<'1' | '2' | '3' | 'none'>('none');
-  const [pedalDockVisible, setPedalDockVisible] = React.useState<boolean>(false);
+  const [pedalDockVisible, setPedalDockVisible] = React.useState<boolean>(() => {
+    return typeof window !== 'undefined' && window.innerWidth < 768;
+  });
 
   // Harmony Matrix State
   const [rootNote, setRootNote] = React.useState<string>('C');
@@ -502,6 +504,7 @@ export default function App() {
       setIsMobileMode(isPhone);
       if (isPhone) {
         setMobileFretboardMode(prev => (prev === 'scroll' ? 'pocket' : prev));
+        setPedalDockVisible(true);
       } else {
         setPedalDockVisible(false);
       }
@@ -2910,7 +2913,10 @@ export default function App() {
         className="max-w-[1640px] mx-auto px-4 sm:px-6 mt-10 pt-5 pb-6 text-center text-xs font-ui"
         style={{
           borderTop: '1px solid var(--pg-border)',
-          color: 'var(--pg-text-muted)'
+          color: 'var(--pg-text-muted)',
+          ...(pedalDockVisible
+            ? { paddingBottom: 'calc(var(--pg-bottom-shell-h, 96px) + env(safe-area-inset-bottom, 0px) + 20px)' }
+            : {})
         }}
       >
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-6">
@@ -2973,6 +2979,44 @@ export default function App() {
           onNeckChange={setCurrentNeck}
           psg={psg}
           highlightedFret={highlightedFret}
+          onFretJump={next => {
+            const clamped = Math.max(0, Math.min(24, next));
+            if (activeMode === 'progression') {
+              if (progPlaying) setProgPlaying(false);
+              const currentSlot = progressionSlots[safeProgSlotIdx];
+              const currentGrip = activeGripOverride || computedProgressionPath[safeProgSlotIdx];
+              if (currentSlot && currentGrip) {
+                const synced = computeUpdatedProgressionSlot({
+                  kind: 'slide',
+                  targetFret: clamped,
+                  currentGrip,
+                  slot: currentSlot,
+                  psg,
+                  keyRoot: rootNote,
+                  prevSlot: progressionSlots[safeProgSlotIdx - 1] || undefined,
+                  nextSlot: progressionSlots[safeProgSlotIdx + 1] || undefined
+                });
+                setProgressionSlots(prev => {
+                  const arr = [...prev];
+                  if (arr[safeProgSlotIdx]) {
+                    arr[safeProgSlotIdx] = synced.nextSlot;
+                  }
+                  return arr;
+                });
+                setHighlightedFret(clamped);
+                setActiveGripOverride(synced.nextGrip);
+                handleStrumActive(clamped, synced.nextGrip);
+                return;
+              }
+            } else if (activeMode === 'nnschart' && chartCommandRef.current) {
+              chartCommandRef.current.slideToFret(clamped);
+              return;
+            }
+            setHighlightedFret(clamped);
+            setActiveGripOverride(null);
+            if (isReverseLookup) setAnalyzedFret(clamped);
+            handleStrumActive(clamped, null);
+          }}
           onFretNudge={delta => {
             const next = Math.max(0, Math.min(24, highlightedFret + delta));
             if (activeMode === 'progression') {
@@ -3019,6 +3063,29 @@ export default function App() {
           }}
           activeMode={activeMode}
           onModeChange={handleWorkstationModeChange}
+          isNeckCollapsed={isFretboardCollapsed}
+          onToggleNeckCollapsed={() => setIsFretboardCollapsed(prev => !prev)}
+          isTransportPlaying={
+            activeMode === 'progression'
+              ? progPlaying
+              : activeMode === 'tabwriter'
+              ? isTabPlaying
+              : activeMode === 'nnschart'
+              ? chartFretboardState.isPlaying
+              : false
+          }
+          onToggleTransportPlay={() => {
+            if (activeMode === 'nnschart') {
+              chartCommandRef.current?.togglePlay();
+            } else if (activeMode === 'tabwriter') {
+              soundEngine.init();
+              setIsTabPlaying(prev => !prev);
+            } else if (activeMode === 'progression') {
+              setProgPlaying(prev => !prev);
+            } else {
+              handleStrumActive();
+            }
+          }}
           onClose={() => setPedalDockVisible(false)}
         />
       )}

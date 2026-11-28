@@ -56,7 +56,7 @@ export type StudioKeypadTab =
   | 'melody_steel'
   | 'grips';
 
-export type StudioDeckId = 'deck1_core' | 'deck2_engraver' | 'deck_grips' | 'deck3_harmony';
+export type StudioDeckId = 'deck1_core' | 'deck2_form' | 'deck_grips' | 'deck3_studio';
 
 export type ChartSelectedElementType = 'chord' | 'notation' | 'grip' | 'tab' | 'lyrics' | 'row';
 
@@ -83,6 +83,7 @@ interface ChartStudioInspectorProps {
   onToggleRapidKeyMode: () => void;
   onUpdateSelectedChord: (updater: (ch: NnsChordItem) => NnsChordItem) => void;
   onUpdateSelectedMeasure: (updater: (m: NnsMeasure) => NnsMeasure) => void;
+  onUpdateSelectedRow?: (updater: (r: NnsChartRow) => NnsChartRow) => void;
   onAddChordToMeasure: () => void;
   onDeleteChordFromMeasure: (chordId: string) => void;
   onCopyMeasure: () => void;
@@ -98,10 +99,27 @@ interface ChartStudioInspectorProps {
 
 const mapTabToDeck = (tab?: StudioKeypadTab): StudioDeckId => {
   if (tab === 'grips') return 'deck_grips';
-  if (tab === 'harmony') return 'deck3_harmony';
-  if (tab === 'dynamics' || tab === 'melody_steel') return 'deck2_engraver';
+  if (tab === 'barlines' || tab === 'articulations') return 'deck2_form';
+  if (tab === 'harmony' || tab === 'dynamics' || tab === 'melody_steel') return 'deck3_studio';
   return 'deck1_core';
 };
+
+const QUICK_SIDEMAN_CUES = [
+  'Layout',
+  'Pads',
+  'Swells',
+  'Chimes',
+  'Perc Out',
+  'Perc In',
+  'w/ Fiddle',
+  'Drum Fill',
+  'Watch for Ending',
+  '1st: Piano / 2nd: Fiddle'
+] as const;
+
+const PASS_CALLOUT_PRESETS = ['1ST TIME ONLY', 'ON RPT ONLY', '2ND TIME', 'DRUM FILL'] as const;
+const ROADMAP_PRESETS = ['% Segno', 'To Coda ⊕', '⊕ Coda', 'D.S. al Fine', 'D.C. al Fine', 'D.S. al Coda', 'Fine'] as const;
+const MOD_KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
 
 export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
   psg,
@@ -126,6 +144,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
   onToggleRapidKeyMode,
   onUpdateSelectedChord,
   onUpdateSelectedMeasure,
+  onUpdateSelectedRow,
   onAddChordToMeasure,
   onDeleteChordFromMeasure,
   onCopyMeasure,
@@ -141,21 +160,29 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
   const [activeDeck, setActiveDeck] = React.useState<StudioDeckId>(() =>
     mapTabToDeck(activeKeypadTab)
   );
+  const [studioSubMode, setStudioSubMode] = React.useState<'engraver' | 'harmony'>(() =>
+    activeKeypadTab === 'harmony' ? 'harmony' : 'engraver'
+  );
+  const [selectedMiniTabStepIdx, setSelectedMiniTabStepIdx] = React.useState<number>(0);
   const [liveSyncNotation, setLiveSyncNotation] = React.useState<boolean>(true);
   const [customGripLabelInput, setCustomGripLabelInput] = React.useState<string>('');
 
   React.useEffect(() => {
     if (activeKeypadTab) {
       setActiveDeck(mapTabToDeck(activeKeypadTab));
+      if (activeKeypadTab === 'harmony') setStudioSubMode('harmony');
+      else if (activeKeypadTab === 'melody_steel' || activeKeypadTab === 'dynamics') setStudioSubMode('engraver');
     }
   }, [activeKeypadTab]);
 
   const handleSelectDeck = (deck: StudioDeckId) => {
     setActiveDeck(deck);
     if (deck === 'deck1_core') onSelectKeypadTab?.('notes');
-    else if (deck === 'deck2_engraver') onSelectKeypadTab?.('melody_steel');
+    else if (deck === 'deck2_form') onSelectKeypadTab?.('barlines');
     else if (deck === 'deck_grips') onSelectKeypadTab?.('grips');
-    else if (deck === 'deck3_harmony') onSelectKeypadTab?.('harmony');
+    else if (deck === 'deck3_studio') {
+      onSelectKeypadTab?.(studioSubMode === 'harmony' ? 'harmony' : 'melody_steel');
+    }
   };
 
   // Free-Input Engraved Notation Builder State
@@ -178,7 +205,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
     { degree: '5', duration: '8', octaveShift: 0 },
     { degree: '6', duration: 'q', octaveShift: 0, pedalLabel: 'A+B' }
   ]);
-  const [stampLayerMode, setStampLayerMode] = React.useState<NotationStampLayerMode>('both');
+  const [stampLayerMode, setStampLayerMode] = React.useState<NotationStampLayerMode>('tab');
 
   const hydratedSignatureRef = React.useRef<string>('');
 
@@ -255,7 +282,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
 
   // Real-time live sync: editing in Notation Engraver immediately updates the chart
   React.useEffect(() => {
-    if (!liveSyncNotation || activeDeck !== 'deck2_engraver' || !selMeasure) return;
+    if (!liveSyncNotation || !(activeDeck === 'deck3_studio' && studioSubMode === 'engraver') || !selMeasure) return;
     const currentSig = JSON.stringify({
       evs: engraverEvents,
       mode: engraverMode,
@@ -313,7 +340,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
         melodyNumbers: engraverMode === 'pitched' ? str : undefined
       }));
     }
-  }, [engraverEvents, engraverMode, engraverClef, activeDeck, liveSyncNotation]);
+  }, [engraverEvents, engraverMode, engraverClef, activeDeck, studioSubMode, liveSyncNotation]);
 
   const slot = React.useMemo(
     () => (selChord ? nnsChordItemToChordSlot(selChord, keyRoot) : null),
@@ -741,7 +768,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
         </div>
       </div>
 
-      {/* 4-Tab Studio Console Navigation Bar */}
+      {/* 4-Tab Bandstand Console Navigation Bar */}
       <div
         className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 p-2 border-b"
         style={{ backgroundColor: 'var(--pg-bg-recessed)', borderColor: 'var(--pg-border)' }}
@@ -761,25 +788,24 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
             activeDeck === 'deck1_core' ? 'luthier-btn-brass' : 'luthier-btn'
           }`}
         >
-          <span>1. Chord &amp; Form</span>
-          <span className="text-[10px] opacity-75">NNS Pad</span>
+          <span>1. Chords &amp; NNS</span>
+          <span className="text-[10px] opacity-75">Dots / NC</span>
         </button>
 
         <button
           type="button"
           role="tab"
-          aria-selected={activeDeck === 'deck2_engraver'}
+          aria-selected={activeDeck === 'deck2_form'}
           data-testid="studio-deck-tab-2"
           onClick={() => {
-            handleSelectDeck('deck2_engraver');
-            onSelectElementType?.('notation');
+            handleSelectDeck('deck2_form');
           }}
           className={`min-h-[38px] px-3 py-1.5 rounded-lg font-bold text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-            activeDeck === 'deck2_engraver' ? 'luthier-btn-brass' : 'luthier-btn'
+            activeDeck === 'deck2_form' ? 'luthier-btn-brass' : 'luthier-btn'
           }`}
         >
-          <span>2. Notation Engraver</span>
-          <span className="text-[10px] opacity-75">Staff / Slash</span>
+          <span>2. Form &amp; Highlighter</span>
+          <span className="text-[10px] opacity-75">Repeats / Cues</span>
         </button>
 
         <button
@@ -795,24 +821,24 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
             activeDeck === 'deck_grips' ? 'luthier-btn-brass' : 'luthier-btn'
           }`}
         >
-          <span>3. Stamped Grips &amp; Tab</span>
+          <span>3. Mini-Tab &amp; Grips</span>
           <span className="text-[10px] opacity-75">
-            {activeGripTarget ? `Fr ${activeGripTarget.fret}` : 'Steel Grip'}
+            {selMeasure.stampedTabSteps?.length ? 'Mini-Tab' : activeGripTarget ? `Fr ${activeGripTarget.fret}` : 'Steel'}
           </span>
         </button>
 
         <button
           type="button"
           role="tab"
-          aria-selected={activeDeck === 'deck3_harmony'}
+          aria-selected={activeDeck === 'deck3_studio'}
           data-testid="studio-deck-tab-3"
-          onClick={() => handleSelectDeck('deck3_harmony')}
+          onClick={() => handleSelectDeck('deck3_studio')}
           className={`min-h-[38px] px-3 py-1.5 rounded-lg font-bold text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-            activeDeck === 'deck3_harmony' ? 'luthier-btn-brass' : 'luthier-btn'
+            activeDeck === 'deck3_studio' ? 'luthier-btn-brass' : 'luthier-btn'
           }`}
         >
-          <span>4. Harmony &amp; Cadences</span>
-          <span className="text-[10px] opacity-75">Pivots</span>
+          <span>4. Notation &amp; Harmony</span>
+          <span className="text-[10px] opacity-75">Staff / Pivots</span>
         </button>
       </div>
 
@@ -848,6 +874,18 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                data-testid="nns-degree-btn-NC"
+                onClick={() => onUpdateSelectedChord(c => ({ ...c, degree: 'NC', quality: '', bassDegree: undefined, diamond: true }))}
+                className={`min-h-[40px] px-2.5 py-1 rounded-lg font-console font-black text-xs border transition-transform cursor-pointer ${
+                  selChord?.degree === 'NC' ? 'luthier-btn-brass ring-2 ring-white' : 'luthier-btn'
+                }`}
+                title="No-Chord Diamond (<NC>) for drum breaks, vocals, or tacet bars"
+              >
+                NC
+              </button>
 
               <div className="inline-flex items-center gap-1 ml-1 pl-2 border-l border-[var(--pg-border)]">
                 <button
@@ -1073,42 +1111,32 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                 % Repeat
               </button>
 
-              <div className="inline-flex items-center gap-1 ml-1 pl-1.5 border-l border-[var(--pg-border)]">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateSelectedMeasure(m => ({ ...m, repeatStart: !m.repeatStart }))
-                  }
-                  className={`min-h-[36px] px-2 py-1 font-bold ${
-                    selMeasure.repeatStart ? 'luthier-btn-brass' : 'luthier-btn'
-                  }`}
-                >
-                  ||:
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onUpdateSelectedMeasure(m => ({ ...m, repeatEnd: !m.repeatEnd }))}
-                  className={`min-h-[36px] px-2 py-1 font-bold ${
-                    selMeasure.repeatEnd ? 'luthier-btn-brass' : 'luthier-btn'
-                  }`}
-                >
-                  :||
-                </button>
-                {(['1', '2'] as const).map(endN => (
+              <button
+                type="button"
+                data-testid="nns-toggle-extension-dot-btn"
+                onClick={() => onUpdateSelectedMeasure(m => ({ ...m, phraseDotBefore: !m.phraseDotBefore }))}
+                className={`min-h-[36px] px-2.5 py-1 font-bold ${
+                  selMeasure.phraseDotBefore ? 'luthier-btn-brass' : 'luthier-btn'
+                }`}
+                title="Mid-Line Extension Dot (•): Marks an extra bar or turnaround after a 4-bar phrase"
+              >
+                · Ext Dot
+              </button>
+
+              <div className="inline-flex items-center gap-1 pl-1.5 border-l border-[var(--pg-border)]">
+                <span className="text-[9.5px] font-bold uppercase text-[var(--pg-text-secondary)]">Beat Dots:</span>
+                {[0, 1, 2, 3].map(dots => (
                   <button
-                    key={endN}
+                    key={dots}
                     type="button"
-                    onClick={() =>
-                      onUpdateSelectedMeasure(m => ({
-                        ...m,
-                        endingNum: m.endingNum === endN ? '' : endN
-                      }))
-                    }
-                    className={`min-h-[36px] px-2 py-1 font-bold ${
-                      selMeasure.endingNum === endN ? 'luthier-btn-brass' : 'luthier-btn'
+                    data-testid={`nns-beat-dots-btn-${dots}`}
+                    onClick={() => onUpdateSelectedChord(c => ({ ...c, beatDots: dots }))}
+                    className={`min-h-[32px] px-2 py-0.5 rounded font-bold text-xs cursor-pointer ${
+                      (selChord?.beatDots || 0) === dots ? 'luthier-btn-brass' : 'luthier-btn'
                     }`}
+                    title={dots === 0 ? 'No beat dots' : `${dots} beat dot${dots > 1 ? 's' : ''} above split-bar number`}
                   >
-                    {endN}.
+                    {dots === 0 ? '0' : '•'.repeat(dots)}
                   </button>
                 ))}
               </div>
@@ -1153,9 +1181,36 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
         </div>
       )}
 
-      {/* DECK 2: NOTATION & DYNAMICS ENGRAVER */}
-      {activeDeck === 'deck2_engraver' && (
-        <div className="p-3.5 space-y-3" data-testid="studio-deck-2-panel">
+      {/* DECK 4: NOTATION ENGRAVER & HARMONY ASSISTANT */}
+      {activeDeck === 'deck3_studio' && (
+        <div className="p-3.5 space-y-3" data-testid="studio-deck-3-panel">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--pg-border-subtle)]">
+            <div className="inline-flex rounded-lg luthier-well p-0.5">
+              <button
+                type="button"
+                data-testid="studio-deck4-sub-engraver"
+                onClick={() => setStudioSubMode('engraver')}
+                className={`px-3 py-1 rounded-md text-xs font-bold cursor-pointer ${
+                  studioSubMode === 'engraver' ? 'luthier-btn-brass' : 'text-[var(--pg-text-secondary)] hover:text-white'
+                }`}
+              >
+                Live Staff / Slash Engraver
+              </button>
+              <button
+                type="button"
+                data-testid="studio-deck4-sub-harmony"
+                onClick={() => setStudioSubMode('harmony')}
+                className={`px-3 py-1 rounded-md text-xs font-bold cursor-pointer ${
+                  studioSubMode === 'harmony' ? 'luthier-btn-brass' : 'text-[var(--pg-text-secondary)] hover:text-white'
+                }`}
+              >
+                Harmony, Pivots &amp; Cadence Ideas
+              </button>
+            </div>
+          </div>
+
+          {studioSubMode === 'engraver' ? (
+        <div className="space-y-3">
           {/* Live Custom Notation & Rhythm Engraver Strip */}
           <div
             data-testid="free-input-notation-engraver"
@@ -1357,7 +1412,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                   onClick={() => handleAddEngraverEvent('R')}
                   className="luthier-btn min-h-[34px] px-2.5 py-1 font-extrabold text-xs text-[var(--pg-accent-amber)]"
                 >
-                  + Rest (𝄽)
+                  + Rest
                 </button>
               </div>
 
@@ -1679,7 +1734,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
 
             <div className="p-2.5 rounded-xl luthier-well space-y-2">
               <span className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)] block">
-                Road-Map &amp; Section Markers
+                Rehearsal &amp; Expressive Marks
               </span>
               <div className="flex items-center gap-1 flex-wrap">
                 {(['A', 'B', 'C', 'Intro', 'Verse', 'Chorus', 'Solo'] as const).map(rm => (
@@ -1699,32 +1754,521 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     [{rm}]
                   </button>
                 ))}
-                {(['Segno', 'Coda', 'D.S. al Coda', 'Fine'] as const).map(nav => (
+              </div>
+            </div>
+          </div>
+        </div>
+          ) : (
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            {[
+              { title: 'Diatonic Resolutions', items: primarySugs, accent: 'var(--pg-accent-sage)' },
+              { title: 'Secondary Dominants (V7/X)', items: secondarySugs, accent: 'var(--pg-accent-amber)' },
+              { title: 'Borrowed & Modal Interchange', items: borrowedSugs, accent: '#b794f4' }
+            ].map(group => (
+              <div
+                key={group.title}
+                className="p-2.5 rounded-xl luthier-well space-y-2"
+                style={{ borderTop: `2px solid ${group.accent}` }}
+              >
+                <div className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--pg-text-secondary)]">
+                  {group.title}
+                </div>
+                <div className="space-y-1.5">
+                  {group.items.map(sug => {
+                    const sMeta = getChromaticDegreeMeta(sug.degree, sug.quality);
+                    return (
+                      <div
+                        key={sug.id}
+                        className="p-2 rounded-lg luthier-surface space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-1 flex-wrap">
+                          <span
+                            style={{ backgroundColor: sMeta.colorHex }}
+                            className="px-2 py-0.5 rounded font-console font-black text-xs text-white"
+                          >
+                            {sug.degree}
+                            {sug.quality}
+                            {sug.bassDegree ? `/${sug.bassDegree}` : ''} ({sug.roman})
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onApplyChordSuggestion(sug, 'replace')}
+                              className="luthier-btn-brass px-2 py-0.5 text-[10px]"
+                            >
+                              Replace
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onApplyChordSuggestion(sug, 'split')}
+                              className="luthier-btn px-2 py-0.5 text-[10px]"
+                            >
+                              +Split
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onApplyChordSuggestion(sug, 'next_measure')}
+                              className="luthier-btn px-2 py-0.5 text-[10px]"
+                            >
+                              → Next
+                            </button>
+                          </div>
+                        </div>
+                        <div className="text-[10px] text-[var(--pg-text-secondary)]">{sug.reason}</div>
+                        <div className="text-[10px] text-[var(--pg-accent-sage)] font-semibold">
+                          Pivot: {sug.steelExecution}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* 4-Bar Cadence Macros */}
+          <div className="pt-2 border-t flex flex-wrap items-center gap-1.5" style={{ borderColor: 'var(--pg-border)' }}>
+            <span className="text-[10px] font-bold uppercase text-[var(--pg-accent-amber)] mr-1">
+              4-Bar Row Cadence Macros:
+            </span>
+            {CADENCE_MACROS.map(macro => (
+              <button
+                key={macro.id}
+                type="button"
+                onClick={() => onApplyCadenceMacroToRow(macro)}
+                className="luthier-btn min-h-[34px] px-2.5 py-1 text-[11px]"
+                title={macro.subtitle}
+              >
+                {macro.name}
+              </button>
+            ))}
+          </div>
+        </div>
+          )}
+        </div>
+      )}
+
+      {/* DECK 2: FORM, REPEATS, SIDEMAN CUES & DANGER-ZONE HIGHLIGHTER */}
+      {activeDeck === 'deck2_form' && (
+        <div className="p-3.5 space-y-3" data-testid="studio-deck-2-panel">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            {/* Architectural Repeats, Multipliers & Column 2 Split */}
+            <div className="lg:col-span-6 p-3 rounded-xl luthier-well space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10.5px] font-bold uppercase text-[var(--pg-accent-amber)]">
+                  Architectural Repeat Brackets &amp; Page Split
+                </span>
+                {selRow && onUpdateSelectedRow && (
                   <button
-                    key={nav}
+                    type="button"
+                    data-testid="inspector-row-col2-break-btn"
+                    onClick={() =>
+                      onUpdateSelectedRow(r => ({ ...r, columnBreakBefore: !r.columnBreakBefore }))
+                    }
+                    className={`px-2 py-1 rounded text-[10.5px] font-bold cursor-pointer ${
+                      selRow.columnBreakBefore ? 'luthier-btn-brass' : 'luthier-btn'
+                    }`}
+                    title="Start Column 2 of a 1-page chart cleanly at this row"
+                  >
+                    {selRow.columnBreakBefore ? '⇥ Starts Col 2' : '⇥ Start Col 2 Here'}
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="inspector-repeat-start-btn"
+                  onClick={() => onUpdateSelectedMeasure(m => ({ ...m, repeatStart: !m.repeatStart }))}
+                  className={`min-h-[34px] px-2.5 py-1 font-extrabold text-xs ${
+                    selMeasure.repeatStart ? 'luthier-btn-brass' : 'luthier-btn'
+                  }`}
+                >
+                  [||: Start
+                </button>
+                <button
+                  type="button"
+                  data-testid="inspector-repeat-end-btn"
+                  onClick={() => onUpdateSelectedMeasure(m => ({ ...m, repeatEnd: !m.repeatEnd }))}
+                  className={`min-h-[34px] px-2.5 py-1 font-extrabold text-xs ${
+                    selMeasure.repeatEnd ? 'luthier-btn-brass' : 'luthier-btn'
+                  }`}
+                >
+                  :||] End
+                </button>
+                {[1, 2, 3, 4].map(mult => (
+                  <button
+                    key={mult}
+                    type="button"
+                    data-testid={`inspector-repeat-mult-${mult}`}
+                    onClick={() =>
+                      onUpdateSelectedMeasure(m => ({
+                        ...m,
+                        repeatEnd: mult > 1 ? true : m.repeatEnd,
+                        repeatMultiplier: mult === 1 ? undefined : mult
+                      }))
+                    }
+                    className={`min-h-[34px] px-2 py-1 font-bold text-xs ${
+                      (selMeasure.repeatMultiplier || 1) === mult ? 'luthier-btn-brass' : 'luthier-btn'
+                    }`}
+                  >
+                    {mult === 1 ? '1x' : `x${mult}`}
+                  </button>
+                ))}
+                {(['1', '2'] as const).map(endN => (
+                  <button
+                    key={endN}
                     type="button"
                     onClick={() =>
                       onUpdateSelectedMeasure(m => ({
                         ...m,
-                        roadmapMark: m.roadmapMark === nav ? undefined : nav
+                        endingNum: m.endingNum === endN ? '' : endN
                       }))
                     }
-                    className={`min-h-[32px] px-2 py-0.5 rounded font-bold text-[10.5px] cursor-pointer ${
-                      selMeasure.roadmapMark === nav ? 'luthier-btn-brass' : 'luthier-btn'
+                    className={`min-h-[34px] px-2 py-1 font-bold text-xs ${
+                      selMeasure.endingNum === endN ? 'luthier-btn-brass' : 'luthier-btn'
                     }`}
                   >
-                    {nav}
+                    {endN}. Ending
                   </button>
                 ))}
+              </div>
+
+              {/* Conditional Pass Callout + Danger-Zone Highlighter Pen */}
+              <div className="pt-2 border-t border-[var(--pg-border-subtle)] space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)]">
+                    Conditional Callouts &amp; Pass Traps
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="inspector-danger-highlighter-btn"
+                    onClick={() =>
+                      onUpdateSelectedMeasure(m => ({ ...m, dangerHighlight: !m.dangerHighlight }))
+                    }
+                    className={`px-2.5 py-1 rounded font-extrabold text-[11px] border cursor-pointer transition-colors ${
+                      selMeasure.dangerHighlight
+                        ? 'bg-yellow-300 text-slate-950 border-yellow-500 shadow'
+                        : 'luthier-btn'
+                    }`}
+                    title="Danger-Zone Highlighter Pen: Apply high-visibility yellow marker to roadmap jumps, traps, or cues"
+                  >
+                    {selMeasure.dangerHighlight ? 'Highlighted (Danger Zone)' : 'Highlighter Pen'}
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {PASS_CALLOUT_PRESETS.map(pTag => (
+                    <button
+                      key={pTag}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSelectedMeasure(m => ({
+                          ...m,
+                          passCallout: m.passCallout === pTag ? undefined : pTag
+                        }))
+                      }
+                      className={`px-2 py-0.5 rounded text-[10.5px] font-bold cursor-pointer ${
+                        selMeasure.passCallout === pTag ? 'luthier-btn-brass' : 'luthier-btn'
+                      }`}
+                    >
+                      {pTag}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Roadmap, Modulation Highlighter, Sideman Cues & Continuity Arrows */}
+            <div className="lg:col-span-6 p-3 rounded-xl luthier-well space-y-2.5">
+              <div>
+                <span className="text-[10.5px] font-bold uppercase text-[var(--pg-accent-amber)] block mb-1">
+                  Roadmap Jumps &amp; Modulation Callout
+                </span>
+                <div className="flex flex-wrap items-center gap-1 mb-2">
+                  {ROADMAP_PRESETS.map(nav => (
+                    <button
+                      key={nav}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSelectedMeasure(m => ({
+                          ...m,
+                          roadmapMark: m.roadmapMark === nav ? undefined : nav
+                        }))
+                      }
+                      className={`px-2 py-1 rounded text-[10.5px] font-bold cursor-pointer ${
+                        selMeasure.roadmapMark === nav ? 'luthier-btn-brass' : 'luthier-btn'
+                      }`}
+                    >
+                      {nav}
+                    </button>
+                  ))}
+                </div>
+
+                {selRow && onUpdateSelectedRow && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[var(--pg-border-subtle)]">
+                    <span className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)]">
+                      Row Mod:
+                    </span>
+                    {(['MOD ↑ 1/2', 'MOD ↑ 1W', 'MOD ↑ m3'] as const).map(mod => (
+                      <button
+                        key={mod}
+                        type="button"
+                        onClick={() =>
+                          onUpdateSelectedRow(r => ({
+                            ...r,
+                            modulationText: r.modulationText === mod ? undefined : mod
+                          }))
+                        }
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                          selRow.modulationText === mod ? 'luthier-btn-brass' : 'luthier-btn'
+                        }`}
+                      >
+                        {mod}
+                      </button>
+                    ))}
+                    <select
+                      value={selRow.modulationKey || ''}
+                      onChange={e =>
+                        onUpdateSelectedRow(r => ({ ...r, modulationKey: e.target.value || undefined }))
+                      }
+                      aria-label="Modulation New Key"
+                      className="px-2 py-0.5 rounded luthier-surface text-xs font-bold text-[var(--pg-accent-amber)]"
+                    >
+                      <option value="">Key Circle...</option>
+                      {MOD_KEYS.map(k => (
+                        <option key={k} value={k}>
+                          in ({k})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      data-testid="inspector-danger-mod-btn"
+                      onClick={() =>
+                        onUpdateSelectedRow(r => ({ ...r, dangerHighlightMod: !r.dangerHighlightMod }))
+                      }
+                      className={`px-2 py-0.5 rounded text-[10.5px] font-extrabold border cursor-pointer ${
+                        selRow.dangerHighlightMod
+                          ? 'bg-yellow-300 text-slate-950 border-yellow-500'
+                          : 'luthier-btn'
+                      }`}
+                    >
+                      Highlight Mod
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Quick Sideman Cues & Multi-Bar Continuity Arrow */}
+              <div className="pt-2 border-t border-[var(--pg-border-subtle)] space-y-1.5">
+                {selRow && onUpdateSelectedRow && (
+                  <div className="space-y-2">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)] block mb-1">
+                        Quick Sideman Cues (Row Header):
+                      </span>
+                      <div className="flex flex-wrap gap-1">
+                        {QUICK_SIDEMAN_CUES.map(cue => (
+                          <button
+                            key={cue}
+                            type="button"
+                            onClick={() =>
+                              onUpdateSelectedRow(r => ({
+                                ...r,
+                                sidemanCue: r.sidemanCue === cue ? undefined : cue,
+                                rightMarginCue: r.sidemanCue === cue ? undefined : cue
+                              }))
+                            }
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                              selRow.sidemanCue === cue ? 'luthier-btn-brass' : 'luthier-btn'
+                            }`}
+                          >
+                            {cue}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)] shrink-0">
+                        Row Note:
+                      </span>
+                      <input
+                        type="text"
+                        data-testid="inspector-row-note-input"
+                        value={selRow.rowNote || ''}
+                        onChange={e =>
+                          onUpdateSelectedRow(r => ({ ...r, rowNote: e.target.value || undefined }))
+                        }
+                        placeholder="Row performance note..."
+                        className="flex-1 min-w-0 px-2 py-0.5 rounded luthier-surface text-[11px] font-serif italic text-[var(--pg-text-primary)]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[10px] font-bold uppercase text-[var(--pg-text-secondary)]">
+                    Continuity Arrow:
+                  </span>
+                  {[0, 2, 3, 4].map(span => (
+                    <button
+                      key={span}
+                      type="button"
+                      data-testid={`inspector-continuity-span-${span}`}
+                      onClick={() =>
+                        onUpdateSelectedMeasure(m => ({
+                          ...m,
+                          continuityArrowSpan: span === 0 ? undefined : span,
+                          continuityCue: span > 0 ? m.continuityCue || 'Groove' : undefined
+                        }))
+                      }
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                        (selMeasure.continuityArrowSpan || 0) === span ? 'luthier-btn-brass' : 'luthier-btn'
+                      }`}
+                    >
+                      {span === 0 ? 'Off' : `${span} Bars ──►`}
+                    </button>
+                  ))}
+                  {selMeasure.continuityArrowSpan && selMeasure.continuityArrowSpan >= 2 && (
+                    <input
+                      type="text"
+                      value={selMeasure.continuityCue || ''}
+                      onChange={e =>
+                        onUpdateSelectedMeasure(m => ({ ...m, continuityCue: e.target.value || undefined }))
+                      }
+                      placeholder="Label..."
+                      className="px-2 py-0.5 rounded luthier-surface text-[11px] w-24 text-[var(--pg-text-primary)]"
+                    />
+                  )}
+                </div>
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* DECK GRIPS: LIVE STAMPED GRIP EDITOR & TAB INTEGRATION */}
+      {/* DECK 3: INLINE MINI-TAB + STAMPED GRIP EDITOR */}
       {activeDeck === 'deck_grips' && (
         <div className="p-3.5 space-y-3" data-testid="studio-deck-grips-panel">
+          {/* Stamped Mini-Tab Step Markings (SQ, RLS, Circled Grip, *Chime) & Crop/Rhythm Options */}
+          {selMeasure.stampedTabSteps && selMeasure.stampedTabSteps.length > 0 && (
+            <div className="p-3 rounded-xl luthier-well space-y-2 border border-amber-500/30">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[10.5px] font-bold uppercase text-[var(--pg-accent-amber)]">
+                  Stamped Mini-Tab Markings (SQ / RLS / Circle Grip / *Chime)
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="inspector-minitab-autocrop-btn"
+                    onClick={() =>
+                      onUpdateSelectedMeasure(m => ({
+                        ...m,
+                        stampedTabAutoCrop: !(m.stampedTabAutoCrop ?? true)
+                      }))
+                    }
+                    className={`px-2 py-0.5 rounded text-[10.5px] font-bold cursor-pointer ${
+                      (selMeasure.stampedTabAutoCrop ?? true) ? 'luthier-btn-brass' : 'luthier-btn'
+                    }`}
+                  >
+                    Auto-Crop Strings: {(selMeasure.stampedTabAutoCrop ?? true) ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="inspector-minitab-rhythm-btn"
+                    onClick={() =>
+                      onUpdateSelectedMeasure(m => ({
+                        ...m,
+                        stampedTabShowRhythm: !(m.stampedTabShowRhythm ?? true)
+                      }))
+                    }
+                    className={`px-2 py-0.5 rounded text-[10.5px] font-bold cursor-pointer ${
+                      (selMeasure.stampedTabShowRhythm ?? true) ? 'luthier-btn-brass' : 'luthier-btn'
+                    }`}
+                  >
+                    Tab Stems/Beams: {(selMeasure.stampedTabShowRhythm ?? true) ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1">
+                {selMeasure.stampedTabSteps.map((st, sIdx) => {
+                  if (st.type === 'bar') return null;
+                  const isStepSel = selectedMiniTabStepIdx === sIdx;
+                  const markTag = st.stepMark || (st.circledGrip ? '◯' : '');
+                  return (
+                    <button
+                      key={sIdx}
+                      type="button"
+                      data-testid={`inspector-minitab-step-${sIdx}`}
+                      onClick={() => setSelectedMiniTabStepIdx(sIdx)}
+                      className={`px-2 py-1 rounded text-[10.5px] font-bold cursor-pointer ${
+                        isStepSel ? 'luthier-btn-brass' : 'luthier-btn'
+                      }`}
+                    >
+                      Beat #{sIdx + 1}
+                      {markTag ? ` [${markTag}]` : ''}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selMeasure.stampedTabSteps[selectedMiniTabStepIdx] &&
+                selMeasure.stampedTabSteps[selectedMiniTabStepIdx].type !== 'bar' && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {(['SQ', 'RLS', 'CHIME'] as const).map(mark => {
+                      const activeStep = selMeasure.stampedTabSteps![selectedMiniTabStepIdx];
+                      const isOn = activeStep.stepMark === mark;
+                      return (
+                        <button
+                          key={mark}
+                          type="button"
+                          data-testid={`inspector-minitab-mark-${mark}`}
+                          onClick={() => {
+                            onUpdateSelectedMeasure(m => {
+                              const nextSteps = (m.stampedTabSteps || []).map((st, idx) =>
+                                idx !== selectedMiniTabStepIdx
+                                  ? st
+                                  : { ...st, stepMark: st.stepMark === mark ? '' : mark }
+                              );
+                              return { ...m, stampedTabSteps: nextSteps };
+                            });
+                          }}
+                          className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                            isOn ? 'luthier-btn-brass' : 'luthier-btn'
+                          }`}
+                        >
+                          {mark === 'CHIME' ? '* Chime' : mark}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      data-testid="inspector-minitab-circle-grip-btn"
+                      onClick={() => {
+                        onUpdateSelectedMeasure(m => {
+                          const nextSteps = (m.stampedTabSteps || []).map((st, idx) =>
+                            idx !== selectedMiniTabStepIdx
+                              ? st
+                              : { ...st, circledGrip: !st.circledGrip }
+                          );
+                          return { ...m, stampedTabSteps: nextSteps };
+                        });
+                      }}
+                      className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                        selMeasure.stampedTabSteps[selectedMiniTabStepIdx]?.circledGrip
+                          ? 'luthier-btn-brass'
+                          : 'luthier-btn'
+                      }`}
+                    >
+                      ◯ Circle Grip
+                    </button>
+                  </div>
+                )}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
             {/* Left: Interactive Vertical Fingerboard Grip Editor */}
             <div className="lg:col-span-5 p-3 rounded-xl luthier-well flex flex-col items-center gap-2.5">
@@ -2024,96 +2568,6 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* DECK 4: HARMONY & CADENCE ASSISTANT */}
-      {activeDeck === 'deck3_harmony' && (
-        <div className="p-3.5 space-y-3" data-testid="studio-deck-3-panel">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-            {[
-              { title: 'Diatonic Resolutions', items: primarySugs, accent: 'var(--pg-accent-sage)' },
-              { title: 'Secondary Dominants (V7/X)', items: secondarySugs, accent: 'var(--pg-accent-amber)' },
-              { title: 'Borrowed & Modal Interchange', items: borrowedSugs, accent: '#b794f4' }
-            ].map(group => (
-              <div
-                key={group.title}
-                className="p-2.5 rounded-xl luthier-well space-y-2"
-                style={{ borderTop: `2px solid ${group.accent}` }}
-              >
-                <div className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--pg-text-secondary)]">
-                  {group.title}
-                </div>
-                <div className="space-y-1.5">
-                  {group.items.map(sug => {
-                    const sMeta = getChromaticDegreeMeta(sug.degree, sug.quality);
-                    return (
-                      <div
-                        key={sug.id}
-                        className="p-2 rounded-lg luthier-surface space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between gap-1 flex-wrap">
-                          <span
-                            style={{ backgroundColor: sMeta.colorHex }}
-                            className="px-2 py-0.5 rounded font-console font-black text-xs text-white"
-                          >
-                            {sug.degree}
-                            {sug.quality}
-                            {sug.bassDegree ? `/${sug.bassDegree}` : ''} ({sug.roman})
-                          </span>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => onApplyChordSuggestion(sug, 'replace')}
-                              className="luthier-btn-brass px-2 py-0.5 text-[10px]"
-                            >
-                              Replace
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onApplyChordSuggestion(sug, 'split')}
-                              className="luthier-btn px-2 py-0.5 text-[10px]"
-                            >
-                              +Split
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onApplyChordSuggestion(sug, 'next_measure')}
-                              className="luthier-btn px-2 py-0.5 text-[10px]"
-                            >
-                              → Next
-                            </button>
-                          </div>
-                        </div>
-                        <div className="text-[10px] text-[var(--pg-text-secondary)]">{sug.reason}</div>
-                        <div className="text-[10px] text-[var(--pg-accent-sage)] font-semibold">
-                          Pivot: {sug.steelExecution}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* 4-Bar Cadence Macros */}
-          <div className="pt-2 border-t flex flex-wrap items-center gap-1.5" style={{ borderColor: 'var(--pg-border)' }}>
-            <span className="text-[10px] font-bold uppercase text-[var(--pg-accent-amber)] mr-1">
-              4-Bar Row Cadence Macros:
-            </span>
-            {CADENCE_MACROS.map(macro => (
-              <button
-                key={macro.id}
-                type="button"
-                onClick={() => onApplyCadenceMacroToRow(macro)}
-                className="luthier-btn min-h-[34px] px-2.5 py-1 text-[11px]"
-                title={macro.subtitle}
-              >
-                {macro.name}
-              </button>
-            ))}
           </div>
         </div>
       )}

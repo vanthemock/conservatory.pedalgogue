@@ -827,34 +827,35 @@ export const PG_USER_MANUAL_CHAPTERS: ManualChapter[] = [
     id: 'chart-writer',
     chapterNumber: 9,
     shortTitle: 'Ch 9 · Chart Writer',
-    title: 'Chapter 9: Chart Writer — Nashville Number Charts for the Gig',
-    subtitle: 'Write clean, bandstand-ready number or letter charts with diamonds, pushes, lyrics, and stamped steel grips.',
+    title: 'Chapter 9: Chart Writer — Bandstand Number & Mini-Tab Charts',
+    subtitle: 'Build 1-page gig charts with P/U pickups, inline auto-cropped mini-tabs, winged repeats, cross-bar ties, and danger-zone highlights.',
     associatedModeId: 'chart-writer',
     sections: [
       {
-        heading: 'Writing a Chart in 3 Simple Decks',
+        heading: 'Writing a Bandstand Chart in 4 Focused Decks',
         paragraphs: [
-          'Click any bar on the chart canvas to select it, then use the Studio Keypad at the bottom of the screen:',
+          'Click any bar on the chart canvas to select it and scale individual elements inline, or open the Bar Inspector:',
         ],
         bullets: [
-          'Deck 1 — Chords, Rhythm & Form: Tap 1–7 to enter chords. Add a ◇ Diamond (hold/let ring), < Push (syncopated anticipation), ! Stop, or split a bar into two ([A | B]) or four beats.',
-          'Deck 2 — Notation, Tab & Lyrics: Type vocal cue lyrics beneath any bar, add dynamics (p, mf, f), or engrave custom rhythm slashes and tab snippets inside the bar.',
-          'Deck 3 — Harmony & Pivot Assistant: Audition playable steel grips for the selected bar and stamp your favorite grip badge (like F5 · P1+LKL) right onto the chart.',
+          'Deck 1 — Chords & NNS: Tap 1–7 or NC (No-Chord Diamond) to enter harmonies, apply Beat Dots (•, ••, •••) for split-bar beat counts, Mid-Line Extension Dots (·), partial split-bar ◇ Diamonds, ^ Push anticipations, and cross-barline ‿ Ties.',
+          'Deck 2 — Form & Highlighter: Drop oversized Winged Repeat Brackets ([||: and :||] x3), mark ⇥ Start Col 2 Here for 1-page two-column overflow, attach Sideman Playing Cues and Continuity Arrows, and use the yellow Danger-Zone Highlighter Pen on D.S./D.C. jumps and Modulations.',
+          'Deck 3 — Mini-Tab & Grips: Stamp tab directly into any measure cell with Auto-Crop Active Strings and Integrated Stems/Beams enabled, toggle SQ (Volume Squeeze), RLS (Release), * Chime, or ◯ Circled Target Grips per beat step, and edit Vertical Grip Slices.',
+          'Deck 4 — Notation & Harmony: Switch between the Live Staff/Slash Engraver and Functional Harmony & 4-Bar Cadence Macros.',
         ],
       },
       {
-        heading: 'Instant Key Transposition & Section Slicer',
+        heading: 'Bandstand Header, P/U Pickups & 1-Page Print Fit',
         paragraphs: [
-          'Singer wants to drop the song from G down to E♭? Just change the Key dropdown at the top—all Nashville numbers stay identical while concert chord letters and audio playback transpose automatically. Click [ ✂ Section ] and tap any bar to start a new Verse, Chorus, or Steel Solo.',
+          'Click the top chart header (Key circle, Tempo, Swing/Feel badge) to toggle and configure an optional P/U (Pickup) count-in row with rhythm cues and instrument tags (GTR, AC GTR, DRUMS / SN, FIDDLE, STEEL). Switch between 1 Col and 2 Col right in the top bar so long charts stay comfortably on one page.',
         ],
       },
     ],
     decoderTable: [
-      { control: 'Key Selector (C–B)', meaning: 'Transposes the entire chart and audio playback into any concert key.' },
-      { control: '[ 123 / ABC ] Toggle', meaning: 'Switches bars between Nashville Numbers (1, 4, 5) and Letter Chords (C, F, G).' },
-      { control: '[ ✂ Section ]', meaning: 'Arms the Section Slicer—click any bar to insert a Verse, Chorus, or Bridge header.' },
-      { control: '◇ Diamond / < Push', meaning: 'Marks a whole-bar sustained chord (◇) or an eighth-note anticipation (<).' },
-      { control: '[ 🖨 Print / PDF ]', meaning: 'Formats a clean, 1-page bandstand-ready chart for printing or saving as PDF.' },
+      { control: 'Key Circle + P/U Row', meaning: 'Top-left circled key transposes the chart; optional P/U row shows the pickup rhythm and lead instrument.' },
+      { control: '[1 Col | 2 Col] & ⇥ Col 2', meaning: 'Splits later sections into a second column for single-page bandstand reading and printing.' },
+      { control: 'Auto-Crop Mini-Tab', meaning: 'Shows only the contiguous active strings of a stamped lick with integrated stems, beams, SQ, and RLS markings.' },
+      { control: 'Highlighter Pen', meaning: 'Applies high-contrast yellow danger-zone highlighting to D.C./D.S. jumps, trap callouts, and modulations.' },
+      { control: '[Print / Paper]', meaning: 'Renders crisp black-ink-on-paper styling with preserved yellow highlights, winged repeats, and 2-column page layout.' },
     ],
   },
   {
@@ -901,6 +902,26 @@ export const PG_PLAIN_ENGLISH_GLOSSARY: GlossaryTerm[] = [
     term: 'Drop 2 Voicing',
     category: 'Voicings & Chords',
     plainEnglish: 'Takes the second-highest note of a tight 4-note chord and drops it down an octave. This creates a warm, balanced spread that fits naturally under a 3- or 4-finger pedal steel grab.',
+  },
+  {
+    term: 'P/U (Pickup Header)',
+    category: 'Bandstand Charts',
+    plainEnglish: 'A short intro cue bar above the Intro showing who plays the pickup notes (for example GTR, DRUMS / SN, or STEEL) and the exact pickup rhythm so the whole band lands Beat 1 together.',
+  },
+  {
+    term: 'SQ & RLS (Squeeze / Release)',
+    category: 'Steel Mechanics',
+    plainEnglish: 'Bandstand mini-tab markings: SQ marks a smooth volume-pedal swell or squeeze into a pedal pull, and RLS marks smoothly releasing an engaged pedal or knee lever off a held note.',
+  },
+  {
+    term: 'Auto-Crop Mini-Tab & Split-Bar Beat Dots',
+    category: 'Bandstand Charts',
+    plainEnglish: 'Auto-Crop trims unused outer strings so a measure mini-tab shows only the contiguous active band (like Strings 4–8) with stems and beams underneath; Beat Dots (•, ••) above split-bar numbers show how many beats each chord gets.',
+  },
+  {
+    term: 'Danger-Zone Highlighter',
+    category: 'Bandstand Charts',
+    plainEnglish: 'A high-visibility yellow marker highlight reserved specifically for D.S./D.C. jumps, conditional traps (1ST TIME ONLY), and key modulations (MOD ↑ 1W in A) so your eye catches them on stage.',
   },
   {
     term: 'Shell Voicing',

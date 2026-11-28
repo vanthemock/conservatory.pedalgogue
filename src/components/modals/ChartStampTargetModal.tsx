@@ -125,7 +125,7 @@ export const ChartStampTargetModal: React.FC<ChartStampTargetModalProps> = ({
     'overwrite_chords_and_grips' | 'stamp_grips_only' | 'append_end'
   >('overwrite_chords_and_grips');
   const [layerMode, setLayerMode] = React.useState<NotationStampLayerMode>(
-    payload?.kind === 'tab' && payload.layerMode ? payload.layerMode : 'both'
+    payload?.kind === 'tab' && payload.layerMode ? payload.layerMode : 'tab'
   );
   const [customPhraseLabel, setCustomPhraseLabel] = React.useState<string>(
     payload?.kind === 'tab' ? payload.label : ''
@@ -353,6 +353,8 @@ export const ChartStampTargetModal: React.FC<ChartStampTargetModalProps> = ({
         targetCoord.meas.stampedTabLabel =
           customPhraseLabel.trim() || payload.label || 'Stamped Phrase';
         targetCoord.meas.stampedLayerMode = layerMode;
+        targetCoord.meas.stampedTabAutoCrop = true;
+        targetCoord.meas.stampedTabShowRhythm = true;
         targetCoord.meas.stampedPhraseSpanBars = barsForThisSegment;
 
         sliceCursor += barsForThisSegment;

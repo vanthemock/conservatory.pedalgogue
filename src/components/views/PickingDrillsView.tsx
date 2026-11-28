@@ -14,6 +14,7 @@ import {
 } from '../ModularSection';
 import { soundEngine } from '../../services/soundEngine';
 import { useStudioActionRegistry } from '../../contexts/StudioContexts';
+import { computeTapTempoBpm } from '../../utils/mobileUxEngine';
 
 const DEFAULT_PICKING_LAYOUT: ModuleLayoutConfig[] = [
   { id: 'workout_config', title: 'Right-Hand Picking Workout Configuration & Gallery Switcher', defaultCollapsed: false },
@@ -51,6 +52,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
   const [metronome, setMetronome] = React.useState<boolean>(false);
   const [metronomeSubdivision, setMetronomeSubdivision] = React.useState<'quarter' | 'eighth' | 'triplet' | 'sixteenth'>('quarter');
   const [bpm, setBpm] = React.useState<number>(100);
+  const tapTimesRef = React.useRef<number[]>([]);
   const [gallerySet, setGallerySet] = React.useState<string>('4str');
   const [customPlaylist, setCustomPlaylist] = React.useState<RightHandExercise[]>([]);
 
@@ -531,6 +533,55 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
 
   return (
     <div className="space-y-3" data-testid="picking-studio-view">
+      {/* Bespoke Mobile Stand Practice & Tap-Tempo Strip (< 768px) */}
+      <div
+        data-testid="mobile-drills-transport"
+        className="md:hidden luthier-surface p-2 flex items-center justify-between gap-1.5 font-mono text-[11px]"
+      >
+        <button
+          type="button"
+          data-testid="mobile-drills-hear-btn"
+          onClick={() => onAuditionExercise(ex1, bpm, metronomeSubdivision)}
+          className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-bold cursor-pointer shrink-0"
+        >
+          ▶ Hear #{ex1.exerciseNumber}
+        </button>
+        <button
+          type="button"
+          data-testid="mobile-tap-tempo-btn"
+          onClick={() => {
+            const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            const recent = [...tapTimesRef.current.slice(-5), now];
+            tapTimesRef.current = recent;
+            const nextBpm = computeTapTempoBpm(recent);
+            if (nextBpm !== null) {
+              setBpm(nextBpm);
+            }
+            onPlayMetronomeTick();
+          }}
+          className="px-2.5 py-1.5 rounded-lg luthier-btn-brass text-[11px] font-black cursor-pointer shrink-0"
+        >
+          Tap Tempo
+        </button>
+        <div className="inline-flex items-center rounded-lg luthier-well overflow-hidden shrink-0">
+          <button
+            type="button"
+            onClick={() => setBpm(b => Math.max(40, b - 5))}
+            className="px-2 py-1 text-slate-300 font-bold cursor-pointer"
+          >
+            -5
+          </button>
+          <span className="px-1.5 text-amber-300 font-bold tabular-nums">{bpm}</span>
+          <button
+            type="button"
+            onClick={() => setBpm(b => Math.min(240, b + 5))}
+            className="px-2 py-1 text-slate-300 font-bold cursor-pointer"
+          >
+            +5
+          </button>
+        </div>
+      </div>
+
       <div className="luthier-surface p-3.5 sm:p-4 space-y-3 sm:space-y-4">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b" style={{ borderColor: 'var(--pg-border)' }}>

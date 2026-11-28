@@ -1,5 +1,5 @@
 import { NeckType } from '../types/pedalSteel';
-import { Note, PedalSteelGuitar } from './musicTheory';
+import { Note, PedalSteelGuitar, getStepBeatLength, getBeatsPerMeasure } from './musicTheory';
 
 export interface ChromaticDegreeMeta {
   degree: string;
@@ -151,6 +151,20 @@ export const CHROMATIC_DEGREE_COLORS: Record<number, {
 
 export function getChromaticDegreeMeta(degree: string, quality: string = ''): ChromaticDegreeMeta {
   const clean = (degree || '1').trim();
+  if (clean.toUpperCase() === 'NC') {
+    return {
+      degree: 'NC',
+      baseDegreeNum: 1,
+      accidental: '',
+      colorHex: '#64748b',
+      bgSoftHex: 'rgba(100, 116, 139, 0.22)',
+      borderHex: '#94a3b8',
+      textHex: '#e2e8f0',
+      romanLabel: 'N.C.',
+      functionalRole: 'Tonic',
+      steelPivotHint: 'No Chord — Mute strings / Drum or Vocal break'
+    };
+  }
   const match = clean.match(/^([b#]?)([1-7])$/);
   const accidental = (match ? match[1] : '') as '' | 'b' | '#';
   const baseDegreeNum = match ? parseInt(match[2], 10) : 1;
@@ -1155,6 +1169,9 @@ export function redoHistoryState<T>(stack: HistoryStackState<T>): HistoryStackSt
 }
 
 export function formatConcertChordSlot(slot: { root: string; type: string; bass?: string }): string {
+  if (String(slot.root || '').toUpperCase() === 'NC') {
+    return 'N.C.';
+  }
   const qualMap: Record<string, string> = {
     M: '',
     m: 'm',
@@ -1625,5 +1642,346 @@ export function computeVoiceLeadingRuler(
   });
 
   return steps;
+}
+
+export interface LedgerTabStepRhythmStem {
+  colIdx: number;
+  duration: 'w' | 'h' | 'q' | '8' | '16';
+  dotted: boolean;
+  triplet: boolean;
+  isRest: boolean;
+  beamLeft: 0 | 1 | 2;
+  beamRight: 0 | 1 | 2;
+  tripletPos?: 'start' | 'mid' | 'end' | 'single';
+}
+
+/**
+ * Returns the contiguous active string-index band for an embedded Bandstand mini-tab
+ * (e.g., strings 4–8 -> indices [3,4,5,6,7]) so unused outer strings are cropped cleanly
+ * while any interior strings remain unbroken for true pedal steel geometry.
+ */
+export function computeContiguousActiveStringBand(
+  steps: { type?: string; notes?: Record<number, unknown> }[],
+  totalStrings: number,
+  minBandSize = 4
+): number[] {
+  const safeTotal = Math.max(1, totalStrings);
+  let minIdx = Infinity;
+  let maxIdx = -Infinity;
+
+  steps.forEach(st => {
+    if (st.type === 'bar' || !st.notes) return;
+    Object.keys(st.notes).forEach(k => {
+      const idx = parseInt(k, 10);
+      if (!Number.isNaN(idx) && idx >= 0 && idx < safeTotal && (st.notes as any)[idx] !== undefined) {
+        if (idx < minIdx) minIdx = idx;
+        if (idx > maxIdx) maxIdx = idx;
+      }
+    });
+  });
+
+  if (minIdx === Infinity || maxIdx < minIdx) {
+    const defaultEnd = Math.min(safeTotal - 1, Math.max(minBandSize - 1, 5));
+    return Array.from({ length: defaultEnd + 1 }, (_, i) => i);
+  }
+
+  let lo = minIdx;
+  let hi = maxIdx;
+  const targetMin = Math.min(safeTotal, Math.max(1, minBandSize));
+  while (hi - lo + 1 < targetMin) {
+    if (hi < safeTotal - 1) hi++;
+    else if (lo > 0) lo--;
+    else break;
+  }
+
+  const band: number[] = [];
+  for (let i = lo; i <= hi; i++) band.push(i);
+  return band;
+}
+
+/**
+ * Computes integrated stem/beam/rest geometry for beat columns rendered inside a mini-tab,
+ * delegating beaming and triplet grouping to `computeTabRhythmBeams` with barlines folded
+ * onto the preceding beat column so beat indices align 1:1.
+ */
+export function computeTabStepRhythmStems(
+  steps: { type: 'note' | 'rest' | 'bar'; duration?: string; dotted?: boolean; triplet?: boolean; isRest?: boolean }[]
+): LedgerTabStepRhythmStem[] {
+  const normalizedCols: {
+    duration: 'w' | 'h' | 'q' | '8' | '16';
+    dotted: boolean;
+    triplet: boolean;
+    isRest: boolean;
+    barAfter: boolean;
+  }[] = [];
+
+  steps.forEach(st => {
+    if (st.type === 'bar') {
+      if (normalizedCols.length > 0) {
+        normalizedCols[normalizedCols.length - 1].barAfter = true;
+      }
+      return;
+    }
+    const rawDur = String(st.duration || 'q');
+    const dur: 'w' | 'h' | 'q' | '8' | '16' =
+      rawDur === 'w' || rawDur === 'h' || rawDur === 'q' || rawDur === '8' || rawDur === '16'
+        ? rawDur
+        : 'q';
+    normalizedCols.push({
+      duration: dur,
+      dotted: Boolean(st.dotted),
+      triplet: Boolean(st.triplet),
+      isRest: st.type === 'rest' || Boolean(st.isRest),
+      barAfter: false
+    });
+  });
+
+  // Re-insert bar markers between measures so beams never cross barlines
+  const streamForBeamer: { type: 'note' | 'rest' | 'bar'; duration?: 'w' | 'h' | 'q' | '8' | '16'; triplet?: boolean }[] = [];
+  const colToStreamIdx: number[] = [];
+  normalizedCols.forEach(col => {
+    colToStreamIdx.push(streamForBeamer.length);
+    streamForBeamer.push({
+      type: col.isRest ? 'rest' : 'note',
+      duration: col.duration,
+      triplet: col.triplet
+    });
+    if (col.barAfter) {
+      streamForBeamer.push({ type: 'bar' });
+    }
+  });
+
+  const beams = computeTabRhythmBeams(streamForBeamer);
+
+  return normalizedCols.map((col, colIdx) => {
+    const bInfo = beams[colToStreamIdx[colIdx]];
+    return {
+      colIdx,
+      duration: col.duration,
+      dotted: col.dotted,
+      triplet: col.triplet,
+      isRest: col.isRest,
+      beamLeft: bInfo?.connectLeft ?? 0,
+      beamRight: bInfo?.connectRight ?? 0,
+      tripletPos: bInfo?.tripletPos
+    };
+  });
+}
+
+/**
+ * Resolves the split row index for 2-column 1-page overflow charts.
+ * Respects any explicit `columnBreakBefore: true` flag (row index >= 1);
+ * otherwise returns the height-balanced fallback index.
+ */
+export function resolveTwoColumnSplitIndex(
+  rows: { columnBreakBefore?: boolean }[],
+  fallbackBalancedIdx: number
+): number {
+  if (!Array.isArray(rows) || rows.length <= 1) return 1;
+  const explicitIdx = rows.findIndex((r, idx) => idx >= 1 && Boolean(r.columnBreakBefore));
+  if (explicitIdx >= 1) return explicitIdx;
+  return Math.max(1, Math.min(rows.length - 1, fallbackBalancedIdx));
+}
+
+/**
+ * Splits a multi-measure tab step sequence into individual measure slices (each fitting `timeSig`
+ * or delimited by explicit `{ type: 'bar' }` steps), stripping internal barlines so each chart
+ * measure frame renders at most one bar of tablature.
+ */
+export function partitionTabStepsByMeasure<
+  T extends { type?: string; duration?: string; dotted?: boolean; triplet?: boolean }
+>(steps: T[], timeSig = '4/4'): T[][] {
+  if (!Array.isArray(steps) || steps.length === 0) return [];
+  const maxBeats = getBeatsPerMeasure(timeSig);
+  const bars: T[][] = [];
+  let current: T[] = [];
+  let currentBeats = 0;
+
+  for (const step of steps) {
+    if (!step) continue;
+    if (step.type === 'bar') {
+      if (current.length > 0) {
+        bars.push(current);
+        current = [];
+        currentBeats = 0;
+      }
+      continue;
+    }
+    const stepBeats = getStepBeatLength(step as any, true);
+    if (current.length > 0 && currentBeats + stepBeats > maxBeats + 0.01) {
+      bars.push(current);
+      current = [];
+      currentBeats = 0;
+    }
+    current.push(step);
+    currentBeats += stepBeats;
+  }
+
+  if (current.length > 0) {
+    bars.push(current);
+  }
+  return bars;
+}
+
+/**
+ * Parses a P/U rhythm string (e.g. `rest:q rest:8 8 16 16`, `q 8 8`, or legacy unicode `𝄽 𝄾 ♪ ♫`)
+ * into EngravedRhythmEvent items so pickup figures always render as crisp vector SVG notation
+ * rather than missing-glyph font fallback characters.
+ */
+export function parsePickupTextToRhythmEvents(rawText?: string): EngravedRhythmEvent[] {
+  const cleaned = String(rawText || '')
+    .replace(/\|/g, ' ')
+    .trim();
+  if (!cleaned) return [];
+
+  const tokens = cleaned.split(/\s+/).filter(Boolean);
+  const events: EngravedRhythmEvent[] = [];
+  let nextBeamGroup = 1;
+  let activeBeamGroup: number | undefined;
+
+  const REST_MAP: Record<string, EngravedRhythmEvent['duration']> = {
+    'rest:w': 'w',
+    'rest:h': 'h',
+    'rest:q': 'q',
+    'rest:8': '8',
+    'rest:16': '16',
+    rw: 'w',
+    wr: 'w',
+    '1r': 'w',
+    rh: 'h',
+    hr: 'h',
+    '1/2r': 'h',
+    rq: 'q',
+    qr: 'q',
+    '1/4r': 'q',
+    r8: '8',
+    '8r': '8',
+    '1/8r': '8',
+    r16: '16',
+    '16r': '16',
+    '1/16r': '16',
+    '𝄼': 'h',
+    '𝄽': 'q',
+    '𝄾': '8',
+    '𝄿': '16'
+  };
+
+  const NOTE_MAP: Record<string, EngravedRhythmEvent['duration']> = {
+    w: 'w',
+    '1': 'w',
+    '𝅝': 'w',
+    h: 'h',
+    '2': 'h',
+    '1/2': 'h',
+    '𝅗𝅥': 'h',
+    q: 'q',
+    '4': 'q',
+    '1/4': 'q',
+    '♩': 'q',
+    '8': '8',
+    '1/8': '8',
+    '♪': '8',
+    '16': '16',
+    '1/16': '16'
+  };
+
+  for (const rawTok of tokens) {
+    const dotted = rawTok.endsWith('.') && rawTok.length > 1;
+    const norm = (dotted ? rawTok.slice(0, -1) : rawTok).toLowerCase();
+
+    if (norm === '♫') {
+      const grp = activeBeamGroup ?? nextBeamGroup++;
+      activeBeamGroup = grp;
+      events.push({ kind: 'note', duration: '8', beamGroup: grp });
+      events.push({ kind: 'note', duration: '8', beamGroup: grp, dotted });
+      continue;
+    }
+    if (norm === '♬') {
+      const grp = activeBeamGroup ?? nextBeamGroup++;
+      activeBeamGroup = grp;
+      events.push({ kind: 'note', duration: '16', beamGroup: grp });
+      events.push({ kind: 'note', duration: '16', beamGroup: grp, dotted });
+      continue;
+    }
+
+    const restDur = REST_MAP[norm];
+    if (restDur) {
+      activeBeamGroup = undefined;
+      events.push({ kind: 'rest', duration: restDur, dotted });
+      continue;
+    }
+
+    const noteDur = NOTE_MAP[norm];
+    if (noteDur) {
+      if (noteDur === '8' || noteDur === '16') {
+        if (activeBeamGroup === undefined) {
+          activeBeamGroup = nextBeamGroup++;
+        }
+        events.push({ kind: 'note', duration: noteDur, dotted, beamGroup: activeBeamGroup });
+      } else {
+        activeBeamGroup = undefined;
+        events.push({ kind: 'note', duration: noteDur, dotted });
+      }
+    }
+  }
+
+  // Only keep beamGroup on events that actually have at least one adjacent peer in the same group
+  return events.map((ev, idx) => {
+    if (ev.beamGroup === undefined) return ev;
+    const prevSame = idx > 0 && events[idx - 1].beamGroup === ev.beamGroup;
+    const nextSame = idx < events.length - 1 && events[idx + 1].beamGroup === ev.beamGroup;
+    if (!prevSame && !nextSame) {
+      const { beamGroup: _drop, ...rest } = ev;
+      return rest;
+    }
+    return ev;
+  });
+}
+
+/**
+ * Converts a stamped fretboard grip into a single-column TabStep so it renders as a compact,
+ * space-saving vertical Studio Ledger ("Franklin-style") tab strip on Nashville charts.
+ */
+export function stampedGripToLedgerStep(
+  grip: {
+    fret: number;
+    mechList?: string[];
+    strings?: (string | number)[];
+    stringFrets?: (number | null)[];
+    customLabel?: string;
+  },
+  psg: PedalSteelGuitar
+): {
+  type: 'note';
+  duration: 'q';
+  chordLabel?: string;
+  notes: Record<number, { fret: number; mechs: string[]; art: 'pluck'; tie: boolean }>;
+} {
+  const notes: Record<number, { fret: number; mechs: string[]; art: 'pluck'; tie: boolean }> = {};
+  const totalStrings = psg.notes.length;
+  const activeMechs = grip.mechList || [];
+  const gripStrings = grip.strings || [];
+
+  for (let sIdx = 0; sIdx < totalStrings; sIdx++) {
+    if (!gripStrings[sIdx]) continue;
+    const fretVal =
+      grip.stringFrets && grip.stringFrets[sIdx] !== null && grip.stringFrets[sIdx] !== undefined
+        ? grip.stringFrets[sIdx]!
+        : grip.fret;
+    const stringMechs = activeMechs.filter(m => Boolean(psg.pedals[m]?.[sIdx]));
+    notes[sIdx] = {
+      fret: fretVal,
+      mechs: stringMechs,
+      art: 'pluck',
+      tie: false
+    };
+  }
+
+  return {
+    type: 'note',
+    duration: 'q',
+    chordLabel: grip.customLabel || undefined,
+    notes
+  };
 }
 

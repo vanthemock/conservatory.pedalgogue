@@ -40,6 +40,7 @@ import { COPEDENT_PRESETS } from '../constants/copedents';
 import { useViewportClampedPopover } from '../utils/popoverPosition';
 import { LiveAudioStatusPill } from './LiveAudioStatusPill';
 import { useStudioActionRegistry } from '../contexts/StudioContexts';
+import { SWEET_SPOT_FRETS } from '../utils/mobileUxEngine';
 import {
   buildCopedentMechanicalRack,
   resolveRackMechanismToggleKey
@@ -3217,6 +3218,51 @@ export const Fretboard: React.FC<FretboardProps> = ({
             >
               {isPinnedMobile ? 'Pinned' : 'Pin'}
             </button>
+          </div>
+
+          {/* 1-Tap Landmark Sweet-Spot Fret Ribbon */}
+          <div
+            data-testid="mobile-sweet-spot-strip"
+            className="w-full flex items-center gap-1 overflow-x-auto no-scrollbar pt-1 border-t border-slate-800/80"
+          >
+            <div className="inline-flex items-center rounded border border-slate-700 bg-slate-900 overflow-hidden shrink-0">
+              <button
+                type="button"
+                data-testid="mobile-neck-fret-down"
+                onClick={() => onFretClick(Math.max(0, highlightedFret - 1))}
+                className="px-1.5 py-0.5 text-slate-200 hover:bg-slate-800 font-bold cursor-pointer"
+                aria-label="Fret down"
+              >
+                ◀
+              </button>
+              <span className="px-1.5 text-[10px] font-black text-amber-300 tabular-nums">
+                Fr {highlightedFret}
+              </span>
+              <button
+                type="button"
+                data-testid="mobile-neck-fret-up"
+                onClick={() => onFretClick(Math.min(fbMaxFret || 24, highlightedFret + 1))}
+                className="px-1.5 py-0.5 text-slate-200 hover:bg-slate-800 font-bold cursor-pointer"
+                aria-label="Fret up"
+              >
+                ▶
+              </button>
+            </div>
+            {SWEET_SPOT_FRETS.filter(f => f <= (fbMaxFret || 24)).map(f => (
+              <button
+                key={f}
+                type="button"
+                data-testid={`mobile-sweet-fret-${f}`}
+                onClick={() => onFretClick(f)}
+                className={`px-2 py-0.5 rounded border text-[10px] font-bold shrink-0 cursor-pointer transition-colors ${
+                  highlightedFret === f
+                    ? 'bg-amber-500 text-slate-950 border-amber-300'
+                    : 'bg-slate-900 text-slate-300 border-slate-700'
+                }`}
+              >
+                Fr {f}
+              </button>
+            ))}
           </div>
         </div>
       )}

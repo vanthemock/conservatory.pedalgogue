@@ -103,7 +103,7 @@ export function convertBuilderEventsToRhythmEvents(
  * - Eighth Rest ('8'): diagonal slash stem with 1 curved hook & round bulb
  * - Sixteenth Rest ('16'): diagonal slash stem with 2 stacked curved hooks & round bulbs
  */
-const renderEngravedRestGlyph = (
+export const renderEngravedRestGlyph = (
   cx: number,
   stemTopY: number,
   headY: number,

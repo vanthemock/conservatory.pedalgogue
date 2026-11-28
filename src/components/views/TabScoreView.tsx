@@ -43,6 +43,8 @@ import {
 } from '../../utils/midiFileParser';
 import { EngravedRhythmSvg } from '../EngravedRhythmSvg';
 import { StandardStaffEngraver } from '../StandardStaffEngraver';
+import { StudioLedgerTabEngraver } from '../StudioLedgerTabEngraver';
+import { LedgerTabNotationMode } from '../../utils/musicTheory';
 import { TabStepColumn, TabStepColumnActions } from './TabStepColumn';
 import {
   computeAutoScrollTargetLeft,
@@ -53,6 +55,7 @@ import {
 } from '../../utils/tabPlaybackWindowing';
 import { DEFAULT_CHART } from './NnsChartWriterView';
 import { soundEngine } from '../../services/soundEngine';
+import { useIsLightTheme } from '../../contexts/StudioContexts';
 import { InspectorDrawer } from '../ui/InspectorDrawer';
 import { Play, Square, Upload, Printer, Palette, SlidersHorizontal, Maximize2, AlertCircle, Link2, Music } from 'lucide-react';
 
@@ -140,7 +143,15 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
   } | null>(null);
   const [staffClefMode, setStaffClefMode] = React.useState<StaffClefMode>('grand');
   const [accidentalInput, setAccidentalInput] = React.useState<StaffAccidentalInputMode>('key');
-  const [viewLayoutMode, setViewLayoutMode] = React.useState<'scroll' | 'page'>('scroll');
+  const [viewLayoutMode, setViewLayoutMode] = React.useState<'scroll' | 'page' | 'ledger'>('scroll');
+  const [ledgerNotationMode, setLedgerNotationMode] =
+    React.useState<LedgerTabNotationMode>('semitone');
+  const domThemeLight = useIsLightTheme();
+  const [ledgerCompactStrings, setLedgerCompactStrings] = React.useState<boolean>(false);
+  const [ledgerThemeMode, setLedgerThemeMode] = React.useState<'auto' | 'light' | 'dark'>('auto');
+  const isLedgerLight =
+    ledgerThemeMode === 'light' ? true : ledgerThemeMode === 'dark' ? false : domThemeLight;
+  const [ledgerBarsPerSystem, setLedgerBarsPerSystem] = React.useState<number>(4);
   const [currentPageIdx, setCurrentPageIdx] = React.useState<number>(0);
   const tabScrollRef = React.useRef<HTMLDivElement | null>(null);
   const [tabScrollColIdx, setTabScrollColIdx] = React.useState<number>(0);
@@ -2360,6 +2371,179 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
         </div>
       )}
 
+      {/* Bespoke Mobile Tab & Staff Studio Quick-Action Bar (< 768px) */}
+      <div
+        data-testid="mobile-tab-workflow-bar"
+        className="md:hidden no-print mb-2 p-2 rounded-xl luthier-well space-y-1.5 font-mono text-[11px]"
+      >
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="inline-flex rounded-lg bg-slate-950/80 border border-slate-700 p-0.5 text-[10.5px]">
+            <button
+              type="button"
+              data-testid="mobile-tab-view-ledger"
+              onClick={() => {
+                if (isSheetView && onToggleSheetView) onToggleSheetView();
+                setViewLayoutMode('ledger');
+              }}
+              className={`px-2 py-1 rounded font-bold cursor-pointer ${
+                !isSheetView && viewLayoutMode === 'ledger' ? 'luthier-btn-brass' : 'text-slate-300'
+              }`}
+            >
+              Ledger
+            </button>
+            <button
+              type="button"
+              data-testid="mobile-tab-view-grid"
+              onClick={() => {
+                if (isSheetView && onToggleSheetView) onToggleSheetView();
+                setViewLayoutMode('scroll');
+              }}
+              className={`px-2 py-1 rounded font-bold cursor-pointer ${
+                !isSheetView && viewLayoutMode !== 'ledger' ? 'luthier-btn-brass' : 'text-slate-300'
+              }`}
+            >
+              Grid
+            </button>
+            {onToggleSheetView && (
+              <button
+                type="button"
+                data-testid="mobile-tab-view-stand"
+                onClick={onToggleSheetView}
+                className={`px-2 py-1 rounded font-bold cursor-pointer ${
+                  isSheetView ? 'luthier-btn-brass' : 'text-slate-300'
+                }`}
+              >
+                Stand
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onTogglePlay}
+              className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
+                isPlaying ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
+              }`}
+            >
+              {isPlaying ? 'Stop' : 'Play'}
+            </button>
+            <button
+              type="button"
+              data-testid="mobile-tab-stamp-neck-btn"
+              onClick={() => {
+                pushSnapshot();
+                const targetStrings = psg.notes.length >= 6 ? [2, 3, 4] : [0, 1, 2];
+                const nextSteps = [...tabState.steps];
+                const newNotes: TabStep['notes'] = {};
+                targetStrings.forEach(sIdx => {
+                  const mechs = Object.keys(psg.actuated).filter(m => psg.actuated[m] && psg.pedals[m]?.[sIdx]);
+                  newNotes[sIdx] = {
+                    fret: highlightedFret,
+                    mechs,
+                    art: tabState.clickArt || 'pluck',
+                    tie: tabState.clickArt === 'tie',
+                    midi: getTabNoteSoundingMidi(psg, sIdx, highlightedFret, mechs)
+                  };
+                });
+                nextSteps[tabState.cursorIdx] = {
+                  ...(nextSteps[tabState.cursorIdx] || { type: 'note', duration: stickyDuration }),
+                  type: 'note',
+                  duration: nextSteps[tabState.cursorIdx]?.duration || stickyDuration,
+                  notes: newNotes
+                };
+                commitSteps(nextSteps, tabState.cursorIdx);
+                soundEngine.init();
+                soundEngine.strumGrip(
+                  psg.getNotesAt(highlightedFret),
+                  psg.notes.map((_, idx) => (targetStrings.includes(idx) ? 1 : 0))
+                );
+              }}
+              className="px-2 py-1 rounded-lg luthier-btn-brass text-[10.5px] font-bold cursor-pointer"
+              title="Stamp active Fret & Pulls onto current beat"
+            >
+              + Fr {highlightedFret}
+            </button>
+          </div>
+        </div>
+
+        {!isSheetView && (
+          <div className="flex items-center justify-between gap-1 overflow-x-auto no-scrollbar pt-1 border-t border-slate-800/70">
+            <div className="inline-flex items-center rounded luthier-well overflow-hidden shrink-0">
+              <button
+                type="button"
+                onClick={() => onStepClick(Math.max(0, tabState.cursorIdx - 1))}
+                className="px-2 py-1 font-bold text-slate-200 cursor-pointer"
+                aria-label="Prev Beat"
+              >
+                ◀
+              </button>
+              <span className="px-1.5 text-[10px] font-bold text-amber-300 tabular-nums">
+                {tabState.cursorIdx + 1}/{tabState.steps.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (tabState.cursorIdx + 1 < tabState.steps.length) {
+                    onStepClick(tabState.cursorIdx + 1);
+                  } else {
+                    handleNextBeat();
+                  }
+                }}
+                className="px-2 py-1 font-bold text-slate-200 cursor-pointer"
+                aria-label="Next Beat"
+              >
+                ▶
+              </button>
+            </div>
+            {(['q', '8', '16'] as const).map(dur => (
+              <button
+                key={dur}
+                type="button"
+                onClick={() => handleDurationChange(dur)}
+                className={`px-2 py-1 rounded font-bold text-[10px] shrink-0 cursor-pointer ${
+                  activeStep?.type !== 'rest' && (activeStep?.duration || stickyDuration) === dur
+                    ? 'luthier-btn-brass'
+                    : 'luthier-btn'
+                }`}
+              >
+                {dur === 'q' ? '1/4' : dur === '8' ? '1/8' : '1/16'}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => handleInsertRestDuration((activeStep?.duration || stickyDuration || 'q') as any)}
+              className={`px-2 py-1 rounded font-bold text-[10px] shrink-0 cursor-pointer ${
+                activeStep?.type === 'rest' ? 'luthier-btn-brass' : 'luthier-btn'
+              }`}
+            >
+              Rest
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onTabStateChange({
+                  ...tabState,
+                  clickArt: tabState.clickArt === 'slide' ? 'pluck' : 'slide'
+                })
+              }
+              className={`px-2 py-1 rounded font-bold text-[10px] shrink-0 cursor-pointer ${
+                tabState.clickArt === 'slide' ? 'luthier-btn-brass' : 'luthier-btn'
+              }`}
+            >
+              Slide
+            </button>
+            <button
+              type="button"
+              onClick={handleCarryTiedBeat}
+              className="px-2 py-1 rounded font-bold text-[10px] shrink-0 luthier-btn cursor-pointer"
+            >
+              Tie Fwd
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* TIER 2 — UNIFIED 2-ROW STUDIO RIBBON */}
       <div
         data-testid="tab-sticky-transport-bar"
@@ -2787,6 +2971,17 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                 }`}
               >
                 Page ({totalPages}p)
+              </button>
+              <button
+                type="button"
+                data-testid="tab-view-mode-ledger"
+                onClick={() => setViewLayoutMode('ledger')}
+                className={`px-2 py-0.5 rounded-xs font-semibold cursor-pointer ${
+                  viewLayoutMode === 'ledger' ? 'luthier-btn-brass' : 'text-[var(--pg-text-secondary)]'
+                }`}
+                title="Studio Ledger — Ruled-Lane Tablature & Synchronized Staff Engraving"
+              >
+                Ledger
               </button>
             </div>
           </div>
@@ -3547,7 +3742,248 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
         {/* Single Unified 40px Score Canvas Header Bar */}
         {renderVoiceAndErgonomicControlsBar()}
 
-        {viewLayoutMode === 'page' && activePageObj ? (
+        {viewLayoutMode === 'ledger' ? (
+          <div
+            data-testid="tab-ledger-sheet-view"
+            className={`p-4 space-y-4 transition-colors ${
+              isLedgerLight ? 'bg-white text-slate-950' : 'bg-slate-950 text-slate-100'
+            }`}
+          >
+            {/* Studio Ledger Controls Bar */}
+            <div
+              className={`no-print p-2 rounded-lg border flex flex-wrap items-center justify-between gap-2 font-mono text-[10.5px] ${
+                isLedgerLight
+                  ? 'bg-slate-100 border-slate-300 text-slate-800'
+                  : 'bg-slate-900/95 border-amber-500/35 text-slate-200'
+              }`}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-black uppercase tracking-wider text-amber-500">
+                  Studio Ledger
+                </span>
+                <div className="inline-flex rounded border border-slate-600/50 p-0.5">
+                  <button
+                    type="button"
+                    data-testid="tab-ledger-semi-btn"
+                    onClick={() => setLedgerNotationMode('semitone')}
+                    className={`px-2 py-0.5 rounded-xs font-bold cursor-pointer ${
+                      ledgerNotationMode === 'semitone'
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    ± Semitones
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="tab-ledger-pedal-btn"
+                    onClick={() => setLedgerNotationMode('pedal')}
+                    className={`px-2 py-0.5 rounded-xs font-bold cursor-pointer ${
+                      ledgerNotationMode === 'pedal'
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    A/B Pedals
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="tab-ledger-compact-btn"
+                  onClick={() => setLedgerCompactStrings(prev => !prev)}
+                  className={`px-2 py-0.5 rounded border font-bold cursor-pointer ${
+                    ledgerCompactStrings
+                      ? 'bg-sky-500 text-slate-950 border-sky-400'
+                      : 'border-slate-500/50 opacity-85 hover:opacity-100'
+                  }`}
+                >
+                  {ledgerCompactStrings ? 'Compact Active Strings' : `All ${tuningPsg.notes.length} Strings`}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] opacity-70">Bars/System:</span>
+                {[3, 4, 0].map(bars => (
+                  <button
+                    key={bars}
+                    type="button"
+                    onClick={() => setLedgerBarsPerSystem(bars)}
+                    className={`px-1.5 py-0.5 rounded border font-bold cursor-pointer ${
+                      ledgerBarsPerSystem === bars
+                        ? 'bg-amber-500 text-slate-950 border-amber-400'
+                        : 'border-slate-500/50 opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    {bars === 0 ? 'All' : bars}
+                  </button>
+                ))}
+                <div
+                  className="inline-flex rounded border border-slate-500/50 p-0.5"
+                  role="group"
+                  aria-label="Ledger Theme Mode"
+                >
+                  <button
+                    type="button"
+                    data-testid="tab-ledger-light-btn"
+                    onClick={() => setLedgerThemeMode('light')}
+                    className={`px-2 py-0.5 rounded-xs font-bold cursor-pointer transition-colors ${
+                      isLedgerLight
+                        ? 'bg-slate-900 text-white'
+                        : 'opacity-70 hover:opacity-100'
+                    }`}
+                  >
+                    Light
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="tab-ledger-dark-btn"
+                    onClick={() => setLedgerThemeMode('dark')}
+                    className={`px-2 py-0.5 rounded-xs font-bold cursor-pointer transition-colors ${
+                      !isLedgerLight
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'opacity-70 hover:opacity-100'
+                    }`}
+                  >
+                    Dark
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* 1:1 Synchronized Engraved Staves + Studio Ledger Systems */}
+            {(() => {
+              const ledgerHeaderWidth = 96;
+              const ledgerColWidth = 54;
+              // Partition tabState.steps into measure systems preserving exact global step indices
+              const measureChunks: { steps: TabStep[]; startGlobalIdx: number }[] = [];
+              let currentSteps: TabStep[] = [];
+              let chunkStart = 0;
+              tabState.steps.forEach((st, idx) => {
+                if (st.type === 'bar') {
+                  if (currentSteps.length > 0) {
+                    measureChunks.push({ steps: [...currentSteps, st], startGlobalIdx: chunkStart });
+                    currentSteps = [];
+                    chunkStart = idx + 1;
+                  } else {
+                    chunkStart = idx + 1;
+                  }
+                } else {
+                  if (currentSteps.length === 0) chunkStart = idx;
+                  currentSteps.push(st);
+                }
+              });
+              if (currentSteps.length > 0) {
+                measureChunks.push({ steps: currentSteps, startGlobalIdx: chunkStart });
+              }
+
+              const systemGroups: { steps: TabStep[]; startGlobalIdx: number }[] = [];
+              if (!ledgerBarsPerSystem || ledgerBarsPerSystem <= 0 || measureChunks.length <= ledgerBarsPerSystem) {
+                systemGroups.push({ steps: tabState.steps, startGlobalIdx: 0 });
+              } else {
+                for (let i = 0; i < measureChunks.length; i += ledgerBarsPerSystem) {
+                  const slice = measureChunks.slice(i, i + ledgerBarsPerSystem);
+                  systemGroups.push({
+                    steps: slice.flatMap(m => m.steps),
+                    startGlobalIdx: slice[0].startGlobalIdx
+                  });
+                }
+              }
+
+              return (
+                <div className="space-y-5">
+                  {systemGroups.map((sys, sysIdx) => {
+                    const sysConv = convertTabStepsToEngravedBeats(
+                      sys.steps,
+                      tuningPsg.notes.length,
+                      tabState.duration as NoteDuration,
+                      voiceFilter
+                    );
+                    const localActiveStep =
+                      tabState.playingIdx !== undefined && tabState.playingIdx >= sys.startGlobalIdx
+                        ? tabState.playingIdx - sys.startGlobalIdx
+                        : -1;
+                    const localSelectedStep =
+                      tabState.cursorIdx >= sys.startGlobalIdx
+                        ? tabState.cursorIdx - sys.startGlobalIdx
+                        : -1;
+                    const localActiveBeat =
+                      localActiveStep >= 0 && localActiveStep < sys.steps.length
+                        ? sysConv.stepToBeatIdx[localActiveStep] ?? -1
+                        : -1;
+                    const localSelectedBeat =
+                      localSelectedStep >= 0 && localSelectedStep < sys.steps.length
+                        ? sysConv.stepToBeatIdx[localSelectedStep] ?? -1
+                        : -1;
+
+                    return (
+                      <div
+                        key={sysIdx}
+                        data-testid={`tab-ledger-system-${sysIdx}`}
+                        className="overflow-x-auto studio-scroll pb-1"
+                      >
+                        <div className="inline-block min-w-full space-y-1">
+                          {isStaffVisible && sysConv.beats.length > 0 && (
+                            <StandardStaffEngraver
+                              beats={sysConv.beats}
+                              psg={tuningPsg}
+                              timeSig={tabState.timeSig || '4/4'}
+                              keySignatureRoot={tabKeyRoot}
+                              clefMode={staffClefMode}
+                              preferFlats={preferFlats}
+                              paperMode={isLedgerLight}
+                              themeMode={isLedgerLight ? 'light' : 'dark'}
+                              fixedHeaderWidth={ledgerHeaderWidth}
+                              leftHeaderWidth={ledgerHeaderWidth}
+                              columnWidth={ledgerColWidth}
+                              disableInternalScroll={true}
+                              beamGroups={beamGroups}
+                              voiceColorCoding={voiceColorCoding}
+                              activeBeatIdx={localActiveBeat}
+                              selectedBeatIdx={localSelectedBeat}
+                              onSelectBeat={bIdx => {
+                                const localStep = sysConv.beatToStepIdx[bIdx];
+                                if (localStep !== undefined) {
+                                  setTabState(prev => ({
+                                    ...prev,
+                                    cursorIdx: sys.startGlobalIdx + localStep
+                                  }));
+                                }
+                              }}
+                            />
+                          )}
+                          <StudioLedgerTabEngraver
+                            steps={sys.steps}
+                            psg={tuningPsg}
+                            notationMode={ledgerNotationMode}
+                            compactStrings={ledgerCompactStrings}
+                            paperMode={isLedgerLight}
+                            themeMode={isLedgerLight ? 'light' : 'dark'}
+                            title={sysIdx === 0 ? tabState.title || 'Untitled Pedal Steel Study' : undefined}
+                            tuningLabel={sysIdx === 0 ? tabState.tuning || 'E9' : undefined}
+                            keyLabel={sysIdx === 0 ? `Key of ${tabKeyRoot}` : undefined}
+                            leftHeaderWidth={ledgerHeaderWidth}
+                            columnWidth={ledgerColWidth}
+                            disableInternalScroll={true}
+                            activeStepIdx={localActiveStep}
+                            selectedStepIdx={localSelectedStep}
+                            onStepClick={localIdx =>
+                              setTabState(prev => ({
+                                ...prev,
+                                cursorIdx: sys.startGlobalIdx + localIdx
+                              }))
+                            }
+                            testId={sysIdx === 0 ? 'tab-studio-ledger-engraver' : `tab-studio-ledger-engraver-${sysIdx}`}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </div>
+        ) : viewLayoutMode === 'page' && activePageObj ? (
           <div data-testid="tab-paginated-view" className="p-3 space-y-3">
             {/* Page Navigation Bar */}
             <div className="p-2.5 rounded-lg bg-slate-900/95 border border-amber-500/40 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">

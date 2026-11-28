@@ -147,7 +147,13 @@ export function convertTabStepsToEngravedBeats(
         );
         const mechStr = cleanMechs.join('+');
         stringsArr[item.strIdx] = `${item.nInfo.fret}${mechStr}`;
-        tiesArr[item.strIdx] = Boolean(item.nInfo.tie);
+        tiesArr[item.strIdx] = Boolean(
+          item.nInfo.tie ||
+            item.nInfo.art === 'tie' ||
+            item.nInfo.art === 'slide' ||
+            item.nInfo.art === 'bend' ||
+            item.nInfo.art === 'release'
+        );
         voiceIndicesArr[item.strIdx] = assignedVoice;
         if (fretHint === null) fretHint = item.nInfo.fret;
       });

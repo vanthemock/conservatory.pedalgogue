@@ -12,12 +12,19 @@ import {
   RHYTHM_FIGURE_STAMPS,
   computeVoiceLeadingRuler,
   resolveOpenTuningHomePitchClass,
+  computeContiguousActiveStringBand,
+  computeTabStepRhythmStems,
+  resolveTwoColumnSplitIndex,
   pushHistoryState,
   undoHistoryState,
-  redoHistoryState
+  redoHistoryState,
+  partitionTabStepsByMeasure,
+  parsePickupTextToRhythmEvents,
+  stampedGripToLedgerStep
 } from './chartStudioEngine.ts';
 import {
   COPEDENT_PRESETS,
+  DEFAULT_E9_COPEDENT,
   DEFAULT_C6_COPEDENT,
   DEFAULT_LAP_COPEDENT,
   DEFAULT_U12_COPEDENT
@@ -242,4 +249,108 @@ test('parseMelodyDegreeTokens and Undo/Redo stack work deterministically', () =>
   assert.equal(stack.present, 2);
   stack = redoHistoryState(stack);
   assert.equal(stack.present, 3);
+});
+
+test('Bandstand Chart Overhaul helpers: NC degree, contiguous auto-crop band, integrated stems & 2-col split index', () => {
+  const ncMeta = getChromaticDegreeMeta('NC', '');
+  assert.equal(ncMeta.romanLabel, 'N.C.');
+  assert.equal(formatConcertChordSlot({ root: 'NC', type: 'M' }), 'N.C.');
+
+  // Notes on strings index 3 and 7 -> contiguous band 3..7 (S4-S8) including interior strings
+  const cropBand = computeContiguousActiveStringBand(
+    [
+      { type: 'note', notes: { 3: { fret: 10 }, 7: { fret: 10 } } },
+      { type: 'note', notes: { 4: { fret: 12 } } }
+    ],
+    10,
+    4
+  );
+  assert.deepEqual(cropBand, [3, 4, 5, 6, 7]);
+
+  // Integrated tab rhythm stems group 8th notes cleanly inside barlines
+  const stems = computeTabStepRhythmStems([
+    { type: 'note', duration: '8' },
+    { type: 'note', duration: '8', dotted: true },
+    { type: 'bar' },
+    { type: 'rest', duration: 'q' }
+  ]);
+  assert.equal(stems.length, 3);
+  assert.equal(stems[0].beamRight, 1);
+  assert.equal(stems[1].beamLeft, 1);
+  assert.equal(stems[1].dotted, true);
+  assert.equal(stems[2].isRest, true);
+
+  // Two-column split index honors explicit columnBreakBefore on row index >= 1
+  const split = resolveTwoColumnSplitIndex(
+    [
+      { columnBreakBefore: false },
+      { columnBreakBefore: false },
+      { columnBreakBefore: true },
+      { columnBreakBefore: false }
+    ],
+    1
+  );
+  assert.equal(split, 2);
+});
+
+test('partitionTabStepsByMeasure splits by bar markers and time signature beat capacity', () => {
+  const mixedSteps = [
+    { duration: 'q', notes: [{ s: 5, f: 3 }] },
+    { duration: 'q', notes: [{ s: 4, f: 3 }] },
+    { duration: 'h', notes: [{ s: 5, f: 5 }] },
+    { type: 'bar' },
+    { duration: 'h', notes: [{ s: 4, f: 5 }] },
+    { duration: 'h', notes: [{ s: 5, f: 3 }] },
+    { duration: 'q', notes: [{ s: 5, f: 0 }] }
+  ];
+  const bars = partitionTabStepsByMeasure(mixedSteps, '4/4');
+  assert.equal(bars.length, 3);
+  assert.equal(bars[0].length, 3);
+  assert.equal(bars[1].length, 2);
+  assert.equal(bars[2].length, 1);
+  assert.equal(bars.flat().some(s => (s as any).type === 'bar'), false);
+});
+
+test('parsePickupTextToRhythmEvents parses token shorthand and legacy unicode rests without glyphs', () => {
+  const tokenParsed = parsePickupTextToRhythmEvents('rest:q rest:8 8 16 16');
+  assert.equal(tokenParsed.length, 5);
+  assert.deepEqual(tokenParsed[0], { kind: 'rest', duration: 'q', dotted: false });
+  assert.deepEqual(tokenParsed[1], { kind: 'rest', duration: '8', dotted: false });
+  assert.equal(tokenParsed[2].kind, 'note');
+  assert.equal(tokenParsed[2].duration, '8');
+  assert.equal(tokenParsed[3].duration, '16');
+  assert.equal(tokenParsed[2].beamGroup, tokenParsed[3].beamGroup);
+  assert.equal(tokenParsed[3].beamGroup, tokenParsed[4].beamGroup);
+
+  const legacyParsed = parsePickupTextToRhythmEvents('| 𝄽 𝄾 ♪ ♫ |');
+  assert.equal(legacyParsed.length, 5);
+  assert.equal(legacyParsed[0].kind, 'rest');
+  assert.equal(legacyParsed[0].duration, 'q');
+  assert.equal(legacyParsed[1].kind, 'rest');
+  assert.equal(legacyParsed[1].duration, '8');
+  assert.equal(legacyParsed[2].duration, '8');
+  assert.equal(legacyParsed[3].duration, '8');
+  assert.equal(legacyParsed[4].duration, '8');
+});
+
+test('stampedGripToLedgerStep converts stamped grips into compact single-column Ledger steps', () => {
+  const psg = new PedalSteelGuitar(DEFAULT_E9_COPEDENT);
+  const step = stampedGripToLedgerStep(
+    {
+      fret: 3,
+      mechList: ['A', 'B'],
+      strings: [0, 0, 0, 'R', '3', '5', 0, 0, 0, 0],
+      stringFrets: [null, null, null, 3, 3, 4, null, null, null, null],
+      customLabel: 'IV'
+    },
+    psg
+  );
+  assert.equal(step.type, 'note');
+  assert.equal(step.chordLabel, 'IV');
+  assert.deepEqual(Object.keys(step.notes).map(Number), [3, 4, 5]);
+  assert.equal(step.notes[3].fret, 3);
+  assert.equal(step.notes[5].fret, 4);
+  assert.deepEqual(step.notes[4].mechs, ['A']);
+  assert.deepEqual(step.notes[5].mechs, ['B']);
+  assert.deepEqual(step.notes[3].mechs, []);
 });

@@ -206,7 +206,10 @@ export const Header: React.FC<HeaderProps> = ({
   useJustIntonation = false,
   onToggleJustIntonation,
   tooltipsEnabled = true,
-  onToggleTooltips
+  onToggleTooltips,
+  rootNote = 'C',
+  highlightedFret = 0,
+  engagedMechsLabel = 'Open'
 }) => {
   const actionRegistry = useStudioActionRegistry();
   const [isInstrumentOpen, setIsInstrumentOpen] = React.useState(false);
@@ -630,7 +633,7 @@ export const Header: React.FC<HeaderProps> = ({
                 data-testid="header-quick-find-btn"
                 aria-label="Quick Jump and Search"
                 title="Jump to any chord, scale, fret, or studio mode (Ctrl+K / ⌘K)"
-                className="luthier-btn h-8 px-2 text-xs hidden sm:inline-flex shrink-0"
+                className="luthier-btn h-8 px-2 text-xs inline-flex shrink-0"
                 style={{ color: 'var(--pg-text-muted)' }}
               >
                 <Search className="w-3.5 h-3.5" />
@@ -1320,8 +1323,8 @@ export const Header: React.FC<HeaderProps> = ({
             </p>
           </div>
 
-          {/* Mobile & Tablet < 1024px: Overflow-free 4-Area Grid + 2-Mode Switch */}
-          <div className="lg:hidden py-1.5 space-y-1.5">
+          {/* Tablet 768–1023px: Overflow-free 4-Area Grid + 2-Mode Switch */}
+          <div className="hidden md:block lg:hidden py-1.5 space-y-1.5">
             <div className="grid grid-cols-4 gap-1">
               {STUDIO_AREAS.map(area => {
                 const isAreaActive = activeArea.id === area.id;
@@ -1378,6 +1381,46 @@ export const Header: React.FC<HeaderProps> = ({
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          {/* Mobile < 768px: Sleek Single-Line Active Mode Breadcrumb & State Readout (Primary nav lives in Thumb Dock) */}
+          <div
+            data-testid="mobile-header-breadcrumb"
+            className="md:hidden h-7 flex items-center justify-between gap-2 font-ui text-[11px]"
+          >
+            <div className="flex items-center gap-1.5 min-w-0 truncate">
+              <span
+                className="font-bold uppercase tracking-wider text-[10px]"
+                style={{ color: 'var(--pg-accent-amber)' }}
+              >
+                {activeArea.label}
+              </span>
+              <span style={{ color: 'var(--pg-text-muted)' }}>/</span>
+              <span className="font-semibold truncate" style={{ color: 'var(--pg-text-main)' }}>
+                {activeModeMeta.name}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 font-mono text-[10.5px] shrink-0">
+              <span
+                className="px-1.5 py-0.2 rounded font-bold"
+                style={{
+                  backgroundColor: 'var(--pg-bg-recessed)',
+                  color: 'var(--pg-text-main)'
+                }}
+              >
+                Key {rootNote}
+              </span>
+              <span
+                className="px-1.5 py-0.2 rounded font-bold"
+                style={{
+                  backgroundColor: 'var(--pg-accent-wash)',
+                  color: 'var(--pg-accent-amber)'
+                }}
+              >
+                Fr {highlightedFret}
+                {engagedMechsLabel && engagedMechsLabel !== 'Open' ? ` · ${engagedMechsLabel}` : ''}
+              </span>
             </div>
           </div>
         </div>

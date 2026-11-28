@@ -204,6 +204,10 @@ export interface TabNote {
   mechs: string[];
   art?: 'pluck' | 'slide' | 'bend' | 'release' | 'tie' | string;
   tie?: boolean;
+  squeeze?: boolean;
+  releaseMark?: boolean;
+  circled?: boolean;
+  harmonic?: boolean;
   midi?: number;
   openNoteMidi?: number;
   voiceIndex?: number; // 0 = Voice 1 (Melody/Highest), 1 = Voice 2, 2 = Voice 3, 3 = Voice 4 (Bass/Lowest)
@@ -219,6 +223,8 @@ export interface TabStep {
   isRest?: boolean;
   chordLabel?: string;
   articulation?: string;
+  stepMark?: 'SQ' | 'RLS' | 'CHIME' | '';
+  circledGrip?: boolean;
   notes?: Record<number, TabNote>;
   rawNotes?: Record<number, TabNote>;
   prunedNotes?: Record<number, TabNote>;
@@ -570,6 +576,14 @@ export interface NnsMeasure {
   stampedLayerMode?: NotationStampLayerMode;
   stampedPhraseSpanBars?: number;
   stampedPhraseSliceIdx?: number;
+  repeatMultiplier?: number;      // e.g. 2, 3, 4 -> renders x3 outside closing repeat bracket
+  passCallout?: string;           // e.g. '1ST TIME ONLY', 'ON RPT ONLY', 'DRUM FILL'
+  dangerHighlight?: boolean;      // Warm yellow/amber Danger-Zone Highlighter on roadmap/traps
+  continuityArrowSpan?: number;   // 0 | 2 | 3 | 4 consecutive bars spanned by continuity arrow
+  continuityCue?: string;         // Optional label above continuity arrow (e.g. 'Intro Riff', 'Piano', 'Pads')
+  stampedTabAutoCrop?: boolean;   // Contiguous active-string crop (default true for chart mini-tabs)
+  stampedTabShowRhythm?: boolean; // Integrated stem/beam/rest rhythm strip below mini-tab
+  stampedTabScale?: number;
   elementScale?: number;
   notationScale?: number;
   gripScale?: number;
@@ -578,12 +592,16 @@ export interface NnsMeasure {
 
 export interface NnsChartRow {
   id: string;
-  sectionBadge?: string;    // e.g. 'I', 'V', 'V2', 'C', 'C2', 'P', 'B', 'SOLO', 'TURN', 'TA', 'OUT'
+  sectionBadge?: string;    // e.g. 'I', 'V1,2', 'C1,2', 'B', 'SOLO', 'TAG', 'END', 'OUT'
   sectionUnderline?: boolean;
-  measures: NnsMeasure[];
   rightMarginCue?: string;  // e.g. 'Steel Lead', 'Gtr. Fill', 'Steel Fill', 'Fiddle Fill'
-  modulationText?: string;  // e.g. 'Mod ↗ 1 step', 'Key of (D)'
+  sidemanCue?: string;      // Clean sideman playing cue (e.g. 'Layout (GTR)', 'Pads', '1st: Fiddle / 2nd: GTR')
+  modulationText?: string;  // e.g. 'MOD ↑ 1W', 'Mod ↗ 1 step'
+  modulationKey?: string;   // e.g. 'A', 'B' -> circled "in (A)" key change badge
+  dangerHighlightMod?: boolean; // Apply yellow Danger-Zone Highlighter to modulation & new key badge
+  columnBreakBefore?: boolean;  // Explicit right-column split point in 2-column 1-page overflow mode
   rowNote?: string;         // Freestyle note across the row
+  measures: NnsMeasure[];
   stampedTabSteps?: TabStep[] | null; // Optional stamped pedal steel tab lick beneath this row
   stampedTabLabel?: string;
   stampedLayerMode?: NotationStampLayerMode;
@@ -596,12 +614,17 @@ export interface NnsChartDocument {
   id: string;
   title: string;
   subtitle: string;
+  artist?: string;
   keyRoot: string;          // e.g. 'G', 'C', 'A', 'D', 'E', 'F'
   timeSig: string;          // '4/4', '3/4', '6/8', '2/4', '¢'
   bpm: number;
   feelText: string;         // e.g. 'Med. Shuffle'
+  swingFeel?: 'straight' | 'swing' | 'shuffle' | 'cut' | '';
   referenceSong?: string;   // e.g. 'Style Reference'
   pickupBoxText?: string;   // e.g. '"1 2 3 4 . 1 2 .." Band P\'ups'
+  pickupEnabled?: boolean;
+  pickupRhythmText?: string;
+  pickupInstrument?: string;
   columnLayout?: 1 | 2;     // 1 = standard single column, 2 = two-column split (earlier left, latter right)
   autoFitOnePage?: boolean; // Automatically scale chart to fit on a single printed page
   manualPrintScale?: number;// Fine-tune print scale multiplier (0.35 to 1.15)

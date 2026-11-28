@@ -2313,6 +2313,9 @@ export function nnsChordItemToChordSlot(
   item: { degree: string; quality: string; bassDegree?: string },
   activeRoot = 'C'
 ): { root: string; type: string; bass: string } {
+  if (String(item.degree || '').trim().toUpperCase() === 'NC') {
+    return { root: 'NC', type: 'M', bass: 'any' };
+  }
   const token = `${item.degree || '1'}${item.quality || ''}${item.bassDegree ? `/${item.bassDegree}` : ''}`;
   return parseChordSymbolToken(token, activeRoot) || { root: activeRoot || 'C', type: 'M', bass: 'any' };
 }
@@ -2618,6 +2621,104 @@ export function formatTabNoteCell(n: any): string {
   if (n.art === 'release') return `${n.fret}↘${mechs}`;
   if (n.tie || n.art === 'tie') return `(${n.fret}${mechs})`;
   return `${n.fret}${mechs}`;
+}
+
+export type FranklinTabNotationMode = 'semitone' | 'pedal';
+export type LedgerTabNotationMode = FranklinTabNotationMode;
+
+export type TabConnectionKind = 'tie' | 'slur' | null;
+
+const SLUR_ARTICULATIONS = new Set(['slide', 'bend', 'release', 'slur', 'hammer', 'pull']);
+
+/**
+ * Musically classifies the connection between two consecutive notes on the same string:
+ * - `'tie'`: same sounding pitch (same fret + same net semitone delta) with tie flag/art -> sustains without re-attack.
+ * - `'slur'`: different fret or pedal/lever pull with slide/bend/release/slur/tie articulation -> smooth legato/squeeze arc.
+ * - `null`: separate articulated attacks (no tie/slur arc).
+ */
+export function resolveTabConnectionKind(
+  prevNote: any,
+  currNote: any,
+  stringIdx: number,
+  psg?: PedalSteelGuitar | null,
+  currStepArticulation?: string
+): TabConnectionKind {
+  if (!prevNote || !currNote || prevNote.fret === undefined || currNote.fret === undefined) {
+    return null;
+  }
+  const hasTieFlag = Boolean(currNote.tie || currNote.art === 'tie' || prevNote.tie);
+  const currArt = String(currNote.art || currStepArticulation || '').toLowerCase();
+  const hasSlurArt = SLUR_ARTICULATIONS.has(currArt);
+  if (!hasTieFlag && !hasSlurArt) return null;
+
+  const prevDelta = computeTabNoteSemitoneDelta(prevNote, stringIdx, psg);
+  const currDelta = computeTabNoteSemitoneDelta(currNote, stringIdx, psg);
+  const samePitch = prevNote.fret + prevDelta === currNote.fret + currDelta;
+
+  if (samePitch && hasTieFlag) return 'tie';
+  return 'slur';
+}
+
+/**
+ * Computes the net semitone pitch-shift delta applied to a TabNote on a given string
+ * by summing its active copedent mechanisms (with MIDI fallback when available).
+ */
+export function computeTabNoteSemitoneDelta(
+  n: any,
+  stringIdx: number,
+  psg?: PedalSteelGuitar | null
+): number {
+  if (!n || n.fret === undefined) return 0;
+  const mechs: string[] = Array.isArray(n.mechs) ? n.mechs : [];
+  if (mechs.length === 0) return 0;
+
+  if (psg) {
+    let delta = 0;
+    let matchedAny = false;
+    for (const m of mechs) {
+      const arr =
+        psg.pedals?.[m] ||
+        psg.pedals?.[`${m}_Full`] ||
+        psg.copedentData?.mechanisms?.[m];
+      if (arr && typeof arr[stringIdx] === 'number') {
+        delta += arr[stringIdx];
+        matchedAny = true;
+      }
+    }
+    if (matchedAny) return delta;
+  }
+
+  if (typeof n.midi === 'number' && typeof n.openNoteMidi === 'number') {
+    return n.midi - (n.openNoteMidi + n.fret);
+  }
+  return 0;
+}
+
+/**
+ * Formats a TabNote in Paul Franklin's clean tablature style:
+ * - `'semitone'` mode (default): copedent-agnostic pitch-shift shorthand (`12+`, `13++`, `3-`, `5--`).
+ * - `'pedal'` mode: explicit pedal/lever mechanism letters (`12A`, `3LKR`).
+ * Articulations (slides/bends/releases/ties) are rendered as overhead SVG slur arcs rather than inline ASCII.
+ */
+export function formatFranklinTabNoteCell(
+  n: any,
+  stringIdx: number,
+  psg?: PedalSteelGuitar | null,
+  mode: FranklinTabNotationMode = 'semitone'
+): string {
+  if (!n || n.fret === undefined) return '';
+  if (mode === 'pedal') {
+    const mechs = Array.isArray(n.mechs) ? n.mechs.join('') : '';
+    return `${n.fret}${mechs}`;
+  }
+  const delta = computeTabNoteSemitoneDelta(n, stringIdx, psg);
+  if (delta > 0) {
+    return `${n.fret}${'+'.repeat(Math.min(delta, 4))}`;
+  }
+  if (delta < 0) {
+    return `${n.fret}${'-'.repeat(Math.min(Math.abs(delta), 4))}`;
+  }
+  return `${n.fret}`;
 }
 
 export function getStepBeatLength(step: TabStep, rhythmEnabled = true): number {

@@ -1030,6 +1030,68 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
           </button>
         </div>
 
+        {/* Fast Horizontal Scrollable 12-Root & Quick Quality/Scale Pill Ribbons */}
+        {effectiveBay !== '1' && (
+          <div className="space-y-1">
+            <div
+              data-testid="mobile-root-ribbon"
+              className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 font-mono text-[11px]"
+            >
+              {chromaticRootList.map(r => (
+                <button
+                  key={r}
+                  type="button"
+                  data-testid={`mobile-root-pill-${r}`}
+                  onClick={() => onRootNoteChange(r)}
+                  className={`min-w-[34px] min-h-[30px] px-2 rounded-lg border font-bold shrink-0 cursor-pointer transition-colors ${
+                    rootNote === r
+                      ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-xs'
+                      : 'bg-slate-900/90 text-slate-300 border-slate-700'
+                  }`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+            <div
+              data-testid="mobile-quality-ribbon"
+              className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 font-mono text-[10.5px]"
+            >
+              {isScaleMode
+                ? QUICK_SCALE_PILLS.map(sc => (
+                    <button
+                      key={sc.id}
+                      type="button"
+                      data-testid={`mobile-scale-pill-${sc.id}`}
+                      onClick={() => onScaleTypeChange(sc.id)}
+                      className={`min-h-[28px] px-2.5 rounded-lg border font-bold shrink-0 whitespace-nowrap cursor-pointer transition-colors ${
+                        scaleType === sc.id
+                          ? 'bg-sky-600 text-white border-sky-400'
+                          : 'bg-slate-900/90 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      {sc.label}
+                    </button>
+                  ))
+                : QUICK_CHORD_PILLS.map(q => (
+                    <button
+                      key={q.id}
+                      type="button"
+                      data-testid={`mobile-quality-pill-${q.id}`}
+                      onClick={() => onChordTypeChange(q.id)}
+                      className={`min-h-[28px] px-2.5 rounded-lg border font-bold shrink-0 whitespace-nowrap cursor-pointer transition-colors ${
+                        chordType === q.id
+                          ? 'bg-sky-600 text-white border-sky-400'
+                          : 'bg-slate-900/90 text-slate-300 border-slate-700'
+                      }`}
+                    >
+                      {q.label}
+                    </button>
+                  ))}
+            </div>
+          </div>
+        )}
+
         {/* Inline 5 Scale Sub-Modes on Mobile when Grid Drawer is Closed */}
         {isScaleMode && effectiveBay !== '1' && (
           <div
