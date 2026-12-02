@@ -1,8 +1,15 @@
 import React from 'react';
-import { Plus, Play, Volume2, SlidersHorizontal } from 'lucide-react';
-import { useStudioTier } from '../../contexts/StudioContexts';
+import { Plus, Play, Volume2, SlidersHorizontal, Pin } from 'lucide-react';
 import { InspectorDrawer } from '../ui/InspectorDrawer';
 import { SendActionMenu } from '../ui/SendActionMenu';
+import {
+  AtlasSortMode,
+  STRING_SET_PRESETS,
+  TopToneFilter,
+  computeSisterChordAliases,
+  filterAndSortAtlasVoicings,
+  scanStationaryFretPocketMap
+} from '../../utils/chordAtlasEngine';
 import {
   FretboardView,
   GrabFilter,
@@ -72,6 +79,7 @@ interface ChordsAndScalesViewProps {
   onClearActiveGrip?: () => void;
   markerStyle?: MarkerStyle;
   fbView?: FretboardView;
+  fbMaxFret?: number;
   highlightedPocketFrets?: number[];
   scaleSpotlightRoles?: Set<string> | null;
   onScaleSpotlightRolesChange?: (roles: Set<string> | null) => void;
@@ -113,6 +121,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   onClearActiveGrip,
   markerStyle = 'suits',
   fbView = 'both',
+  fbMaxFret = 15,
   highlightedPocketFrets = [],
   scaleSpotlightRoles = null,
   onScaleSpotlightRolesChange,
@@ -129,12 +138,18 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   const [fretZoneFilter, setFretZoneFilter] = React.useState<'all' | 'low' | 'mid' | 'high'>('all');
   const [showFiltersDrawer, setShowFiltersDrawer] = React.useState<boolean>(false);
   const [mobileVoicingLayout, setMobileVoicingLayout] = React.useState<'deck' | 'list'>('deck');
+  const [allowRootless, setAllowRootless] = React.useState<boolean>(false);
+  const [stringSetId, setStringSetId] = React.useState<string>('all');
+  const [topToneFilter, setTopToneFilter] = React.useState<TopToneFilter>('any');
+  const [atlasSortBy, setAtlasSortBy] = React.useState<AtlasSortMode>('essential');
+  const [pinnedGrips, setPinnedGrips] = React.useState<GripCandidate[]>([]);
+  const [reverseScanScope, setReverseScanScope] = React.useState<'pocket_all' | 'latched_only'>('pocket_all');
+  const [reverseDiatonicOnly, setReverseDiatonicOnly] = React.useState<boolean>(false);
   const [showSisterGuide, setShowSisterGuide] = React.useState<boolean>(false);
   const [showScaleReferenceDrawer, setShowScaleReferenceDrawer] = React.useState<boolean>(false);
 
   // 5-Fret Pockets Filter & Sort State
   const [showPocketFiltersDrawer, setShowPocketFiltersDrawer] = React.useState<boolean>(false);
-  const studioTier = useStudioTier();
   const [pocketMechFilter, setPocketMechFilter] = React.useState<'all' | 'open' | 'single' | 'active'>('all');
   const [pocketZoneFilter, setPocketZoneFilter] = React.useState<'all' | 'low' | 'mid' | 'octave'>('all');
   const [pocketSortBy, setPocketSortBy] = React.useState<'score' | 'fret' | 'pulls'>('score');
@@ -155,83 +170,140 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   const isScale = activeMode === 'scale';
   const targetFret = analyzedFret >= 0 ? analyzedFret : highlightedFret;
 
+  const gripIdentityKey = (g: GripCandidate): string =>
+    `${g.fret}|${g.mechLabel}|${g.strings.join(',')}`;
+
+  const handleTogglePinGrip = (grip: GripCandidate) => {
+    const key = gripIdentityKey(grip);
+    setPinnedGrips(prev => {
+      if (prev.some(item => gripIdentityKey(item) === key)) {
+        return prev.filter(item => gripIdentityKey(item) !== key);
+      }
+      if (prev.length >= 4) {
+        showStudioToast('Pin tray holds up to 4 voicings — unpin one to add another');
+        return [...prev.slice(1), grip];
+      }
+      return [...prev, grip];
+    });
+  };
+
   // ===========================================================================
-  // 1. Reverse Fret Scan Mode (🔍 Fret Lookup)
+  // 1. Reverse Fret Scan Mode (By Fret — Stationary Pocket Songbook)
   // ===========================================================================
   if (!isScale && isReverseLookup) {
-    const notesData = psg.getNotesAt(targetFret);
-    const found: GripCandidate[] = [];
-    const quals = ['M', 'm', '6', 'm6', 'dom7', 'M7', 'm7', 'm7b5', 'dim7', 'aug', 'dom9', 'maj9', 'm9', 'dom13'];
-
-    const activeRoots = getChromaticScaleForKey(rootNote);
-    activeRoots.forEach(rName => {
-      quals.forEach(q => {
-        const c = new Chord(rName, q, 'any');
-        const ev = c.evaluateVoicingAtFret(notesData, mutedStrings);
-        if (ev) {
-          const cand: GripCandidate = {
-            fret: targetFret,
-            isSlant: false,
-            mechList: Object.keys(psg.actuated).filter(m => psg.actuated[m]),
-            mechLabel: Object.keys(psg.actuated).filter(m => psg.actuated[m]).join(' + ') || 'Open',
-            strings: ev.strings,
-            stringFrets: ev.strings.map((role: any) => (role ? targetFret : null)),
-            bassStringIdx: ev.bassStringIdx,
-            bassMidi: ev.bassMidi,
-            score: ev.score,
-            notesData,
-            chord: c
-          };
-          const activeMidis: number[] = [];
-          const activeRoles: string[] = [];
-          ev.strings.forEach((role: any, sIdx: number) => {
-            if (role && notesData[sIdx]?.note) {
-              activeMidis.push(notesData[sIdx].note!.num);
-              activeRoles.push(String(role));
-            }
-          });
-          const rootPc = c.rootNote.getPitchClass();
-          const tags = classifyVoicingTypes(activeMidis, activeRoles, rootPc);
-          cand.voicingBadgeLabel = resolveVoicingBadgeLabel(tags, activeMidis, activeRoles, rootPc).badgeLabel;
-          found.push(cand);
-        }
-      });
+    const allPocketEntries = scanStationaryFretPocketMap({
+      fret: targetFret,
+      psg,
+      keyCenter: refKeyCenter,
+      mutedStrings,
+      allowRootless,
+      includeAllCombinations: reverseScanScope === 'pocket_all'
     });
-
-    found.sort((a, b) => (b.score || 0) - (a.score || 0));
+    const visiblePocketEntries = reverseDiatonicOnly
+      ? allPocketEntries.filter(e => e.isDiatonic)
+      : allPocketEntries;
 
     return (
-      <div className="luthier-surface p-4 space-y-3" data-testid="reverse-fret-lookup-workbench">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b" style={{ borderColor: 'var(--pg-border)' }}>
-          <h2 className="font-display text-lg font-semibold" style={{ color: 'var(--pg-text-main)' }}>
-            Fret {targetFret} Chords · {found.length} playable
-          </h2>
+      <div className="luthier-surface p-3.5 sm:p-4 space-y-3" data-testid="reverse-fret-lookup-workbench">
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b"
+          style={{ borderColor: 'var(--pg-border)' }}
+        >
+          <div>
+            <h2 className="font-display text-lg font-semibold" style={{ color: 'var(--pg-text-main)' }}>
+              Fret {targetFret} Stationary Pocket Songbook · {visiblePocketEntries.length} playable
+            </h2>
+            <p className="text-[11px]" style={{ color: 'var(--pg-text-muted)' }}>
+              Every chord reachable at Fret {targetFret} without moving the bar, badged in Key of {refKeyCenter}.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-mono">
+            <div className="inline-flex rounded-lg luthier-well p-0.5 text-[11px]">
+              <button
+                type="button"
+                data-testid="reverse-scope-pocket-all"
+                onClick={() => setReverseScanScope('pocket_all')}
+                className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                  reverseScanScope === 'pocket_all'
+                    ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)]'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                All Moves @ Fr {targetFret}
+              </button>
+              <button
+                type="button"
+                data-testid="reverse-scope-latched-only"
+                onClick={() => setReverseScanScope('latched_only')}
+                className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                  reverseScanScope === 'latched_only'
+                    ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)]'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Latched Pedals Only
+              </button>
+            </div>
+
+            <button
+              type="button"
+              data-testid="reverse-diatonic-only-btn"
+              onClick={() => setReverseDiatonicOnly(prev => !prev)}
+              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                reverseDiatonicOnly
+                  ? 'bg-emerald-600/25 border-emerald-400 text-emerald-200'
+                  : 'luthier-btn'
+              }`}
+            >
+              Diatonic 1–7 Only
+            </button>
+
+            <button
+              type="button"
+              data-testid="reverse-allow-rootless-btn"
+              onClick={() => setAllowRootless(prev => !prev)}
+              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                allowRootless
+                  ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                  : 'luthier-btn'
+              }`}
+            >
+              {allowRootless ? 'Band (Rootless ON)' : 'Band (Rootless)'}
+            </button>
+          </div>
         </div>
 
-        {found.length === 0 ? (
+        {visiblePocketEntries.length === 0 ? (
           <div className="p-6 text-center luthier-well text-xs" style={{ color: 'var(--pg-text-muted)' }}>
-            No complete chords found at Fret {targetFret}. Click another fret header on the fretboard above.
+            No matching chords found at Fret {targetFret}. Click another fret header or switch off Diatonic filter.
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5">
-            {found.slice(0, 28).map((g, idx) => (
-              <GripCard
-                key={`${g.fret}-${g.mechLabel}-${idx}`}
-                grip={g}
-                psg={psg}
-                songKeyCenter={refKeyCenter}
-                markerStyle={markerStyle}
-                isSelected={
-                  activeGripOverride?.fret === g.fret &&
-                  activeGripOverride?.mechLabel === g.mechLabel &&
-                  activeGripOverride?.strings.join(',') === g.strings.join(',')
-                }
-                onSelectGrip={onSelectGrip}
-                onStampGripToTab={onStampGripToTab}
-                onStampGripToChart={onStampGripToChart}
-                onSendGripToProgression={onSendGripToProgression}
-              />
-            ))}
+            {visiblePocketEntries.slice(0, 32).map((entry, idx) => {
+              const g = entry.grip;
+              const isPinned = pinnedGrips.some(p => gripIdentityKey(p) === gripIdentityKey(g));
+              return (
+                <GripCard
+                  key={`${g.fret}-${g.mechLabel}-${entry.chordSymbol}-${idx}`}
+                  grip={g}
+                  psg={psg}
+                  songKeyCenter={refKeyCenter}
+                  markerStyle={markerStyle}
+                  isSelected={
+                    activeGripOverride?.fret === g.fret &&
+                    activeGripOverride?.mechLabel === g.mechLabel &&
+                    activeGripOverride?.strings.join(',') === g.strings.join(',')
+                  }
+                  isPinned={isPinned}
+                  onTogglePin={handleTogglePinGrip}
+                  onSelectGrip={onSelectGrip}
+                  onStampGripToTab={onStampGripToTab}
+                  onStampGripToChart={onStampGripToChart}
+                  onSendGripToProgression={onSendGripToProgression}
+                />
+              );
+            })}
           </div>
         )}
       </div>
@@ -243,6 +315,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   // ===========================================================================
   if (!isScale) {
     const chord = new Chord(rootNote, chordType, bassFilter);
+    const atlasMaxFret = fbMaxFret && fbMaxFret > 15 ? fbMaxFret : 15;
     const allPositions = findChordPositions(
       chord,
       psg,
@@ -250,16 +323,21 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
       grabFilter,
       includeSlants,
       maxSlantSpan,
-      mutedStrings
+      mutedStrings,
+      {
+        maxFret: atlasMaxFret,
+        allowRootless,
+        pedalFilter,
+        fretZoneFilter,
+        maxResults: 84
+      }
     );
 
-    const positions = allPositions.filter(g => {
-      if (pedalFilter === 'open' && g.mechList && g.mechList.length > 0) return false;
-      if (pedalFilter === 'pedals' && (!g.mechList || g.mechList.length === 0)) return false;
-      if (fretZoneFilter === 'low' && g.fret > 4) return false;
-      if (fretZoneFilter === 'mid' && (g.fret < 5 || g.fret > 9)) return false;
-      if (fretZoneFilter === 'high' && g.fret < 10) return false;
-      return true;
+    const positions = filterAndSortAtlasVoicings(allPositions, {
+      stringSetId,
+      topToneFilter,
+      sortBy: atlasSortBy,
+      barFret: highlightedFret
     });
 
     const activeNns = chordSlotToNnsItem({ root: rootNote, type: chordType, bass: bassFilter }, refKeyCenter);
@@ -271,8 +349,22 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
       pedalFilter !== 'all' ||
       fretZoneFilter !== 'all' ||
       bassFilter !== 'any' ||
+      stringSetId !== 'all' ||
+      topToneFilter !== 'any' ||
+      allowRootless ||
       includeSlants ||
       Boolean(activeGripOverride);
+
+    const resetAtlasFilters = () => {
+      onGrabFilterChange('all');
+      setPedalFilter('all');
+      setFretZoneFilter('all');
+      setStringSetId('all');
+      setTopToneFilter('any');
+      setAllowRootless(false);
+      onBassFilterChange?.('any');
+      onToggleSlants?.(false);
+    };
 
     return (
       <div className="luthier-surface p-3.5 sm:p-4 space-y-3 min-h-[420px]" data-testid="primary-voicings-container">
@@ -307,7 +399,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
               className="text-xs font-mono tabular-nums"
               style={{ color: 'var(--pg-text-muted)' }}
             >
-              {positions.length}{positions.length !== allPositions.length ? ` of ${allPositions.length}` : ''} voicings
+              {positions.length}{positions.length !== allPositions.length ? ` of ${allPositions.length}` : ''} voicings (Fr 0–{atlasMaxFret})
             </span>
           </div>
 
@@ -347,7 +439,25 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                 onClick={() => onGrabFilterChange('all')}
                 className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[10.5px] font-mono font-bold cursor-pointer"
               >
-                {activeVoicingSpec?.shortBadge || grabFilter} ×
+                {activeVoicingSpec?.shortBadge || `${grabFilter}-Str`} ×
+              </button>
+            )}
+            {stringSetId !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setStringSetId('all')}
+                className="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 text-[10.5px] font-mono font-bold cursor-pointer"
+              >
+                Strings {stringSetId.replace(/-/g, '·')} ×
+              </button>
+            )}
+            {topToneFilter !== 'any' && (
+              <button
+                type="button"
+                onClick={() => setTopToneFilter('any')}
+                className="px-2 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/50 text-purple-200 text-[10.5px] font-mono font-bold cursor-pointer"
+              >
+                Top: {topToneFilter} ×
               </button>
             )}
             {bassFilter !== 'any' && (
@@ -374,11 +484,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                 type="button"
                 data-testid="clear-active-grip-filter-btn"
                 onClick={() => {
-                  onGrabFilterChange('all');
-                  setPedalFilter('all');
-                  setFretZoneFilter('all');
-                  onBassFilterChange?.('any');
-                  onToggleSlants?.(false);
+                  resetAtlasFilters();
                   onClearActiveGrip?.();
                 }}
                 className="luthier-btn px-2 py-1 text-[11px] font-semibold text-amber-300"
@@ -404,6 +510,147 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
           </div>
         </div>
 
+        {/* Surface Right-Hand Grips + Band Rootless + Ergonomic Sort Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              className="flex flex-wrap items-center gap-0.5 p-0.5 rounded-lg luthier-well max-w-full"
+              role="group"
+              aria-label="Right-Hand Pick Grip Size"
+              data-testid="atlas-right-hand-grip-pills"
+            >
+              {(
+                [
+                  { id: 'all', label: 'Full Pocket' },
+                  { id: '3', label: '3-Str (T·I·M)' },
+                  { id: '4', label: '4-Str Grips' },
+                  { id: 'shell', label: 'Shells' },
+                  { id: 'drop_2', label: 'Drop 2' }
+                ] as const
+              ).map(opt => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-testid={`atlas-grip-pill-${opt.id}`}
+                  onClick={() => onGrabFilterChange(opt.id as GrabFilter)}
+                  className={`px-2 py-0.5 rounded font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    grabFilter === opt.id
+                      ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)]'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              data-testid="atlas-allow-rootless-btn"
+              aria-pressed={allowRootless}
+              onClick={() => setAllowRootless(prev => !prev)}
+              title="Rootless OK: Include rootless 7th/9th/11th/13th upper-structure pockets assuming bass covers the root"
+              className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer transition-colors ${
+                allowRootless
+                  ? 'bg-emerald-600/25 border-emerald-400 text-emerald-200'
+                  : 'luthier-btn text-slate-300'
+              }`}
+            >
+              {allowRootless ? 'Rootless OK ✓' : 'Rootless OK'}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="atlasSortSelect"
+              className="text-[10.5px] uppercase tracking-wider font-bold"
+              style={{ color: 'var(--pg-text-muted)' }}
+            >
+              Sort:
+            </label>
+            <select
+              id="atlasSortSelect"
+              data-testid="atlas-sort-select"
+              value={atlasSortBy}
+              onChange={e => setAtlasSortBy(e.target.value as AtlasSortMode)}
+              className="py-1 px-2 rounded-lg border text-[11px] font-bold cursor-pointer"
+              style={{
+                backgroundColor: 'var(--pg-bg-recessed)',
+                borderColor: 'var(--pg-border)',
+                color: 'var(--pg-text-main)'
+              }}
+            >
+              <option value="essential">Essential Pockets First</option>
+              <option value="proximity">Near Bar (Fret {highlightedFret})</option>
+              <option value="fret_asc">Fret Ascending (0 → {atlasMaxFret})</option>
+              <option value="fewest_pulls">Fewest Pedals / Levers</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Sticky Pin & Compare Tray */}
+        {pinnedGrips.length > 0 && (
+          <div
+            data-testid="atlas-pinned-tray"
+            className="p-2.5 rounded-xl bg-slate-950/90 border border-amber-500/40 flex flex-wrap items-center justify-between gap-2 font-mono text-xs"
+          >
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-300 inline-flex items-center gap-1">
+                <Pin className="w-3 h-3" /> Compare ({pinnedGrips.length}/4):
+              </span>
+              {pinnedGrips.map((pgGrip, idx) => (
+                <div
+                  key={`${gripIdentityKey(pgGrip)}-${idx}`}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectGrip(pgGrip)}
+                    className="font-bold text-sky-300 hover:text-white cursor-pointer"
+                    title="Audition & highlight on fretboard"
+                  >
+                    Fr {pgGrip.fret} · {pgGrip.mechLabel} ({pgGrip.chord?.name || chord.name})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePinGrip(pgGrip)}
+                    className="text-slate-400 hover:text-rose-400 font-bold cursor-pointer px-0.5"
+                    aria-label="Unpin voicing"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="pinned-stamp-all-tab-btn"
+                onClick={() => {
+                  if (onStampScaleRunToTab) {
+                    onStampScaleRunToTab(
+                      pinnedGrips.map(pgGrip => ({ grip: pgGrip, label: pgGrip.chord?.name || chord.name })),
+                      `Pinned ${pinnedGrips.length} Voicings`
+                    );
+                  } else {
+                    pinnedGrips.forEach(pgGrip => onStampGripToTab(pgGrip, pgGrip.chord?.name || chord.name));
+                  }
+                }}
+                className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300 text-[10.5px] font-bold cursor-pointer"
+              >
+                + All to Tab
+              </button>
+              <button
+                type="button"
+                onClick={() => setPinnedGrips([])}
+                className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-400 hover:text-white text-[10.5px] cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Advanced Voicing Filters in Non-Blocking Slide-Over Drawer */}
         <InspectorDrawer
           isOpen={showFiltersDrawer}
@@ -415,13 +662,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  onGrabFilterChange('all');
-                  setPedalFilter('all');
-                  setFretZoneFilter('all');
-                  onBassFilterChange?.('any');
-                  onToggleSlants?.(false);
-                }}
+                onClick={resetAtlasFilters}
                 className="luthier-btn px-3 py-1.5 text-xs"
               >
                 Reset All Filters
@@ -437,21 +678,19 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
           }
         >
           <div className="space-y-4 font-ui text-xs">
-            {/* 1. Voicing Type Dropdown (#selectVoicingType) */}
-            {studioTier === 'pro' && (
-              <div
-                id="filterSectionVoicingTaxonomy14"
-                data-pg-keep-pro="1"
-                className="space-y-1.5"
-                role="group"
-                aria-label="Voicing Type Filter"
-                data-testid="filter-group-voicing-size"
+            {/* 1. Voicing Type Dropdown (#selectVoicingType) — Available Across All Tiers */}
+            <div
+              id="filterSectionVoicingTaxonomy14"
+              className="space-y-1.5"
+              role="group"
+              aria-label="Voicing Type Filter"
+              data-testid="filter-group-voicing-size"
+            >
+              <label
+                htmlFor="selectVoicingType"
+                className="block text-[10.5px] font-semibold uppercase tracking-[0.12em]"
+                style={{ color: 'var(--pg-text-muted)' }}
               >
-                <label
-                  htmlFor="selectVoicingType"
-                  className="block text-[10.5px] font-semibold uppercase tracking-[0.12em]"
-                  style={{ color: 'var(--pg-text-muted)' }}
-                >
                   Voicing Architecture
                 </label>
                 <div className="flex items-center gap-2">
@@ -512,8 +751,83 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                     </button>
                   )}
                 </div>
+            </div>
+
+            {/* 1b. Right-Hand String-Set Preset Projections */}
+            <div
+              className="space-y-1.5"
+              role="group"
+              aria-label="String Set Preset Filter"
+              data-testid="filter-group-string-set"
+            >
+              <div
+                className="text-[10.5px] font-semibold uppercase tracking-[0.12em]"
+                style={{ color: 'var(--pg-text-muted)' }}
+              >
+                Right-Hand String Set
               </div>
-            )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {STRING_SET_PRESETS.filter(
+                  p => p.stringIndices.length === 0 || Math.max(...p.stringIndices) < psg.notes.length
+                ).map(preset => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-testid={`string-set-pill-${preset.id}`}
+                    onClick={() => setStringSetId(stringSetId === preset.id && preset.id !== 'all' ? 'all' : preset.id)}
+                    title={preset.label}
+                    className={`px-2 py-1 rounded-md border text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
+                      stringSetId === preset.id
+                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent font-bold'
+                        : 'luthier-btn'
+                    }`}
+                  >
+                    {preset.shortLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 1c. Top Melody Voice Filter */}
+            <div
+              className="space-y-1.5"
+              role="group"
+              aria-label="Top Melody Note Filter"
+              data-testid="filter-group-top-tone"
+            >
+              <div
+                className="text-[10.5px] font-semibold uppercase tracking-[0.12em]"
+                style={{ color: 'var(--pg-text-muted)' }}
+              >
+                Top Melody Note (Lead Voice)
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'any', label: 'Any Top' },
+                    { id: 'R', label: 'Root Top' },
+                    { id: '3', label: '3rd / 4th Top' },
+                    { id: '5', label: '5th Top' },
+                    { id: '7_6', label: '6th / 7th Top' },
+                    { id: 'ext', label: '9th / 11th / 13th Top' }
+                  ] as const
+                ).map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`top-tone-pill-${opt.id}`}
+                    onClick={() => setTopToneFilter(topToneFilter === opt.id && opt.id !== 'any' ? 'any' : opt.id)}
+                    className={`px-2 py-1 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer ${
+                      topToneFilter === opt.id
+                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent font-bold'
+                        : 'luthier-btn'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             {/* 2. Inversion / Bass Filter */}
             {onBassFilterChange && (
@@ -703,13 +1017,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
             </p>
             <button
               type="button"
-              onClick={() => {
-                onGrabFilterChange('all');
-                setPedalFilter('all');
-                setFretZoneFilter('all');
-                onBassFilterChange?.('any');
-                onToggleSlants?.(false);
-              }}
+              onClick={resetAtlasFilters}
               title="Reset all voicing, inversion, pedal, and fret zone filters to show all available voicings"
               className="px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white cursor-pointer"
             >
@@ -771,6 +1079,8 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                       activeGripOverride?.mechLabel === grip.mechLabel &&
                       activeGripOverride?.strings.join(',') === grip.strings.join(',')
                     }
+                    isPinned={pinnedGrips.some(p => gripIdentityKey(p) === gripIdentityKey(grip))}
+                    onTogglePin={handleTogglePinGrip}
                     onSelectGrip={onSelectGrip}
                     onStampGripToTab={onStampGripToTab}
                     onStampGripToChart={onStampGripToChart}
@@ -1883,6 +2193,8 @@ const GripCard: React.FC<{
   markerStyle?: MarkerStyle;
   isSlimNeck?: boolean;
   isSelected: boolean;
+  isPinned?: boolean;
+  onTogglePin?: (grip: GripCandidate) => void;
   onSelectGrip: (grip: GripCandidate) => void;
   onStampGripToTab: (grip: GripCandidate, label?: string) => void;
   onStampGripToChart?: (grip: GripCandidate, label?: string) => void;
@@ -1896,19 +2208,78 @@ const GripCard: React.FC<{
   markerStyle = 'suits',
   isSlimNeck = false,
   isSelected,
+  isPinned = false,
+  onTogglePin,
   onSelectGrip,
   onStampGripToTab,
   onStampGripToChart,
   onSendGripToProgression
 }) => {
-  const minFret = grip.fret;
-  const maxFret = grip.isSlant && grip.maxFret !== undefined ? grip.maxFret : grip.fret;
+  const [mutedCardStrings, setMutedCardStrings] = React.useState<Set<number>>(() => new Set());
+  const gripResetSig = `${grip.fret}|${grip.mechLabel}|${grip.strings.join(',')}`;
+  React.useEffect(() => {
+    setMutedCardStrings(new Set());
+  }, [gripResetSig]);
+
+  const effectiveGrip = React.useMemo<GripCandidate>(() => {
+    if (mutedCardStrings.size === 0) return grip;
+    const nextStrings = grip.strings.map((r, sIdx) => (mutedCardStrings.has(sIdx) ? 0 : r));
+    const nextFrets = (grip.stringFrets || []).map((f, sIdx) => (mutedCardStrings.has(sIdx) ? null : f));
+    let bassStringIdx = grip.bassStringIdx;
+    let lowestMidi = Infinity;
+    nextStrings.forEach((r, sIdx) => {
+      if (!r) return;
+      const f = nextFrets[sIdx] ?? grip.fret;
+      const nd = grip.notesData?.[sIdx] || psg.getNoteAt(sIdx, f);
+      if (nd?.note && nd.note.num < lowestMidi) {
+        lowestMidi = nd.note.num;
+        bassStringIdx = sIdx;
+      }
+    });
+    return {
+      ...grip,
+      strings: nextStrings,
+      stringFrets: nextFrets,
+      bassStringIdx,
+      bassMidi: Number.isFinite(lowestMidi) ? lowestMidi : grip.bassMidi,
+      isRootless: !nextStrings.some(r => r === 'R')
+    };
+  }, [grip, mutedCardStrings, psg]);
+
+  const handleToggleVoiceRow = (sIdx: number) => {
+    if (!grip.strings[sIdx]) return;
+    const activeCount = effectiveGrip.strings.filter(Boolean).length;
+    const isCurrentlyMuted = mutedCardStrings.has(sIdx);
+    if (!isCurrentlyMuted && activeCount <= 2) {
+      showStudioToast('Keep at least 2 sounding voices in a grip');
+      return;
+    }
+    const nextMuted = new Set(mutedCardStrings);
+    if (isCurrentlyMuted) nextMuted.delete(sIdx);
+    else nextMuted.add(sIdx);
+    setMutedCardStrings(nextMuted);
+
+    const previewStrings = grip.strings.map((r, idx) => (nextMuted.has(idx) ? 0 : r));
+    const previewFrets = (grip.stringFrets || []).map((f, idx) => (nextMuted.has(idx) ? null : f));
+    const previewGrip: GripCandidate = {
+      ...grip,
+      strings: previewStrings,
+      stringFrets: previewFrets,
+      isRootless: !previewStrings.some(r => r === 'R')
+    };
+    soundEngine.init();
+    onSelectGrip(previewGrip);
+  };
+
+  const minFret = effectiveGrip.fret;
+  const maxFret = effectiveGrip.isSlant && effectiveGrip.maxFret !== undefined ? effectiveGrip.maxFret : effectiveGrip.fret;
   const fretCols: number[] = [];
   for (let f = minFret; f <= maxFret; f++) fretCols.push(f);
 
-  const fretBadgeText = grip.isSlant && maxFret !== minFret ? `Fret ${minFret}–${maxFret}` : `Fret ${grip.fret}`;
-  const suitInfo = SUIT_INLAY_MAP[grip.fret];
-  const targetChord = grip.chord || chord;
+  const fretBadgeText =
+    effectiveGrip.isSlant && maxFret !== minFret ? `Fret ${minFret}–${maxFret}` : `Fret ${effectiveGrip.fret}`;
+  const suitInfo = SUIT_INLAY_MAP[effectiveGrip.fret];
+  const targetChord = effectiveGrip.chord || chord;
   const chordTitle = customTitle || (targetChord ? targetChord.name : '');
   const cardNns = targetChord
     ? chordSlotToNnsItem(
@@ -1921,19 +2292,24 @@ const GripCard: React.FC<{
       )
     : null;
   const cardDegMeta = cardNns ? getChromaticDegreeMeta(cardNns.degree, cardNns.quality) : null;
-  const voicingBadge = grip.voicingBadgeLabel || grip.polychordLabel;
+  const voicingBadge = effectiveGrip.voicingBadgeLabel || effectiveGrip.polychordLabel;
+
+  const sisterAliases = React.useMemo(
+    () => (customTitle ? [] : computeSisterChordAliases(effectiveGrip, psg, 3)),
+    [customTitle, effectiveGrip, psg]
+  );
 
   // Collect active voices from lowest string (highest index) to highest string (lowest index)
   const activeVoices: { sIdx: number; role: string | number; noteName: string; fret: number; isBass: boolean; pulled: string }[] = [];
   for (let s = psg.notes.length - 1; s >= 0; s--) {
-    const role = grip.strings[s];
+    const role = effectiveGrip.strings[s];
     if (role) {
-      const f = grip.stringFrets && grip.stringFrets[s] !== null && grip.stringFrets[s] !== undefined
-        ? grip.stringFrets[s]!
-        : grip.fret;
-      const cellD = grip.notesData?.[s] || psg.getNoteAt(s, f);
+      const f = effectiveGrip.stringFrets && effectiveGrip.stringFrets[s] !== null && effectiveGrip.stringFrets[s] !== undefined
+        ? effectiveGrip.stringFrets[s]!
+        : effectiveGrip.fret;
+      const cellD = effectiveGrip.notesData?.[s] || psg.getNoteAt(s, f);
       const nName = cellD?.note ? cellD.note.getNameWithOctave() : '';
-      const pullingMechs = (grip.mechList || []).filter(m => psg.pedals[m]?.[s]);
+      const pullingMechs = (effectiveGrip.mechList || []).filter(m => psg.pedals[m]?.[s]);
       const pulled = pullingMechs.length > 0
         ? pullingMechs.map(m => m.replace('_Half', '½').replace('_Full', '')).join('+')
         : '';
@@ -1942,28 +2318,28 @@ const GripCard: React.FC<{
         role,
         noteName: nName,
         fret: f,
-        isBass: grip.bassStringIdx === s,
+        isBass: effectiveGrip.bassStringIdx === s,
         pulled
       });
     }
   }
 
-  const cardTooltip = `${chordTitle ? `${chordTitle} — ` : ''}${fretBadgeText}${suitInfo ? ` (${suitInfo.name} Inlay ${suitInfo.symbol})` : ''} · Pedals/Levers: ${grip.mechLabel}${voicingBadge ? ` · Voicing: ${voicingBadge}` : ''} · Click to latch on fretboard and strum`;
+  const cardTooltip = `${chordTitle ? `${chordTitle} — ` : ''}${fretBadgeText}${suitInfo ? ` (${suitInfo.name} Inlay ${suitInfo.symbol})` : ''} · Pedals/Levers: ${effectiveGrip.mechLabel}${voicingBadge ? ` · Voicing: ${voicingBadge}` : ''} · Click card to play/latch or click individual strings to toggle voices`;
 
   return (
     <div
-      onClick={() => onSelectGrip(grip)}
+      onClick={() => onSelectGrip(effectiveGrip)}
       title={cardTooltip}
-      data-testid={`grip-card-f${grip.fret}`}
+      data-testid={`grip-card-f${effectiveGrip.fret}`}
       data-pg-context-type="grip-card"
       data-pg-context-payload={JSON.stringify({
-        fret: grip.fret,
-        mechLabel: grip.mechLabel,
-        chordName: chordTitle || grip.chord?.name || '',
-        grip
+        fret: effectiveGrip.fret,
+        mechLabel: effectiveGrip.mechLabel,
+        chordName: chordTitle || effectiveGrip.chord?.name || '',
+        grip: effectiveGrip
       })}
       className={`${
-        grip.isSlant ? 'w-full sm:w-[222px]' : 'w-full sm:w-[202px]'
+        effectiveGrip.isSlant ? 'w-full sm:w-[234px]' : 'w-full sm:w-[218px]'
       } shrink-0 p-2.5 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-2 ${
         isSelected
           ? 'luthier-surface border-[var(--pg-accent-amber)] ring-1 ring-[var(--pg-accent-amber)]'
@@ -1971,7 +2347,7 @@ const GripCard: React.FC<{
       }`}
     >
       <div className="space-y-1.5">
-        {/* Primary Card Header: Left = Chord Name & Quality + NNS Roman Pill, Right = Fret · Pedal/Lever + 1-tap [🔊] */}
+        {/* Primary Card Header: Left = Chord Name & Quality + NNS Roman Pill, Right = Fret · Quick Sound + Pin */}
         <div className="flex items-center justify-between gap-1 font-mono text-[10.5px] tabular-nums">
           <div className="flex items-center gap-1 min-w-0">
             {chordTitle && (
@@ -1993,31 +2369,43 @@ const GripCard: React.FC<{
             )}
           </div>
           <div className="flex items-center gap-1 shrink-0 text-right">
-            <span className={`font-extrabold ${grip.isSlant ? 'text-purple-400' : 'text-sky-400'}`}>
+            <span className={`font-extrabold ${effectiveGrip.isSlant ? 'text-purple-400' : 'text-sky-400'}`}>
               {fretBadgeText}
             </span>
             {suitInfo && (
               <span
                 className={`text-[10px] font-serif leading-none ${suitInfo.color}`}
-                title={`Fret ${grip.fret} Inlay: ${suitInfo.name}`}
+                title={`Fret ${effectiveGrip.fret} Inlay: ${suitInfo.name}`}
               >
                 {markerStyle === 'dots' ? suitInfo.dotSymbol : suitInfo.symbol}
               </span>
             )}
-            <span className="text-slate-600">·</span>
-            <span
-              className="text-[10px] font-bold text-amber-300 truncate max-w-[54px]"
-              title={`Pedals / Knee Levers: ${grip.mechLabel}`}
-            >
-              {grip.mechLabel}
-            </span>
+            {onTogglePin && (
+              <button
+                type="button"
+                data-testid="grip-card-pin-btn"
+                onClick={e => {
+                  e.stopPropagation();
+                  onTogglePin(effectiveGrip);
+                }}
+                className={`p-0.5 rounded border transition-colors cursor-pointer ${
+                  isPinned
+                    ? 'bg-amber-500 text-slate-950 border-amber-300'
+                    : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-amber-300 border-slate-700'
+                }`}
+                title={isPinned ? 'Remove from Pin & Compare tray' : 'Pin voicing to Pin & Compare tray'}
+                aria-label="Pin voicing"
+              >
+                <Pin className="w-3 h-3" />
+              </button>
+            )}
             <button
               type="button"
               data-testid="grip-card-audition-btn"
               onClick={e => {
                 e.stopPropagation();
                 soundEngine.init();
-                onSelectGrip(grip);
+                onSelectGrip(effectiveGrip);
               }}
               className="p-0.5 rounded bg-slate-900 hover:bg-sky-600 text-sky-300 hover:text-white border border-slate-700 transition-colors cursor-pointer"
               title="Audition & latch this voicing on the neck"
@@ -2025,6 +2413,46 @@ const GripCard: React.FC<{
             >
               <Volume2 className="w-3 h-3" />
             </button>
+          </div>
+        </div>
+
+        {/* Dedicated Unclipped Mechanism / Slant / Rootless Banner */}
+        <div className="flex flex-wrap items-center justify-between gap-1 font-mono text-[10px]">
+          <span
+            data-testid="grip-card-mech-badge"
+            className={`px-1.5 py-0.5 rounded border font-bold break-words ${
+              effectiveGrip.isSlant
+                ? 'bg-purple-950/60 border-purple-500/40 text-purple-200'
+                : effectiveGrip.mechList.length > 0
+                ? 'bg-amber-950/60 border-amber-500/40 text-amber-300'
+                : 'bg-slate-900 border-slate-700 text-slate-300'
+            }`}
+            title={`Full Pedal / Knee Lever Engagement: ${effectiveGrip.mechLabel}`}
+          >
+            {effectiveGrip.mechLabel}
+          </span>
+          <div className="flex items-center gap-1">
+            {effectiveGrip.isRootless && (
+              <span
+                className="px-1 py-0.2 rounded bg-sky-950/70 border border-sky-500/40 text-[9px] font-extrabold text-sky-300"
+                title="Rootless Band Voicing — bassist supplies the chord root"
+              >
+                Rootless
+              </span>
+            )}
+            {mutedCardStrings.size > 0 && (
+              <button
+                type="button"
+                onClick={e => {
+                  e.stopPropagation();
+                  setMutedCardStrings(new Set());
+                }}
+                className="px-1 py-0.2 rounded bg-rose-950/70 border border-rose-500/40 text-[9px] font-bold text-rose-200 cursor-pointer"
+                title="Restore muted strings on this grip"
+              >
+                Edited · Reset
+              </button>
+            )}
           </div>
         </div>
 
@@ -2044,7 +2472,7 @@ const GripCard: React.FC<{
           </div>
         )}
 
-        {/* Unbroken Single-Column Fingerboard Slice (All Viewports: S1..S10/12 with Uniform String Geometry) */}
+        {/* Unbroken Single-Column Fingerboard Slice (Interactive String Row Toggling) */}
         <div
           className={`grip-card-slice-column ${isSlimNeck ? 'is-slim-neck' : ''} rounded border border-slate-800 bg-slate-950 overflow-hidden tabular-nums`}
           data-testid="grip-card-fingerboard-slice"
@@ -2052,7 +2480,7 @@ const GripCard: React.FC<{
           <div className="flex items-center bg-slate-900 border-b border-slate-800 text-[9px] font-mono uppercase text-slate-400">
             <div
               className="w-7 shrink-0 px-0.5 py-0.5 font-bold text-sky-400 text-center border-r border-slate-800"
-              title="String Number"
+              title="String Number (Click active string rows to toggle voices)"
             >
               Str
             </div>
@@ -2080,14 +2508,16 @@ const GripCard: React.FC<{
 
           <div className="divide-y divide-slate-800/50">
             {Array.from({ length: psg.notes.length }, (_, s) => {
-              const role = grip.strings[s];
+              const originalRole = grip.strings[s];
+              const isMutedByUser = Boolean(originalRole && mutedCardStrings.has(s));
+              const role = effectiveGrip.strings[s];
               const targetFretForStr =
                 grip.stringFrets && grip.stringFrets[s] !== null && grip.stringFrets[s] !== undefined
                   ? grip.stringFrets[s]
                   : grip.fret;
               const pullingMechs = (grip.mechList || []).filter(m => psg.pedals[m]?.[s]);
 
-              if (!role) {
+              if (!originalRole) {
                 return (
                   <div
                     key={s}
@@ -2119,8 +2549,19 @@ const GripCard: React.FC<{
                 <div
                   key={s}
                   data-testid={`grip-slice-row-s${s + 1}`}
-                  data-played="true"
-                  className="grip-slice-string-row is-played bg-slate-900/80 text-[9.5px] font-mono"
+                  data-played={isMutedByUser ? 'false' : 'true'}
+                  onClick={e => {
+                    e.stopPropagation();
+                    handleToggleVoiceRow(s);
+                  }}
+                  title={
+                    isMutedByUser
+                      ? `Click to restore String ${s + 1} into this grip`
+                      : `Click to mute/remove String ${s + 1} from this grip`
+                  }
+                  className={`grip-slice-string-row cursor-pointer transition-opacity text-[9.5px] font-mono ${
+                    isMutedByUser ? 'opacity-35 bg-slate-950 line-through' : 'is-played bg-slate-900/80 hover:bg-slate-800/80'
+                  }`}
                   style={{ '--wire-w': `${(1.1 + s * 0.12).toFixed(2)}px` } as React.CSSProperties}
                 >
                   <div
@@ -2135,21 +2576,21 @@ const GripCard: React.FC<{
                         const cellD = grip.notesData?.[s] || psg.getNoteAt(s, colFret);
                         const nName = cellD?.note ? cellD.note.getName() : '';
                         const fullNote = cellD?.note ? cellD.note.getNameWithOctave() : '';
-                        const isBass = grip.bassStringIdx === s;
-                        const roleCss = `${role} ${String(role).includes('°') ? 'dim-passing' : ''}`;
+                        const isBass = !isMutedByUser && effectiveGrip.bassStringIdx === s;
+                        const roleCss = `${originalRole} ${String(originalRole).includes('°') ? 'dim-passing' : ''}`;
                         return (
                           <div
                             key={colFret}
-                            title={`String ${s + 1}, Fret ${colFret}: ${fullNote} — ${FUNCTION_NAMES[String(role)] || role}${isBass ? ' (Lowest Bass Note)' : ''}`}
+                            title={`String ${s + 1}, Fret ${colFret}: ${fullNote} — ${FUNCTION_NAMES[String(originalRole)] || originalRole}${isBass ? ' (Lowest Bass Note)' : ''} · Click row to toggle`}
                             className={`fret-cell ${s >= 5 ? 'wound-string' : ''} flex-1 flex items-center justify-center py-0 px-0.5`}
                             style={{ '--wire-h': `${(1.1 + s * 0.12).toFixed(2)}px` } as any}
                           >
                             <span
-                              className={`note-pill px-1 py-0 rounded-[3px] font-extrabold text-[8.5px] leading-[13px] whitespace-nowrap ${roleCss} ${
-                                isBass ? 'bass-anchor-ring' : ''
-                              }`}
+                              className={`note-pill px-1 py-0 rounded-[3px] font-extrabold text-[8.5px] leading-[13px] whitespace-nowrap ${
+                                role ? roleCss : 'bg-slate-800 text-slate-400'
+                              } ${isBass ? 'bass-anchor-ring' : ''}`}
                             >
-                              {nName}·{role}
+                              {nName}·{originalRole}
                             </span>
                           </div>
                         );
@@ -2177,22 +2618,33 @@ const GripCard: React.FC<{
             })}
           </div>
         </div>
+
+        {/* Pocket Equivalents ("Also functions as...") */}
+        {sisterAliases.length > 0 && (
+          <div
+            data-testid="grip-card-sister-aliases"
+            className="text-[9.5px] font-mono text-slate-400 bg-slate-950/70 border border-slate-800/80 rounded px-1.5 py-0.5 truncate"
+            title={`Harmonic equivalents served by these same pitches: ${sisterAliases.join(' · ')}`}
+          >
+            Also: <strong className="text-sky-300">{sisterAliases.join(' · ')}</strong>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col gap-1 pt-1.5 border-t border-slate-800/80 text-[10px] font-mono tabular-nums w-full">
         <div className="flex items-center justify-between gap-1 w-full">
           <span
             className="text-slate-400 truncate text-[9.5px]"
-            title={`${activeVoices.length} sounding strings · Lowest bass voice on String ${(grip.bassStringIdx ?? 0) + 1}`}
+            title={`${activeVoices.length} sounding strings · Lowest bass voice on String ${(effectiveGrip.bassStringIdx ?? 0) + 1}`}
           >
-            {activeVoices.length}v · Bass S{(grip.bassStringIdx ?? 0) + 1}
+            {activeVoices.length}v · Bass S{(effectiveGrip.bassStringIdx ?? 0) + 1}
           </span>
           <span className="text-[9px] text-slate-500 truncate">
-            Fret {grip.fret}
+            {fretBadgeText}
           </span>
         </div>
         <div
-          className="voicing-card-actions flex items-center justify-between gap-1.5 w-full"
+          className="voicing-card-actions flex flex-wrap items-center justify-between gap-1 w-full"
           onClick={e => e.stopPropagation()}
         >
           <button
@@ -2200,9 +2652,9 @@ const GripCard: React.FC<{
             onClick={e => {
               e.stopPropagation();
               soundEngine.init();
-              onSelectGrip(grip);
+              onSelectGrip(effectiveGrip);
             }}
-            className="luthier-btn-brass flex-1 min-h-[34px] sm:min-h-0 px-2 py-1 text-[11px] font-bold whitespace-nowrap touch-manipulation"
+            className="luthier-btn-brass flex-1 min-w-[54px] min-h-[34px] sm:min-h-0 px-2 py-1 text-[11px] font-bold whitespace-nowrap touch-manipulation"
             title="Play and latch this voicing on the neck"
           >
             <Play className="w-3 h-3 fill-current" />
@@ -2214,13 +2666,13 @@ const GripCard: React.FC<{
             label="Send"
             onSendToVoiceLeading={
               onSendGripToProgression
-                ? () => onSendGripToProgression(grip, chordTitle)
+                ? () => onSendGripToProgression(effectiveGrip, chordTitle)
                 : undefined
             }
-            onSendToTab={() => onStampGripToTab(grip, chordTitle)}
+            onSendToTab={() => onStampGripToTab(effectiveGrip, chordTitle)}
             onSendToCharts={
               onStampGripToChart
-                ? () => onStampGripToChart(grip, chordTitle)
+                ? () => onStampGripToChart(effectiveGrip, chordTitle)
                 : undefined
             }
           />

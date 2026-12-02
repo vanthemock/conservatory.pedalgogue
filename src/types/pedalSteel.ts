@@ -104,6 +104,11 @@ export interface GripCandidate {
   primaryVoicingTag?: string;
   voicingBadgeLabel?: string;
   polychordLabel?: string;
+  isRootless?: boolean;
+  topMidi?: number;
+  topStringIdx?: number;
+  topToneType?: string | null;
+  sisterChords?: string[];
 }
 
 export interface BarryHarrisPathwayStep {

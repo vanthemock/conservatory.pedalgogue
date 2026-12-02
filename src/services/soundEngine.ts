@@ -184,6 +184,38 @@ export interface LiveNoteEvent {
   fret?: number | null;
 }
 
+/**
+ * Pure health classifier for iPadOS / iOS WebAudio `AudioContext` lifecycle recovery.
+ * Detects `'closed'` contexts, stuck `'interrupted'` / `'suspended'` resumes, and frozen
+ * hardware clocks where `currentTime` stops advancing while `state === 'running'`.
+ */
+export function evaluateAudioContextHealth(params: {
+  state: string;
+  currentTime: number;
+  prevCurrentTime: number;
+  elapsedWallMs: number;
+  resumePendingMs?: number;
+}): 'healthy' | 'needs_resume' | 'needs_rebuild' {
+  const { state, currentTime, prevCurrentTime, elapsedWallMs, resumePendingMs = 0 } = params;
+  if (state === 'closed') return 'needs_rebuild';
+  if (state === 'interrupted') {
+    return resumePendingMs >= 450 ? 'needs_rebuild' : 'needs_resume';
+  }
+  if (state === 'suspended') {
+    return resumePendingMs >= 700 ? 'needs_rebuild' : 'needs_resume';
+  }
+  if (state === 'running') {
+    if (elapsedWallMs >= 600 && prevCurrentTime >= 0 && Math.abs(currentTime - prevCurrentTime) < 0.001) {
+      return 'needs_rebuild';
+    }
+    return 'healthy';
+  }
+  return 'needs_resume';
+}
+
+const SILENT_IOS_WAV_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
 class SoundEngine {
   public static readonly MAX_POLYPHONY = 24;
 
@@ -218,6 +250,15 @@ class SoundEngine {
   // WebAudio Hardware Clock Lookahead Sequence Scheduler State
   private seqLookaheadTimer: ReturnType<typeof setInterval> | null = null;
   private seqRafId: number | null = null;
+
+  // iPadOS / iOS WebAudio Session Interruption & Watchdog Recovery State
+  private needsHardwareUnlock = true;
+  private lastClockSampleAudioTime = -1;
+  private lastClockSampleWallMs = 0;
+  private resumeRequestedAtMs = 0;
+  private lastSilentWavUnlockMs = 0;
+  private isRebuildingContext = false;
+  private clockWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
   private seqStartTime = 0;
   private seqTotalDuration = 0;
   private seqLoop = false;
@@ -287,36 +328,234 @@ class SoundEngine {
     }
   }
 
+  private assertIosPlaybackSession(): void {
+    try {
+      if (typeof navigator !== 'undefined' && 'audioSession' in navigator && (navigator as any).audioSession) {
+        if ((navigator as any).audioSession.type !== 'playback') {
+          (navigator as any).audioSession.type = 'playback';
+        }
+      }
+    } catch {}
+  }
+
+  private attachContextLifecycleHandlers(ctx: AudioContext): void {
+    try {
+      ctx.addEventListener?.('statechange', () => {
+        if (this.ctx !== ctx) return;
+        if (ctx.state !== 'running') {
+          this.needsHardwareUnlock = true;
+        } else {
+          this.needsHardwareUnlock = false;
+          this.resumeRequestedAtMs = 0;
+        }
+      });
+    } catch {}
+  }
+
+  private triggerSilentHardwareUnlock(withHtmlAudio: boolean): void {
+    if (!this.ctx) return;
+    try {
+      const buffer = this.ctx.createBuffer(1, 1, 22050);
+      const source = this.ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(this.ctx.destination);
+      source.start(0);
+    } catch {}
+
+    if (withHtmlAudio && typeof Audio !== 'undefined') {
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (nowMs - this.lastSilentWavUnlockMs >= 1500) {
+        this.lastSilentWavUnlockMs = nowMs;
+        try {
+          const htmlAudio = new Audio(SILENT_IOS_WAV_URI);
+          htmlAudio.volume = 0.01;
+          htmlAudio
+            .play()
+            .then(() => {
+              htmlAudio.pause();
+              htmlAudio.remove();
+            })
+            .catch(() => {});
+        } catch {}
+      }
+    }
+  }
+
+  public markHardwareUnlockNeeded(): void {
+    this.needsHardwareUnlock = true;
+  }
+
+  public needsRecovery(): boolean {
+    if (!this.ctx) return true;
+    return this.needsHardwareUnlock || this.ctx.state !== 'running';
+  }
+
   public getAudioContext(): AudioContext | null {
-    if (!this.ctx && typeof window !== 'undefined') {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
-        this.setupPedalSteelChain();
+    if (typeof window !== 'undefined') {
+      if (this.ctx && this.ctx.state === 'closed') {
+        this.ctx = null;
+      }
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        if (AudioCtx) {
+          this.assertIosPlaybackSession();
+          this.ctx = new AudioCtx();
+          this.lastClockSampleAudioTime = -1;
+          this.lastClockSampleWallMs = 0;
+          this.resumeRequestedAtMs = 0;
+          this.needsHardwareUnlock = this.ctx.state !== 'running';
+          this.attachContextLifecycleHandlers(this.ctx);
+          this.setupPedalSteelChain();
+        }
       }
     }
     return this.ctx;
   }
 
-  init() {
-    this.getAudioContext();
-    if (
-      this.ctx &&
-      (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted')
-    ) {
-      this.ctx.resume().catch(() => {});
+  public async rebuildAudioContext(_reason: string = 'recovery'): Promise<boolean> {
+    if (this.isRebuildingContext || typeof window === 'undefined') return false;
+    this.isRebuildingContext = true;
+    try {
+      const prevDroneKey = this.droneKeyCenter;
+
+      if (this.clockWatchdogTimer) {
+        clearTimeout(this.clockWatchdogTimer);
+        this.clockWatchdogTimer = null;
+      }
+
+      this.stopAllVoices();
+      const prevDrones = [...this.droneOscs];
+      const prevDroneGain = this.droneGain;
+      this.droneOscs = [];
+      this.droneGain = null;
+      this.droneKeyCenter = null;
+      prevDrones.forEach(osc => {
+        try {
+          osc.stop();
+          osc.disconnect();
+        } catch {}
+      });
+      try {
+        prevDroneGain?.disconnect();
+      } catch {}
+
+      const oldCtx = this.ctx;
+      this.ctx = null;
+      this.masterBus = null;
+      this.expressionGain = null;
+      this.compressor = null;
+      this.reverbConvolver = null;
+      this.reverbWetGain = null;
+      this.timbreWaves = {};
+      this.steelWave = null;
+      this.velvetNoiseBuffer = null;
+      this.lastClockSampleAudioTime = -1;
+      this.lastClockSampleWallMs = 0;
+      this.resumeRequestedAtMs = 0;
+      this.needsHardwareUnlock = true;
+
+      if (oldCtx) {
+        try {
+          void oldCtx.close().catch(() => {});
+        } catch {}
+      }
+
+      this.assertIosPlaybackSession();
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return false;
+      this.ctx = new AudioCtx();
+      this.attachContextLifecycleHandlers(this.ctx);
+      this.setupPedalSteelChain();
+      this.triggerSilentHardwareUnlock(true);
+      try {
+        await this.ctx.resume();
+      } catch {}
+
+      this.needsHardwareUnlock = this.ctx.state !== 'running';
+      if (this.ctx.state === 'running') {
+        const nowWallMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        this.lastClockSampleAudioTime = this.ctx.currentTime;
+        this.lastClockSampleWallMs = nowWallMs;
+      }
+
+      if (prevDroneKey) {
+        this.startTonicDrone(prevDroneKey);
+      }
+
+      return Boolean(this.ctx && this.ctx.state === 'running');
+    } finally {
+      this.isRebuildingContext = false;
     }
   }
 
+  public recoverAudioContext(trigger: 'gesture' | 'lifecycle' | 'playback' = 'gesture'): void {
+    if (this.isRebuildingContext || typeof window === 'undefined') return;
+    this.assertIosPlaybackSession();
+    const ctx = this.getAudioContext();
+    if (!ctx) return;
+
+    const nowWallMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const elapsedWallMs = this.lastClockSampleWallMs > 0 ? nowWallMs - this.lastClockSampleWallMs : 0;
+    const resumePendingMs = this.resumeRequestedAtMs > 0 ? nowWallMs - this.resumeRequestedAtMs : 0;
+
+    const health = evaluateAudioContextHealth({
+      state: ctx.state,
+      currentTime: ctx.currentTime,
+      prevCurrentTime: this.lastClockSampleAudioTime,
+      elapsedWallMs,
+      resumePendingMs
+    });
+
+    if (health === 'needs_rebuild') {
+      void this.rebuildAudioContext(trigger);
+      return;
+    }
+
+    if (health === 'needs_resume' || this.needsHardwareUnlock) {
+      if (!this.resumeRequestedAtMs) {
+        this.resumeRequestedAtMs = nowWallMs;
+      }
+      ctx
+        .resume()
+        .then(() => {
+          if (this.ctx === ctx && ctx.state === 'running') {
+            this.needsHardwareUnlock = false;
+            this.resumeRequestedAtMs = 0;
+            this.lastClockSampleAudioTime = ctx.currentTime;
+            this.lastClockSampleWallMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          }
+        })
+        .catch(() => {
+          void this.rebuildAudioContext('resume-failed');
+        });
+      if (trigger === 'gesture') {
+        this.triggerSilentHardwareUnlock(true);
+      }
+      return;
+    }
+
+    // Healthy running state
+    this.resumeRequestedAtMs = 0;
+    this.needsHardwareUnlock = false;
+    this.lastClockSampleAudioTime = ctx.currentTime;
+    this.lastClockSampleWallMs = nowWallMs;
+  }
+
+  init() {
+    this.recoverAudioContext('gesture');
+  }
+
   public async ensureRunning(): Promise<void> {
-    this.init();
+    this.recoverAudioContext('gesture');
     if (
       this.ctx &&
       (this.ctx.state === 'suspended' || (this.ctx.state as string) === 'interrupted')
     ) {
       try {
         await this.ctx.resume();
-      } catch (e) {}
+      } catch {
+        await this.rebuildAudioContext('ensure-running');
+      }
     }
   }
 
@@ -625,7 +864,7 @@ class SoundEngine {
     } = {}
   ) {
     if (!this.audioEnabled || !noteObj) return;
-    this.init();
+    this.recoverAudioContext('playback');
     if (!this.ctx) return;
 
     const {
@@ -1067,6 +1306,25 @@ class SoundEngine {
       this.onLiveNoteCallback?.(payload);
       this.liveNoteListeners.forEach(listener => listener(payload));
       this.emitAudioPulse(650);
+
+      // Post-playback hardware clock watchdog: detects iOS/iPadOS Safari silent frozen clock
+      if (this.ctx && typeof setTimeout !== 'undefined') {
+        const sampledTime = this.ctx.currentTime;
+        const sampledCtx = this.ctx;
+        if (this.clockWatchdogTimer) {
+          clearTimeout(this.clockWatchdogTimer);
+        }
+        this.clockWatchdogTimer = setTimeout(() => {
+          this.clockWatchdogTimer = null;
+          if (
+            this.ctx === sampledCtx &&
+            sampledCtx.state === 'running' &&
+            Math.abs(sampledCtx.currentTime - sampledTime) < 0.001
+          ) {
+            void this.rebuildAudioContext('frozen-clock');
+          }
+        }, 650);
+      }
     }
   }
 
@@ -1624,6 +1882,10 @@ class SoundEngine {
     this.micStream = null;
     this.micSource = null;
     this.micAnalyser = null;
+    // Restore iOS/iPadOS playback routing after closing duplex PlayAndRecord mic session
+    this.assertIosPlaybackSession();
+    this.markHardwareUnlockNeeded();
+    this.recoverAudioContext('lifecycle');
   }
 
   // ===========================================================================
@@ -1881,66 +2143,21 @@ class SoundEngine {
 export const soundEngine = new SoundEngine();
 
 /**
- * Unlocks WebAudio on iPadOS / iOS even when the hardware Ring/Silent switch
- * is muted or after a background/tab-switch interruption.
+ * Keeps WebAudio unlocked on iPadOS / iOS across interruptions, backgrounding,
+ * hardware Ring/Silent mute switches, and multi-tab focus transitions.
+ * Gesture & lifecycle listeners remain permanently registered with a fast healthy no-op path.
  */
 export function initIpadOsAudioSessionUnlock(getAudioContext: () => AudioContext | null) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  let isUnlocked = false;
   const INPUT_EVENTS = ['pointerdown', 'touchstart', 'touchend', 'keydown', 'click'] as const;
-
-  // Silent 10ms mono PCM WAV data URI to wake the iOS Media Playback channel
-  const SILENT_WAV_URI =
-    'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-
-  const detachInputListeners = () => {
-    if (isUnlocked) return;
-    isUnlocked = true;
-    INPUT_EVENTS.forEach(evt => {
-      window.removeEventListener(evt, unlockAudio, { capture: true });
-    });
-  };
 
   const unlockAudio = () => {
     try {
-      // 1. iOS 17+ / iPadOS 17+ explicit playback session override (bypasses mute switch)
-      if (typeof navigator !== 'undefined' && 'audioSession' in navigator && (navigator as any).audioSession) {
-        (navigator as any).audioSession.type = 'playback';
-      }
-
-      // 2. Resume or rebuild WebAudio context
       const ctx = getAudioContext();
-      if (ctx && (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted')) {
-        ctx
-          .resume()
-          .then(() => {
-            if (ctx.state === 'running') {
-              detachInputListeners();
-            }
-          })
-          .catch(() => {});
+      if (ctx && ctx.state === 'running' && !soundEngine.needsRecovery()) {
+        return;
       }
-
-      if (!isUnlocked && ctx) {
-        // 3. Play 1-sample silent WebAudio buffer
-        const buffer = ctx.createBuffer(1, 1, 22050);
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-        source.connect(ctx.destination);
-        source.start(0);
-
-        // 4. Play silent HTML5 <audio> tag to force iOS Media Volume routing
-        const htmlAudio = new Audio(SILENT_WAV_URI);
-        htmlAudio.volume = 0.01;
-        htmlAudio.play().then(() => {
-          htmlAudio.pause();
-          htmlAudio.remove();
-        }).catch(() => {});
-
-        if (ctx.state === 'running') {
-          detachInputListeners();
-        }
-      }
+      soundEngine.recoverAudioContext('gesture');
     } catch (_) {
       // Ignore non-fatal audio unlock errors in headless or restricted contexts
     }
@@ -1951,12 +2168,23 @@ export function initIpadOsAudioSessionUnlock(getAudioContext: () => AudioContext
   });
 
   document.addEventListener('visibilitychange', () => {
+    soundEngine.markHardwareUnlockNeeded();
     if (document.visibilityState === 'visible') {
-      const ctx = getAudioContext();
-      if (ctx && (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted')) {
-        ctx.resume().catch(() => {});
-      }
+      soundEngine.recoverAudioContext('lifecycle');
     }
+  });
+
+  window.addEventListener('pageshow', () => {
+    soundEngine.markHardwareUnlockNeeded();
+    soundEngine.recoverAudioContext('lifecycle');
+  });
+
+  window.addEventListener('pagehide', () => {
+    soundEngine.markHardwareUnlockNeeded();
+  });
+
+  window.addEventListener('focus', () => {
+    soundEngine.recoverAudioContext('lifecycle');
   });
 }
 

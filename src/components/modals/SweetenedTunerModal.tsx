@@ -93,7 +93,7 @@ export const SweetenedTunerModal: React.FC<SweetenedTunerModalProps> = ({
   return (
     <div
       data-testid="sweetened-tuner-modal"
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 font-ui"
+      className="fixed inset-0 z-[9990] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 font-ui"
       onClick={onClose}
     >
       <div

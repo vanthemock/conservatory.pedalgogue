@@ -1,7 +1,13 @@
 import React from 'react';
 import { Sliders, ChevronDown, ChevronUp, Info, Volume2, Lock, Unlock } from 'lucide-react';
 import { NeckType, ScaleView, WorkstationMode } from '../types/pedalSteel';
-import { InspectorDrawer } from './ui/InspectorDrawer';
+import { useViewportClampedPopover } from '../utils/popoverPosition';
+import {
+  CHORD_QUALITY_CATEGORIES,
+  DiatonicRibbonMode,
+  buildDiatonicRibbonSteps,
+  getQualityFormulaText
+} from '../utils/chordAtlasEngine';
 import {
   CHROMATIC_SMART,
   CHROMATIC_SHARP,
@@ -25,7 +31,6 @@ import { COPEDENT_PRESETS } from '../constants/copedents';
 import { ConsoleLayoutMode } from '../utils/workspaceUxEngine';
 import { soundEngine } from '../services/soundEngine';
 import { showStudioToast } from '../utils/studioToast';
-import { useStudioTier } from '../contexts/StudioContexts';
 
 interface ThreeBayConsoleProps {
   currentNeck: NeckType;
@@ -83,23 +88,6 @@ const QUICK_CHORD_PILLS: { id: string; label: string; formula: string; tip: stri
   { id: 'dim7', label: 'dim7', formula: '1 - b3 - b5 - bb7', tip: 'Diminished 7th (Formula: 1 - b3 - b5 - bb7 · Root, Minor 3rd, Diminished 5th, Diminished 7th)' }
 ];
 
-const DIATONIC_KEY_STEPS: {
-  nns: string;
-  roman: string;
-  semitones: number;
-  chordType: string;
-  shortQuality: string;
-  roleLabel: string;
-}[] = [
-  { nns: '1', roman: 'I', semitones: 0, chordType: 'M', shortQuality: 'Maj', roleLabel: 'Tonic' },
-  { nns: '2-', roman: 'ii', semitones: 2, chordType: 'm', shortQuality: 'm', roleLabel: 'Supertonic' },
-  { nns: '3-', roman: 'iii', semitones: 4, chordType: 'm', shortQuality: 'm', roleLabel: 'Mediant' },
-  { nns: '4', roman: 'IV', semitones: 5, chordType: 'M', shortQuality: 'Maj', roleLabel: 'Subdominant' },
-  { nns: '5', roman: 'V7', semitones: 7, chordType: 'dom7', shortQuality: '7', roleLabel: 'Dominant' },
-  { nns: '6-', roman: 'vi', semitones: 9, chordType: 'm', shortQuality: 'm', roleLabel: 'Rel. Minor' },
-  { nns: '7°', roman: 'viiø', semitones: 11, chordType: 'm7b5', shortQuality: 'm7♭5', roleLabel: 'Leading Tone' }
-];
-
 export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
   currentNeck,
   psg,
@@ -139,9 +127,36 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
   const [showJargonGlossary, setShowJargonGlossary] = React.useState<boolean>(false);
   const [enharmonicMode, setEnharmonicMode] = React.useState<'smart' | 'sharp' | 'flat'>('smart');
   const [showDiatonicRibbon, setShowDiatonicRibbon] = React.useState<boolean>(false);
+  const [diatonicRibbonMode, setDiatonicRibbonMode] = React.useState<DiatonicRibbonMode>('triads');
+  const [isQualityPopoverOpen, setIsQualityPopoverOpen] = React.useState<boolean>(false);
+  const qualityPopoverRef = React.useRef<HTMLDivElement | null>(null);
+  const qualityPopoverStyle = useViewportClampedPopover(
+    qualityPopoverRef,
+    isQualityPopoverOpen,
+    420,
+    12,
+    'right'
+  );
   const [isSongKeyLocked, setIsSongKeyLocked] = React.useState<boolean>(false);
   const [lockedSongKeyRoot, setLockedSongKeyRoot] = React.useState<string>(rootNote);
-  const studioTier = useStudioTier();
+
+  React.useEffect(() => {
+    if (!isQualityPopoverOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (qualityPopoverRef.current && !qualityPopoverRef.current.contains(e.target as Node)) {
+        setIsQualityPopoverOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsQualityPopoverOpen(false);
+    };
+    window.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isQualityPopoverOpen]);
 
   React.useEffect(() => {
     if (!isSongKeyLocked) {
@@ -247,7 +262,6 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
   }, [activeMode]);
 
   const effectiveSongKey = isSongKeyLocked ? lockedSongKeyRoot : rootNote;
-  const songKeyPc = Note.pitchClassFromName(effectiveSongKey);
 
   // Render Target Harmony & Scale Command Bar (Stage 1: Unified Harmony & Key Bar)
   const renderTargetHarmonyBar = () => (
@@ -365,52 +379,89 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 })}
               </div>
 
-              {/* Compact [ + More (31) ] Native Select (No double caret) */}
+              {/* Categorized Touch Quality Picker Popover */}
               <div
                 id="moreQualitiesPopover"
+                ref={qualityPopoverRef}
                 data-formula-tooltip={activeQualityFormula ? `${chordType} · ${activeQualityFormula}` : undefined}
                 data-tooltip={activeQualityFormula ? `${CHORD_TYPES[chordType]?.name || chordType} · Formula: ${activeQualityFormula}` : undefined}
                 className={`relative inline-flex w-full sm:w-auto transition-opacity ${
                   isReverseLookup ? 'opacity-40 pointer-events-none' : 'opacity-100'
                 }`}
               >
-                <select
-                  value={isExtendedQualityActive ? chordType : ''}
-                  onChange={e => {
-                    if (e.target.value) onChordTypeChange(e.target.value);
-                  }}
-                  aria-label="All 31 Chord Types"
-                  data-testid="all-chord-types-select"
-                  title={`Browse all ${Object.keys(CHORD_TYPES).length} supported extended, suspended & altered chord qualities (Active Formula: ${activeQualityFormula})`}
-                  className={`min-h-[42px] sm:min-h-0 w-full sm:w-auto py-1 px-2.5 rounded-lg border text-xs font-mono font-semibold cursor-pointer transition-colors touch-manipulation ${
-                    isExtendedQualityActive
+                <button
+                  type="button"
+                  data-testid="chord-quality-popover-btn"
+                  aria-expanded={isQualityPopoverOpen}
+                  onClick={() => setIsQualityPopoverOpen(prev => !prev)}
+                  title={`Browse all ${Object.keys(CHORD_TYPES).length} chord qualities by category with formulas (Active: ${activeQualityFormula})`}
+                  className={`min-h-[42px] sm:min-h-0 w-full sm:w-auto inline-flex items-center justify-center gap-1.5 py-1 px-2.5 rounded-lg border text-xs font-mono font-bold cursor-pointer transition-colors touch-manipulation ${
+                    isExtendedQualityActive || isQualityPopoverOpen
                       ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent shadow-xs'
                       : 'border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] text-slate-200 hover:border-[var(--pg-border-bright)]'
                   }`}
                 >
-                  <option value="" disabled hidden>
-                    + More ({Object.keys(CHORD_TYPES).length})
-                  </option>
-                  <optgroup label="Primary Qualities (8)">
-                    {QUICK_CHORD_PILLS.map(q => {
-                      const v = CHORD_TYPES[q.id];
-                      return (
-                        <option key={q.id} value={q.id} className="bg-slate-950 text-slate-100">
-                          {v?.symbol || q.label} — {v?.name || q.label}
-                        </option>
-                      );
-                    })}
-                  </optgroup>
-                  <optgroup label="Extended, 6/9, Suspended &amp; Altered (23)">
-                    {Object.entries(CHORD_TYPES)
-                      .filter(([k]) => !QUICK_CHORD_PILLS.some(q => q.id === k))
-                      .map(([k, v]) => (
-                        <option key={k} value={k} className="bg-slate-950 text-slate-100">
-                          {v.symbol} — {v.name}
-                        </option>
-                      ))}
-                  </optgroup>
-                </select>
+                  <span>
+                    {isExtendedQualityActive
+                      ? `${CHORD_TYPES[chordType]?.symbol || chordType} (${activeQualityFormula})`
+                      : `+ All (${Object.keys(CHORD_TYPES).length})`}
+                  </span>
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isQualityPopoverOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {isQualityPopoverOpen && (
+                  <div
+                    data-testid="chord-quality-popover-grid"
+                    style={qualityPopoverStyle}
+                    className="absolute top-full mt-1.5 p-3 rounded-xl bg-slate-950/98 border border-slate-700 shadow-2xl space-y-3 z-[220] max-h-[70vh] overflow-y-auto studio-scroll"
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                        Chord Quality Atlas ({Object.keys(CHORD_TYPES).length})
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-400">
+                        Tap any quality to view fretboard grips
+                      </span>
+                    </div>
+                    {CHORD_QUALITY_CATEGORIES.map(grp => (
+                      <div key={grp.category} className="space-y-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                          {grp.category}
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                          {grp.types.map(tId => {
+                            const spec = CHORD_TYPES[tId];
+                            if (!spec) return null;
+                            const isAct = chordType === tId;
+                            return (
+                              <button
+                                key={tId}
+                                type="button"
+                                data-testid={`popover-quality-${tId}`}
+                                onClick={() => {
+                                  onChordTypeChange(tId);
+                                  setIsQualityPopoverOpen(false);
+                                }}
+                                className={`min-h-[38px] px-2 py-1 rounded-lg border text-left transition-all cursor-pointer ${
+                                  isAct
+                                    ? 'bg-amber-500 text-slate-950 border-amber-300 font-extrabold shadow-xs'
+                                    : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-200'
+                                }`}
+                              >
+                                <div className="text-xs font-mono font-extrabold leading-tight">
+                                  {spec.symbol || 'Maj'} <span className="text-[10px] opacity-75 font-normal">{spec.name.replace(/ \(.*\)/, '')}</span>
+                                </div>
+                                <div className={`text-[9.5px] font-mono ${isAct ? 'text-slate-900 font-bold' : 'text-slate-400'}`}>
+                                  {getQualityFormulaText(tId)}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Explicit 2-Way Mode Switch: [ Voicings | By Fret ] */}
@@ -657,19 +708,40 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
         </div>
       )}
 
-      {/* Diatonic Key (1–7) Inspector Drawer */}
-      <InspectorDrawer
-        isOpen={!isScaleMode && !isGripMode && showDiatonicRibbon}
-        onClose={() => setShowDiatonicRibbon(false)}
-        title={`Key of ${normalizeSmartKeyRoot(effectiveSongKey)} Diatonic Chords`}
-        subtitle="Select any Nashville numeral (1–7) to map that chord across the neck"
-        testId="stage1-diatonic-ribbon-expanded"
-      >
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--pg-border)' }}>
-            <span className="text-xs" style={{ color: 'var(--pg-text-muted)' }}>
-              Key Lock holds the Nashville key center while switching chords.
+      {/* Inline 1-Line Diatonic Key Ribbon (Triads / 7ths / Borrowed + Key Lock) */}
+      {!isScaleMode && !isGripMode && showDiatonicRibbon && (
+        <div
+          data-testid="stage1-diatonic-ribbon-expanded"
+          className="pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-xs font-mono"
+          style={{ borderColor: 'var(--pg-border)' }}
+        >
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[11px] font-bold text-amber-300">
+              Key of {normalizeSmartKeyRoot(effectiveSongKey)}:
             </span>
+            <div className="inline-flex rounded-lg luthier-well p-0.5 text-[10.5px]">
+              {(
+                [
+                  { id: 'triads', label: 'Triads' },
+                  { id: 'sevenths', label: '7ths' },
+                  { id: 'borrowed', label: 'Borrowed & II7/VI7' }
+                ] as const
+              ).map(m => (
+                <button
+                  key={m.id}
+                  type="button"
+                  data-testid={`diatonic-mode-${m.id}`}
+                  onClick={() => setDiatonicRibbonMode(m.id)}
+                  className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                    diatonicRibbonMode === m.id
+                      ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)]'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               data-testid="stage1-song-key-lock-btn"
@@ -680,7 +752,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                   return next;
                 });
               }}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer shrink-0 ${
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-semibold cursor-pointer ${
                 isSongKeyLocked
                   ? 'bg-amber-500/20 border-amber-400 text-amber-300'
                   : 'luthier-btn'
@@ -691,17 +763,11 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-2">
-            {DIATONIC_KEY_STEPS.map(step => {
-              const degPc = (songKeyPc + step.semitones) % 12;
-              const degRoot =
-                enharmonicMode === 'sharp'
-                  ? CHROMATIC_SHARP[degPc]
-                  : enharmonicMode === 'flat'
-                  ? CHROMATIC_FLAT[degPc]
-                  : CHROMATIC_SMART[degPc];
+          <div className="flex items-center gap-1.5 flex-wrap flex-1 justify-end">
+            {buildDiatonicRibbonSteps(effectiveSongKey, diatonicRibbonMode, enharmonicMode).map(step => {
               const isActiveDeg =
-                Note.pitchClassFromName(rootNote) === degPc && chordType === step.chordType;
+                Note.pitchClassFromName(rootNote) === Note.pitchClassFromName(step.degRoot) &&
+                chordType === step.chordType;
               return (
                 <button
                   key={step.nns}
@@ -709,38 +775,34 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                   data-testid={`diatonic-ribbon-btn-${step.nns}`}
                   data-degree-num={step.nns}
                   data-degree-roman={step.roman}
-                  data-chord-symbol={`${degRoot}${step.shortQuality === 'Maj' ? '' : step.shortQuality}`}
-                  data-chord-root={degRoot}
+                  data-chord-symbol={`${step.degRoot}${step.shortQuality === 'Maj' ? '' : step.shortQuality}`}
+                  data-chord-root={step.degRoot}
                   data-chord-type={step.chordType}
                   onClick={() => {
                     if (!isSongKeyLocked) {
                       setIsSongKeyLocked(true);
                       setLockedSongKeyRoot(effectiveSongKey);
                     }
-                    onRootNoteChange(degRoot);
+                    onRootNoteChange(step.degRoot);
                     onChordTypeChange(step.chordType);
                   }}
-                  className={`diatonic-degree-pill scale-degree-card px-3 py-2 rounded-lg border text-left transition-all cursor-pointer flex items-center justify-between ${
+                  title={`${step.roman} — ${step.degRoot} ${step.shortQuality} (${step.roleLabel})`}
+                  className={`diatonic-degree-pill px-2.5 py-1 rounded-lg border text-left transition-all cursor-pointer flex items-center gap-1.5 ${
                     isActiveDeg
-                      ? 'bg-amber-500/20 border-[var(--pg-accent-amber)] shadow-xs'
+                      ? 'bg-amber-500/25 border-[var(--pg-accent-amber)] shadow-xs'
                       : 'border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:border-[var(--pg-border-bright)]'
                   }`}
                 >
-                  <div>
-                    <div className="text-[11px] font-mono font-bold text-amber-300">
-                      {step.nns} · {step.roman}
-                    </div>
-                    <div className="text-sm font-bold" style={{ color: 'var(--pg-text-main)' }}>
-                      {degRoot} {step.shortQuality}
-                    </div>
-                  </div>
-                  <span className="text-xs font-mono" style={{ color: 'var(--pg-text-muted)' }}>{step.roleLabel}</span>
+                  <span className="text-[10.5px] font-extrabold text-amber-300">{step.nns}</span>
+                  <span className="text-xs font-bold" style={{ color: 'var(--pg-text-main)' }}>
+                    {step.degRoot}{step.shortQuality === 'Maj' ? '' : step.shortQuality}
+                  </span>
                 </button>
               );
             })}
           </div>
         </div>
-      </InspectorDrawer>
+      )}
     </section>
   );
 
@@ -1002,7 +1064,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="Extended, 6/9, Suspended &amp; Altered (23)">
+              <optgroup label="Extended, Add9, Suspended &amp; Altered">
                 {Object.entries(CHORD_TYPES)
                   .filter(([k]) => !QUICK_CHORD_PILLS.some(q => q.id === k))
                   .map(([k, v]) => (

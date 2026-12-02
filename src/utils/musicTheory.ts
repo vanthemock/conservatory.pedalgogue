@@ -129,7 +129,7 @@ export const FUNCTION_NAMES: Record<string, string> = {
   'R': 'Root', 'b9': 'Flat 9th', 'm2': 'Minor 2nd', 'M2': 'Major 2nd', 'M9': 'Major 9th',
   's9': 'Sharp 9th', 'm3': 'Minor 3rd', 'M3': 'Major 3rd', 'P4': 'Perfect 4th',
   'P11': 'Perfect 11th', 's11': 'Sharp 11th', 'd5': 'Flat 5th', 'P5': 'Perfect 5th',
-  'A5': 'Augmented 5th', 'm6': 'Minor 6th', 'M6': 'Major 6th', 'M13': 'Major 13th',
+  'A5': 'Augmented 5th', 'm6': 'Minor 6th', 'b13': 'Flat 13th', 'M6': 'Major 6th', 'M13': 'Major 13th',
   'd7': 'Diminished 7th', 'm7': 'Minor 7th', 'M7': 'Major 7th', 'BASS': 'Slash Bass',
   '2°': 'Dim Passing 2nd', '4°': 'Dim Passing 4th', 'b6°': 'Dim Passing ♭6th', '7°': 'Dim Passing 7th'
 };
@@ -173,7 +173,13 @@ export const CHORD_TYPES: Record<string, { name: string; symbol: string }> = {
   '7b9': { name: 'Dominant 7♭9', symbol: '7♭9' },
   '7s9': { name: 'Dominant 7♯9', symbol: '7♯9' },
   '7s11': { name: 'Dominant 7♯11 (Lydian Dom)', symbol: '7♯11' },
-  '7alt': { name: 'Altered Dominant (7alt)', symbol: '7alt' }
+  '7b13': { name: 'Dominant 7♭13', symbol: '7♭13' },
+  '7alt': { name: 'Altered Dominant (7alt)', symbol: '7alt' },
+  add9: { name: 'Major Add9', symbol: 'add9' },
+  'm(add9)': { name: 'Minor Add9', symbol: 'm(add9)' },
+  sus4: { name: 'Suspended 4th', symbol: 'sus4' },
+  sus2: { name: 'Suspended 2nd', symbol: 'sus2' },
+  '9sus4': { name: 'Dominant 9sus4', symbol: '9sus4' }
 };
 
 export const CHORD_FORMULAS: Record<string, { formula: string; intervals: string[] }> = {
@@ -199,6 +205,7 @@ export const CHORD_FORMULAS: Record<string, { formula: string; intervals: string
   aug: { formula: '1 – 3 – ♯5', intervals: ['1', '3', '♯5'] },
   'm(maj7)': { formula: '1 – ♭3 – 5 – 7', intervals: ['1', '♭3', '5', '7'] },
   '7sus4': { formula: '1 – 4 – 5 – ♭7', intervals: ['1', '4', '5', '♭7'] },
+  '9sus4': { formula: '1 – 4 – 5 – ♭7 – 9', intervals: ['1', '4', '5', '♭7', '9'] },
   '13sus4': { formula: '1 – 4 – 5 – ♭7 – 9 – 13', intervals: ['1', '4', '5', '♭7', '9', '13'] },
   maj7s11: { formula: '1 – 3 – 5 – 7 – ♯11', intervals: ['1', '3', '5', '7', '♯11'] },
   maj7s5: { formula: '1 – 3 – ♯5 – 7', intervals: ['1', '3', '♯5', '7'] },
@@ -207,7 +214,12 @@ export const CHORD_FORMULAS: Record<string, { formula: string; intervals: string
   '7b9': { formula: '1 – 3 – 5 – ♭7 – ♭9', intervals: ['1', '3', '5', '♭7', '♭9'] },
   '7s9': { formula: '1 – 3 – 5 – ♭7 – ♯9', intervals: ['1', '3', '5', '♭7', '♯9'] },
   '7s11': { formula: '1 – 3 – 5 – ♭7 – ♯11', intervals: ['1', '3', '5', '♭7', '♯11'] },
-  '7alt': { formula: '1 – 3 – ♭7 – ♭9/♯9 – ♭5/♯5', intervals: ['1', '3', '♭7', '♭9/♯9', '♭5/♯5'] }
+  '7b13': { formula: '1 – 3 – 5 – ♭7 – ♭13', intervals: ['1', '3', '5', '♭7', '♭13'] },
+  '7alt': { formula: '1 – 3 – ♭7 – ♭9/♯9 – ♭5/♯5', intervals: ['1', '3', '♭7', '♭9/♯9', '♭5/♯5'] },
+  add9: { formula: '1 – 3 – 5 – 9', intervals: ['1', '3', '5', '9'] },
+  'm(add9)': { formula: '1 – ♭3 – 5 – 9', intervals: ['1', '♭3', '5', '9'] },
+  sus4: { formula: '1 – 4 – 5', intervals: ['1', '4', '5'] },
+  sus2: { formula: '1 – 2 – 5', intervals: ['1', '2', '5'] }
 };
 
 export const BARRY_HARRIS_SCALES = {
@@ -1008,6 +1020,7 @@ export class Chord {
 
     const R = this.rootNote;
     const b9 = R.addHalfSteps(1);
+    const M2 = R.addHalfSteps(2);
     const s9 = R.addHalfSteps(3);
     const m3 = R.addHalfSteps(3);
     const M3 = R.addHalfSteps(4);
@@ -1015,6 +1028,7 @@ export class Chord {
     const d5 = R.addHalfSteps(6);
     const P5 = R.addHalfSteps(7);
     const A5 = R.addHalfSteps(8);
+    const b13 = R.addHalfSteps(8);
     const M6 = R.addHalfSteps(9);
     const d7 = R.addHalfSteps(9);
     const m7 = R.addHalfSteps(10);
@@ -1047,6 +1061,7 @@ export class Chord {
       case 'dim7':    add(m3,'m3'); add(d5,'d5'); add(d7,'d7'); this.essentialTones=['R','m3','d5','d7']; break;
       case 'm(maj7)': add(m3,'m3'); add(P5,'P5'); add(M7,'M7'); this.essentialTones=['R','m3','M7']; break;
       case '7sus4':   add(P4,'P4'); add(P5,'P5'); add(m7,'m7'); this.essentialTones=['R','P4','m7']; break;
+      case '9sus4':   add(P4,'P4'); add(P5,'P5'); add(m7,'m7'); add(M9,'M9'); this.essentialTones=['R','P4','m7','M9']; break;
       case 'dom9':    add(M3,'M3'); add(P5,'P5'); add(m7,'m7'); add(M9,'M9'); this.essentialTones=['R','M3','m7','M9']; break;
       case 'maj9':    add(M3,'M3'); add(P5,'P5'); add(M7,'M7'); add(M9,'M9'); this.essentialTones=['R','M3','M7','M9']; break;
       case 'm9':      add(m3,'m3'); add(P5,'P5'); add(m7,'m7'); add(M9,'M9'); this.essentialTones=['R','m3','m7','M9']; break;
@@ -1062,7 +1077,12 @@ export class Chord {
       case '7b9':     add(M3,'M3'); add(P5,'P5'); add(m7,'m7'); add(b9,'b9'); this.essentialTones=['R','M3','m7','b9']; break;
       case '7s9':     add(M3,'M3'); add(P5,'P5'); add(m7,'m7'); add(s9,'s9'); this.essentialTones=['R','M3','m7','s9']; break;
       case '7s11':    add(M3,'M3'); add(P5,'P5'); add(m7,'m7'); add(s11,'s11'); this.essentialTones=['R','M3','m7','s11']; break;
+      case '7b13':    add(M3,'M3'); add(P5,'P5'); add(m7,'m7'); add(b13,'b13'); this.essentialTones=['R','M3','m7','b13']; break;
       case '7alt':    add(M3,'M3'); add(m7,'m7'); add(b9,'b9'); add(s9,'s9'); add(d5,'d5'); add(A5,'A5'); this.essentialTones=['R','M3','m7']; break;
+      case 'add9':    add(M3,'M3'); add(P5,'P5'); add(M9,'M9'); this.essentialTones=['R','M3','M9']; break;
+      case 'm(add9)': add(m3,'m3'); add(P5,'P5'); add(M9,'M9'); this.essentialTones=['R','m3','M9']; break;
+      case 'sus4':    add(P4,'P4'); add(P5,'P5'); this.essentialTones=['R','P4','P5']; break;
+      case 'sus2':    add(M2,'M2'); add(P5,'P5'); this.essentialTones=['R','M2','P5']; break;
       default:        add(M3,'M3'); add(P5,'P5'); this.essentialTones=['R','M3','P5'];
     }
 
@@ -1095,7 +1115,9 @@ export class Chord {
       'm7b5': 'm7♭5', 'dim7': '°7', 'm(maj7)': 'm(Maj7)', 'maj9': 'Maj9', 'maj13': 'Maj13',
       'maj7s11': 'Maj7♯11', '6/9': '6/9', 'maj7s5': 'Maj7♯5', 'm9': 'm9', 'm11': 'm11',
       'm13': 'm13', 'm6': 'm6', 'm6/9': 'm6/9', 'dom9': '9', 'dom13': '13', '7sus4': '7sus4',
-      '13sus4': '13sus4', '7b5': '7♭5', '7s5': '7♯5', '7b9': '7♭9', '7s9': '7♯9', '7s11': '7♯11', '7alt': '7alt'
+      '9sus4': '9sus4', '13sus4': '13sus4', '7b5': '7♭5', '7s5': '7♯5', '7b9': '7♭9',
+      '7s9': '7♯9', '7s11': '7♯11', '7b13': '7♭13', '7alt': '7alt',
+      add9: 'add9', 'm(add9)': 'm(add9)', sus4: 'sus4', sus2: 'sus2'
     };
     let base = this.rootName + (map[this.typeName] !== undefined ? map[this.typeName] : this.typeName);
     if (this.targetBassNote && this.bassSpec !== 'R') {
@@ -1117,16 +1139,24 @@ export class Chord {
     return notesData.map(d => (d && d.note ? this.contains(d) : 0));
   }
 
-  canBeMadeWith(notesArray: (NoteLike | null)[]): boolean {
+  canBeMadeWith(notesArray: (NoteLike | null)[], allowRootless = false): boolean {
     const present = new Set<string>();
     for (const n of notesArray) {
       const t = this.contains(n);
       if (t && typeof t === 'string') present.add(t);
     }
+    if (allowRootless && this.tones.length >= 4 && !this.targetBassNote) {
+      const nonRootEssentials = this.essentialTones.filter(req => req !== 'R');
+      return nonRootEssentials.every(req => present.has(req)) && present.size >= 3;
+    }
     return this.essentialTones.every(req => present.has(req));
   }
 
-  evaluateVoicingAtFret(notesData: (NoteCellData | null)[], mutedSet = new Set<number>()): any {
+  evaluateVoicingAtFret(
+    notesData: (NoteCellData | null)[],
+    mutedSet = new Set<number>(),
+    allowRootless = false
+  ): any {
     const rawMapping = notesData.map((d, idx) => {
       if (mutedSet.has(idx) || !d || !d.note) return 0;
       return this.contains(d);
@@ -1134,7 +1164,7 @@ export class Chord {
 
     if (!this.targetBassNote) {
       const activeNotes = notesData.filter((d, idx) => rawMapping[idx] && d?.note).map(d => d!.note);
-      if (!this.canBeMadeWith(activeNotes)) return null;
+      if (!this.canBeMadeWith(activeNotes, allowRootless)) return null;
       let lowestIdx = -1;
       let lowestMidi = Infinity;
       rawMapping.forEach((t, idx) => {
@@ -1148,6 +1178,7 @@ export class Chord {
         bassStringIdx: lowestIdx,
         bassMidi: lowestMidi,
         bassToneType: lowestIdx >= 0 ? rawMapping[lowestIdx] : null,
+        hasRoot: rawMapping.includes('R'),
         score: 50 + rawMapping.filter(Boolean).length * 10
       };
     }
@@ -1166,12 +1197,13 @@ export class Chord {
       const trimmed = rawMapping.map((t, idx) => (!t || notesData[idx]!.note!.num < bassMidi) ? 0 : t);
       const upperNotes = notesData.filter((d, idx) => trimmed[idx] && d?.note).map(d => d!.note);
       const activeCount = trimmed.filter(Boolean).length;
-      if (activeCount >= 3 && this.canBeMadeWith(upperNotes)) {
+      if (activeCount >= 3 && this.canBeMadeWith(upperNotes, allowRootless)) {
         return {
           strings: trimmed,
           bassStringIdx: bIdx,
           bassMidi,
           bassToneType: trimmed[bIdx],
+          hasRoot: trimmed.includes('R'),
           score: 50 + activeCount * 10
         };
       }
@@ -1656,6 +1688,11 @@ function annotateGripVoicingMetadata(
   if (badgeInfo.polychordLabel) {
     grip.polychordLabel = badgeInfo.polychordLabel;
   }
+  const topEntry = activeEntries[activeEntries.length - 1];
+  grip.topMidi = topEntry?.midi;
+  grip.topStringIdx = topEntry?.sIdx;
+  grip.topToneType = topEntry?.role ?? null;
+  grip.isRootless = !activeEntries.some(e => e.role === 'R');
   return grip;
 }
 
@@ -1663,29 +1700,126 @@ export function getMechanismCombinations(psg: PedalSteelGuitar, forceCurrentActu
   if (forceCurrentActuated) {
     return [Object.keys(psg.actuated).filter(m => psg.actuated[m])];
   }
-  const allMechs = psg.allMechanisms;
-  const pedals = allMechs.filter(m => m.startsWith('P') || ['A', 'B', 'C', 'D'].includes(m));
-  const levers = allMechs.filter(m => !pedals.includes(m));
-  const combos: string[][] = [[]];
-  pedals.forEach(p => combos.push([p]));
-  levers.forEach(l => combos.push([l]));
+
+  const areCompatible = (list: string[]): boolean => {
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i];
+        const b = list[j];
+        if (psg.exclusivityRules?.[a]?.includes(b) || psg.exclusivityRules?.[b]?.includes(a)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+
+  const validMechs = psg.allMechanisms.filter(m => psg.pedals[m]?.some(v => v !== 0));
+  const pedals = validMechs.filter(m => m.startsWith('P') || ['A', 'B', 'C', 'D'].includes(m));
+  const levers = validMechs.filter(m => !pedals.includes(m));
+
+  const combos: string[][] = [];
+  const seen = new Set<string>();
+  const pushCombo = (list: string[]) => {
+    if (list.length > 0 && !areCompatible(list)) return;
+    const key = [...list].sort().join('|');
+    if (!seen.has(key)) {
+      seen.add(key);
+      combos.push(list);
+    }
+  };
+
+  // 1. Open, Single Pedals & Single Levers
+  pushCombo([]);
+  pedals.forEach(p => pushCombo([p]));
+  levers.forEach(l => pushCombo([l]));
+
+  // 2. All compatible 2-pedal combinations (preserves A+B, B+C, P5+P6, and valid non-adjacent pairs like P5+P8, P5+P7, A+C)
+  const twoPedalCombos: string[][] = [];
   for (let i = 0; i < pedals.length; i++) {
     for (let j = i + 1; j < pedals.length; j++) {
-      const p1 = pedals[i], p2 = pedals[j];
-      if ((p1 === 'A' && p2 === 'B') || (p1 === 'B' && p2 === 'C') || (p1.startsWith('P') && p2.startsWith('P'))) {
-        combos.push([p1, p2]);
+      const pair = [pedals[i], pedals[j]];
+      if (areCompatible(pair)) {
+        twoPedalCombos.push(pair);
+        pushCombo(pair);
       }
     }
   }
-  const b6Lock = allMechs.find(m => psg.pedals[m]?.[3] === -1 && psg.pedals[m]?.[7] === -1);
-  if (b6Lock) {
-    pedals.forEach(p => {
-      if (p.startsWith('P') && !['P1', 'P2', 'P3'].includes(p)) {
-        combos.push([b6Lock, p]);
-      }
+
+  // 3. All compatible 1-Pedal + 1-Knee Lever combinations (e.g., A+LKL, B+LKR, B+RKL, P5+RKL, P6+LKR)
+  pedals.forEach(p => {
+    levers.forEach(l => {
+      pushCombo([p, l]);
     });
+  });
+
+  // 4. All compatible 2-Knee Lever combinations (respecting LKL/LKR, RKL/RKR exclusivity)
+  for (let i = 0; i < levers.length; i++) {
+    for (let j = i + 1; j < levers.length; j++) {
+      pushCombo([levers[i], levers[j]]);
+    }
   }
+
+  // 5. All compatible 2-Pedal + 1-Knee Lever triples (e.g., A+B+LKL, A+B+LKR, P5+P6+RKL)
+  twoPedalCombos.forEach(pair => {
+    levers.forEach(l => {
+      pushCombo([...pair, l]);
+    });
+  });
+
   return combos;
+}
+
+export interface FindChordPositionsOptions {
+  maxFret?: number;
+  allowRootless?: boolean;
+  pedalFilter?: 'all' | 'open' | 'pedals' | 'latched';
+  fretZoneFilter?: 'all' | 'low' | 'mid' | 'high';
+  maxResults?: number;
+}
+
+const CLASSIC_POCKET_MECH_KEYS = new Set([
+  '',
+  'A',
+  'B',
+  'C',
+  'LKL',
+  'LKR',
+  'A|B',
+  'B|C',
+  'A|LKL',
+  'B|LKR',
+  'A|B|LKL',
+  'P5',
+  'P6',
+  'P7',
+  'P8',
+  'RKL',
+  'P5|P6',
+  'P5|RKL',
+  'P6|RKR'
+]);
+
+function scoreGripErgonomics(params: {
+  fret: number;
+  mechList: string[];
+  activeVoiceCount: number;
+  hasRoot: boolean;
+  isSlant: boolean;
+  slantSpan?: number;
+}): number {
+  const mechKey = [...params.mechList].sort().join('|');
+  const pocketBonus = CLASSIC_POCKET_MECH_KEYS.has(mechKey) ? 10 : 0;
+  const openVibratoAdjust = params.fret === 12 ? 5 : params.fret === 0 ? 3 : params.fret <= 10 ? 4 : 0;
+  return (
+    70 +
+    params.activeVoiceCount * 3 -
+    params.mechList.length * 4 -
+    (params.isSlant ? 4 + Math.abs(params.slantSpan || 1) * 2 : 0) +
+    (params.hasRoot ? 4 : 0) +
+    pocketBonus +
+    openVibratoAdjust
+  );
 }
 
 export function findChordPositions(
@@ -1695,10 +1829,30 @@ export function findChordPositions(
   grabFilter = 'all',
   includeSlants = false,
   maxSlantSpan = 2,
-  mutedSet = new Set<number>()
+  mutedSet = new Set<number>(),
+  options?: FindChordPositionsOptions
 ): GripCandidate[] {
   const hasManual = respectActiveMechs !== null ? respectActiveMechs : Object.values(psg.actuated).some(Boolean);
-  const combos = getMechanismCombinations(psg, hasManual);
+  const scanMaxFret = Math.min(24, Math.max(11, options?.maxFret ?? 15));
+  const allowRootless = Boolean(options?.allowRootless);
+  const pedalFilterOpt = options?.pedalFilter ?? 'all';
+  const fretZoneOpt = options?.fretZoneFilter ?? 'all';
+  const maxResults = Math.max(12, options?.maxResults ?? 80);
+
+  let combos = getMechanismCombinations(psg, hasManual);
+  if (!hasManual && pedalFilterOpt === 'open') {
+    combos = combos.filter(c => c.length === 0);
+  } else if (!hasManual && pedalFilterOpt === 'pedals') {
+    combos = combos.filter(c => c.length > 0);
+  }
+
+  const fretInZone = (fret: number): boolean => {
+    if (fretZoneOpt === 'low') return fret <= 4;
+    if (fretZoneOpt === 'mid') return fret >= 5 && fret <= 11;
+    if (fretZoneOpt === 'high') return fret >= 10;
+    return true;
+  };
+
   const tempPsg = psg.getCopy();
   const results: GripCandidate[] = [];
   const seen = new Set<string>();
@@ -1712,35 +1866,157 @@ export function findChordPositions(
       VOICING_TYPE_CATALOG[grabFilter as VoicingTypeId]
   );
 
-  // 1. Standard & Legacy Grab Evaluation
+  const chooseSubsets = (arr: number[], k: number): number[][] => {
+    const out: number[][] = [];
+    const helper = (start: number, cur: number[]) => {
+      if (cur.length === k) {
+        out.push([...cur]);
+        return;
+      }
+      for (let i = start; i <= arr.length - (k - cur.length); i++) {
+        cur.push(arr[i]);
+        helper(i + 1, cur);
+        cur.pop();
+      }
+    };
+    helper(0, []);
+    return out;
+  };
+
+  // 1. Standard, 3/4-String Sub-Grip & Shell Evaluation
   if (!isSpecializedVoicingFilter) {
     combos.forEach(mechList => {
       const act: Record<string, boolean> = {};
       mechList.forEach(m => { act[m] = true; });
       tempPsg.applyActuatedState(act);
+      const mechLabel = mechList.length ? mechList.join(' + ') : 'Open';
 
-      for (let fret = 0; fret < 12; fret++) {
+      for (let fret = 0; fret <= scanMaxFret; fret++) {
+        if (!fretInZone(fret)) continue;
         const notesData = tempPsg.getNotesAt(fret);
-        const ev = chord.evaluateVoicingAtFret(notesData, mutedSet);
+
+        if (grabFilter === '3' || grabFilter === '4') {
+          const k = parseInt(grabFilter, 10);
+          const matchingStrings: number[] = [];
+          const stringRoles: Record<number, string> = {};
+          notesData.forEach((d, sIdx) => {
+            if (mutedSet.has(sIdx) || !d?.note) return;
+            const role = chord.contains(d);
+            if (role) {
+              matchingStrings.push(sIdx);
+              stringRoles[sIdx] = String(role);
+            }
+          });
+          if (matchingStrings.length < k) continue;
+
+          const subsets = chooseSubsets(matchingStrings, k);
+          const fretSubsetCands: GripCandidate[] = [];
+
+          for (const sub of subsets) {
+            if (
+              !hasManual &&
+              mechList.length > 0 &&
+              !mechList.every(m => sub.some(sIdx => (psg.pedals[m]?.[sIdx] || 0) !== 0))
+            ) {
+              continue;
+            }
+            const maxAdjSkip = sub.reduce((mx, s, idx) => (idx === 0 ? 0 : Math.max(mx, s - sub[idx - 1])), 0);
+            if (maxAdjSkip > 3) continue;
+
+            const uniquePcs = new Set(sub.map(sIdx => notesData[sIdx]!.note!.getPitchClass()));
+            if (uniquePcs.size < Math.min(k, chord.tones.length)) continue;
+
+            const subNotes = sub.map(sIdx => notesData[sIdx]!.note!);
+            let validGrip = chord.canBeMadeWith(subNotes, allowRootless);
+            if (!validGrip && k === 3 && chord.essentialTones.length >= 4) {
+              // Allow authentic 3-string guide-tone shells (3rd/4th + 7th/6th + Root or Extension)
+              const rolesInSub = new Set(sub.map(sIdx => stringRoles[sIdx]));
+              const hasThird = rolesInSub.has('M3') || rolesInSub.has('m3') || rolesInSub.has('P4');
+              const hasSeventhOrSixth =
+                rolesInSub.has('m7') || rolesInSub.has('M7') || rolesInSub.has('d7') || rolesInSub.has('M6');
+              validGrip = hasThird && hasSeventhOrSixth && (rolesInSub.has('R') || allowRootless);
+            }
+            if (!validGrip) continue;
+
+            let bassIdx = sub[0];
+            let lowestMidi = Infinity;
+            sub.forEach(sIdx => {
+              const m = notesData[sIdx]!.note!.num;
+              if (m < lowestMidi) {
+                lowestMidi = m;
+                bassIdx = sIdx;
+              }
+            });
+            if (chord.targetBassNote && !notesData[bassIdx]!.note!.equalIgnoreOctave(chord.targetBassNote)) {
+              continue;
+            }
+
+            const strings: (string | number)[] = Array(psg.notes.length).fill(0);
+            sub.forEach(sIdx => {
+              strings[sIdx] = stringRoles[sIdx];
+            });
+            const hasRoot = sub.some(sIdx => stringRoles[sIdx] === 'R');
+            const totalSpan = sub[sub.length - 1] - sub[0];
+            const subsetScore =
+              scoreGripErgonomics({
+                fret,
+                mechList,
+                activeVoiceCount: k,
+                hasRoot,
+                isSlant: false
+              }) +
+              Math.max(0, 6 - totalSpan) * 2 -
+              maxAdjSkip * 3;
+
+            const key = `${fret}|${strings.join(',')}|${bassIdx}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+
+            fretSubsetCands.push(
+              annotateGripVoicingMetadata(
+                {
+                  fret,
+                  isSlant: false,
+                  mechList,
+                  mechLabel,
+                  strings,
+                  stringFrets: strings.map(r => (r ? fret : null)),
+                  bassStringIdx: bassIdx,
+                  bassMidi: lowestMidi,
+                  bassToneType: stringRoles[bassIdx],
+                  score: subsetScore,
+                  notesData,
+                  chord
+                },
+                rootPc,
+                grabFilter
+              )
+            );
+          }
+
+          fretSubsetCands.sort((a, b) => (b.score || 0) - (a.score || 0));
+          results.push(...fretSubsetCands.slice(0, 3));
+          continue;
+        }
+
+        const ev = chord.evaluateVoicingAtFret(notesData, mutedSet, allowRootless);
         if (!ev) continue;
 
         let strings = [...ev.strings];
         if (grabFilter === 'shell') {
           const shellSet = new Set(['R', 'BASS', 'M3', 'm3', 'P4', 'M7', 'm7', 'd7', 'M6']);
           strings = strings.map((t, i) => (i === ev.bassStringIdx || shellSet.has(t)) ? t : 0);
-        } else if (grabFilter === '3' || grabFilter === '4') {
-          const limit = parseInt(grabFilter, 10);
-          let kept = 0;
-          strings = strings.map((t, i) => {
-            if (!t) return 0;
-            if (i === ev.bassStringIdx || kept < limit) {
-              kept++;
-              return t;
-            }
-            return 0;
-          });
         }
 
+        if (
+          !hasManual &&
+          mechList.length > 0 &&
+          !mechList.every(m => strings.some((r, sIdx) => r && (psg.pedals[m]?.[sIdx] || 0) !== 0))
+        ) {
+          continue;
+        }
+
+        const activeVoiceCount = strings.filter(Boolean).length;
         const key = `${fret}|${strings.join(',')}|${ev.bassStringIdx}`;
         if (!seen.has(key)) {
           seen.add(key);
@@ -1749,12 +2025,19 @@ export function findChordPositions(
               fret,
               isSlant: false,
               mechList,
-              mechLabel: mechList.length ? mechList.join(' + ') : 'Open',
+              mechLabel,
               strings,
               stringFrets: strings.map(r => (r ? fret : null)),
               bassStringIdx: ev.bassStringIdx,
               bassMidi: ev.bassMidi,
-              score: ev.score,
+              bassToneType: ev.bassToneType,
+              score: scoreGripErgonomics({
+                fret,
+                mechList,
+                activeVoiceCount,
+                hasRoot: Boolean(ev.hasRoot),
+                isSlant: false
+              }),
               notesData,
               chord
             },
@@ -1784,30 +2067,14 @@ export function findChordPositions(
         ? [4, 3]
         : [4, 5];
 
-    const chooseSubsets = (arr: number[], k: number): number[][] => {
-      const out: number[][] = [];
-      const helper = (start: number, cur: number[]) => {
-        if (cur.length === k) {
-          out.push([...cur]);
-          return;
-        }
-        for (let i = start; i <= arr.length - (k - cur.length); i++) {
-          cur.push(arr[i]);
-          helper(i + 1, cur);
-          cur.pop();
-        }
-      };
-      helper(0, []);
-      return out;
-    };
-
     combos.forEach(mechList => {
       const act: Record<string, boolean> = {};
       mechList.forEach(m => { act[m] = true; });
       tempPsg.applyActuatedState(act);
       const mechLabel = mechList.length ? mechList.join(' + ') : 'Open';
 
-      for (let fret = 0; fret < 12; fret++) {
+      for (let fret = 0; fret <= scanMaxFret; fret++) {
+        if (!fretInZone(fret)) continue;
         const notesData = tempPsg.getNotesAt(fret);
         const matchingStrings: number[] = [];
         notesData.forEach((d, sIdx) => {
@@ -1883,7 +2150,7 @@ export function findChordPositions(
                 bassStringIdx: bassEntry.sIdx,
                 bassMidi: bassEntry.midi,
                 bassToneType: bassEntry.role,
-                score: 65 + strictHits * 8 - mechList.length * 3 - maxAdjSkip * 2,
+                score: 65 + strictHits * 8 - mechList.length * 3 - maxAdjSkip * 2 + (fret === 12 ? 4 : 0),
                 notesData,
                 chord
               },
@@ -1895,36 +2162,76 @@ export function findChordPositions(
         }
       }
     });
-
-    results.sort((a, b) => (b.score || 0) - (a.score || 0) || a.fret - b.fret);
   }
 
+  let slantResults: GripCandidate[] = [];
   if (includeSlants) {
-    const slantPsg = hasManual ? psg : psg.getCopy();
-    if (!hasManual) slantPsg.applyActuatedState({});
-    const slants = generateAuthenticSlantGrips(chord, slantPsg, maxSlantSpan, mutedSet).map(s =>
-      annotateGripVoicingMetadata(s, rootPc, grabFilter)
-    );
-    results.push(...slants);
+    const slantStates: string[][] = hasManual
+      ? [Object.keys(psg.actuated).filter(m => psg.actuated[m])]
+      : pedalFilterOpt === 'open'
+      ? [[]]
+      : [
+          ...(pedalFilterOpt === 'pedals' ? [] : [[]]),
+          ...psg.allMechanisms
+            .filter(m => psg.pedals[m]?.some(v => v !== 0))
+            .slice(0, 8)
+            .map(m => [m])
+        ];
+
+    const slantPsg = psg.getCopy();
+    slantStates.forEach(sMechs => {
+      const act: Record<string, boolean> = {};
+      sMechs.forEach(m => { act[m] = true; });
+      slantPsg.applyActuatedState(act);
+      const batch = generateAuthenticSlantGrips(
+        chord,
+        slantPsg,
+        maxSlantSpan,
+        mutedSet,
+        scanMaxFret,
+        allowRootless
+      )
+        .filter(sg => fretInZone(sg.fret))
+        .filter(sg => {
+          if (hasManual || sMechs.length === 0) return true;
+          return sMechs.every(m => sg.strings.some((r, sIdx) => r && (psg.pedals[m]?.[sIdx] || 0) !== 0));
+        })
+        .map(s => annotateGripVoicingMetadata(s, rootPc, grabFilter));
+      slantResults.push(...batch);
+    });
+    slantResults.sort((a, b) => (b.score || 0) - (a.score || 0) || a.fret - b.fret);
+    slantResults = slantResults.slice(0, 20);
   }
 
-  return results.slice(0, 48);
+  results.sort((a, b) => (b.score || 0) - (a.score || 0) || a.fret - b.fret);
+
+  if (slantResults.length > 0) {
+    const straightQuota = Math.max(12, maxResults - slantResults.length);
+    const merged = [...results.slice(0, straightQuota), ...slantResults];
+    merged.sort((a, b) => (b.score || 0) - (a.score || 0) || a.fret - b.fret);
+    return merged.slice(0, maxResults);
+  }
+
+  return results.slice(0, maxResults);
 }
 
 export function generateAuthenticSlantGrips(
   chord: Chord,
   psg: PedalSteelGuitar,
   maxSpan = 2,
-  mutedSet = new Set<number>()
+  mutedSet = new Set<number>(),
+  scanMaxFret = 15,
+  allowRootless = false
 ): GripCandidate[] {
   const clampedMaxSpan = Math.max(1, Math.min(2, maxSpan));
+  const clampedScanMax = Math.max(12, Math.min(24, scanMaxFret));
   const results: GripCandidate[] = [];
   const seenSlants = new Set<string>();
   const activeMechs = Object.keys(psg.actuated).filter(m => psg.actuated[m]);
   const mechLabelBase = activeMechs.length ? activeMechs.join('+') + ' ' : '';
 
   const pushSlantCandidate = (sIndices: number[], fValues: number[], slantTypeLabel: string, spanVal: number) => {
-    if (fValues.some(f => f < 1 || f > 24)) return;
+    if (fValues.some(f => f < 1 || f > clampedScanMax)) return;
     const minFret = Math.min(...fValues);
     const maxFret = Math.max(...fValues);
     const totalStringSpan = sIndices[sIndices.length - 1] - sIndices[0];
@@ -1941,7 +2248,7 @@ export function generateAuthenticSlantGrips(
 
     const noteObjs = cellDataList.map(d => d.note);
     if (sIndices.length === 3) {
-      if (!chord.canBeMadeWith(noteObjs)) return;
+      if (!chord.canBeMadeWith(noteObjs, allowRootless)) return;
     } else {
       const hitEssentials = chord.essentialTones.filter(req => uniqueRoles.has(req));
       if (hitEssentials.length < Math.min(2, chord.essentialTones.length)) return;
@@ -1979,17 +2286,17 @@ export function generateAuthenticSlantGrips(
       stringFrets,
       bassStringIdx: sIndices[lowestIdx],
       bassMidi: bassNote.num,
-      score: (sIndices.length === 3 ? 76 : 68) - Math.abs(spanVal) * 2 - totalStringSpan,
+      score: (sIndices.length === 3 ? 76 : 68) - Math.abs(spanVal) * 2 - totalStringSpan - activeMechs.length * 3,
       notesData,
       chord
     });
   };
 
-  for (let baseFret = 1; baseFret <= 12; baseFret++) {
+  for (let baseFret = 1; baseFret <= clampedScanMax; baseFret++) {
     for (let span = -clampedMaxSpan; span <= clampedMaxSpan; span++) {
       if (span === 0) continue;
       const endFret = baseFret + span;
-      if (endFret < 1 || endFret > 24) continue;
+      if (endFret < 1 || endFret > clampedScanMax) continue;
       const absSpan = Math.abs(span);
       const dirArrow = span > 0 ? '╱ Fwd' : '╲ Rev';
 
@@ -2246,10 +2553,11 @@ export function chordSlotToNashvilleNumber(
     M: '', m: '-', '6': '6', m6: '-6', '6/9': '6/9', 'm6/9': '-6/9',
     aug: '+', dim: '°', dom7: '7', M7: 'Δ', m7: '-7',
     m7b5: '-7b5', dim7: '°7', 'm(maj7)': '-Δ7', '7sus4': '7sus',
-    dom9: '9', maj9: 'Δ9', m9: '-9', m11: '-11',
+    '9sus4': '9sus', dom9: '9', maj9: 'Δ9', m9: '-9', m11: '-11',
     dom13: '13', maj13: 'Δ13', m13: '-13', '13sus4': '13sus',
     maj7s11: 'Δ#11', maj7s5: 'Δ+',
-    '7b5': '7b5', '7s5': '+7', '7b9': '7b9', '7s9': '7#9', '7s11': '7#11', '7alt': '7alt'
+    '7b5': '7b5', '7s5': '+7', '7b9': '7b9', '7s9': '7#9', '7s11': '7#11', '7b13': '7b13', '7alt': '7alt',
+    add9: 'add9', 'm(add9)': '-add9', sus4: 'sus4', sus2: 'sus2'
   };
   const q = typeToNns[rawType] !== undefined ? typeToNns[rawType] : String(rawType || '');
   let bassPart = '';
@@ -2286,10 +2594,11 @@ export function chordSlotToNnsItem(
     M: '', m: '-', '6': '6', m6: '-6', '6/9': '6/9', 'm6/9': '-6/9',
     aug: '+', dim: '°', dom7: '7', M7: 'Δ', m7: '-7',
     m7b5: 'ø', dim7: '°7', 'm(maj7)': '-Δ7', '7sus4': '7sus',
-    dom9: '9', maj9: 'Δ9', m9: '-9', m11: '-11',
+    '9sus4': '9sus', dom9: '9', maj9: 'Δ9', m9: '-9', m11: '-11',
     dom13: '13', maj13: 'Δ13', m13: '-13', '13sus4': '13sus',
     maj7s11: 'Δ#11', maj7s5: 'Δ+',
-    '7b5': '7b5', '7s5': '+7', '7b9': '7b9', '7s9': '7#9', '7s11': '7#11', '7alt': '7alt'
+    '7b5': '7b5', '7s5': '+7', '7b9': '7b9', '7s9': '7#9', '7s11': '7#11', '7b13': '7b13', '7alt': '7alt',
+    add9: 'add9', 'm(add9)': '-add9', sus4: 'sus4', sus2: 'sus2'
   };
   const quality = typeToNns[rawType] !== undefined ? typeToNns[rawType] : String(rawType || '');
   let bassDegree: string | undefined;

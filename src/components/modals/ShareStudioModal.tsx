@@ -69,7 +69,7 @@ export const ShareStudioModal: React.FC<ShareStudioModalProps> = ({
   return (
     <div
       data-testid="share-studio-modal"
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 font-ui"
+      className="fixed inset-0 z-[9990] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 font-ui"
       onClick={onClose}
     >
       <div

@@ -71,7 +71,7 @@ export const StudioCommandModal: React.FC<StudioCommandModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 no-print"
+      className="fixed inset-0 z-[9990] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 no-print"
       onClick={onClose}
       data-testid="studio-command-modal"
     >

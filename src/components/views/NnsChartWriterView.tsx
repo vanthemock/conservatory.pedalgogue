@@ -5123,7 +5123,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             </div>
             {isInspectorModalOpen ? (
               <div
-                className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs no-print"
+                className="fixed inset-0 z-[9990] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs no-print"
                 onClick={() => setIsInspectorModalOpen(false)}
               >
                 <div

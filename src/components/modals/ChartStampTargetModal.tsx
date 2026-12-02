@@ -399,7 +399,7 @@ export const ChartStampTargetModal: React.FC<ChartStampTargetModalProps> = ({
     <div
       id="chartStampTargetModal"
       data-testid="chart-stamp-target-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-xs font-mono"
+      className="fixed inset-0 z-[9990] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-xs font-mono"
       onClick={onClose}
     >
       <div

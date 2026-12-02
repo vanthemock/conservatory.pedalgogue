@@ -63,6 +63,14 @@ import {
   resolveFretboardZoomTier,
   resolveTouchPanGesture
 } from '../utils/fretboardCameraEngine';
+import {
+  TouchStrumTrackerState,
+  createTouchStrumTracker,
+  evaluateStrumCrossing,
+  isPinchSpreadExceeded,
+  resolveStrumTargetForString,
+  shouldStartHighlightedStrum
+} from '../utils/fretboardTouchPlayEngine';
 
 interface FretboardProps {
   currentNeck: NeckType;
@@ -292,6 +300,15 @@ export const Fretboard: React.FC<FretboardProps> = ({
   const [isDraggingPan, setIsDraggingPan] = React.useState<boolean>(false);
   const [hasTouchInput, setHasTouchInput] = React.useState<boolean>(false);
   const [isTouchInspectMode, setIsTouchInspectMode] = React.useState<boolean>(false);
+  const [isTouchPlayMode, setIsTouchPlayMode] = React.useState<boolean>(false);
+  const [activeTouchedCells, setActiveTouchedCells] = React.useState<Set<string>>(() => new Set());
+  const touchCellTimersRef = React.useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const recentTouchHandledCellsRef = React.useRef<Map<string, number>>(new Map());
+  const mouseStrumStateRef = React.useRef<{
+    active: boolean;
+    startedOnStrumZone: boolean;
+    tracker: TouchStrumTrackerState;
+  } | null>(null);
   const [lastTappedTarget, setLastTappedTarget] = React.useState<
     | { kind: 'cell'; s: number; f: number; noteName: string }
     | { kind: 'fret'; f: number }
@@ -544,6 +561,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
     };
 
     let pinchActive = false;
+    let pinchCandidate = false;
     let pinchStartDist = 0;
     let pinchStartMidX = 0;
     let pinchStartMidY = 0;
@@ -562,36 +580,206 @@ export const Fretboard: React.FC<FretboardProps> = ({
     let touchVelX = 0;
     let touchVelY = 0;
 
+    const triggeredTouchIds = new Set<number>();
+    let strumCandidate: {
+      startX: number;
+      startY: number;
+      startS: number | null;
+      startF: number;
+      startedHighlighted: boolean;
+      active: boolean;
+      tracker: TouchStrumTrackerState;
+    } | null = null;
+
+    const resolveCellFromPoint = (
+      clientX: number,
+      clientY: number
+    ): { s: number; f: number; highlighted: boolean; colHighlighted: boolean } | null => {
+      if (typeof document === 'undefined') return null;
+      const el = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
+      if (!el) return null;
+      const td = el.closest('td[data-fret]') as HTMLElement | null;
+      if (!td) {
+        const tr = el.closest('tr[data-string-row-idx]') as HTMLElement | null;
+        if (tr) {
+          const rowS = Number(tr.dataset.stringRowIdx);
+          if (Number.isFinite(rowS)) {
+            const live = touchPlayLiveRef.current;
+            return {
+              s: rowS,
+              f: live ? live.highlightedFret : 0,
+              highlighted: false,
+              colHighlighted: true
+            };
+          }
+        }
+        return null;
+      }
+      const sRaw = td.dataset.stringIdx ?? td.dataset.pgStringIdx;
+      const fRaw = td.dataset.fret;
+      const s = Number(sRaw);
+      const f = Number(fRaw);
+      if (!Number.isFinite(s) || !Number.isFinite(f)) return null;
+      return {
+        s,
+        f,
+        highlighted: td.dataset.strumHighlighted === 'true',
+        colHighlighted: td.dataset.colHighlighted === 'true'
+      };
+    };
+
+    const fireTouchCell = (
+      s: number,
+      f: number,
+      opts?: { syncSelection?: boolean; markClickHandled?: boolean }
+    ) => {
+      const live = touchPlayLiveRef.current;
+      if (!live || live.mutedStrings.has(s)) return;
+      const cellD = live.psg.getNoteAt(s, f);
+      if (!cellD?.note) return;
+      const { role } = live.resolveCellRoleAndBass(s, f, cellD);
+      const noteName = cellD.note.getNameWithOctave();
+      live.setLastTappedTarget({ kind: 'cell', s, f, noteName });
+      if (opts?.markClickHandled) {
+        recentTouchHandledCellsRef.current.set(`${s}:${f}`, performance.now());
+      }
+      live.flashTouchedCell(s, f, 560);
+      if (opts?.syncSelection && live.isGripAnalyzer) {
+        live.onCellClick(s, f, cellD);
+        return;
+      }
+      soundEngine.playNote(cellD.note, {
+        startNote: cellD.openFretNote,
+        stringIdx: s,
+        fret: f,
+        role: role ? String(role) : null
+      });
+    };
+
+    const tryStrumString = (s: number, hoveredFret: number, startedHighlighted: boolean): boolean => {
+      const live = touchPlayLiveRef.current;
+      if (!live || !strumCandidate || live.mutedStrings.has(s)) return false;
+      const check = evaluateStrumCrossing(strumCandidate.tracker, s, performance.now(), 110);
+      strumCandidate.tracker = check.nextState;
+      if (!check.shouldTrigger) return false;
+
+      const targetFret = resolveStrumTargetForString({
+        stringIdx: s,
+        hoveredFret,
+        highlightedFret: live.highlightedFret,
+        effectiveGripOverride: live.effectiveGripOverride,
+        selectedStrings: live.selectedStrings,
+        isGripAnalyzer: live.isGripAnalyzer,
+        isCellHighlighted: (strIdx, fretIdx) => {
+          if (live.isBlindQuiz) return false;
+          const cellD = live.psg.getNoteAt(strIdx, fretIdx);
+          const { role, isDimmedByGripSpotlight } = live.resolveCellRoleAndBass(strIdx, fretIdx, cellD);
+          return Boolean(role) && !isDimmedByGripSpotlight;
+        },
+        allowUnmarkedFallback: live.isTouchPlayMode && !live.effectiveGripOverride && !live.isGripAnalyzer && !startedHighlighted
+      });
+
+      if (targetFret === null) return false;
+      fireTouchCell(s, targetFret, { syncSelection: false, markClickHandled: true });
+      return true;
+    };
+
     const handleTouchStart = (e: TouchEvent) => {
       const rect = container.getBoundingClientRect();
-      if (e.touches.length === 2) {
-        pinchActive = true;
+      const live = touchPlayLiveRef.current;
+
+      if (e.touches.length >= 2) {
+        strumCandidate = null;
         touchPanActive = false;
         touchAxisLock = null;
         didPanCamera = false;
         touchSlopExceededRef.current = true;
-        if (rafIdRef.current !== null) {
-          cancelAnimationFrame(rafIdRef.current);
-          rafIdRef.current = null;
+
+        // Play every active un-triggered finger polyphonically (supports multi-finger chords on tablet)
+        if (live && !live.isQuizMode && !live.isTouchInspectMode) {
+          Array.from(e.touches).forEach(t => {
+            if (triggeredTouchIds.has(t.identifier)) return;
+            const cell = resolveCellFromPoint(t.clientX, t.clientY);
+            if (cell && !live.mutedStrings.has(cell.s)) {
+              triggeredTouchIds.add(t.identifier);
+              fireTouchCell(cell.s, cell.f, { syncSelection: live.isGripAnalyzer, markClickHandled: true });
+            }
+          });
         }
-        if (container.scrollTop > 0) {
-          currentCameraRef.current = {
-            ...currentCameraRef.current,
-            panY: -container.scrollTop
-          };
-          targetCameraRef.current = { ...currentCameraRef.current };
-          container.scrollTop = 0;
+
+        // Only arm 2-finger pinch zoom when exactly 2 fingers are used and Touch Play lock is OFF
+        if (e.touches.length === 2 && !live?.isTouchPlayMode) {
+          pinchCandidate = true;
+          pinchActive = false;
+          if (rafIdRef.current !== null) {
+            cancelAnimationFrame(rafIdRef.current);
+            rafIdRef.current = null;
+          }
+          if (container.scrollTop > 0) {
+            currentCameraRef.current = {
+              ...currentCameraRef.current,
+              panY: -container.scrollTop
+            };
+            targetCameraRef.current = { ...currentCameraRef.current };
+            container.scrollTop = 0;
+          }
+          const t0 = e.touches[0];
+          const t1 = e.touches[1];
+          pinchStartDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+          pinchStartMidX = (t0.clientX + t1.clientX) / 2 - rect.left;
+          pinchStartMidY = (t0.clientY + t1.clientY) / 2 - rect.top;
+          pinchStartCamera = { ...currentCameraRef.current };
+          focalAnchorRef.current = null;
+        } else {
+          pinchCandidate = false;
+          pinchActive = false;
         }
-        const t0 = e.touches[0];
-        const t1 = e.touches[1];
-        pinchStartDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
-        pinchStartMidX = (t0.clientX + t1.clientX) / 2 - rect.left;
-        pinchStartMidY = (t0.clientY + t1.clientY) / 2 - rect.top;
-        pinchStartCamera = { ...currentCameraRef.current };
-        focalAnchorRef.current = null;
       } else if (e.touches.length === 1) {
         pinchActive = false;
+        pinchCandidate = false;
         const t0 = e.touches[0];
+        const cell = resolveCellFromPoint(t0.clientX, t0.clientY);
+
+        const canStrum = live
+          ? shouldStartHighlightedStrum({
+              startedOnHighlightedCell: Boolean(cell?.highlighted),
+              startedOnHighlightedCol: Boolean(cell?.colHighlighted),
+              touchPlayMode: live.isTouchPlayMode,
+              isQuizMode: live.isQuizMode,
+              isTouchInspectMode: live.isTouchInspectMode,
+              scale: currentCameraRef.current.scale
+            })
+          : false;
+
+        if (canStrum && live) {
+          let tracker = createTouchStrumTracker();
+          // If Touch Play lock is ON, pluck immediately on finger-down for zero-latency feel
+          if (live.isTouchPlayMode && cell && !live.mutedStrings.has(cell.s)) {
+            triggeredTouchIds.add(t0.identifier);
+            touchSlopExceededRef.current = true;
+            fireTouchCell(cell.s, cell.f, { syncSelection: live.isGripAnalyzer, markClickHandled: true });
+            tracker = evaluateStrumCrossing(tracker, cell.s, performance.now(), 110).nextState;
+          }
+          strumCandidate = {
+            startX: t0.clientX,
+            startY: t0.clientY,
+            startS: cell?.s ?? null,
+            startF: cell?.f ?? live.highlightedFret,
+            startedHighlighted: Boolean(cell?.highlighted),
+            active: live.isTouchPlayMode,
+            tracker
+          };
+        } else {
+          strumCandidate = null;
+        }
+
+        if (live?.isTouchPlayMode) {
+          touchPanActive = false;
+          touchAxisLock = null;
+          didPanCamera = false;
+          return;
+        }
+
         touchPanActive = true;
         touchAxisLock = null;
         didPanCamera = false;
@@ -610,12 +798,20 @@ export const Fretboard: React.FC<FretboardProps> = ({
     const handleTouchMove = (e: TouchEvent) => {
       const rect = container.getBoundingClientRect();
       const dims = getViewportDims();
-      if (e.touches.length === 2 && pinchActive && pinchStartDist > 8) {
-        e.preventDefault();
-        touchSlopExceededRef.current = true;
+      const live = touchPlayLiveRef.current;
+
+      if (e.touches.length === 2 && (pinchActive || pinchCandidate) && pinchStartDist > 8) {
         const t0 = e.touches[0];
         const t1 = e.touches[1];
         const currentDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+        if (!pinchActive) {
+          if (!isPinchSpreadExceeded(pinchStartDist, currentDist, 18)) {
+            return;
+          }
+          pinchActive = true;
+        }
+        e.preventDefault();
+        touchSlopExceededRef.current = true;
         const currentMidX = (t0.clientX + t1.clientX) / 2 - rect.left;
         const currentMidY = (t0.clientY + t1.clientY) / 2 - rect.top;
 
@@ -633,7 +829,45 @@ export const Fretboard: React.FC<FretboardProps> = ({
         targetCameraRef.current = nextCam;
         currentCameraRef.current = nextCam;
         applyCameraStateToDom(nextCam);
-      } else if (e.touches.length === 1 && touchPanActive && !pinchActive) {
+      } else if (e.touches.length === 1 && strumCandidate) {
+        const t0 = e.touches[0];
+        const dx = t0.clientX - strumCandidate.startX;
+        const dy = t0.clientY - strumCandidate.startY;
+        const verticalNeck = Boolean(live?.isMobileVerticalMode);
+        const primaryDelta = verticalNeck ? Math.abs(dx) : Math.abs(dy);
+        const crossDelta = verticalNeck ? Math.abs(dy) : Math.abs(dx);
+
+        if (!strumCandidate.active) {
+          if (crossDelta > 14 && crossDelta > primaryDelta * 1.2) {
+            // Horizontal pocket scroll/pan won: abort strum candidate
+            strumCandidate = null;
+          } else if (primaryDelta > 10 && primaryDelta >= crossDelta * 0.85) {
+            strumCandidate.active = true;
+            touchPanActive = false;
+            pocketSwipeStartRef.current = null;
+            touchSlopExceededRef.current = true;
+            e.preventDefault();
+            if (strumCandidate.startS !== null) {
+              tryStrumString(strumCandidate.startS, strumCandidate.startF, strumCandidate.startedHighlighted);
+            }
+            const cur = resolveCellFromPoint(t0.clientX, t0.clientY);
+            if (cur) {
+              tryStrumString(cur.s, cur.f, strumCandidate.startedHighlighted);
+            }
+            return;
+          }
+        } else {
+          e.preventDefault();
+          touchSlopExceededRef.current = true;
+          const cur = resolveCellFromPoint(t0.clientX, t0.clientY);
+          if (cur) {
+            tryStrumString(cur.s, cur.f, strumCandidate.startedHighlighted);
+          }
+          return;
+        }
+      }
+
+      if (e.touches.length === 1 && touchPanActive && !pinchActive && !strumCandidate?.active) {
         const t0 = e.touches[0];
         const dx = t0.clientX - touchPanStartX;
         const dy = t0.clientY - touchPanStartY;
@@ -686,11 +920,16 @@ export const Fretboard: React.FC<FretboardProps> = ({
     };
 
     const handleTouchEnd = (e: TouchEvent) => {
+      Array.from(e.changedTouches).forEach(t => {
+        triggeredTouchIds.delete(t.identifier);
+      });
+
       if (e.touches.length === 0) {
         if (
           touchPanActive &&
           didPanCamera &&
           !pinchActive &&
+          !strumCandidate?.active &&
           touchAxisLock !== 'y' &&
           (Math.abs(touchVelX) > 0.12 || Math.abs(touchVelY) > 0.12)
         ) {
@@ -708,22 +947,29 @@ export const Fretboard: React.FC<FretboardProps> = ({
           };
           startCameraAnimation();
         }
+        strumCandidate = null;
+        pinchCandidate = false;
         pinchActive = false;
         touchPanActive = false;
         touchAxisLock = null;
         didPanCamera = false;
-      } else if (e.touches.length === 1 && pinchActive) {
+        triggeredTouchIds.clear();
+      } else if (e.touches.length === 1 && (pinchActive || pinchCandidate)) {
         // Transition cleanly from 2-finger pinch down to 1-finger pan without jumping
         pinchActive = false;
-        touchPanActive = true;
-        touchAxisLock = null;
-        didPanCamera = false;
-        touchPanStartX = e.touches[0].clientX;
-        touchPanStartY = e.touches[0].clientY;
-        touchPanStartCamX = currentCameraRef.current.panX;
-        touchPanStartCamY = currentCameraRef.current.panY;
-        touchVelX = 0;
-        touchVelY = 0;
+        pinchCandidate = false;
+        strumCandidate = null;
+        if (!touchPlayLiveRef.current?.isTouchPlayMode) {
+          touchPanActive = true;
+          touchAxisLock = null;
+          didPanCamera = false;
+          touchPanStartX = e.touches[0].clientX;
+          touchPanStartY = e.touches[0].clientY;
+          touchPanStartCamX = currentCameraRef.current.panX;
+          touchPanStartCamY = currentCameraRef.current.panY;
+          touchVelX = 0;
+          touchVelY = 0;
+        }
       }
     };
 
@@ -822,6 +1068,15 @@ export const Fretboard: React.FC<FretboardProps> = ({
   }, [lastTappedTarget, highlightedFret, dispatchProgrammaticContextMenu]);
 
   const handleVisualCellClick = (s: number, f: number, cellD: NoteCellData) => {
+    const cellKey = `${s}:${f}`;
+    const touchedAt = recentTouchHandledCellsRef.current.get(cellKey);
+    if (typeof touchedAt === 'number') {
+      recentTouchHandledCellsRef.current.delete(cellKey);
+      if (performance.now() - touchedAt < 520) {
+        touchSlopExceededRef.current = false;
+        return;
+      }
+    }
     if (touchSlopExceededRef.current) {
       touchSlopExceededRef.current = false;
       return;
@@ -836,10 +1091,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
       dispatchProgrammaticContextMenu(cellEl);
       return;
     }
-    setPluckedCellKey(`${s}:${f}`);
+    setPluckedCellKey(cellKey);
     onCellClick(s, f, cellD);
     setTimeout(() => {
-      setPluckedCellKey(prev => (prev === `${s}:${f}` ? null : prev));
+      setPluckedCellKey(prev => (prev === cellKey ? null : prev));
     }, 620);
   };
 
@@ -1506,6 +1761,63 @@ export const Fretboard: React.FC<FretboardProps> = ({
     return { role, isBassAnchor, isDimmedByGripSpotlight, isActiveGripSpotlight, directHit };
   };
 
+  const flashTouchedCell = (s: number, f: number, durationMs: number = 560) => {
+    const key = `${s}:${f}`;
+    const existing = touchCellTimersRef.current.get(key);
+    if (existing) clearTimeout(existing);
+    setActiveTouchedCells(prev => {
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+    const timer = setTimeout(() => {
+      touchCellTimersRef.current.delete(key);
+      setActiveTouchedCells(prev => {
+        if (!prev.has(key)) return prev;
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
+    }, durationMs);
+    touchCellTimersRef.current.set(key, timer);
+  };
+
+  const touchPlayLiveRef = React.useRef<{
+    psg: PedalSteelGuitar;
+    highlightedFret: number;
+    effectiveGripOverride: GripCandidate | null;
+    selectedStrings: Record<number, number>;
+    mutedStrings: Set<number>;
+    isGripAnalyzer: boolean;
+    isQuizMode: boolean;
+    isBlindQuiz: boolean;
+    isTouchInspectMode: boolean;
+    isTouchPlayMode: boolean;
+    isMobileVerticalMode: boolean;
+    resolveCellRoleAndBass: typeof resolveCellRoleAndBass;
+    onCellClick: typeof onCellClick;
+    flashTouchedCell: typeof flashTouchedCell;
+    setLastTappedTarget: typeof setLastTappedTarget;
+  } | null>(null);
+
+  touchPlayLiveRef.current = {
+    psg,
+    highlightedFret,
+    effectiveGripOverride,
+    selectedStrings,
+    mutedStrings,
+    isGripAnalyzer,
+    isQuizMode,
+    isBlindQuiz,
+    isTouchInspectMode,
+    isTouchPlayMode,
+    isMobileVerticalMode,
+    resolveCellRoleAndBass,
+    onCellClick,
+    flashTouchedCell,
+    setLastTappedTarget
+  };
+
   React.useEffect(() => {
     actionRegistry.current.computeActiveStringPitchAtFret = (stringNum: number, fretNum: number) => {
       const sIdx = Math.max(0, Math.min(psg.notes.length - 1, Number(stringNum) - 1));
@@ -1815,6 +2127,27 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   />
                 </span>
               </button>
+
+              {!isQuizMode && (
+                <button
+                  type="button"
+                  data-testid="fretboard-touch-play-btn"
+                  aria-pressed={isTouchPlayMode}
+                  onClick={() => setIsTouchPlayMode(prev => !prev)}
+                  title={
+                    isTouchPlayMode
+                      ? 'Touch Play Locked ON: Swipe across strings to strum highlighted chord/scale tones & multi-touch notes without scrolling the neck'
+                      : 'Enable Touch Play Lock: Freeze fretboard scroll/zoom so you can tap multiple notes at once or strum across strings'
+                  }
+                  className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    isTouchPlayMode
+                      ? 'luthier-btn-live ring-1 ring-amber-400 text-amber-200'
+                      : 'luthier-btn'
+                  }`}
+                >
+                  <span>{isTouchPlayMode ? '✋ Play Lock ON' : '✋ Touch Play'}</span>
+                </button>
+              )}
 
               {/* Prominent Clear Grip Button in Fretboard Cabinet Toolbar (Strictly Scoped to Chord Identifier when strings are selected) */}
               {onClearGrip && isGripAnalyzer && selectedNoteCount > 0 && (
@@ -3329,17 +3662,20 @@ export const Fretboard: React.FC<FretboardProps> = ({
         ref={scrollContainerRef}
         data-hovered={isHoveringFretboard ? 'true' : 'false'}
         data-touch-inspect={isTouchInspectMode ? 'true' : 'false'}
-        data-touch-action={fbZoom.x <= 1.01 ? 'pan-y' : 'none'}
+        data-touch-play={isTouchPlayMode ? 'true' : 'false'}
+        data-touch-action={isTouchPlayMode || fbZoom.x > 1.01 ? 'none' : 'pan-y'}
         data-zoom-scale={fbZoom.x.toFixed(3)}
         data-pan-x={fbZoom.panX.toFixed(1)}
         data-pan-y={fbZoom.panY.toFixed(1)}
         style={
           {
-            touchAction: computeFretboardTouchAction({
-              scale: fbZoom.x,
-              dims: getViewportDims(),
-              isVerticalMode: isMobileVerticalMode
-            }),
+            touchAction: isTouchPlayMode
+              ? 'none'
+              : computeFretboardTouchAction({
+                  scale: fbZoom.x,
+                  dims: getViewportDims(),
+                  isVerticalMode: isMobileVerticalMode
+                }),
             '--fb-sticky-base-w': `${baseStickyColWidthPx}px`,
             '--fb-sticky-unscaled-w': `${stickyColMetrics.unscaledColWidthPx.toFixed(2)}px`,
             '--fb-sticky-pad-x': `${stickyColMetrics.unscaledPadPx.toFixed(2)}px`,
@@ -3372,6 +3708,52 @@ export const Fretboard: React.FC<FretboardProps> = ({
             return;
           }
           if (e.button !== 0) return;
+          if (isTouchPlayMode && !isQuizMode && !isTouchInspectMode && typeof document !== 'undefined') {
+            const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+            const td = el?.closest('td[data-fret]') as HTMLElement | null;
+            const s = td ? Number(td.dataset.stringIdx ?? td.dataset.pgStringIdx) : NaN;
+            const f = td ? Number(td.dataset.fret) : NaN;
+            const startedHighlighted = td?.dataset.strumHighlighted === 'true';
+            let tracker = createTouchStrumTracker();
+            if (Number.isFinite(s) && Number.isFinite(f) && !mutedStrings.has(s)) {
+              const targetFret = resolveStrumTargetForString({
+                stringIdx: s,
+                hoveredFret: f,
+                highlightedFret,
+                effectiveGripOverride,
+                selectedStrings,
+                isGripAnalyzer,
+                isCellHighlighted: (strIdx, fretIdx) => {
+                  if (isBlindQuiz) return false;
+                  const cellD = psg.getNoteAt(strIdx, fretIdx);
+                  const { role, isDimmedByGripSpotlight } = resolveCellRoleAndBass(strIdx, fretIdx, cellD);
+                  return Boolean(role) && !isDimmedByGripSpotlight;
+                },
+                allowUnmarkedFallback: !effectiveGripOverride && !isGripAnalyzer && !startedHighlighted
+              });
+              if (targetFret !== null) {
+                const cellD = psg.getNoteAt(s, targetFret);
+                if (cellD?.note) {
+                  const { role } = resolveCellRoleAndBass(s, targetFret, cellD);
+                  flashTouchedCell(s, targetFret, 560);
+                  soundEngine.playNote(cellD.note, {
+                    startNote: cellD.openFretNote,
+                    stringIdx: s,
+                    fret: targetFret,
+                    role: role ? String(role) : null
+                  });
+                }
+                tracker = evaluateStrumCrossing(tracker, s, performance.now(), 110).nextState;
+              }
+            }
+            mouseStrumStateRef.current = {
+              active: true,
+              startedOnStrumZone: startedHighlighted,
+              tracker
+            };
+            touchSlopExceededRef.current = true;
+            return;
+          }
           pointerStartRef.current = {
             x: e.clientX,
             y: e.clientY,
@@ -3387,6 +3769,58 @@ export const Fretboard: React.FC<FretboardProps> = ({
         }}
         onPointerMove={e => {
           if (e.pointerType === 'touch') return;
+          if (mouseStrumStateRef.current?.active && typeof document !== 'undefined') {
+            touchSlopExceededRef.current = true;
+            const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+            const td = el?.closest('td[data-fret]') as HTMLElement | null;
+            const tr = el?.closest('tr[data-string-row-idx]') as HTMLElement | null;
+            const s = td
+              ? Number(td.dataset.stringIdx ?? td.dataset.pgStringIdx)
+              : tr
+              ? Number(tr.dataset.stringRowIdx)
+              : NaN;
+            const f = td ? Number(td.dataset.fret) : highlightedFret;
+            if (Number.isFinite(s) && !mutedStrings.has(s)) {
+              const check = evaluateStrumCrossing(
+                mouseStrumStateRef.current.tracker,
+                s,
+                performance.now(),
+                110
+              );
+              mouseStrumStateRef.current.tracker = check.nextState;
+              if (check.shouldTrigger) {
+                const targetFret = resolveStrumTargetForString({
+                  stringIdx: s,
+                  hoveredFret: Number.isFinite(f) ? f : highlightedFret,
+                  highlightedFret,
+                  effectiveGripOverride,
+                  selectedStrings,
+                  isGripAnalyzer,
+                  isCellHighlighted: (strIdx, fretIdx) => {
+                    if (isBlindQuiz) return false;
+                    const cellD = psg.getNoteAt(strIdx, fretIdx);
+                    const { role, isDimmedByGripSpotlight } = resolveCellRoleAndBass(strIdx, fretIdx, cellD);
+                    return Boolean(role) && !isDimmedByGripSpotlight;
+                  },
+                  allowUnmarkedFallback: !effectiveGripOverride && !isGripAnalyzer && !mouseStrumStateRef.current.startedOnStrumZone
+                });
+                if (targetFret !== null) {
+                  const cellD = psg.getNoteAt(s, targetFret);
+                  if (cellD?.note) {
+                    const { role } = resolveCellRoleAndBass(s, targetFret, cellD);
+                    flashTouchedCell(s, targetFret, 560);
+                    soundEngine.playNote(cellD.note, {
+                      startNote: cellD.openFretNote,
+                      stringIdx: s,
+                      fret: targetFret,
+                      role: role ? String(role) : null
+                    });
+                  }
+                }
+              }
+            }
+            return;
+          }
           const pStart = pointerStartRef.current as any;
           if (!pStart) return;
           const dx = e.clientX - pStart.x;
@@ -3423,6 +3857,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
         }}
         onPointerUp={e => {
           if (e.pointerType === 'touch') return;
+          if (mouseStrumStateRef.current) {
+            mouseStrumStateRef.current = null;
+          }
           const pStart = pointerStartRef.current as any;
           pointerStartRef.current = null;
           if (isDraggingPan) {
@@ -3446,7 +3883,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
         }}
         onTouchStart={e => {
           if (!hasTouchInput) setHasTouchInput(true);
-          if (!isPocketWindow || e.touches.length !== 1 || currentCameraRef.current.scale > 1.02) return;
+          if (isTouchPlayMode || !isPocketWindow || e.touches.length !== 1 || currentCameraRef.current.scale > 1.02) return;
           pocketSwipeStartRef.current = {
             x: e.touches[0].clientX,
             y: e.touches[0].clientY,
@@ -3455,7 +3892,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
           };
         }}
         onTouchMove={e => {
-          if (!isPocketWindow || !pocketSwipeStartRef.current || e.touches.length !== 1 || currentCameraRef.current.scale > 1.02) return;
+          if (isTouchPlayMode || !isPocketWindow || !pocketSwipeStartRef.current || e.touches.length !== 1 || currentCameraRef.current.scale > 1.02) return;
           const swipe = pocketSwipeStartRef.current;
           const deltaX = swipe.x - e.touches[0].clientX;
           const deltaY = swipe.y - e.touches[0].clientY;
@@ -3483,6 +3920,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
           pocketSwipeStartRef.current = null;
         }}
         className={`fretboard-window-pane relative rounded-lg border transition-colors bg-slate-950 ${
+          isTouchPlayMode ? 'fretboard-touch-play-active ' : ''
+        }${
           isTouchInspectMode
             ? 'border-amber-400 shadow-[0_0_0_2px_rgba(251,191,36,0.35)]'
             : isHoveringFretboard
@@ -3593,6 +4032,12 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       const nName = cellD.note ? cellD.note.getName() : '';
                       const quizBadge = quizBadgeMap.get(`${s}:${f}`);
                       const { role, isBassAnchor, isDimmedByGripSpotlight } = resolveCellRoleAndBass(s, f, cellD);
+                      const isPluckedNow =
+                        pluckedCellKey === `${s}:${f}` || activeTouchedCells.has(`${s}:${f}`);
+                      const isHighlightedForStrum =
+                        !isBlindQuiz && Boolean(role) && !isDimmedByGripSpotlight;
+                      const isStrumEligibleCell =
+                        !isQuizMode && !isTouchInspectMode && (isHighlightedForStrum || isHi);
                       const roleCss = role
                         ? `${role} ${String(role).includes('°') ? 'dim-passing' : ''}`
                         : '';
@@ -3616,17 +4061,20 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           onClick={() => handleVisualCellClick(s, f, cellD)}
                           data-testid={`fret-cell-s${s + 1}-f${f}`}
                           data-pg-context-type="fret-cell"
+                          data-string-idx={s}
                           data-string={s + 1}
                           data-s={s + 1}
                           data-fret={f}
                           data-f={f}
+                          data-strum-highlighted={isHighlightedForStrum ? 'true' : undefined}
+                          data-col-highlighted={isHi ? 'true' : undefined}
                           data-note-name={cellD.note ? cellD.note.getNameWithOctave() : nName}
                           data-midi={cellD.note?.num ?? 60}
                           data-role={role ? String(role) : ''}
                           data-pg-string-idx={s}
                           data-pg-fret={f}
                           data-pg-note={cellD.note ? cellD.note.getNameWithOctave() : nName}
-                          className={`fret-cell v-string-col ${s >= 5 ? 'wound-string' : ''} py-2 px-0.5 text-center font-mono cursor-pointer border-r border-slate-800/50 ${
+                          className={`fret-cell v-string-col ${isStrumEligibleCell ? 'is-strum-eligible ' : ''}${s >= 5 ? 'wound-string' : ''} py-2 px-0.5 text-center font-mono cursor-pointer border-r border-slate-800/50 ${
                             isMuted ? 'opacity-30' : isDimmedByGripSpotlight ? 'opacity-20' : ''
                           }`}
                           style={{ '--wire-w': `${(1.1 + s * 0.14).toFixed(2)}px` } as any}
@@ -3641,7 +4089,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             </span>
                           ) : (
                             <span
-                              className={`note-pill inline-block px-1.5 py-0.5 rounded font-bold text-[10px] leading-tight ${
+                              className={`note-pill inline-block px-1.5 py-0.5 rounded font-bold text-[10px] leading-tight transition-all ${
+                                isPluckedNow ? 'ring-2 ring-white scale-105 shadow-[0_0_10px_rgba(56,189,248,0.85)] ' : ''
+                              }${
                                 role ? `${roleCss} ${isBassAnchor ? 'bass-anchor-ring' : ''}` : 'text-slate-500'
                               }`}
                             >
@@ -3819,6 +4269,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   <tr
                     key={s}
                     data-testid={`fretboard-row-s${s + 1}`}
+                    data-string-row-idx={s}
                     data-string-dimmed={isScaleTrackStringDimmed ? 'true' : undefined}
                     className={`border-b border-slate-800/70 transition-colors ${
                       isMuted
@@ -3909,13 +4360,18 @@ export const Fretboard: React.FC<FretboardProps> = ({
                         effectiveGripOverride.strings?.[s];
                       const isPocketCol = activeMode === 'scale' && highlightedPocketFrets.includes(f);
                       const isColHi = !effectiveGripOverride?.isSlant && f === highlightedFret;
-                      const isPluckedNow = pluckedCellKey === `${s}:${f}`;
+                      const isPluckedNow =
+                        pluckedCellKey === `${s}:${f}` || activeTouchedCells.has(`${s}:${f}`);
 
                       const cellD = psg.getNoteAt(s, f);
                       const nName = cellD.note ? cellD.note.getName() : '';
                       const fullPitch = cellD.note ? cellD.note.getNameWithOctave() : '';
                       const quizBadge = quizBadgeMap.get(`${s}:${f}`);
                       const { role, isBassAnchor, isDimmedByGripSpotlight, isActiveGripSpotlight, directHit } = resolveCellRoleAndBass(s, f, cellD);
+                      const isHighlightedForStrum =
+                        !isBlindQuiz && Boolean(role) && !isDimmedByGripSpotlight;
+                      const isStrumEligibleCell =
+                        !isQuizMode && !isTouchInspectMode && (isHighlightedForStrum || isColHi || isSlantCell);
                       const roleCss = role
                         ? `${role} ${String(role).includes('°') || directHit?.isDim ? 'dim-passing' : ''}`
                         : '';
@@ -4018,6 +4474,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           data-pg-note-name={fullPitch || nName}
                           data-pg-midi={cellD.note?.num ?? 60}
                           data-pg-role={role ? String(role) : ''}
+                          data-strum-highlighted={isHighlightedForStrum ? 'true' : undefined}
+                          data-col-highlighted={isColHi || isSlantCell ? 'true' : undefined}
                           data-active-voice={role ? String(role) : undefined}
                           data-grip-spotlight={isActiveGripSpotlight ? 'true' : isDimmedByGripSpotlight ? 'dimmed' : undefined}
                            data-scale-layer={
@@ -4031,7 +4489,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                 : 'layer-4-background-scale'
                               : undefined
                           }
-                          className={`fret-cell ${s >= 5 ? 'wound-string' : ''} ${
+                          className={`fret-cell ${isStrumEligibleCell ? 'is-strum-eligible ' : ''}${s >= 5 ? 'wound-string' : ''} ${
                             effectiveSlimNeck ? 'py-0.5' : 'py-1.5'
                           } px-0.5 text-center font-mono cursor-pointer ${wireClass} ${
                             isSlantCell
@@ -4217,6 +4675,28 @@ export const Fretboard: React.FC<FretboardProps> = ({
             >
               {isTouchInspectMode ? 'Tap Cell' : 'Menu'}
             </button>
+
+            {!isQuizMode && (
+              <button
+                type="button"
+                data-testid="fretboard-hud-touch-play-btn"
+                aria-pressed={isTouchPlayMode}
+                onClick={() => setIsTouchPlayMode(prev => !prev)}
+                aria-label="Toggle Touch Play & Finger Strum Lock"
+                title={
+                  isTouchPlayMode
+                    ? 'Play Lock ON: Drag across strings to strum or hold multiple fingers'
+                    : 'Lock scroll/zoom for multi-touch playing & whole-neck strumming'
+                }
+                className={`px-1.5 py-0.5 rounded border font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                  isTouchPlayMode
+                    ? 'bg-emerald-500 border-emerald-300 text-slate-950 font-extrabold'
+                    : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+                }`}
+              >
+                {isTouchPlayMode ? 'Strum ON' : 'Strum Lock'}
+              </button>
+            )}
           </div>
         )}
       </div>

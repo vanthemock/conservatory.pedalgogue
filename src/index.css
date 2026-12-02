@@ -597,7 +597,7 @@ html.theme-light .hover\:bg-slate-800:hover,
 html.theme-light .hover\:bg-slate-700:hover {
   background-color: var(--pg-bg-elevated);
 }
-html.theme-light .text-white:not(.bg-sky-600, .bg-sky-500, .bg-emerald-600, .bg-emerald-500, .bg-rose-600, .bg-purple-600, .bg-orange-600, .bg-indigo-600, .R, .m3, .d5, .P5, .M6, .d7, .m7, .M7, .b9, .M9, .s9, .P11, .s11, .M13) {
+html.theme-light .text-white:not(.bg-sky-600, .bg-sky-500, .bg-emerald-600, .bg-emerald-500, .bg-rose-600, .bg-purple-600, .bg-orange-600, .bg-indigo-600, .R, .m3, .d5, .P5, .M6, .d7, .m7, .M7, .b9, .M9, .s9, .P11, .s11, .b13, .M13) {
   color: var(--pg-text-main);
 }
 html.theme-light .bg-sky-600 .text-white,
@@ -996,6 +996,7 @@ html.theme-light .fret-cell::before {
 .s9   { background-color: #ec4899 !important; color: #ffffff !important; }
 .P11  { background-color: #e11d48 !important; color: #ffffff !important; }
 .s11  { background-color: #f43f5e !important; color: #ffffff !important; }
+.b13  { background-color: #0891b2 !important; color: #ffffff !important; }
 .M13  { background-color: #f97316 !important; color: #ffffff !important; }
 .BASS { background-color: #f59e0b !important; color: #0f172a !important; }
 .dim-passing, .\32 \°, .\34 \°, .b6\°, .\37 \° {
@@ -1803,7 +1804,7 @@ html.theme-light .engraved-rhythm-svg {
 .pg-splash-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 65;
+  z-index: 9985;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2364,18 +2365,17 @@ body[data-instrument-family="lap"] #pedalLeverBay {
 }
 
 .voicing-card-actions {
-  display: grid;
-  grid-template-columns: 1.35fr 0.95fr 0.8fr 1.05fr;
-  gap: 3px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
 }
 
 .voicing-card-actions button {
-  padding: 4px 2px;
-  font-size: 0.64rem;
+  padding: 4px 6px;
+  font-size: 0.66rem;
   letter-spacing: -0.01em;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* Item 6: 5-Fret Pocket Mobile Cell Breathing Room */
@@ -2439,6 +2439,16 @@ body[data-instrument-family="lap"] #pedalLeverBay {
 .chart-writer-workspace.is-paper-mode .nns-action-bar span,
 .chart-writer-workspace.is-paper-mode .nns-action-bar select {
   color: #0f172a !important;
+}
+
+/* Real-time Multi-Touch & Highlighted String Strum Targets */
+.fret-cell.is-strum-eligible {
+  touch-action: none;
+}
+
+.fretboard-touch-play-active {
+  touch-action: none !important;
+  overscroll-behavior: contain;
 }
 
 /* Bandstand Danger-Zone Highlighter Pen (Screen + Paper Preview) */

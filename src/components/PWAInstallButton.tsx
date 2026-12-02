@@ -151,7 +151,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             aria-modal="true"
             aria-labelledby="pwa-modal-title"
             data-testid="pwa-install-modal"
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-xs p-3 sm:p-4 font-mono"
+            className="fixed inset-0 z-[9990] flex items-center justify-center bg-black/75 backdrop-blur-xs p-3 sm:p-4 font-mono"
             onClick={() => setShowModal(false)}
           >
             <div

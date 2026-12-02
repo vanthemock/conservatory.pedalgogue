@@ -3944,7 +3944,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                 <div
                   id="pgClearRecordsModal"
                   data-testid="pg-clear-records-modal"
-                  className="fixed inset-0 z-[120] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+                  className="fixed inset-0 z-[9990] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
                   onClick={() => setShowClearRecordsModal(false)}
                 >
                   <div

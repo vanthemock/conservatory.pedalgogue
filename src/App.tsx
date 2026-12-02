@@ -2579,6 +2579,7 @@ export default function App() {
                   onClearActiveGrip={() => setActiveGripOverride(null)}
                   markerStyle={markerStyle}
                   fbView={fbView}
+                  fbMaxFret={fbMaxFret}
                   highlightedPocketFrets={highlightedPocketFrets}
                   scaleSpotlightRoles={scaleSpotlightRoles}
                   onScaleSpotlightRolesChange={setScaleSpotlightRoles}

@@ -24,6 +24,7 @@ import { COPEDENT_PRESETS } from '../constants/copedents';
 import { PWAInstallButton } from './PWAInstallButton';
 import { PG_VERSION_MANIFEST, initPedalgogueVersionBadge } from '../constants/versionManifest';
 import { PG_SYNTH_PATCHES, soundEngine, TimbreProfileId } from '../services/soundEngine';
+import { Note } from '../utils/musicTheory';
 import { showStudioToast } from '../utils/studioToast';
 import { connectMidiOnUserClick } from '../utils/debloatTierEngine';
 import { buildStudioBackupBundle, mirrorStudioStorageToIdb, restoreStudioBackupBundle } from '../utils/studioBackupAndIdb';
@@ -820,6 +821,35 @@ export const Header: React.FC<HeaderProps> = ({
                       </div>
                     </div>
                   )}
+
+                  {/* iPadOS / Mobile Audio Session Reset Control */}
+                  <div
+                    className="pt-2.5 flex items-center justify-between gap-2"
+                    style={{ borderTop: '1px solid var(--pg-border)' }}
+                  >
+                    <span
+                      className="text-[10.5px] font-medium"
+                      style={{ color: 'var(--pg-text-muted)' }}
+                    >
+                      Silent on iPad/iOS?
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="reset-audio-engine-btn"
+                      onClick={async () => {
+                        const ok = await soundEngine.rebuildAudioContext('manual');
+                        soundEngine.playNote(new Note(60), { duration: 0.35 });
+                        showStudioToast(
+                          ok
+                            ? 'Audio engine reset & unlocked'
+                            : 'Audio session reset requested'
+                        );
+                      }}
+                      className="luthier-btn px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                    >
+                      Reset Audio Engine
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

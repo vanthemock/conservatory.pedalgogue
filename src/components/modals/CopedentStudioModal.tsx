@@ -173,7 +173,7 @@ export const CopedentStudioModal: React.FC<CopedentStudioModalProps> = ({
   const presetsForNeck = Object.entries(COPEDENT_PRESETS).filter(([, p]) => p.neck === modalNeck);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-6">
+    <div className="fixed inset-0 z-[9990] bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-6">
       <div className="bg-slate-900 border border-sky-500/40 rounded-2xl shadow-[0_0_40px_rgba(14,165,233,0.2)] w-full max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 border-b border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
