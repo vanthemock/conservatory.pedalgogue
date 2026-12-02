@@ -17,6 +17,7 @@ import {
   FRET_MARKERS,
   SUIT_INLAY_MAP,
   getRealisticFretWidths,
+  Note,
   PedalSteelGuitar,
   Scale,
   BARRY_HARRIS_STRING_GROUPS,
@@ -45,6 +46,10 @@ import {
   buildCopedentMechanicalRack,
   resolveRackMechanismToggleKey
 } from '../utils/copedentRackEngine';
+import {
+  computePocketGhostPullMap,
+  isStructuralScaleRole
+} from '../utils/scaleMapsEngine';
 import {
   FretboardCameraState,
   TouchPanAxisLock,
@@ -1246,6 +1251,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
   const [harmPathwayVariantIdx, setHarmPathwayVariantIdx] = React.useState<number>(0);
   const [swappedTrackSteps, setSwappedTrackSteps] = React.useState<Record<number, boolean>>({});
   const [selectedScalePathStepIdx, setSelectedScalePathStepIdx] = React.useState<number | null>(null);
+  const [showScaleGhostPulls, setShowScaleGhostPulls] = React.useState<boolean>(true);
 
   React.useEffect(() => {
     setSelectedScalePathStepIdx(null);
@@ -1480,7 +1486,12 @@ export const Fretboard: React.FC<FretboardProps> = ({
           strSet.add(c.sIdx);
           const key = `${c.sIdx}:${node.fret}`;
           const role = String((musicalObject && musicalObject.contains(c.data)) || 'R');
-          const nName = c.data?.note ? c.data.note.getName() : '';
+          const nName =
+            musicalObject?.spellNote && c.data?.note
+              ? musicalObject.spellNote(c.data.note)
+              : c.data?.note
+              ? c.data.note.getName()
+              : '';
           const isPulledInStep = Boolean(c.data?.delta && c.data.delta !== 0);
           pushCellHit(key, {
             stepIdx: idx,
@@ -1525,7 +1536,12 @@ export const Fretboard: React.FC<FretboardProps> = ({
         (st.cellNotes || []).forEach((c: any) => {
           strSet.add(c.sIdx);
           const key = `${c.sIdx}:${node.fret}`;
-          const nName = c.data?.note ? c.data.note.getName() : '';
+          const nName =
+            musicalObject?.spellNote && c.data?.note
+              ? musicalObject.spellNote(c.data.note)
+              : c.data?.note
+              ? c.data.note.getName()
+              : '';
           const isPulledInStep = Boolean(c.data?.delta && c.data.delta !== 0);
           pushCellHit(key, {
             stepIdx: idx,
@@ -1609,11 +1625,17 @@ export const Fretboard: React.FC<FretboardProps> = ({
         const pullMark = primaryHit.isPulledInStep ? '↑' : '';
         badgeText = `${primaryHit.stepNumBadge}${primaryHit.noteName}${pullMark}`;
       } else if (isMultiStepOverlap) {
-        badgeText = primaryOctaveHits
-          .slice(0, 2)
-          .map(h => `${h.stepNumBadge}${h.noteName}${h.isPulledInStep ? '↑' : ''}`)
-          .join('⇄');
-        if (primaryOctaveHits.length > 2) badgeText += `+`;
+        const distinctNames = new Set(primaryOctaveHits.map(h => h.noteName));
+        if (distinctNames.size === 1) {
+          badgeText = `${primaryOctaveHits
+            .slice(0, 2)
+            .map(h => h.stepNumBadge)
+            .join('·')}${primaryOctaveHits[0].noteName}${primaryOctaveHits.length > 2 ? '+' : ''}`;
+        } else {
+          badgeText = `${primaryOctaveHits[0].stepNumBadge}⇄${primaryOctaveHits[1].stepNumBadge}${
+            primaryOctaveHits.length > 2 ? '+' : ''
+          }`;
+        }
       } else {
         const pullMark = primaryHit.isPulledInStep ? '↑' : '';
         badgeText = `${primaryHit.stepNumBadge}${primaryHit.noteName}${pullMark}`;
@@ -1666,6 +1688,18 @@ export const Fretboard: React.FC<FretboardProps> = ({
     musicalObject,
     psg
   ]);
+
+  const pocketGhostPullMap = React.useMemo(() => {
+    if (!isScaleMode || !musicalObject || !showScaleGhostPulls || highlightedPocketFrets.length === 0) {
+      return new Map();
+    }
+    return computePocketGhostPullMap({
+      scale: musicalObject,
+      psg,
+      pocketFrets: highlightedPocketFrets,
+      mutedStrings
+    });
+  }, [isScaleMode, musicalObject, showScaleGhostPulls, highlightedPocketFrets, psg, mutedStrings]);
 
   const resolveCellRoleAndBass = (s: number, f: number, cellD: NoteCellData) => {
     let role: string | number = 0;
@@ -1998,20 +2032,36 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 </button>
               )}
 
-              {/* 5-Fret Scale Pocket Spotlight Reset Pill */}
+              {/* 5-Fret Scale Pocket Spotlight Reset Pill + Ghost Pull Hints Toggle */}
               {!isQuizMode && !effectiveGripOverride && activeMode === 'scale' && highlightedPocketFrets.length > 0 && onClearPocketSpotlight && (
-                <button
-                  type="button"
-                  onClick={onClearPocketSpotlight}
-                  data-testid="fretboard-pocket-spotlight-pill"
-                  title="Click to clear 5-Fret Pocket spotlight and restore full 24-fret brightness"
-                  className="luthier-btn px-2.5 py-0.5 text-[11px] font-semibold"
-                >
-                  <span>
-                    Pocket Frets {Math.min(...highlightedPocketFrets)}–{Math.max(...highlightedPocketFrets)}
-                  </span>
-                  <span className="text-amber-300 font-bold ml-1">× All</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={onClearPocketSpotlight}
+                    data-testid="fretboard-pocket-spotlight-pill"
+                    title="Click to clear 5-Fret Pocket spotlight and restore full 24-fret brightness"
+                    className="luthier-btn px-2.5 py-0.5 text-[11px] font-semibold"
+                  >
+                    <span>
+                      Pocket Frets {Math.min(...highlightedPocketFrets)}–{Math.max(...highlightedPocketFrets)}
+                    </span>
+                    <span className="text-amber-300 font-bold ml-1">× All</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="fb-toggle-ghost-pulls-btn"
+                    aria-pressed={showScaleGhostPulls}
+                    onClick={() => setShowScaleGhostPulls(prev => !prev)}
+                    title="Show or hide unlatched pedal/lever Ghost Pull hints (↗A, ↗B, ↘LKR) inside the active scale pocket"
+                    className={`px-2 py-0.5 rounded-md border text-[11px] font-bold cursor-pointer transition-colors ${
+                      showScaleGhostPulls
+                        ? 'bg-cyan-500/20 border-cyan-400/70 text-cyan-200'
+                        : 'luthier-btn text-slate-400'
+                    }`}
+                  >
+                    {showScaleGhostPulls ? '↗ Pull Hints ON' : '↗ Pull Hints'}
+                  </button>
+                </>
               )}
 
               {/* Full-Neck Map Scale Degree / Skeleton Spotlight Reset Pill */}
@@ -2536,110 +2586,112 @@ export const Fretboard: React.FC<FretboardProps> = ({
             </div>
           )}
 
-          {/* Docked Scale Topology Controls & Interactive Step Scrubber (Pass 2 Rule #3: Direct Fingerboard Rendering) */}
-          {isScaleMode && scaleView !== 'pockets' && musicalObject && (
+          {/* Docked Scale Topology Controls & Interactive Step Scrubber (Available Across All Scale Maps Views) */}
+          {isScaleMode && musicalObject && (
             <div
               data-testid="fretboard-scale-topology-bar"
               className="mb-1.5 sm:mb-2 p-2 rounded-lg bg-slate-950/95 border border-slate-800 space-y-1.5 font-mono text-xs"
             >
-              {/* TOPOLOGY A: 🗺 Full-Neck Map ('single') & 🏃 Scale Runs ('runs') — Skeleton Presets, Degree Toggles, 4-Mode Run Topology & Start Octave Selector */}
+              {/* Universal Target-Tone & Degree Spotlight Bar (Works across Pockets, Runs, Harmonized & 4-Str) */}
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 mr-0.5">
+                    Target Tones:
+                  </span>
+                  {[
+                    { id: 'all', label: 'All Notes' },
+                    { id: 'triad', label: 'Triad (1–3–5)' },
+                    { id: 'seventh', label: '7th Arp (1–3–5–7)' },
+                    { id: 'pentatonic', label: 'Pentatonic (1–2–3–5–6)' },
+                    { id: 'guideTones', label: 'Guide Tones (3 & 7)' }
+                  ].map(p => {
+                    const isAct =
+                      p.id === 'all'
+                        ? (!scaleSpotlightRoles || scaleSpotlightRoles.size === 0) && activeSkeletonPresetId === 'all'
+                        : activeSkeletonPresetId === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        data-testid={`fb-skeleton-preset-${p.id}`}
+                        onClick={() => {
+                          setActiveSkeletonPresetId(p.id);
+                          const preset = FULL_NECK_SKELETON_PRESETS.find(pr => pr.id === p.id);
+                          const allRoles = musicalObject.getAllToneTypes();
+                          if (!preset || !preset.roles) {
+                            onScaleSpotlightRolesChange?.(null);
+                          } else {
+                            const nextSet = new Set<string>(
+                              allRoles.filter((r: string) => preset.roles!.includes(r))
+                            );
+                            onScaleSpotlightRolesChange?.(nextSet.size > 0 ? nextSet : null);
+                          }
+                        }}
+                        className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer transition-colors ${
+                          isAct
+                            ? 'bg-emerald-600 border-emerald-300 text-white'
+                            : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Individual Scale Degree Toggles */}
+                <div
+                  id="scaleDegreeBitmaskBar"
+                  data-pg-keep-pro="1"
+                  className="pg-pro-only flex flex-wrap items-center gap-1"
+                >
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-0.5">
+                    Degrees:
+                  </span>
+                  {musicalObject.getAllToneTypes().map((roleKey: string, idx: number) => {
+                    const degMap: Record<string, string> = {
+                      R: '1', m2: '♭2', M2: '2', m3: '♭3', M3: '3', P4: '4',
+                      d5: '♭5', P5: '5', A5: '♯5', M6: '6', d7: '°7', m7: '♭7', M7: '7'
+                    };
+                    const degLabel = degMap[roleKey] || roleKey;
+                    const isHi =
+                      !scaleSpotlightRoles || scaleSpotlightRoles.size === 0 || scaleSpotlightRoles.has(roleKey);
+                    const roleCss = `${roleKey} ${String(roleKey).includes('°') ? 'dim-passing' : ''}`;
+                    return (
+                      <button
+                        key={roleKey || idx}
+                        type="button"
+                        data-testid={`fb-degree-toggle-${roleKey}`}
+                        onClick={() => {
+                          const allRoles: string[] = musicalObject.getAllToneTypes();
+                          setActiveSkeletonPresetId('custom');
+                          const curr =
+                            scaleSpotlightRoles && scaleSpotlightRoles.size > 0
+                              ? new Set<string>(scaleSpotlightRoles)
+                              : new Set<string>(allRoles);
+                          if (curr.has(roleKey)) curr.delete(roleKey);
+                          else curr.add(roleKey);
+                          if (curr.size === 0 || curr.size === allRoles.length) {
+                            setActiveSkeletonPresetId('all');
+                            onScaleSpotlightRolesChange?.(null);
+                          } else {
+                            onScaleSpotlightRolesChange?.(curr);
+                          }
+                        }}
+                        className={`px-1.5 py-0.5 rounded font-extrabold text-[10px] cursor-pointer transition-all ${roleCss} ${
+                          isHi ? 'ring-1 ring-white opacity-100' : 'opacity-30 hover:opacity-75'
+                        }`}
+                      >
+                        {degLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* TOPOLOGY A: Scale Runs & Licks ('runs' / 'single') — 4-Mode Run Topology & Start Octave Selector */}
               {isSingleOrRunsView && (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <div className="flex flex-wrap items-center gap-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 mr-0.5">
-                        Skeleton:
-                      </span>
-                      {[
-                        { id: 'all', label: 'All Notes' },
-                        { id: 'triad', label: 'Triad (1–3–5)' },
-                        { id: 'seventh', label: '7th Arp (1–3–5–7)' },
-                        { id: 'pentatonic', label: 'Pentatonic (1–2–3–5–6)' },
-                        { id: 'guideTones', label: 'Guide Tones (3 & 7)' }
-                      ].map(p => {
-                        const isAct =
-                          p.id === 'all'
-                            ? (!scaleSpotlightRoles || scaleSpotlightRoles.size === 0) && activeSkeletonPresetId === 'all'
-                            : activeSkeletonPresetId === p.id;
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            data-testid={`fb-skeleton-preset-${p.id}`}
-                            onClick={() => {
-                              setActiveSkeletonPresetId(p.id);
-                              const preset = FULL_NECK_SKELETON_PRESETS.find(pr => pr.id === p.id);
-                              const allRoles = musicalObject.getAllToneTypes();
-                              if (!preset || !preset.roles) {
-                                onScaleSpotlightRolesChange?.(null);
-                              } else {
-                                const nextSet = new Set<string>(
-                                  allRoles.filter((r: string) => preset.roles!.includes(r))
-                                );
-                                onScaleSpotlightRolesChange?.(nextSet.size > 0 ? nextSet : null);
-                              }
-                            }}
-                            className={`px-2 py-0.5 rounded border text-[10.5px] font-bold cursor-pointer transition-colors ${
-                              isAct
-                                ? 'bg-emerald-600 border-emerald-300 text-white'
-                                : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
-                            }`}
-                          >
-                            {p.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Individual Scale Degree Toggles (Pro Studio bitmask bar) */}
-                    <div
-                      id="scaleDegreeBitmaskBar"
-                      data-pg-keep-pro="1"
-                      className="pg-pro-only flex flex-wrap items-center gap-1"
-                    >
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-0.5">
-                        Degrees:
-                      </span>
-                      {musicalObject.getAllToneTypes().map((roleKey: string, idx: number) => {
-                        const degMap: Record<string, string> = {
-                          R: '1', m2: '♭2', M2: '2', m3: '♭3', M3: '3', P4: '4',
-                          d5: '♭5', P5: '5', A5: '♯5', M6: '6', d7: '°7', m7: '♭7', M7: '7'
-                        };
-                        const degLabel = degMap[roleKey] || roleKey;
-                        const isHi =
-                          !scaleSpotlightRoles || scaleSpotlightRoles.size === 0 || scaleSpotlightRoles.has(roleKey);
-                        const roleCss = `${roleKey} ${String(roleKey).includes('°') ? 'dim-passing' : ''}`;
-                        return (
-                          <button
-                            key={roleKey || idx}
-                            type="button"
-                            data-testid={`fb-degree-toggle-${roleKey}`}
-                            onClick={() => {
-                              const allRoles: string[] = musicalObject.getAllToneTypes();
-                              setActiveSkeletonPresetId('custom');
-                              const curr =
-                                scaleSpotlightRoles && scaleSpotlightRoles.size > 0
-                                  ? new Set<string>(scaleSpotlightRoles)
-                                  : new Set<string>(allRoles);
-                              if (curr.has(roleKey)) curr.delete(roleKey);
-                              else curr.add(roleKey);
-                              if (curr.size === 0 || curr.size === allRoles.length) {
-                                setActiveSkeletonPresetId('all');
-                                onScaleSpotlightRolesChange?.(null);
-                              } else {
-                                onScaleSpotlightRolesChange?.(curr);
-                              }
-                            }}
-                            className={`px-1.5 py-0.5 rounded font-extrabold text-[10px] cursor-pointer transition-all ${roleCss} ${
-                              isHi ? 'ring-1 ring-white opacity-100' : 'opacity-30 hover:opacity-75'
-                            }`}
-                          >
-                            {degLabel}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
 
                   {/* 4-Mode Scale Run Topology & Permutation Selector + Starting Octave Register Selector */}
                   <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-800/80">
@@ -4141,9 +4193,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   className="fb-sticky-str-col p-1.5 text-left font-mono text-[11px] font-bold text-slate-400 sticky left-0 bg-slate-900 z-30 border-r border-slate-800"
                   title="Click any string row header (S1–S12) to mute or unmute"
                 >
-                  <div className="fb-sticky-str-inner flex items-center justify-between">
+                  <div className="fb-sticky-str-inner flex items-center justify-between gap-1">
                     <span className="text-sky-400">STR</span>
-                    <span className="text-[10px] text-slate-500">{isBlindQuiz ? 'STATE' : 'TUNE'}</span>
+                    <span className="hidden sm:inline text-[10px] text-slate-500">{isBlindQuiz ? 'STATE' : 'TUNE'}</span>
                   </div>
                 </th>
                 {fretList.map(f => {
@@ -4364,16 +4416,36 @@ export const Fretboard: React.FC<FretboardProps> = ({
                         pluckedCellKey === `${s}:${f}` || activeTouchedCells.has(`${s}:${f}`);
 
                       const cellD = psg.getNoteAt(s, f);
-                      const nName = cellD.note ? cellD.note.getName() : '';
-                      const fullPitch = cellD.note ? cellD.note.getNameWithOctave() : '';
                       const quizBadge = quizBadgeMap.get(`${s}:${f}`);
                       const { role, isBassAnchor, isDimmedByGripSpotlight, isActiveGripSpotlight, directHit } = resolveCellRoleAndBass(s, f, cellD);
+                      const nName =
+                        isScaleMode && role && musicalObject?.spellNote && cellD?.note
+                          ? musicalObject.spellNote(cellD.note)
+                          : cellD.note
+                          ? cellD.note.getName()
+                          : '';
+                      const fullPitch = cellD.note ? cellD.note.getNameWithOctave() : '';
+                      const ghostHints =
+                        isScaleMode &&
+                        !role &&
+                        !directHit &&
+                        showScaleGhostPulls &&
+                        pocketGhostPullMap.size > 0
+                          ? pocketGhostPullMap.get(`${s}:${f}`)
+                          : undefined;
+                      const primaryGhost = ghostHints?.[0];
                       const isHighlightedForStrum =
                         !isBlindQuiz && Boolean(role) && !isDimmedByGripSpotlight;
                       const isStrumEligibleCell =
                         !isQuizMode && !isTouchInspectMode && (isHighlightedForStrum || isColHi || isSlantCell);
+                      const scaleToneTierCss =
+                        isScaleMode && role && !directHit
+                          ? isStructuralScaleRole(role)
+                            ? 'scale-structural-tone'
+                            : 'scale-passing-tone'
+                          : '';
                       const roleCss = role
-                        ? `${role} ${String(role).includes('°') || directHit?.isDim ? 'dim-passing' : ''}`
+                        ? `${role} ${String(role).includes('°') || directHit?.isDim ? 'dim-passing' : ''} ${scaleToneTierCss}`
                         : '';
                       const isStrummedVoice = Boolean(activeAudioGlow && role && (isColHi || isSlantCell));
                       const pullArrow = cellD.delta > 0 ? '↑' : cellD.delta < 0 ? '↓' : '';
@@ -4455,9 +4527,25 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                 return;
                               }
                             }
+                            if (primaryGhost && !role && !isQuizMode && onPedalToggle) {
+                              soundEngine.init();
+                              onPedalToggle(primaryGhost.mechId);
+                              const bendTargetMidi = (cellD.note?.num ?? 60) + primaryGhost.delta;
+                              soundEngine.playNote(new Note(bendTargetMidi), {
+                                startNote: cellD.note || undefined,
+                                stringIdx: s,
+                                fret: f,
+                                duration: 0.65
+                              });
+                              return;
+                            }
                             handleVisualCellClick(s, f, cellD);
                           }}
-                          title={cellTooltip}
+                          title={
+                            primaryGhost && !role
+                              ? `Ghost Pull Hint (S${s + 1} · Fr ${f}): Press ${primaryGhost.mechLabel} to bend ${nName} → ${primaryGhost.targetNoteName} (Degree ${primaryGhost.targetRole}) — Click to engage ${primaryGhost.mechLabel}`
+                              : cellTooltip
+                          }
                           data-testid={`fret-cell-s${s + 1}-f${f}`}
                           data-string-idx={s}
                           data-string={s + 1}
@@ -4534,6 +4622,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             </span>
                           ) : (
                             <span
+                              data-testid={primaryGhost && !role ? `ghost-pull-s${s + 1}-f${f}` : undefined}
                               className={`note-pill inline-block ${
                                 directHit?.isMultiStepOverlap && selectedScalePathStepIdx === null
                                   ? 'px-1 py-0.2 text-[9.5px] ring-1 ring-amber-300'
@@ -4569,6 +4658,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                           : 'ring-1 ring-white/85 shadow-xs'
                                         : ''
                                     }`
+                                  : primaryGhost
+                                  ? 'scale-ghost-pull-pill font-extrabold'
                                   : isPluckedNow
                                   ? 'bg-emerald-500 text-slate-950 font-extrabold'
                                   : isPulled
@@ -4576,7 +4667,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                   : `text-slate-500 hover:text-white ${hasActiveVoicingContext ? 'opacity-[0.18] hover:opacity-90' : ''}`
                               }`}
                             >
-                              {role ? labelText : `${nName}${pullArrow}`}
+                              {role
+                                ? labelText
+                                : primaryGhost
+                                ? primaryGhost.shortBadge
+                                : `${nName}${pullArrow}`}
                             </span>
                           )}
                         </td>
@@ -4601,7 +4696,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
           lastTappedTarget !== null) && (
           <div
             data-testid="fretboard-camera-hud"
-            className="absolute bottom-2 right-2 z-30 inline-flex items-center gap-0.5 rounded-md bg-slate-950/92 backdrop-blur-md border border-slate-700/90 px-1 py-0.5 shadow-lg font-mono text-[10px] text-slate-200 select-none"
+            className="mt-1.5 ml-auto flex w-fit sm:mt-0 sm:inline-flex sm:absolute sm:bottom-2 sm:right-2 z-30 items-center gap-0.5 rounded-md bg-slate-950/92 backdrop-blur-md border border-slate-700/90 px-1 py-0.5 shadow-lg font-mono text-[10px] text-slate-200 select-none"
             onPointerDown={e => e.stopPropagation()}
             onTouchStart={e => e.stopPropagation()}
             onClick={e => e.stopPropagation()}

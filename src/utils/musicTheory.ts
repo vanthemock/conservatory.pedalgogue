@@ -256,10 +256,13 @@ export const SCALE_FORMULAS: Record<string, string> = {
   aeolian: '1 – 2 – ♭3 – 4 – 5 – ♭6 – ♭7',
   bhMajor6Dim: '1 – 2 – 3 – 4 – 5 – ♭6 – 6 – 7',
   bhMinor6Dim: '1 – 2 – ♭3 – 4 – 5 – ♭6 – 6 – 7',
+  bhDom7Dim: '1 – 2 – 3 – 4 – 5 – ♭6 – ♭7 – 7',
   bebopDominant: '1 – 2 – 3 – 4 – 5 – 6 – ♭7 – 7',
   bebopMajor: '1 – 2 – 3 – 4 – 5 – ♭6 – 6 – 7',
   majorPentatonic: '1 – 2 – 3 – 5 – 6',
+  dominantPentatonic: '1 – 2 – 3 – 5 – ♭7',
   minorPentatonic: '1 – ♭3 – 4 – 5 – ♭7',
+  minor6Pentatonic: '1 – ♭3 – 4 – 5 – 6',
   countryBlues: '1 – 2 – ♭3 – 3 – 5 – 6',
   blues: '1 – ♭3 – 4 – ♭5 – 5 – ♭7',
   lydian: '1 – 2 – 3 – ♯4 – 5 – 6 – 7',
@@ -392,10 +395,13 @@ export const SCALE_TYPES: Record<string, { name: string; group?: string }> = {
   aeolian: { name: 'Natural Minor (Aeolian)', group: 'Diatonic & Modes' },
   bhMajor6Dim: { name: 'Barry Harris Major 6th Diminished', group: 'Bebop & Barry Harris 6th-Dim' },
   bhMinor6Dim: { name: 'Barry Harris Minor 6th Diminished', group: 'Bebop & Barry Harris 6th-Dim' },
+  bhDom7Dim: { name: 'Barry Harris Dom7 Diminished', group: 'Bebop & Barry Harris 6th-Dim' },
   bebopDominant: { name: 'Bebop Dominant', group: 'Bebop & Barry Harris 6th-Dim' },
   bebopMajor: { name: 'Bebop Major', group: 'Bebop & Barry Harris 6th-Dim' },
   majorPentatonic: { name: 'Major Pentatonic', group: 'Pentatonic & Blues' },
+  dominantPentatonic: { name: 'Dominant Pentatonic (1-2-3-5-b7)', group: 'Pentatonic & Blues' },
   minorPentatonic: { name: 'Minor Pentatonic', group: 'Pentatonic & Blues' },
+  minor6Pentatonic: { name: 'Minor 6th Pentatonic (Swing)', group: 'Pentatonic & Blues' },
   countryBlues: { name: 'Country / Hybrid Blues', group: 'Pentatonic & Blues' },
   blues: { name: 'Blues Scale (Hexatonic)', group: 'Pentatonic & Blues' },
   lydian: { name: 'Lydian (♯4)', group: 'Diatonic & Modes' },
@@ -419,6 +425,7 @@ export const SCALE_TYPES: Record<string, { name: string; group?: string }> = {
 export const SCALE_DISPLAY_NAMES: Record<string, string> = {
   bhMajor6Dim: 'Barry Harris Major 6th Diminished',
   bhMinor6Dim: 'Barry Harris Minor 6th Diminished',
+  bhDom7Dim: 'Barry Harris Dom7 Diminished',
   bebopDominant: 'Bebop Dominant',
   bebopMajor: 'Bebop Major',
   ionian: 'Major (Ionian)',
@@ -429,7 +436,9 @@ export const SCALE_DISPLAY_NAMES: Record<string, string> = {
   phrygian: 'Phrygian',
   locrian: 'Locrian (m7♭5)',
   majorPentatonic: 'Major Pentatonic',
+  dominantPentatonic: 'Dominant Pentatonic (1–2–3–5–♭7)',
   minorPentatonic: 'Minor Pentatonic',
+  minor6Pentatonic: 'Minor 6th Pentatonic (Western Swing)',
   countryBlues: 'Country / Hybrid Blues',
   blues: 'Blues Scale (Hexatonic)',
   melodicMinor: 'Jazz Melodic Minor',
@@ -458,8 +467,10 @@ export const SCALE_GROUPS: { group: string; items: { id: string; name: string }[
     items: [
       { id: 'ionian', name: 'Major (Ionian)' },
       { id: 'majorPentatonic', name: 'Major Pentatonic' },
+      { id: 'dominantPentatonic', name: 'Dominant Pentatonic (1–2–3–5–♭7)' },
       { id: 'aeolian', name: 'Natural Minor (Aeolian)' },
       { id: 'minorPentatonic', name: 'Minor Pentatonic' },
+      { id: 'minor6Pentatonic', name: 'Minor 6th Pentatonic (Western Swing)' },
       { id: 'countryBlues', name: 'Country / Hybrid Blues' },
       { id: 'blues', name: 'Blues Scale (Hexatonic)' }
     ]
@@ -480,7 +491,8 @@ export const SCALE_GROUPS: { group: string; items: { id: string; name: string }[
       { id: 'bebopDominant', name: 'Bebop Dominant' },
       { id: 'bebopMajor', name: 'Bebop Major' },
       { id: 'bhMajor6Dim', name: 'Barry Harris Major 6th Diminished' },
-      { id: 'bhMinor6Dim', name: 'Barry Harris Minor 6th Diminished' }
+      { id: 'bhMinor6Dim', name: 'Barry Harris Minor 6th Diminished' },
+      { id: 'bhDom7Dim', name: 'Barry Harris Dom7 Diminished' }
     ]
   },
   {
@@ -1268,7 +1280,9 @@ export class Scale {
       case 'locrianS2':       add(M2,'M2'); add(m3,'m3'); add(P4,'P4'); add(b5,'d5'); add(b6,'A5'); add(b7,'m7'); break;
       case 'altered':         add(b2,'b9'); add(s2,'s9'); add(M3,'M3'); add(b5,'d5'); add(s5,'A5'); add(b7,'m7'); break;
       case 'majorPentatonic': add(M2,'M2'); add(M3,'M3'); add(P5,'P5'); add(M6,'M6'); break;
+      case 'dominantPentatonic': add(M2,'M2'); add(M3,'M3'); add(P5,'P5'); add(b7,'m7'); break;
       case 'minorPentatonic': add(m3,'m3'); add(P4,'P4'); add(P5,'P5'); add(b7,'m7'); break;
+      case 'minor6Pentatonic': add(m3,'m3'); add(P4,'P4'); add(P5,'P5'); add(M6,'M6'); break;
       case 'blues':           add(m3,'m3'); add(P4,'P4'); add(b5,'d5'); add(P5,'P5'); add(b7,'m7'); break;
       case 'countryBlues':    add(M2,'M2'); add(m3,'m3'); add(M3,'M3'); add(P5,'P5'); add(M6,'M6'); break;
       case 'harmonicMinor':   add(M2,'M2'); add(m3,'m3'); add(P4,'P4'); add(P5,'P5'); add(b6,'A5'); add(M7,'M7'); break;
@@ -1293,6 +1307,68 @@ export class Scale {
       if (t.note.equalIgnoreOctave(n)) return t.type;
     }
     return 0;
+  }
+
+  /**
+   * Degree-relative enharmonic note spelling so minor 3rds (e.g. Bb in G Country Blues),
+   * diminished 5ths (Gb in C Blues), and #4s (B in F Lydian) never misspell as A#/F#/Cb.
+   */
+  spellNote(noteOrData: any): string {
+    const n = noteOrData?.note !== undefined ? noteOrData.note : noteOrData;
+    if (!n || typeof n.getPitchClass !== 'function') return '';
+    const pc = n.getPitchClass();
+    const matched = this.tones.find(t => t.note.getPitchClass() === pc);
+    if (!matched) {
+      return n.getName(Note.globalPreferFlats || isSmartFlatKey(this.rootName, this.type));
+    }
+
+    const letters = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+    const naturalPc: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+    const cleanRootLetter = (this.rootName || 'C').charAt(0).toUpperCase();
+    const rootLetterIdx = Math.max(0, letters.indexOf(cleanRootLetter));
+
+    const role = matched.type;
+    const isAugFifthScale = ['lydianAugmented', 'altered', 'wholeTone'].includes(this.type);
+    const hasPerfectFifth = this.tones.some(t => t.type === 'P5');
+
+    const letterStepByRole: Record<string, number> = {
+      R: 0,
+      b9: 1,
+      m2: 1,
+      M2: 1,
+      '2°': 1,
+      s9: 1,
+      m3: 2,
+      M3: 2,
+      P4: 3,
+      '4°': 3,
+      s11: 3,
+      d5: 4,
+      P5: 4,
+      A5: isAugFifthScale || !hasPerfectFifth ? 4 : 5,
+      'b6°': 5,
+      m6: 5,
+      M6: 5,
+      d7: 6,
+      m7: 6,
+      M7: 6,
+      '7°': 6
+    };
+
+    const step = letterStepByRole[role];
+    if (step === undefined) {
+      return n.getName(Note.globalPreferFlats || isSmartFlatKey(this.rootName, this.type));
+    }
+
+    const targetLetter = letters[(rootLetterIdx + step) % 7];
+    let diff = ((pc - naturalPc[targetLetter] + 12) % 12);
+    if (diff > 6) diff -= 12;
+
+    if (Math.abs(diff) > 2) {
+      return n.getName(Note.globalPreferFlats || isSmartFlatKey(this.rootName, this.type));
+    }
+    const acc = diff === 1 ? '#' : diff === 2 ? '##' : diff === -1 ? 'b' : diff === -2 ? 'bb' : '';
+    return `${targetLetter}${acc}`;
   }
 
   getAllToneTypes(): string[] {
@@ -2366,8 +2442,10 @@ export function findScalePockets(
   scale: Scale,
   psg: PedalSteelGuitar,
   mutedSet = new Set<number>(),
-  respectActiveMechs = false
+  respectActiveMechs = false,
+  maxFret = 15
 ): ScalePocket[] {
+  const safeMaxFret = Math.max(11, Math.min(24, maxFret));
   const combos = getMechanismCombinations(psg, respectActiveMechs);
   const tempPsg = psg.getCopy();
   const requiredTypes = new Set(scale.getAllToneTypes());
@@ -2378,13 +2456,22 @@ export function findScalePockets(
     mechList.forEach(m => { act[m] = true; });
     tempPsg.applyActuatedState(act);
     const mechLabel = mechList.length ? mechList.join(' + ') : 'Open';
+    const homeBonus =
+      mechLabel === 'Open'
+        ? 20
+        : mechLabel === 'A + B' || mechLabel === 'P5 + P6'
+        ? 18
+        : mechLabel === 'A' || mechLabel === 'B' || mechLabel === 'LKL' || mechLabel === 'P5' || mechLabel === 'P6'
+        ? 10
+        : 0;
+    const halfStopPenalty = mechLabel.includes('_Half') || mechLabel.includes('_Full') ? 8 : 0;
 
-    for (let centerFret = 0; centerFret <= 11; centerFret++) {
+    for (let centerFret = 0; centerFret <= safeMaxFret; centerFret++) {
       const centerNotes = tempPsg.getNotesAt(centerFret);
       const hasRootAtCenter = centerNotes.some((d, idx) => !mutedSet.has(idx) && scale.contains(d) === 'R');
       if (!hasRootAtCenter) continue;
 
-      const pocketStart = Math.max(0, Math.min(11, centerFret - 2));
+      const pocketStart = Math.max(0, Math.min(Math.max(11, safeMaxFret - 4), centerFret - 2));
       const validFrets = [pocketStart, pocketStart + 1, pocketStart + 2, pocketStart + 3, pocketStart + 4];
       const tightFrets = [centerFret - 1, centerFret, centerFret + 1];
 
@@ -2413,20 +2500,22 @@ export function findScalePockets(
 
       const isComplete = [...requiredTypes].every(t => foundTypes.has(t));
       if (isComplete) {
+        const registerBonus = centerFret >= 1 && centerFret <= 12 ? 6 : 0;
         pockets.push({
           centerFret,
           validFrets,
           mechList,
           mechLabel,
           matrix,
-          score: centerHits * 12 + tightHits * 3 - mechList.length * 4
+          coverage: foundTypes.size,
+          score: centerHits * 12 + tightHits * 3 + homeBonus + registerBonus - mechList.length * 6 - halfStopPenalty
         });
       }
     }
   });
 
   pockets.sort((a, b) => b.score - a.score || a.centerFret - b.centerFret);
-  return pockets.slice(0, 24);
+  return pockets.slice(0, 32);
 }
 
 const NNS_DEGREE_SEMITONES: Record<string, number> = {
@@ -3419,17 +3508,33 @@ export function findHarmonizedScaleTracks(
     }
   }
 
+  const candidatePoolsByDeg: any[][] = [];
+
   scale.tones.forEach((degTone, degIdx) => {
     const targetPC = degTone.note.getPitchClass();
-    const candidates: any[] = [];
+    const triadPcs =
+      scale.tones.length >= 5
+        ? new Set([
+            degTone.note.getPitchClass(),
+            scale.tones[(degIdx + 2) % scale.tones.length].note.getPitchClass(),
+            scale.tones[(degIdx + 4) % scale.tones.length].note.getPitchClass()
+          ])
+        : null;
+    const rawPool: any[] = [];
 
     candidateStringSets.forEach(sIndices => {
       combos.forEach(mechList => {
+        if (
+          mechList.length > 0 &&
+          !mechList.every(m => sIndices.some(sIdx => (psg.pedals[m]?.[sIdx] || 0) !== 0))
+        ) {
+          return;
+        }
         const act: Record<string, boolean> = {};
         mechList.forEach(m => { act[m] = true; });
         tempPsg.applyActuatedState(act);
 
-        for (let fret = 0; fret <= 15; fret++) {
+        for (let fret = 0; fret <= 17; fret++) {
           const cellNotes = sIndices.map(sIdx => ({
             sIdx,
             data: tempPsg.getNoteAt(sIdx, fret)
@@ -3451,21 +3556,40 @@ export function findHarmonizedScaleTracks(
           const semitoneSpan = Math.abs(midiTop - midiBot);
           if (semitoneSpan < 2 || semitoneSpan > 16) continue;
 
+          const isExactDiatonicTriad =
+            sIndices.length === 3 &&
+            triadPcs !== null &&
+            triadPcs.size === 3 &&
+            cellNotes.every(c => triadPcs.has(c.data.note!.getPitchClass()));
+
           const expectedFret = anchorFret + Math.round((degIdx / scale.tones.length) * 12);
           const fretDist = Math.abs(fret - expectedFret);
-          const sweetIntervalBonus = [3, 4, 8, 9].includes(semitoneSpan % 12) ? 14 : 6;
-          const score = (topHits ? 42 : 30) + sweetIntervalBonus - (fretDist * 2.2) - (mechList.length * 3.5);
+          const sweetIntervalBonus =
+            sIndices.length === 3
+              ? isExactDiatonicTriad
+                ? 42
+                : 8
+              : [3, 4, 8, 9].includes(semitoneSpan % 12)
+              ? 16
+              : 4;
+          const score =
+            (topHits ? 48 : 24) +
+            sweetIntervalBonus -
+            fretDist * 2.0 -
+            mechList.length * 4.2;
 
-          candidates.push({
+          rawPool.push({
             degreeNum: degIdx + 1,
             degreeRoman: degreeNames[degIdx] || `Deg ${degIdx + 1}`,
             degreeRole: degTone.type,
-            degreeNoteName: degTone.note.getName(),
+            degreeNoteName: scale.spellNote(degTone.note),
             fret,
             sIndices,
             mechList,
             mechLabel: mechList.length ? mechList.join(' + ') : 'Open',
             cellNotes,
+            topHits,
+            leadMidi: topHits ? midiTop : midiBot,
             pcSig: cellNotes.map(c => c.data.note!.getPitchClass()).sort((a, b) => a - b).join(','),
             score
           });
@@ -3473,36 +3597,97 @@ export function findHarmonizedScaleTracks(
       });
     });
 
-    candidates.sort((a, b) => b.score - a.score || a.fret - b.fret);
+    // Lock consistently to top-string melody lead whenever top-string matches exist
+    const topLeadOnly = rawPool.filter(c => c.topHits);
+    const pool = topLeadOnly.length > 0 ? topLeadOnly : rawPool;
+    pool.sort((a, b) => b.score - a.score || a.fret - b.fret);
+    candidatePoolsByDeg.push(pool);
+  });
 
-    if (candidates.length > 0) {
-      const best = candidates[0];
-      const exactPitchPivots = candidates.filter(c =>
-        c.fret !== best.fret &&
-        c.pcSig === best.pcSig &&
-        Math.abs(c.fret - best.fret) <= 4
-      );
-      const pivotAlt =
-        exactPitchPivots[0] ||
-        candidates.find(
-          c => c !== best && c.fret !== best.fret && Math.abs(c.fret - best.fret) <= 3 && c.mechLabel !== best.mechLabel
-        );
-      best.altPivotText = pivotAlt
-        ? `⇄ Pivot F${pivotAlt.fret}(${pivotAlt.mechLabel})`
-        : '';
-      if (pivotAlt) {
-        (best as any).altPivotStep = pivotAlt;
-      }
+  // Optimize coherent ascending sequence (Prevent duplicate pcSig on adjacent/other steps!)
+  const solveTrackSequence = (mode: 'smooth' | 'pivot'): any[] => {
+    const usedPcSigs = new Set<string>();
+    const chosenSteps: any[] = [];
+    let prevFret: number | null = null;
+    let prevLeadMidi: number | null = null;
 
-      degreeTracks.push({
-        degreeIdx: degIdx,
-        degreeRoman: degreeNames[degIdx] || `Deg ${degIdx + 1}`,
-        degreeNoteName: degTone.note.getName(),
-        degreeRole: degTone.type,
-        best,
-        alternatives: candidates.filter(c => c !== best).slice(0, 4)
+    candidatePoolsByDeg.forEach((pool, degIdx) => {
+      if (!pool.length) return;
+      const distinctPool = pool.filter(c => !usedPcSigs.has(c.pcSig));
+      const activePool = distinctPool.length > 0 ? distinctPool : pool;
+
+      const rescored = activePool.map(cand => {
+        let s = cand.score;
+        if (prevFret !== null) {
+          const df = Math.abs(cand.fret - prevFret);
+          if (mode === 'pivot') {
+            s += df === 0 ? 34 : df <= 1 ? 18 : -df * 5.2;
+            s += cand.mechList.length > 0 ? 12 : 0;
+          } else {
+            s += cand.mechList.length === 0 ? 12 : -cand.mechList.length * 3.5;
+            s += df <= 3 ? 10 : -df * 3.2;
+          }
+        }
+        if (prevLeadMidi !== null) {
+          const dm = cand.leadMidi - prevLeadMidi;
+          if (dm >= 1 && dm <= 4) s += 26;
+          else if (dm < 0) s -= 24 + Math.abs(dm) * 2;
+        } else if (degIdx === 0) {
+          s -= Math.abs(cand.fret - anchorFret) * 1.5;
+        }
+        return { cand, totalScore: s };
       });
+
+      rescored.sort((a, b) => b.totalScore - a.totalScore || a.cand.fret - b.cand.fret);
+      const chosen = rescored[0].cand;
+      usedPcSigs.add(chosen.pcSig);
+      prevFret = chosen.fret;
+      prevLeadMidi = chosen.leadMidi;
+      chosenSteps.push(chosen);
+    });
+
+    return chosenSteps;
+  };
+
+  const primarySteps = solveTrackSequence('smooth');
+  const pivotSteps = solveTrackSequence('pivot');
+
+  primarySteps.forEach((best, idx) => {
+    const degTone = scale.tones[idx];
+    const pool = candidatePoolsByDeg[idx] || [best];
+    const pivotCandidate = pivotSteps[idx];
+    const exactPitchPivots = pool.filter(c =>
+      (c.fret !== best.fret || c.mechLabel !== best.mechLabel) &&
+      c.pcSig === best.pcSig &&
+      Math.abs(c.fret - best.fret) <= 4
+    );
+    const pivotAlt =
+      (pivotCandidate &&
+      (pivotCandidate.fret !== best.fret || pivotCandidate.mechLabel !== best.mechLabel)
+        ? pivotCandidate
+        : exactPitchPivots[0]) ||
+      pool.find(
+        c =>
+          c !== best &&
+          (c.fret !== best.fret || c.mechLabel !== best.mechLabel) &&
+          Math.abs(c.fret - best.fret) <= 3
+      );
+
+    best.altPivotText = pivotAlt
+      ? `⇄ Pivot F${pivotAlt.fret}(${pivotAlt.mechLabel})`
+      : '';
+    if (pivotAlt) {
+      best.altPivotStep = pivotAlt;
     }
+
+    degreeTracks.push({
+      degreeIdx: idx,
+      degreeRoman: best.degreeRoman,
+      degreeNoteName: scale.spellNote(degTone.note),
+      degreeRole: degTone.type,
+      best,
+      alternatives: pool.filter(c => c !== best).slice(0, 4)
+    });
   });
 
   const pairTitle = isBoxMode
@@ -3512,15 +3697,15 @@ export function findHarmonizedScaleTracks(
   const pathways: HarmonizedPathway[] = [
     {
       id: 'dyn_primary',
-      name: `Pathway 1: ${pairTitle} — Primary Harmonized Track`,
-      subtitle: 'Balances open bar positions with active pedals and knee levers',
+      name: `Pathway 1: ${pairTitle} — Smooth Slides Track`,
+      subtitle: 'Keeps top-voice melody ascending with minimal pedal pulls & smooth bar slides',
       steps: degreeTracks.map(t => t.best)
     },
     {
       id: 'dyn_pivot',
-      name: `Pathway 2: ${pairTitle} — Stationary-Pivot & Pedal-Focused Track`,
-      subtitle: 'Prioritizes pedal/lever pivots and reduced horizontal bar movement',
-      steps: degreeTracks.map(t => (t.best as any).altPivotStep || t.alternatives[0] || t.best)
+      name: `Pathway 2: ${pairTitle} — Stationary Pedal-Pivot Track`,
+      subtitle: 'Prioritizes same-fret pedal/lever pivots and minimized horizontal bar movement',
+      steps: degreeTracks.map((t, idx) => pivotSteps[idx] || (t.best as any).altPivotStep || t.best)
     }
   ];
 
@@ -3758,6 +3943,8 @@ export function buildBarryHarris4NotePathway(
 
           const uniquePcs = new Set(cellNotes.map(c => c.pc));
           if (uniquePcs.size < 3) continue;
+          const uniqueMidis = new Set(cellNotes.map(c => c.data.note!.num));
+          if (uniqueMidis.size < sIndices.length) continue;
 
           const sortedByPitch = [...cellNotes].sort((a, b) => a.data.note!.num - b.data.note!.num);
           const topEntry = sortedByPitch[sortedByPitch.length - 1];
@@ -3801,6 +3988,7 @@ export function buildBarryHarris4NotePathway(
   const steps: BarryHarrisPathwayStep[] = [];
   let prevFret = 2;
   let prevTopMidi = 58;
+  let prevGroupSig = '';
 
   const inversionFromTopOrBassRole = (role: string, family: 'tonic6' | 'dim7'): string => {
     if (family === 'tonic6') {
@@ -3821,7 +4009,7 @@ export function buildBarryHarris4NotePathway(
     const degLabel = bhSpec.degrees[idx];
     const roleCode = bhSpec.roles[idx];
     const targetPc = (rootPc + semi) % 12;
-    const degreeNoteName = new Note(scale.rootNote.num + semi).getName(isSmartFlatKey(rootName, scale.type));
+    const degreeNoteName = scale.spellNote(new Note(scale.rootNote.num + semi));
     const harmonyFamily: 'tonic6' | 'dim7' = idx % 2 === 0 ? 'tonic6' : 'dim7';
     const pool = harmonyFamily === 'tonic6' ? tonicCandidates : dimCandidates;
 
@@ -3830,18 +4018,20 @@ export function buildBarryHarris4NotePathway(
       const anyMatchesDegree = cand.cellNotes.some(c => c.data.note?.getPitchClass() === targetPc);
       const fourUniqueBonus = cand.uniqueCount === 4 ? 35 : 0;
       const topMatchBonus = topMatchesDegree ? 50 : anyMatchesDegree ? 20 : -30;
+      const groupSig = cand.sIndices.join(',');
+      const groupContinuityBonus = prevGroupSig ? (groupSig === prevGroupSig ? 28 : -16) : 0;
       const ascendingBonus =
         idx === 0
           ? -Math.abs(cand.fret - 3) * 3
           : cand.topMidi >= prevTopMidi && cand.topMidi - prevTopMidi <= 5
           ? 28
           : -Math.abs(cand.topMidi - (prevTopMidi + 2)) * 2.5;
-      const fretProximity = -Math.abs(cand.fret - prevFret) * 2.2;
+      const fretProximity = idx === 0 ? 0 : -Math.abs(cand.fret - prevFret) * 2.4;
       const mechPenalty = -cand.mechList.length * 3.5;
 
       return {
         cand,
-        totalScore: fourUniqueBonus + topMatchBonus + ascendingBonus + fretProximity + mechPenalty
+        totalScore: fourUniqueBonus + topMatchBonus + groupContinuityBonus + ascendingBonus + fretProximity + mechPenalty
       };
     });
 
@@ -3851,6 +4041,7 @@ export function buildBarryHarris4NotePathway(
     if (chosen) {
       prevFret = chosen.fret;
       prevTopMidi = chosen.topMidi;
+      prevGroupSig = chosen.sIndices.join(',');
 
       // Check if there is a same-fret or ±1-fret pedal/lever pivot into the opposite family
       const oppositePool = harmonyFamily === 'tonic6' ? dimCandidates : tonicCandidates;
@@ -3991,6 +4182,7 @@ export function buildDiatonic7th4NotePathway(
   const tempPsg = psg.getCopy();
   const steps: BarryHarrisPathwayStep[] = [];
   let prevFret = 2;
+  let prevGroupSig = '';
 
   diatonicFamily.forEach((degSpec, idx) => {
     const degChord = new Chord(degSpec.rootName, degSpec.chordType, 'any');
@@ -4044,6 +4236,8 @@ export function buildDiatonic7th4NotePathway(
 
             const uniquePcs = new Set(cellNotes.map(c => c.pc));
             if (uniquePcs.size < 3) continue;
+            const uniqueMidis = new Set(cellNotes.map(c => c.data.note!.num));
+            if (uniqueMidis.size < sIndices.length) continue;
 
             const sortedByPitch = [...cellNotes].sort((a, b) => a.data.note!.num - b.data.note!.num);
             const tags = classifyVoicingTypes(
@@ -4059,11 +4253,13 @@ export function buildDiatonic7th4NotePathway(
             );
 
             const targetFret = Math.min(13, 2 + Math.round((idx / Math.max(1, diatonicFamily.length - 1)) * 9));
+            const groupContinuity = prevGroupSig ? (sIndices.join(',') === prevGroupSig ? 26 : -14) : 0;
             const score =
               (uniquePcs.size === 4 ? 40 : 18) +
-              (cellNotes[0].pc === degRootPc ? 16 : 0) -
+              (cellNotes[0].pc === degRootPc ? 16 : 0) +
+              groupContinuity -
               Math.abs(fret - targetFret) * 2.2 -
-              Math.abs(fret - prevFret) * 1.4 -
+              Math.abs(fret - prevFret) * 1.6 -
               mechList.length * 3.2;
 
             pool.push({
@@ -4090,6 +4286,7 @@ export function buildDiatonic7th4NotePathway(
     const chosen = pool[0];
     if (chosen) {
       prevFret = chosen.fret;
+      prevGroupSig = chosen.sIndices.join(',');
       const stringsMask: (string | number)[] = Array(numStrings).fill(0);
       const stringFrets: (number | null)[] = Array(numStrings).fill(null);
       let bassStringIdx = chosen.sIndices[chosen.sIndices.length - 1];
@@ -4193,63 +4390,142 @@ export function buildScaleDiatonicChordFamily(scale: Scale): DiatonicScaleChordC
     'Passing Dim'
   ];
 
-  // For 7-note scales, stack 1-3-5-7 tertian degrees inside the scale
-  return tones.slice(0, Math.min(n, 7)).map((degTone, idx) => {
+  // For standard 7-note scales, stack 1-3-5-7 tertian degrees inside the scale
+  if (n === 7) {
+    return tones.map((degTone, idx) => {
+      const rPc = degTone.note.getPitchClass();
+      const spelledDeg = scale.spellNote(degTone.note);
+      const rootName = spelledDeg || (preferFlats ? CHROMATIC_FLAT[rPc] : CHROMATIC_SMART[rPc]);
+      const thirdTone = tones[(idx + 2) % 7];
+      const fifthTone = tones[(idx + 4) % 7];
+      const seventhTone = tones[(idx + 6) % 7];
+
+      const thirdSemi = ((thirdTone.note.getPitchClass() - rPc) + 12) % 12;
+      const fifthSemi = ((fifthTone.note.getPitchClass() - rPc) + 12) % 12;
+      const seventhSemi = ((seventhTone.note.getPitchClass() - rPc) + 12) % 12;
+
+      const isMinor3 = thirdSemi === 3;
+      const isDim5 = fifthSemi === 6;
+      const isAug5 = fifthSemi === 8;
+      const isMaj7 = seventhSemi === 11;
+      const isMin7 = seventhSemi === 10;
+      const isDim7 = seventhSemi === 9;
+
+      let chordType = 'M7';
+      if (isMinor3 && isDim5 && isDim7) chordType = 'dim7';
+      else if (isMinor3 && isDim5) chordType = 'm7b5';
+      else if (isMinor3 && isMaj7) chordType = 'm(maj7)';
+      else if (isMinor3 && isMin7) chordType = 'm7';
+      else if (isMinor3) chordType = 'm6';
+      else if (!isMinor3 && isAug5 && isMaj7) chordType = 'maj7s5';
+      else if (!isMinor3 && isMin7) chordType = 'dom7';
+      else if (!isMinor3 && isMaj7) chordType = 'M7';
+      else chordType = '6';
+
+      const ch = new Chord(rootName, chordType, 'any');
+      const romanBase = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][idx] || `${idx + 1}`;
+      const roman =
+        chordType === 'dim7'
+          ? `${romanBase.toLowerCase()}°7`
+          : chordType === 'm7b5'
+          ? `${romanBase.toLowerCase()}ø7`
+          : chordType === 'm6'
+          ? `${romanBase.toLowerCase()}6`
+          : chordType.startsWith('m')
+          ? `${romanBase.toLowerCase()}7`
+          : chordType === 'dom7'
+          ? `${romanBase}7`
+          : chordType === '6'
+          ? `${romanBase}6`
+          : `${romanBase}maj7`;
+
+      return {
+        degreeIdx: idx,
+        degreeNumber: idx + 1,
+        nns: `${idx + 1}`,
+        roman,
+        romanLabel: roman,
+        rootName,
+        chordType,
+        chordSymbol: ch.name,
+        seventhSymbol: functionLabels[idx] || 'Scale Degree',
+        scaleRole: degTone.type,
+        functionLabel: functionLabels[idx] || 'Scale Degree'
+      };
+    });
+  }
+
+  // For 5-, 6-, and 8-note scales (Pentatonic, Country Blues, Blues, Bebop, Barry Harris 6th-Dim),
+  // match true subset chords contained strictly inside the scale's pitch-class set.
+  const scalePcs = new Set(tones.map(t => t.note.getPitchClass()));
+  const rootPc = scale.rootNote.getPitchClass();
+  const romanBySemi: Record<number, string> = {
+    0: 'I', 1: 'bII', 2: 'II', 3: 'bIII', 4: 'III', 5: 'IV',
+    6: 'bV', 7: 'V', 8: 'bVI', 9: 'VI', 10: 'bVII', 11: 'VII'
+  };
+  const preferDomAtRoot = isDominantFamilyScale(scale.type);
+  const preferSixthAtRoot = scale.type === 'bhMajor6Dim' || scale.type === 'bhMinor6Dim';
+  const candidateQualities: { type: string; semis: number[]; romanSuffix: string; minor?: boolean }[] = [
+    ...(preferSixthAtRoot
+      ? [
+          { type: '6', semis: [0, 4, 7, 9], romanSuffix: '6' },
+          { type: 'm6', semis: [0, 3, 7, 9], romanSuffix: '6', minor: true }
+        ]
+      : []),
+    ...(preferDomAtRoot
+      ? [
+          { type: 'dom7', semis: [0, 4, 7, 10], romanSuffix: '7' },
+          { type: 'M7', semis: [0, 4, 7, 11], romanSuffix: 'maj7' }
+        ]
+      : [
+          { type: 'M7', semis: [0, 4, 7, 11], romanSuffix: 'maj7' },
+          { type: 'dom7', semis: [0, 4, 7, 10], romanSuffix: '7' }
+        ]),
+    { type: 'm7', semis: [0, 3, 7, 10], romanSuffix: '7', minor: true },
+    { type: 'm7b5', semis: [0, 3, 6, 10], romanSuffix: 'ø7', minor: true },
+    { type: 'dim7', semis: [0, 3, 6, 9], romanSuffix: '°7', minor: true },
+    { type: '6', semis: [0, 4, 7, 9], romanSuffix: '6' },
+    { type: 'm6', semis: [0, 3, 7, 9], romanSuffix: '6', minor: true },
+    { type: 'M', semis: [0, 4, 7], romanSuffix: '' },
+    { type: 'm', semis: [0, 3, 7], romanSuffix: '', minor: true },
+    { type: 'aug', semis: [0, 4, 8], romanSuffix: '+' }
+  ];
+
+  const seenPcs = new Set<number>();
+  const cards: DiatonicScaleChordCard[] = [];
+  tones.forEach((degTone, idx) => {
     const rPc = degTone.note.getPitchClass();
-    const rootName = preferFlats ? CHROMATIC_FLAT[rPc] : CHROMATIC_SMART[rPc];
-    const thirdTone = tones[(idx + 2) % n];
-    const fifthTone = tones[(idx + 4) % n];
-    const seventhTone = tones[(idx + 6) % n];
+    if (seenPcs.has(rPc)) return;
+    seenPcs.add(rPc);
 
-    const thirdSemi = ((thirdTone.note.getPitchClass() - rPc) + 12) % 12;
-    const fifthSemi = ((fifthTone.note.getPitchClass() - rPc) + 12) % 12;
-    const seventhSemi = ((seventhTone.note.getPitchClass() - rPc) + 12) % 12;
+    const matched = candidateQualities.find(q =>
+      q.semis.every(semi => scalePcs.has((rPc + semi) % 12))
+    );
+    if (!matched) return;
 
-    const isMinor3 = thirdSemi === 3;
-    const isDim5 = fifthSemi === 6;
-    const isAug5 = fifthSemi === 8;
-    const isMaj7 = seventhSemi === 11;
-    const isMin7 = seventhSemi === 10;
-    const isDim7 = seventhSemi === 9;
+    const spelled = scale.spellNote(degTone.note);
+    const rootName = spelled || (preferFlats ? CHROMATIC_FLAT[rPc] : CHROMATIC_SMART[rPc]);
+    const ch = new Chord(rootName, matched.type, 'any');
+    const relSemi = ((rPc - rootPc) + 12) % 12;
+    const baseRoman = romanBySemi[relSemi] || `${idx + 1}`;
+    const roman = `${matched.minor ? baseRoman.toLowerCase() : baseRoman}${matched.romanSuffix}`;
 
-    let chordType = 'M7';
-    if (isMinor3 && isDim5 && isDim7) chordType = 'dim7';
-    else if (isMinor3 && isDim5) chordType = 'm7b5';
-    else if (isMinor3 && isMaj7) chordType = 'm(maj7)';
-    else if (isMinor3 && isMin7) chordType = 'm7';
-    else if (isMinor3) chordType = 'm6';
-    else if (!isMinor3 && isAug5 && isMaj7) chordType = 'maj7s5';
-    else if (!isMinor3 && isMin7) chordType = 'dom7';
-    else if (!isMinor3 && isMaj7) chordType = 'M7';
-    else chordType = '6';
-
-    const ch = new Chord(rootName, chordType, 'any');
-    const romanBase = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][idx] || `${idx + 1}`;
-    const roman =
-      chordType === 'dim7'
-        ? `${romanBase.toLowerCase()}°7`
-        : chordType === 'm7b5'
-        ? `${romanBase.toLowerCase()}ø7`
-        : chordType.startsWith('m')
-        ? `${romanBase.toLowerCase()}7`
-        : chordType === 'dom7'
-        ? `${romanBase}7`
-        : `${romanBase}maj7`;
-
-    return {
-      degreeIdx: idx,
+    cards.push({
+      degreeIdx: cards.length,
       degreeNumber: idx + 1,
-      nns: `${idx + 1}`,
+      nns: baseRoman.replace(/[a-z]+/g, m => m),
       roman,
       romanLabel: roman,
       rootName,
-      chordType,
+      chordType: matched.type,
       chordSymbol: ch.name,
-      seventhSymbol: functionLabels[idx] || 'Scale Degree',
+      seventhSymbol: functionLabels[Math.min(idx, functionLabels.length - 1)] || 'Scale Chord',
       scaleRole: degTone.type,
-      functionLabel: functionLabels[idx] || 'Scale Degree'
-    };
+      functionLabel: functionLabels[Math.min(idx, functionLabels.length - 1)] || 'Scale Chord'
+    });
   });
+
+  return cards;
 }
 
 export type DiagonalOctaveId = 'low' | 'mid' | 'high' | 'two_octave';
@@ -4362,6 +4638,97 @@ export function getScaleDiagonalOctaveOptions(
  * Generates 3 playable Diagonal Scale Pathways across the neck for the selected starting octave
  * ('low' | 'mid' | 'high' | 'two_octave').
  */
+interface ScaleRunCandidateStep {
+  sIdx: number;
+  stringIdx: number;
+  fret: number;
+  mechList: string[];
+  mechLabel: string;
+  noteName: string;
+  pitchWithOctave: string;
+  role: string;
+  midi: number;
+}
+
+function solveSmoothScalePath(
+  layers: ScaleRunCandidateStep[][],
+  exclusivity: ExclusivityRules,
+  nodeScoreFn: (cand: ScaleRunCandidateStep, layerIdx: number) => number,
+  transitionScoreFn: (prev: ScaleRunCandidateStep, curr: ScaleRunCandidateStep, layerIdx: number) => number
+): FullNeckDiagonalPathway['steps'] {
+  const nonEmpty = layers.filter(l => l.length > 0);
+  if (nonEmpty.length === 0) return [];
+
+  // Limit per-layer candidates cleanly to top N by nodeScore for O(N * K^2) DP speed
+  const pruned = nonEmpty.map((layer, idx) =>
+    [...layer]
+      .sort((a, b) => nodeScoreFn(b, idx) - nodeScoreFn(a, idx) || a.fret - b.fret)
+      .slice(0, 18)
+  );
+
+  const dpScores: number[][] = pruned.map((layer, idx) =>
+    layer.map(c => (idx === 0 ? nodeScoreFn(c, 0) : -Infinity))
+  );
+  const backPtr: number[][] = pruned.map(layer => layer.map(() => -1));
+
+  for (let lIdx = 1; lIdx < pruned.length; lIdx++) {
+    const prevLayer = pruned[lIdx - 1];
+    const currLayer = pruned[lIdx];
+    for (let cIdx = 0; cIdx < currLayer.length; cIdx++) {
+      const curr = currLayer[cIdx];
+      const baseScore = nodeScoreFn(curr, lIdx);
+      let bestScore = -Infinity;
+      let bestPrev = 0;
+      for (let pIdx = 0; pIdx < prevLayer.length; pIdx++) {
+        const prev = prevLayer[pIdx];
+        const hasExclusiveKneeFlip = prev.mechList.some(m1 =>
+          curr.mechList.some(m2 => m1 !== m2 && exclusivity[m1]?.includes(m2))
+        );
+        const mechTransition = hasExclusiveKneeFlip
+          ? -120
+          : prev.mechLabel === curr.mechLabel
+          ? curr.mechList.length > 0
+            ? 10
+            : 4
+          : prev.mechList.length === 0 || curr.mechList.length === 0
+          ? -2
+          : prev.mechList.some(m => curr.mechList.includes(m))
+          ? 2
+          : -24;
+        const candScore =
+          dpScores[lIdx - 1][pIdx] +
+          baseScore +
+          mechTransition +
+          transitionScoreFn(prev, curr, lIdx);
+        if (candScore > bestScore) {
+          bestScore = candScore;
+          bestPrev = pIdx;
+        }
+      }
+      dpScores[lIdx][cIdx] = bestScore;
+      backPtr[lIdx][cIdx] = bestPrev;
+    }
+  }
+
+  let bestEndIdx = 0;
+  const lastScores = dpScores[dpScores.length - 1];
+  for (let i = 1; i < lastScores.length; i++) {
+    if (lastScores[i] > lastScores[bestEndIdx]) bestEndIdx = i;
+  }
+
+  const chosen: ScaleRunCandidateStep[] = new Array(pruned.length);
+  let curPtr = bestEndIdx;
+  for (let lIdx = pruned.length - 1; lIdx >= 0; lIdx--) {
+    chosen[lIdx] = pruned[lIdx][curPtr];
+    curPtr = backPtr[lIdx][curPtr] >= 0 ? backPtr[lIdx][curPtr] : 0;
+  }
+
+  return chosen.map((c, idx) => ({
+    stepIdx: idx + 1,
+    ...c
+  }));
+}
+
 export function buildFullNeckDiagonalPathways(
   scale: Scale,
   psg: PedalSteelGuitar,
@@ -4450,7 +4817,7 @@ export function buildFullNeckDiagonalPathways(
             fret,
             mechList,
             mechLabel,
-            noteName: cellD.note.getName(preferFlats),
+            noteName: scale.spellNote(cellD.note) || cellD.note.getName(preferFlats),
             pitchWithOctave: cellD.note.getNameWithOctave(preferFlats),
             role,
             midi: cellD.note.num
@@ -4465,7 +4832,6 @@ export function buildFullNeckDiagonalPathways(
     // Find the starting index closest to activeOctaveSpec.startMidi (matching rootPc when possible)
     let startIdx = uniqueMidis.findIndex(m => m >= activeOctaveSpec.startMidi && ((m % 12) + 12) % 12 === rootPc);
     if (startIdx < 0) {
-      // Fallback to highest available root if 'high' exceeded linear string range
       const allRootIndices = uniqueMidis
         .map((m, idx) => (((m % 12) + 12) % 12 === rootPc ? idx : -1))
         .filter(idx => idx >= 0);
@@ -4490,46 +4856,26 @@ export function buildFullNeckDiagonalPathways(
     const minIdealFret = startOctave === 'high' ? 6 : startOctave === 'mid' ? 2 : 0;
     const maxIdealFret = startOctave === 'high' ? 17 : startOctave === 'mid' ? 12 : activeOctaveSpec.octaveCount === 2 ? 15 : 8;
 
-    const steps: FullNeckDiagonalPathway['steps'] = [];
-    let prevFret = minIdealFret;
-    let prevString =
-      startOctave === 'high'
-        ? Math.min(numStrings - 1, 4)
-        : startOctave === 'mid'
-        ? Math.min(numStrings - 1, 6)
-        : Math.min(numStrings - 1, 8);
-
-    targetMidis.forEach((targetMidi, idx) => {
-      const matches = candidates.filter(c => c.midi === targetMidi);
-      if (matches.length === 0) return;
-
-      const progress = idx / Math.max(1, targetMidis.length - 1);
-      const idealFret = Math.round(minIdealFret + progress * (maxIdealFret - minIdealFret));
-
-      matches.sort((a, b) => {
-        const scoreA =
-          -Math.abs(a.fret - idealFret) * 2.5 -
-          Math.abs(a.fret - prevFret) * 2.0 -
-          Math.abs(a.stringIdx - prevString) * 1.5 +
-          (mode === 'pedal' && a.mechList.length > 0 ? 8 : 0) -
-          (mode === 'open' ? a.mechList.length * 20 : 0);
-        const scoreB =
-          -Math.abs(b.fret - idealFret) * 2.5 -
-          Math.abs(b.fret - prevFret) * 2.0 -
-          Math.abs(b.stringIdx - prevString) * 1.5 +
-          (mode === 'pedal' && b.mechList.length > 0 ? 8 : 0) -
-          (mode === 'open' ? b.mechList.length * 20 : 0);
-        return scoreB - scoreA || a.fret - b.fret;
-      });
-
-      const chosen = matches[0];
-      prevFret = chosen.fret;
-      prevString = chosen.stringIdx;
-      steps.push({
-        stepIdx: steps.length + 1,
-        ...chosen
-      });
-    });
+    const layers = targetMidis.map(m => candidates.filter(c => c.midi === m));
+    const steps = solveSmoothScalePath(
+      layers,
+      psg.exclusivityRules,
+      (cand, idx) => {
+        const progress = idx / Math.max(1, targetMidis.length - 1);
+        const idealFret = Math.round(minIdealFret + progress * (maxIdealFret - minIdealFret));
+        return (
+          -Math.abs(cand.fret - idealFret) * 2.2 +
+          (mode === 'pedal' && cand.mechList.length > 0 ? 7 : 0) -
+          (mode === 'open' ? cand.mechList.length * 25 : cand.mechList.length * 2.5)
+        );
+      },
+      (prev, curr) => {
+        const df = curr.fret - prev.fret;
+        const backwardPenalty = mode !== 'linear' && df < -1 ? -Math.abs(df) * 6 : 0;
+        const skipStringPenalty = Math.abs(curr.stringIdx - prev.stringIdx) > 2 ? -12 : 0;
+        return -Math.abs(df) * 2.0 - Math.abs(curr.stringIdx - prev.stringIdx) * 1.6 + backwardPenalty + skipStringPenalty;
+      }
+    );
 
     const minStepFret = steps.length > 0 ? Math.min(...steps.map(s => s.fret)) : 0;
     const maxStepFret = steps.length > 0 ? Math.max(...steps.map(s => s.fret)) : 12;
@@ -4748,7 +5094,7 @@ export function buildScaleRunTopologies(
           fret,
           mechList,
           mechLabel,
-          noteName: cellD.note.getName(preferFlats),
+          noteName: scale.spellNote(cellD.note) || cellD.note.getName(preferFlats),
           pitchWithOctave: cellD.note.getNameWithOctave(preferFlats),
           role,
           midi: cellD.note.num
@@ -4785,7 +5131,7 @@ export function buildScaleRunTopologies(
     }
   }
 
-  const steps: FullNeckDiagonalPathway['steps'] = [];
+  let steps: FullNeckDiagonalPathway['steps'] = [];
 
   if (topology === 'horizontal') {
     const targetString =
@@ -4802,131 +5148,83 @@ export function buildScaleRunTopologies(
     let strStartIdx = strMidis.findIndex(m => ((m % 12) + 12) % 12 === rootPc);
     if (strStartIdx < 0) strStartIdx = 0;
     const horizTargets = strMidis.slice(strStartIdx, strStartIdx + Math.min(9, scale.tones.length + 1));
+    const layers = horizTargets.map(m => strCandidates.filter(c => c.midi === m));
 
-    let prevFret = 0;
-    horizTargets.forEach(tMidi => {
-      const hits = strCandidates.filter(c => c.midi === tMidi);
-      if (!hits.length) return;
-      hits.sort((a, b) => {
-        const scoreA =
-          -Math.abs(a.fret - prevFret) * 1.8 +
-          (mechanics === 'pedalAssisted' && a.mechList.length > 0 ? 5 : -a.mechList.length * 10);
-        const scoreB =
-          -Math.abs(b.fret - prevFret) * 1.8 +
-          (mechanics === 'pedalAssisted' && b.mechList.length > 0 ? 5 : -b.mechList.length * 10);
-        return scoreB - scoreA || a.fret - b.fret;
-      });
-      const chosen = hits[0];
-      prevFret = chosen.fret;
-      steps.push({
-        stepIdx: steps.length + 1,
-        ...chosen
-      });
-    });
+    steps = solveSmoothScalePath(
+      layers,
+      psg.exclusivityRules,
+      cand =>
+        mechanics === 'pedalAssisted' && cand.mechList.length > 0
+          ? 5
+          : -cand.mechList.length * 10,
+      (prev, curr) => -Math.abs(curr.fret - prev.fret) * 2.0 + (curr.fret < prev.fret ? -14 : 0)
+    );
   } else if (topology === 'vertical') {
-    let prevFret = boxCenterFret;
-    let prevString = numStrings - 1;
-    targetMidis.forEach(tMidi => {
-      const hits = allCandidates.filter(c => c.midi === tMidi);
-      if (!hits.length) return;
-      hits.sort((a, b) => {
-        const distA = Math.abs(a.fret - boxCenterFret);
-        const distB = Math.abs(b.fret - boxCenterFret);
-        const boxBonusA = distA === 0 ? 18 : distA <= 1 ? 10 : distA <= 2 ? 4 : -distA * 6;
-        const boxBonusB = distB === 0 ? 18 : distB <= 1 ? 10 : distB <= 2 ? 4 : -distB * 6;
-        const mechBonusA =
-          mechanics === 'pedalAssisted' && a.mechList.length > 0 && distA === 0
-            ? 9
-            : -a.mechList.length * 4;
-        const mechBonusB =
-          mechanics === 'pedalAssisted' && b.mechList.length > 0 && distB === 0
-            ? 9
-            : -b.mechList.length * 4;
-        const scoreA = boxBonusA + mechBonusA - Math.abs(a.fret - prevFret) * 2.5 - Math.abs(a.sIdx - prevString) * 0.8;
-        const scoreB = boxBonusB + mechBonusB - Math.abs(b.fret - prevFret) * 2.5 - Math.abs(b.sIdx - prevString) * 0.8;
-        return scoreB - scoreA || a.fret - b.fret;
-      });
-      const chosen = hits[0];
-      prevFret = chosen.fret;
-      prevString = chosen.sIdx;
-      steps.push({
-        stepIdx: steps.length + 1,
-        ...chosen
-      });
-    });
+    const layers = targetMidis.map(m => allCandidates.filter(c => c.midi === m));
+    steps = solveSmoothScalePath(
+      layers,
+      psg.exclusivityRules,
+      cand => {
+        const dist = Math.abs(cand.fret - boxCenterFret);
+        const boxBonus = dist === 0 ? 22 : dist <= 1 ? 12 : dist <= 2 ? 4 : -dist * 7;
+        const mechBonus =
+          mechanics === 'pedalAssisted' && cand.mechList.length > 0 && dist === 0
+            ? 8
+            : -cand.mechList.length * 5;
+        return boxBonus + mechBonus;
+      },
+      (prev, curr) => -Math.abs(curr.fret - prev.fret) * 2.8 - Math.abs(curr.sIdx - prev.sIdx) * 1.1
+    );
   } else if (topology === 'diagonal') {
     const minIdealFret = startOctave === 'high' ? 6 : startOctave === 'mid' ? 2 : 0;
     const maxIdealFret = startOctave === 'high' ? 17 : startOctave === 'mid' ? 12 : activeOctaveSpec.octaveCount === 2 ? 15 : 8;
-    let prevFret = minIdealFret;
-    let prevString = startOctave === 'high' ? Math.min(numStrings - 1, 4) : Math.min(numStrings - 1, 8);
-
-    targetMidis.forEach((tMidi, idx) => {
-      const hits = allCandidates.filter(c => c.midi === tMidi);
-      if (!hits.length) return;
-      const progress = idx / Math.max(1, targetMidis.length - 1);
-      const idealFret = Math.round(minIdealFret + progress * (maxIdealFret - minIdealFret));
-      hits.sort((a, b) => {
-        const scoreA =
-          -Math.abs(a.fret - idealFret) * 2.4 -
-          Math.abs(a.fret - prevFret) * 1.8 -
-          Math.abs(a.sIdx - prevString) * 1.5 +
-          (mechanics === 'pedalAssisted' && a.mechList.length > 0 ? 7 : -a.mechList.length * 12);
-        const scoreB =
-          -Math.abs(b.fret - idealFret) * 2.4 -
-          Math.abs(b.fret - prevFret) * 1.8 -
-          Math.abs(b.sIdx - prevString) * 1.5 +
-          (mechanics === 'pedalAssisted' && b.mechList.length > 0 ? 7 : -b.mechList.length * 12);
-        return scoreB - scoreA || a.fret - b.fret;
-      });
-      const chosen = hits[0];
-      prevFret = chosen.fret;
-      prevString = chosen.sIdx;
-      steps.push({
-        stepIdx: steps.length + 1,
-        ...chosen
-      });
-    });
+    const layers = targetMidis.map(m => allCandidates.filter(c => c.midi === m));
+    steps = solveSmoothScalePath(
+      layers,
+      psg.exclusivityRules,
+      (cand, idx) => {
+        const progress = idx / Math.max(1, targetMidis.length - 1);
+        const idealFret = Math.round(minIdealFret + progress * (maxIdealFret - minIdealFret));
+        return (
+          -Math.abs(cand.fret - idealFret) * 2.4 +
+          (mechanics === 'pedalAssisted' && cand.mechList.length > 0 ? 6 : -cand.mechList.length * 12)
+        );
+      },
+      (prev, curr) => {
+        const df = curr.fret - prev.fret;
+        const backwardPenalty = df < 0 ? -Math.abs(df) * 7 : 0;
+        const skipStringPenalty = Math.abs(curr.sIdx - prev.sIdx) > 2 ? -12 : 0;
+        return -Math.abs(df) * 1.8 - Math.abs(curr.sIdx - prev.sIdx) * 1.6 + backwardPenalty + skipStringPenalty;
+      }
+    );
   } else {
     const seed = Math.max(0, Math.floor(hybridSeed));
-    let prevFret = boxCenterFret + ((seed * 2) % 5) - 1;
-    let prevString = Math.min(numStrings - 1, 7 - (seed % 3));
-
-    targetMidis.forEach((tMidi, idx) => {
-      const hits = allCandidates.filter(c => c.midi === tMidi);
-      if (!hits.length) return;
-      const preferSameFretStep = (idx + seed) % 3 !== 0;
-      hits.sort((a, b) => {
-        const sameFretBonusA = preferSameFretStep
-          ? Math.abs(a.fret - prevFret) === 0
+    const seedBoxFret = Math.max(0, Math.min(20, boxCenterFret + ((seed * 2) % 5) - 1));
+    const layers = targetMidis.map(m => allCandidates.filter(c => c.midi === m));
+    steps = solveSmoothScalePath(
+      layers,
+      psg.exclusivityRules,
+      (cand, idx) => {
+        const preferPocket = (idx + seed) % 3 !== 0;
+        const dist = Math.abs(cand.fret - seedBoxFret);
+        const zoneBonus = preferPocket ? (dist <= 2 ? 12 : -dist * 2.5) : -dist * 1.2;
+        const mechBonus =
+          mechanics === 'pedalAssisted' && cand.mechList.length > 0 ? 6 : -cand.mechList.length * 10;
+        return zoneBonus + mechBonus + (((cand.fret * 7 + cand.sIdx * 3 + seed) % 5) - 2);
+      },
+      (prev, curr, idx) => {
+        const preferSameFret = (idx + seed) % 3 !== 0;
+        const df = Math.abs(curr.fret - prev.fret);
+        const stepBonus = preferSameFret
+          ? df === 0
             ? 14
-            : -Math.abs(a.fret - prevFret) * 3
-          : Math.abs(a.fret - prevFret) >= 1 && Math.abs(a.fret - prevFret) <= 3
+            : -df * 3
+          : df >= 1 && df <= 3
           ? 12
-          : -Math.abs(a.fret - prevFret) * 2;
-        const sameFretBonusB = preferSameFretStep
-          ? Math.abs(b.fret - prevFret) === 0
-            ? 14
-            : -Math.abs(b.fret - prevFret) * 3
-          : Math.abs(b.fret - prevFret) >= 1 && Math.abs(b.fret - prevFret) <= 3
-          ? 12
-          : -Math.abs(b.fret - prevFret) * 2;
-        const mechBonusA =
-          mechanics === 'pedalAssisted' && a.mechList.length > 0 ? 6 : -a.mechList.length * 10;
-        const mechBonusB =
-          mechanics === 'pedalAssisted' && b.mechList.length > 0 ? 6 : -b.mechList.length * 10;
-        const scoreA = sameFretBonusA + mechBonusA - Math.abs(a.sIdx - prevString) * 1.4;
-        const scoreB = sameFretBonusB + mechBonusB - Math.abs(b.sIdx - prevString) * 1.4;
-        return scoreB - scoreA || a.fret - b.fret;
-      });
-      const pickIdx = hits.length > 1 && (idx + seed) % 4 === 1 ? 1 : 0;
-      const chosen = hits[pickIdx] || hits[0];
-      prevFret = chosen.fret;
-      prevString = chosen.sIdx;
-      steps.push({
-        stepIdx: steps.length + 1,
-        ...chosen
-      });
-    });
+          : -df * 2;
+        return stepBonus - Math.abs(curr.sIdx - prev.sIdx) * 1.5;
+      }
+    );
   }
 
   const minStepFret = steps.length > 0 ? Math.min(...steps.map(s => s.fret)) : 0;

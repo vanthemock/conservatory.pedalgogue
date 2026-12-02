@@ -119,7 +119,7 @@ export function isFloorPedalBaseName(baseId: string, allBaseNames: string[]): bo
   }
   if (upper === 'D') {
     // In Jeff Newman's pedagogical chart (e9_newman, u12_newman), D, E, F, G, X are knee levers.
-    // In standard 4-pedal E9 (DEFAULT_E9_COPEDENT), D is the 4th floor pedal alongside LKL/LKR.
+    // In optional 4-pedal E9 presets (DEFAULT_E9_4PEDAL_COPEDENT), D is the 4th floor pedal alongside LKL/LKR.
     const upperSet = new Set(allBaseNames.map(n => n.toUpperCase()));
     const isNewmanLetteredKnees = upperSet.has('E') || upperSet.has('F') || upperSet.has('X');
     return !isNewmanLetteredKnees;

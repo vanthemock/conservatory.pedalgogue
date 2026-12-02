@@ -1497,10 +1497,8 @@ export default function App() {
     } else if (mode === 'chord' || mode === 'scale' || mode === 'gripanalyzer') {
       setIsSlimNeck(false);
     }
-    if (mode === 'righthand' || mode === 'quiz' || mode === 'nnschart' || mode === 'tabwriter') {
+    if (mode === 'righthand' || mode === 'quiz' || mode === 'nnschart' || mode === 'tabwriter' || mode === 'chord' || mode === 'scale') {
       setMobileActiveBay('none');
-    } else if (mode === 'chord' || mode === 'scale') {
-      setMobileActiveBay('1');
     }
   };
 

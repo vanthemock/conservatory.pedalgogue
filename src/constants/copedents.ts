@@ -24,13 +24,24 @@ export const DEFAULT_E9_COPEDENT: CopedentData = {
     'A':        [0, 0, 0, 0, 2, 0, 0, 0, 0, 2],
     'B':        [0, 0, 1, 0, 0, 1, 0, 0, 0, 0],
     'C':        [0, 0, 0, 2, 2, 0, 0, 0, 0, 0],
-    'D':        [0, 0, 0, 0, -2, -2, 0, 0, 0, -2],
     'LKL':      [0, 0, 0, 1, 0, 0, 0, 1, 0, 0],
     'LKV':      [0, 0, 0, 0, -1, 0, 0, 0, 0, 0],
     'LKR':      [0, 0, 0, -1, 0, 0, 0, -1, 0, 0],
     'RKL':      [2, 1, 0, 0, 0, -2, 0, 0, 0, 0],
     'RKR_Half': [0, -1, 0, 0, 0, 0, 0, 0, 0, 0],
     'RKR_Full': [0, -2, 0, 0, 0, 0, 0, 0, -1, 0]
+  },
+  splits: [{ stringIndex: 5, mech1: 'B', mech2: 'RKL' }]
+};
+
+export const DEFAULT_E9_4PEDAL_COPEDENT: CopedentData = {
+  openStrings: ['F#4', 'D#4', 'G#4', 'E4', 'B3', 'G#3', 'F#3', 'E3', 'D3', 'B2'],
+  mechanisms: {
+    ...DEFAULT_E9_COPEDENT.mechanisms,
+    'A':        [0, 0, 0, 0, 2, 0, 0, 0, 0, 2],
+    'B':        [0, 0, 1, 0, 0, 1, 0, 0, 0, 0],
+    'C':        [0, 0, 0, 2, 2, 0, 0, 0, 0, 0],
+    'D':        [0, 0, 0, 0, -2, -2, 0, 0, 0, -2]
   },
   splits: [{ stringIndex: 5, mech1: 'B', mech2: 'RKL' }]
 };
@@ -106,8 +117,13 @@ export const COPEDENT_PRESETS: Record<string, CopedentPreset> = {
   // ============================================================================
   e9_default: {
     neck: 'e9',
-    label: 'Studio Default — E9th (3P / 4K)',
+    label: 'Studio Default — E9th (3P / 5K)',
     data: DEFAULT_E9_COPEDENT
+  },
+  e9_4pedal_d: {
+    neck: 'e9',
+    label: 'Extended E9th — 4P / 5K (+ D Pedal)',
+    data: DEFAULT_E9_4PEDAL_COPEDENT
   },
   e9_shilling: {
     neck: 'e9',

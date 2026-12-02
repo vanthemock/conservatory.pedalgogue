@@ -280,16 +280,28 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
             {activeArea.modes.map(modeId => {
               const meta = getStudioModeMeta(modeId);
               const isSubActive = activeMode === modeId;
+              const shortModeLabels: Record<string, string> = {
+                chord: 'Chords',
+                scale: 'Scales',
+                gripanalyzer: 'Identifier',
+                progression: 'Voice-Lead',
+                nnschart: 'Charts',
+                tabwriter: 'Tab & Staff',
+                quiz: 'Trainer',
+                righthand: 'Picking'
+              };
+              const mobileLabel = shortModeLabels[modeId] || meta.name;
               return (
                 <button
                   key={modeId}
                   type="button"
                   data-testid={`mobile-subnav-${modeId}`}
+                  title={meta.name}
                   onClick={() => {
                     triggerHaptic();
                     onModeChange(modeId);
                   }}
-                  className="flex-1 min-w-0 min-h-[30px] px-2 py-0.5 rounded-md font-ui text-[11px] font-semibold transition-all cursor-pointer truncate"
+                  className="flex-1 min-w-0 min-h-[30px] px-2 py-0.5 rounded-md font-ui text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap"
                   style={
                     isSubActive
                       ? {
@@ -304,7 +316,7 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
                         }
                   }
                 >
-                  {meta.name}
+                  {mobileLabel}
                 </button>
               );
             })}

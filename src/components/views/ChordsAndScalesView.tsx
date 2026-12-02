@@ -48,6 +48,10 @@ import {
   getScaleDisplayName
 } from '../../utils/musicTheory';
 import { getChromaticDegreeMeta } from '../../utils/chartStudioEngine';
+import {
+  findDynamicStationaryScalePockets,
+  isStructuralScaleRole
+} from '../../utils/scaleMapsEngine';
 import { soundEngine } from '../../services/soundEngine';
 import { showStudioToast } from '../../utils/studioToast';
 
@@ -146,9 +150,13 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   const [reverseScanScope, setReverseScanScope] = React.useState<'pocket_all' | 'latched_only'>('pocket_all');
   const [reverseDiatonicOnly, setReverseDiatonicOnly] = React.useState<boolean>(false);
   const [showSisterGuide, setShowSisterGuide] = React.useState<boolean>(false);
-  const [showScaleReferenceDrawer, setShowScaleReferenceDrawer] = React.useState<boolean>(false);
+  const [showBhReferenceDrawer, setShowBhReferenceDrawer] = React.useState<boolean>(false);
+  const [showHarmReferenceDrawer, setShowHarmReferenceDrawer] = React.useState<boolean>(false);
+  const [showRunsReferenceDrawer, setShowRunsReferenceDrawer] = React.useState<boolean>(false);
 
-  // 5-Fret Pockets Filter & Sort State
+  // Stationary Scale Pockets Filter, View & Sort State
+  const [pocketViewMode, setPocketViewMode] = React.useState<'all' | 'dynamic' | 'static'>('all');
+  const [activeDegreeSpotlightNum, setActiveDegreeSpotlightNum] = React.useState<number | null>(null);
   const [showPocketFiltersDrawer, setShowPocketFiltersDrawer] = React.useState<boolean>(false);
   const [pocketMechFilter, setPocketMechFilter] = React.useState<'all' | 'open' | 'single' | 'active'>('all');
   const [pocketZoneFilter, setPocketZoneFilter] = React.useState<'all' | 'low' | 'mid' | 'octave'>('all');
@@ -1172,16 +1180,16 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
           <button
             type="button"
             data-testid="toggle-scale-reference-drawer-btn"
-            onClick={() => setShowScaleReferenceDrawer(prev => !prev)}
+            onClick={() => setShowBhReferenceDrawer(prev => !prev)}
             className="min-h-[42px] sm:min-h-0 px-3 py-1 rounded-md bg-slate-950 hover:bg-slate-900 border border-sky-500/50 text-xs font-mono font-bold text-sky-300 cursor-pointer touch-manipulation"
           >
-            {showScaleReferenceDrawer
+            {showBhReferenceDrawer
               ? '▴ Hide Tablature Grid & Voicing Cards'
               : `▼ Show Tablature Grid & Voicing Cards (${steps.length})`}
           </button>
         </div>
 
-        {showScaleReferenceDrawer && (
+        {showBhReferenceDrawer && (
           <div className="space-y-4 pt-2 border-t border-slate-800">
             {/* Synchronized 7/8-Step Horizontal 10/12-String Tablature Pathway */}
             <div
@@ -1382,10 +1390,10 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
             <button
               type="button"
               data-testid="toggle-scale-reference-drawer-btn"
-              onClick={() => setShowScaleReferenceDrawer(prev => !prev)}
+              onClick={() => setShowHarmReferenceDrawer(prev => !prev)}
               className="min-h-[42px] sm:min-h-0 px-3 py-1 rounded-md bg-slate-950 hover:bg-slate-900 border border-sky-500/50 text-xs font-mono font-bold text-sky-300 cursor-pointer touch-manipulation"
             >
-              {showScaleReferenceDrawer
+              {showHarmReferenceDrawer
                 ? '▴ Hide Tablature Grid & Voicing Cards'
                 : `▼ Show Tablature Grid & Voicing Cards (${tracks.length})`}
             </button>
@@ -1407,7 +1415,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
           </div>
         )}
 
-        {showScaleReferenceDrawer && (
+        {showHarmReferenceDrawer && (
           <div className="space-y-4 pt-2 border-t border-slate-800">
             {pathways.map(pw => (
               <HarmonizedPathwayStaff
@@ -1469,7 +1477,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                           <div className="flex items-center gap-1 min-w-0">
                             {b.altPivotText && (
                               <span
-                                className="text-[10px] font-mono text-emerald-400 truncate max-w-[95px]"
+                                className="text-[10px] font-mono text-emerald-400 truncate max-w-[140px]"
                                 title={b.altPivotText}
                               >
                                 {b.altPivotText}
@@ -1523,7 +1531,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   if (scaleView === 'single' || scaleView === 'runs') {
     const diagonalPathways = buildFullNeckDiagonalPathways(scale, psg, 'two_octave');
     const diatonicFamily = buildScaleDiatonicChordFamily(scale);
-    const isRunsDrawerOpen = scaleView === 'runs' ? true : showScaleReferenceDrawer;
+    const isRunsDrawerOpen = scaleView === 'runs' ? true : showRunsReferenceDrawer;
 
     return (
       <div className="luthier-surface p-3.5 space-y-3.5" data-testid="full-neck-map-workbench">
@@ -1535,7 +1543,7 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
           <button
             type="button"
             data-testid="toggle-scale-reference-drawer-btn"
-            onClick={() => setShowScaleReferenceDrawer(prev => !prev)}
+            onClick={() => setShowRunsReferenceDrawer(prev => !prev)}
             className="min-h-[42px] sm:min-h-0 px-3 py-1 rounded-md bg-slate-950 hover:bg-slate-900 border border-sky-500/50 text-xs font-mono font-bold text-sky-300 cursor-pointer touch-manipulation"
           >
             {isRunsDrawerOpen
@@ -1691,10 +1699,23 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
   }
 
   // ===========================================================================
-  // SUB-VIEW 1: 📦 5F Pockets ('pockets') — Slim-Neck Fingerboard Chunk Cards
+  // SUB-VIEW 1: Stationary Pockets ('pockets') — Dynamic Pedals-In-Place + 5-Fret Boxes
   // ===========================================================================
-  const allPockets = findScalePockets(scale, psg, mutedStrings, false);
+  const allPockets = findScalePockets(scale, psg, mutedStrings, false, fbMaxFret);
+  const allDynamicPockets = findDynamicStationaryScalePockets({
+    scale,
+    psg,
+    mutedStrings,
+    maxFret: fbMaxFret
+  });
   const engagedMechKeys = Object.keys(psg.actuated).filter(k => psg.actuated[k]);
+
+  const filteredDynamicPockets = allDynamicPockets.filter(dpk => {
+    if (pocketZoneFilter === 'low' && dpk.anchorFret > 5) return false;
+    if (pocketZoneFilter === 'mid' && (dpk.anchorFret < 4 || dpk.anchorFret > 10)) return false;
+    if (pocketZoneFilter === 'octave' && dpk.anchorFret < 9) return false;
+    return true;
+  });
 
   const filteredPockets = allPockets
     .filter(pk => {
@@ -1723,11 +1744,12 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
       if (pocketSortBy === 'pulls') {
         return a.mechList.length - b.mechList.length || a.centerFret - b.centerFret;
       }
-      // Ergonomic Score: favor full coverage + fewer pulls + sweet-spot fret zones
-      const scoreA = (a.coverage ?? a.validFrets.length) * 10 - a.mechList.length * 4 - (a.centerFret > 14 ? 3 : 0);
-      const scoreB = (b.coverage ?? b.validFrets.length) * 10 - b.mechList.length * 4 - (b.centerFret > 14 ? 3 : 0);
-      return scoreB - scoreA || a.centerFret - b.centerFret;
+      return (b.score || 0) - (a.score || 0) || a.centerFret - b.centerFret;
     });
+
+  const visibleDynamicCount = pocketViewMode === 'static' ? 0 : filteredDynamicPockets.length;
+  const visibleStaticCount = pocketViewMode === 'dynamic' ? 0 : filteredPockets.length;
+  const totalVisiblePocketCount = visibleDynamicCount + visibleStaticCount;
 
   const hasActivePocketFilter =
     pocketMechFilter !== 'all' || pocketZoneFilter !== 'all' || pocketSortBy !== 'score';
@@ -1785,40 +1807,98 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
               className="font-display text-lg font-semibold"
               style={{ color: 'var(--pg-text-main)' }}
               data-testid="scale-pockets-header-title"
-              title={`5-Fret stationary scale pockets for ${scale.rootName} ${getScaleDisplayName(scale.type)}`}
+              title={`Stationary scale pockets for ${scale.rootName} ${getScaleDisplayName(scale.type)}`}
             >
-              {scale.rootName} {getScaleDisplayName(scale.type)} · {filteredPockets.length} Pockets
+              {scale.rootName} {getScaleDisplayName(scale.type)} · {totalVisiblePocketCount} Pockets
             </h2>
-            {filteredPockets.length !== allPockets.length && (
+            {(filteredPockets.length !== allPockets.length || pocketViewMode !== 'all') && (
               <span className="text-xs font-mono tabular-nums" style={{ color: 'var(--pg-text-muted)' }}>
-                (of {allPockets.length})
+                ({visibleDynamicCount} dynamic · {visibleStaticCount} static)
               </span>
             )}
             <div className="inline-flex items-center gap-1 flex-wrap ml-1" role="group" aria-label="Scale Degrees">
-              {buildScaleDiatonicChordFamily(scale).map(item => (
-                <button
-                  key={`${item.rootName}-${item.degreeNumber}`}
-                  type="button"
-                  data-testid={`scale-header-degree-pill-${item.degreeNumber}`}
-                  data-degree-num={item.degreeNumber}
-                  data-degree-roman={item.romanLabel}
-                  data-chord-symbol={item.chordSymbol}
-                  data-chord-root={item.rootName}
-                  data-chord-type={item.chordType}
-                  onClick={() => {
-                    soundEngine.init();
-                    soundEngine.playNote(new Note(`${item.rootName}4`), { duration: 0.65 });
-                  }}
-                  title={`Scale Degree ${item.degreeNumber} (${item.romanLabel}) · ${item.chordSymbol} — Click to audition, Right-click for Scale Degree Actions`}
-                  className="scale-degree-card diatonic-degree-pill px-2 py-0.5 rounded-md border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:border-[var(--pg-border-bright)] text-[10.5px] font-mono font-semibold text-sky-300 cursor-pointer transition-colors"
-                >
-                  {item.romanLabel} · {item.chordSymbol}
-                </button>
-              ))}
+              {buildScaleDiatonicChordFamily(scale).map(item => {
+                const isDegSpotAct =
+                  activeDegreeSpotlightNum === item.degreeNumber &&
+                  scaleSpotlightRoles !== null &&
+                  scaleSpotlightRoles.size > 0;
+                return (
+                  <button
+                    key={`${item.rootName}-${item.degreeNumber}-${item.chordType}`}
+                    type="button"
+                    data-testid={`scale-header-degree-pill-${item.degreeNumber}`}
+                    data-degree-num={item.degreeNumber}
+                    data-degree-roman={item.romanLabel}
+                    data-chord-symbol={item.chordSymbol}
+                    data-chord-root={item.rootName}
+                    data-chord-type={item.chordType}
+                    aria-pressed={isDegSpotAct}
+                    onClick={() => {
+                      soundEngine.init();
+                      const ch = new Chord(item.rootName, item.chordType, 'any');
+                      ch.tones.forEach((t, tIdx) => {
+                        soundEngine.playNote(new Note(t.note.num + 12), {
+                          delay: tIdx * 0.035,
+                          duration: 0.72
+                        });
+                      });
+                      if (onScaleSpotlightRolesChange) {
+                        if (isDegSpotAct) {
+                          setActiveDegreeSpotlightNum(null);
+                          onScaleSpotlightRolesChange(null);
+                        } else {
+                          const roleSet = new Set<string>();
+                          ch.tones.forEach(t => {
+                            const r = scale.contains(t.note);
+                            if (r && typeof r === 'string') roleSet.add(r);
+                          });
+                          setActiveDegreeSpotlightNum(item.degreeNumber);
+                          onScaleSpotlightRolesChange(roleSet.size > 0 ? roleSet : null);
+                        }
+                      }
+                    }}
+                    title={`Scale Degree ${item.romanLabel} (${item.chordSymbol}) — Click to audition & spotlight its chord tones on the neck`}
+                    className={`scale-degree-card diatonic-degree-pill px-2 py-0.5 rounded-md border text-[10.5px] font-mono font-semibold cursor-pointer transition-colors ${
+                      isDegSpotAct
+                        ? 'bg-amber-500 text-slate-950 border-amber-300 font-extrabold shadow-xs'
+                        : 'border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:border-[var(--pg-border-bright)] text-sky-300'
+                    }`}
+                  >
+                    {item.romanLabel} · {item.chordSymbol}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap font-mono text-xs">
+            <div
+              className="inline-flex items-center rounded-lg luthier-well p-0.5 text-[11px]"
+              role="group"
+              aria-label="Pocket View Style"
+              data-testid="pocket-style-mode-group"
+            >
+              {[
+                { id: 'all', label: 'All Pockets' },
+                { id: 'dynamic', label: '⚡ Pedals-In-Place' },
+                { id: 'static', label: '5-Fret Boxes' }
+              ].map(m => (
+                <button
+                  key={m.id}
+                  type="button"
+                  data-testid={`pocket-style-${m.id}-btn`}
+                  onClick={() => setPocketViewMode(m.id as 'all' | 'dynamic' | 'static')}
+                  className={`px-2 py-0.5 rounded font-bold cursor-pointer transition-colors ${
+                    pocketViewMode === m.id
+                      ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)]'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
               data-testid="toggle-pocket-filters-drawer-btn"
@@ -1956,14 +2036,15 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
         )}
       </div>
 
-      {filteredPockets.length === 0 ? (
+      {totalVisiblePocketCount === 0 ? (
         <div className="p-6 text-center rounded-lg bg-slate-950/60 border border-slate-800 space-y-2">
           <p className="text-xs text-slate-400">
-            No 5-fret pockets match the current filter combination.
+            No stationary pockets match the current filter combination.
           </p>
           <button
             type="button"
             onClick={() => {
+              setPocketViewMode('all');
               setPocketMechFilter('all');
               setPocketZoneFilter('all');
               setPocketSortBy('score');
@@ -1974,205 +2055,402 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-          {filteredPockets.map((pk, idx) => {
-            const suitInfo = SUIT_INLAY_MAP[pk.centerFret];
-            const minF = pk.validFrets[0];
-            const maxF = pk.validFrets[pk.validFrets.length - 1];
-            const fretRangeText = `Frets ${minF}–${maxF} · Root @ F${pk.centerFret}`;
-            const isPocketSpotlighted =
-              highlightedPocketFrets.length > 0 &&
-              highlightedPocketFrets[0] === minF &&
-              highlightedPocketFrets[highlightedPocketFrets.length - 1] === maxF &&
-              highlightedFret === pk.centerFret;
+        <div className="space-y-4">
+          {/* Dynamic "Pedals-In-Place" Stationary Anchor Pockets (3-Fret Bar-Anchor Boxes) */}
+          {pocketViewMode !== 'static' && filteredDynamicPockets.length > 0 && (
+            <div className="space-y-2" data-testid="dynamic-pedals-in-place-section">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                <span className="font-bold text-amber-300 uppercase tracking-wider text-[11px]">
+                  ⚡ Pedals-In-Place Anchor Boxes (±1 Fret + Pedals/Levers)
+                </span>
+                <span className="text-[10.5px] text-slate-400">
+                  Keep bar anchored &amp; pull pedals/levers inside the pocket — ghost hints light up on the neck!
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                {filteredDynamicPockets.map(dpk => {
+                  const suitInfo = SUIT_INLAY_MAP[dpk.anchorFret];
+                  const minF = dpk.validFrets[0];
+                  const maxF = dpk.validFrets[dpk.validFrets.length - 1];
+                  const isSpot =
+                    highlightedPocketFrets.length > 0 &&
+                    highlightedPocketFrets[0] === minF &&
+                    highlightedPocketFrets[highlightedPocketFrets.length - 1] === maxF &&
+                    highlightedFret === dpk.anchorFret;
+                  const openPsg = psg.getCopy();
+                  openPsg.applyActuatedState({});
 
-            const tempPsg = psg.getCopy();
-            const act: Record<string, boolean> = {};
-            (pk.mechList || []).forEach((m: string) => { act[m] = true; });
-            tempPsg.applyActuatedState(act);
-
-            return (
-              <div
-                key={`${pk.centerFret}-${pk.mechLabel}-${idx}`}
-                data-testid={`scale-pocket-card-f${pk.centerFret}`}
-                data-slim-neck="true"
-                onClick={() => onSelectScalePocket(pk.centerFret, pk.validFrets, pk.mechList, scale)}
-                title={`Click to spotlight Frets ${minF}–${maxF} (${pk.mechLabel}) on the neck and play the ascending ${scale.rootName} ${getScaleDisplayName(scale.type)} scale`}
-                className={`p-2 rounded-lg border cursor-pointer space-y-1.5 transition-colors ${
-                  isPocketSpotlighted
-                    ? 'bg-sky-950/35 border-sky-400 ring-1 ring-sky-400/50'
-                    : 'bg-slate-950 border-slate-800 hover:border-sky-500'
-                }`}
-              >
-                {/* Top Card Header with Direct [ 🔊 ] and [ + Tab ] Actions */}
-                <div className="flex items-center justify-between gap-1.5 font-mono text-[11px] tabular-nums">
-                  <span className="font-bold text-sky-400 truncate">
-                    {fretRangeText}{' '}
-                    {suitInfo ? (
-                      <span className={suitInfo.color}>
-                        {markerStyle === 'dots' ? suitInfo.dotSymbol : suitInfo.symbol}
-                      </span>
-                    ) : null}
-                  </span>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <span
-                      className="font-bold text-amber-300 text-[10.5px] mr-0.5"
-                      title={`Engaged pedals/levers for this pocket: ${pk.mechLabel}`}
-                    >
-                      {pk.mechLabel}
-                    </span>
-                    <button
-                      type="button"
-                      data-testid={`pocket-audition-btn-f${pk.centerFret}`}
-                      onClick={e => {
-                        e.stopPropagation();
-                        soundEngine.init();
-                        onSelectScalePocket(pk.centerFret, pk.validFrets, pk.mechList, scale);
-                      }}
-                      title={`Audition ascending ${scale.rootName} ${getScaleDisplayName(scale.type)} pocket and spotlight Frets ${minF}–${maxF} on the neck`}
-                      aria-label={`Audition Frets ${minF} to ${maxF} scale pocket`}
-                      className="min-h-[42px] min-w-[42px] sm:min-h-0 sm:min-w-0 p-1.5 sm:p-1 rounded bg-slate-900 hover:bg-sky-600 text-sky-300 hover:text-white border border-slate-700 transition-colors cursor-pointer inline-flex items-center justify-center touch-manipulation"
-                    >
-                      <Volume2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      data-testid={`pocket-stamp-tab-btn-f${pk.centerFret}`}
-                      onClick={e => {
-                        e.stopPropagation();
-                        const runGrips = buildPocketScaleRunGrips(pk);
-                        if (onStampScaleRunToTab) {
-                          onStampScaleRunToTab(
-                            runGrips,
-                            `F${minF}–F${maxF} (${pk.mechLabel}) Scale Pocket`
-                          );
-                        } else {
-                          runGrips.forEach(item => onStampGripToTab(item.grip, item.label));
+                  return (
+                    <div
+                      key={`dyn-${dpk.anchorFret}`}
+                      role="button"
+                      tabIndex={0}
+                      data-testid={`dynamic-pocket-card-f${dpk.anchorFret}`}
+                      onClick={() => onSelectScalePocket(dpk.anchorFret, dpk.validFrets, [], scale)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSelectScalePocket(dpk.anchorFret, dpk.validFrets, [], scale);
                         }
                       }}
-                      title={`Stamp ascending Frets ${minF}–${maxF} (${pk.mechLabel}) scale run to Tab Writer`}
-                      className="min-h-[42px] sm:min-h-0 px-2 py-0.5 rounded bg-slate-900 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 text-[10px] font-bold transition-colors cursor-pointer inline-flex items-center gap-0.5 touch-manipulation"
+                      className={`p-2 rounded-lg border cursor-pointer space-y-1.5 transition-colors ${
+                        isSpot
+                          ? 'bg-amber-950/30 border-amber-400 ring-1 ring-amber-400/50'
+                          : 'bg-slate-950 border-slate-800 hover:border-amber-400/70'
+                      }`}
                     >
-                      <Plus className="w-3 h-3" />
-                      <span>Tab</span>
-                    </button>
-                  </div>
-                </div>
+                      <div className="flex items-center justify-between gap-1.5 font-mono text-[11px] tabular-nums">
+                        <span className="font-bold text-amber-300 truncate">
+                          ⚡ Anchor Fr {dpk.anchorFret} (Fr {minF}–{maxF}){' '}
+                          {suitInfo ? (
+                            <span className={suitInfo.color}>
+                              {markerStyle === 'dots' ? suitInfo.dotSymbol : suitInfo.symbol}
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="text-[10px] font-bold text-cyan-300 truncate max-w-[140px]">
+                          Open + {dpk.mechsUsed.slice(0, 3).join(' · ')}
+                        </span>
+                      </div>
 
-                {/* Authentic 5-Fret Slim-Neck Fingerboard Chunk Table (Uniform 17px Slim-Neck Strings, Woodgrain, Fret Wires & Suit Inlays) */}
-                <table
-                  className="pocket-fretboard-chunk is-slim-neck w-full border-collapse select-none font-mono text-[9.5px] tabular-nums"
-                  style={{ tableLayout: 'fixed', width: '100%' }}
-                  data-testid={`pocket-fretboard-chunk-f${pk.centerFret}`}
-                >
-                  <colgroup>
-                    <col style={{ width: '34px' }} />
-                    {pk.validFrets.map((f: number) => (
-                      <col key={f} style={{ width: 'calc((100% - 34px) / 5)' }} />
-                    ))}
-                  </colgroup>
-                  <thead>
-                    <tr className="bg-slate-950/95 border-b border-slate-700/80 text-[9px] font-mono">
-                      <th
-                        className="py-0.5 px-1 text-left text-sky-400 font-bold border-r border-slate-700/80"
-                        title="String Number"
+                      <table
+                        className="pocket-fretboard-chunk is-slim-neck w-full border-collapse select-none font-mono text-[9.5px] tabular-nums"
+                        style={{ tableLayout: 'fixed', width: '100%' }}
                       >
-                        Str
-                      </th>
-                      {pk.validFrets.map((f: number) => {
-                        const suit = SUIT_INLAY_MAP[f];
-                        const isRootFret = f === pk.centerFret;
-                        return (
-                          <th
-                            key={f}
-                            title={`Fret ${f}${isRootFret ? ' (Pocket Center Root Fret)' : ''}${suit ? ` · ${suit.name} Inlay` : ''}`}
-                            className={`py-0.5 px-0.5 text-center font-bold border-r border-slate-800 last:border-r-0 ${
-                              isRootFret
-                                ? 'bg-amber-500/20 text-amber-300 border-t-2 border-t-amber-400 font-extrabold'
-                                : 'text-slate-300'
-                            }`}
-                          >
-                            Fr {f}
-                            {suit ? (
-                              <span className={`ml-0.5 ${suit.color}`}>
-                                {markerStyle === 'dots' ? suit.dotSymbol : suit.symbol}
-                              </span>
-                            ) : null}
-                          </th>
-                        );
-                      })}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Array.from({ length: psg.notes.length }, (_, s) => {
-                      const isMuted = mutedStrings.has(s);
-                      const hasToneOnString = pk.validFrets.some((f: number) => Boolean(pk.matrix[f]?.[s]));
-                      return (
-                        <tr
-                          key={s}
-                          data-testid={`pocket-chunk-row-s${s + 1}`}
-                          className={`h-[17px] border-b border-slate-800/35 last:border-b-0 ${
-                            isMuted ? 'opacity-25' : !hasToneOnString ? 'opacity-45' : ''
-                          }`}
-                        >
-                          <th
-                            className="px-1 py-0 text-left font-mono text-[8.5px] font-bold text-slate-300 bg-slate-950/90 border-r border-slate-700/80 leading-none"
-                            title={`String ${s + 1} (${Note.formatNoteString(psg.notes[s])})`}
-                          >
-                            S{s + 1}
-                          </th>
-                          {pk.validFrets.map((f: number) => {
-                            const role = pk.matrix[f]?.[s];
-                            const cellD = tempPsg.getNoteAt(s, f);
-                            const nName = cellD?.note ? cellD.note.getName() : '';
-                            const degStr = role ? (scaleDegreeNumberMap[String(role)] || String(role)) : '';
-                            const cellLabel =
-                              fbView === 'note'
-                                ? nName
-                                : fbView === 'interval'
-                                ? degStr
-                                : `${nName}·${degStr}`;
-                            const fretBorder =
-                              f === 12
-                                ? 'border-r-2 border-r-teal-400/70'
-                                : f === 0
-                                ? 'border-l-4 border-l-slate-300 border-r border-r-slate-600/45'
-                                : 'border-r border-r-slate-600/45';
-                            const rCss = role ? `${role} ${String(role).includes('°') ? 'dim-passing' : ''}` : '';
-                            return (
-                              <td
+                        <colgroup>
+                          <col style={{ width: '34px' }} />
+                          {dpk.validFrets.map(f => (
+                            <col key={f} style={{ width: 'calc((100% - 34px) / 3)' }} />
+                          ))}
+                        </colgroup>
+                        <thead>
+                          <tr className="bg-slate-950/95 border-b border-slate-700/80 text-[9px] font-mono">
+                            <th className="py-0.5 px-1 text-left text-sky-400 font-bold border-r border-slate-700/80">
+                              Str
+                            </th>
+                            {dpk.validFrets.map(f => (
+                              <th
                                 key={f}
-                                title={
-                                  role
-                                    ? `String ${s + 1}, Fret ${f}: ${cellD?.note?.getNameWithOctave() || nName} (${FUNCTION_NAMES[String(role)] || role})`
-                                    : `String ${s + 1}, Fret ${f}: Outside scale`
-                                }
-                                className={`pocket-fret-cell relative h-[17px] p-0 text-center align-middle ${fretBorder} ${
-                                  s >= 5 ? 'wound-string' : ''
-                                } ${f === pk.centerFret ? 'bg-amber-500/[0.06]' : ''}`}
-                                style={{ '--wire-w': `${(1.0 + s * 0.1).toFixed(2)}px` } as React.CSSProperties}
+                                className={`py-0.5 px-0.5 text-center font-bold border-r border-slate-800 last:border-r-0 ${
+                                  f === dpk.anchorFret
+                                    ? 'bg-amber-500/20 text-amber-300 border-t-2 border-t-amber-400 font-extrabold'
+                                    : 'text-slate-300'
+                                }`}
                               >
-                                {role ? (
-                                  <span
-                                    className={`note-pill relative z-10 inline-flex items-center justify-center px-1 py-0 rounded-[3px] text-[8px] font-mono font-extrabold leading-[13px] shadow-xs ${rCss}`}
-                                  >
-                                    {cellLabel}
-                                  </span>
-                                ) : (
-                                  <span className="relative z-10 text-slate-600/55 text-[8px] leading-none">·</span>
-                                )}
-                              </td>
+                                Fr {f}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Array.from({ length: psg.notes.length }, (_, s) => {
+                            const isMuted = mutedStrings.has(s);
+                            return (
+                              <tr
+                                key={s}
+                                className={`h-[17px] border-b border-slate-800/35 last:border-b-0 ${
+                                  isMuted ? 'opacity-25' : ''
+                                }`}
+                              >
+                                <th className="px-1 py-0 text-left font-mono text-[8.5px] font-bold text-slate-300 bg-slate-950/90 border-r border-slate-700/80 leading-none">
+                                  S{s + 1}
+                                </th>
+                                {dpk.validFrets.map(f => {
+                                  const role = dpk.openCellRoles[f]?.[s];
+                                  const pullHint = dpk.pullCellHints[f]?.[s]?.[0];
+                                  const cellD = openPsg.getNoteAt(s, f);
+                                  const nName = cellD?.note ? scale.spellNote(cellD.note) : '';
+                                  const degStr = role
+                                    ? scaleDegreeNumberMap[String(role)] || String(role)
+                                    : '';
+                                  const isRoleActive =
+                                    !scaleSpotlightRoles ||
+                                    scaleSpotlightRoles.size === 0 ||
+                                    (role && scaleSpotlightRoles.has(String(role)));
+                                  const tierCss = role
+                                    ? isStructuralScaleRole(String(role))
+                                      ? 'scale-structural-tone'
+                                      : 'scale-passing-tone'
+                                    : '';
+                                  return (
+                                    <td
+                                      key={f}
+                                      className={`pocket-fret-cell relative h-[17px] p-0 text-center align-middle border-r border-slate-700/45 ${
+                                        f === dpk.anchorFret ? 'bg-amber-500/[0.06]' : ''
+                                      }`}
+                                    >
+                                      {role ? (
+                                        <span
+                                          className={`note-pill relative z-10 inline-flex items-center justify-center px-1 py-0 rounded-[3px] text-[8px] font-mono font-extrabold leading-[13px] ${role} ${tierCss} ${
+                                            isRoleActive ? '' : 'opacity-25'
+                                          }`}
+                                        >
+                                          {fbView === 'note'
+                                            ? nName
+                                            : fbView === 'interval'
+                                            ? degStr
+                                            : `${nName}·${degStr}`}
+                                        </span>
+                                      ) : pullHint ? (
+                                        <span
+                                          className="scale-ghost-pull-pill relative z-10 inline-flex items-center justify-center px-1 py-0 rounded-[3px] text-[7.5px] font-mono font-extrabold leading-[13px]"
+                                          title={`Press ${pullHint.mechLabel} -> ${pullHint.targetNoteName} (${pullHint.targetRole})`}
+                                        >
+                                          {pullHint.delta > 0 ? '↗' : '↘'}
+                                          {pullHint.mechLabel}·
+                                          {scaleDegreeNumberMap[pullHint.targetRole] || pullHint.targetRole}
+                                        </span>
+                                      ) : (
+                                        <span className="relative z-10 text-slate-600/45 text-[8px] leading-none">
+                                          ·
+                                        </span>
+                                      )}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
                             );
                           })}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
+            </div>
+          )}
+
+          {/* Classic Static 5-Fret Stationary Box Pockets */}
+          {pocketViewMode !== 'dynamic' && filteredPockets.length > 0 && (
+            <div className="space-y-2">
+              {pocketViewMode === 'all' && filteredDynamicPockets.length > 0 && (
+                <div className="text-[11px] font-bold uppercase tracking-wider text-sky-400 font-mono">
+                  Static 5-Fret Latched Boxes ({filteredPockets.length})
+                </div>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                {filteredPockets.map((pk, idx) => {
+                  const suitInfo = SUIT_INLAY_MAP[pk.centerFret];
+                  const minF = pk.validFrets[0];
+                  const maxF = pk.validFrets[pk.validFrets.length - 1];
+                  const fretRangeText = `Frets ${minF}–${maxF} · Root @ F${pk.centerFret}`;
+                  const isPocketSpotlighted =
+                    highlightedPocketFrets.length > 0 &&
+                    highlightedPocketFrets[0] === minF &&
+                    highlightedPocketFrets[highlightedPocketFrets.length - 1] === maxF &&
+                    highlightedFret === pk.centerFret;
+
+                  const tempPsg = psg.getCopy();
+                  const act: Record<string, boolean> = {};
+                  (pk.mechList || []).forEach((m: string) => { act[m] = true; });
+                  tempPsg.applyActuatedState(act);
+
+                  return (
+                    <div
+                      key={`${pk.centerFret}-${pk.mechLabel}-${idx}`}
+                      role="button"
+                      tabIndex={0}
+                      data-testid={`scale-pocket-card-f${pk.centerFret}`}
+                      data-slim-neck="true"
+                      onClick={() => onSelectScalePocket(pk.centerFret, pk.validFrets, pk.mechList, scale)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSelectScalePocket(pk.centerFret, pk.validFrets, pk.mechList, scale);
+                        }
+                      }}
+                      title={`Click to spotlight Frets ${minF}–${maxF} (${pk.mechLabel}) on the neck and play the ascending ${scale.rootName} ${getScaleDisplayName(scale.type)} scale`}
+                      className={`p-2 rounded-lg border cursor-pointer space-y-1.5 transition-colors ${
+                        isPocketSpotlighted
+                          ? 'bg-sky-950/35 border-sky-400 ring-1 ring-sky-400/50'
+                          : 'bg-slate-950 border-slate-800 hover:border-sky-500'
+                      }`}
+                    >
+                      {/* Top Card Header with Direct [ Vol ] and [ + Tab ] Actions */}
+                      <div className="flex items-center justify-between gap-1.5 font-mono text-[11px] tabular-nums">
+                        <span className="font-bold text-sky-400 truncate">
+                          {fretRangeText}{' '}
+                          {suitInfo ? (
+                            <span className={suitInfo.color}>
+                              {markerStyle === 'dots' ? suitInfo.dotSymbol : suitInfo.symbol}
+                            </span>
+                          ) : null}
+                        </span>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span
+                            className="font-bold text-amber-300 text-[10.5px] mr-0.5"
+                            title={`Engaged pedals/levers for this pocket: ${pk.mechLabel}`}
+                          >
+                            {pk.mechLabel}
+                          </span>
+                          <button
+                            type="button"
+                            data-testid={`pocket-audition-btn-f${pk.centerFret}`}
+                            onClick={e => {
+                              e.stopPropagation();
+                              soundEngine.init();
+                              onSelectScalePocket(pk.centerFret, pk.validFrets, pk.mechList, scale);
+                            }}
+                            title={`Audition ascending ${scale.rootName} ${getScaleDisplayName(scale.type)} pocket and spotlight Frets ${minF}–${maxF} on the neck`}
+                            aria-label={`Audition Frets ${minF} to ${maxF} scale pocket`}
+                            className="min-h-[42px] min-w-[42px] sm:min-h-0 sm:min-w-0 p-1.5 sm:p-1 rounded bg-slate-900 hover:bg-sky-600 text-sky-300 hover:text-white border border-slate-700 transition-colors cursor-pointer inline-flex items-center justify-center touch-manipulation"
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`pocket-stamp-tab-btn-f${pk.centerFret}`}
+                            onClick={e => {
+                              e.stopPropagation();
+                              const runGrips = buildPocketScaleRunGrips(pk);
+                              if (onStampScaleRunToTab) {
+                                onStampScaleRunToTab(
+                                  runGrips,
+                                  `F${minF}–F${maxF} (${pk.mechLabel}) Scale Pocket`
+                                );
+                              } else {
+                                runGrips.forEach(item => onStampGripToTab(item.grip, item.label));
+                              }
+                            }}
+                            title={`Stamp ascending Frets ${minF}–${maxF} (${pk.mechLabel}) scale run to Tab Writer`}
+                            className="min-h-[42px] sm:min-h-0 px-2 py-0.5 rounded bg-slate-900 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 text-[10px] font-bold transition-colors cursor-pointer inline-flex items-center gap-0.5 touch-manipulation"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>Tab</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Authentic 5-Fret Slim-Neck Fingerboard Chunk Table */}
+                      <table
+                        className="pocket-fretboard-chunk is-slim-neck w-full border-collapse select-none font-mono text-[9.5px] tabular-nums"
+                        style={{ tableLayout: 'fixed', width: '100%' }}
+                        data-testid={`pocket-fretboard-chunk-f${pk.centerFret}`}
+                      >
+                        <colgroup>
+                          <col style={{ width: '34px' }} />
+                          {pk.validFrets.map((f: number) => (
+                            <col key={f} style={{ width: 'calc((100% - 34px) / 5)' }} />
+                          ))}
+                        </colgroup>
+                        <thead>
+                          <tr className="bg-slate-950/95 border-b border-slate-700/80 text-[9px] font-mono">
+                            <th
+                              className="py-0.5 px-1 text-left text-sky-400 font-bold border-r border-slate-700/80"
+                              title="String Number"
+                            >
+                              Str
+                            </th>
+                            {pk.validFrets.map((f: number) => {
+                              const suit = SUIT_INLAY_MAP[f];
+                              const isRootFret = f === pk.centerFret;
+                              return (
+                                <th
+                                  key={f}
+                                  title={`Fret ${f}${isRootFret ? ' (Pocket Center Root Fret)' : ''}${suit ? ` · ${suit.name} Inlay` : ''}`}
+                                  className={`py-0.5 px-0.5 text-center font-bold border-r border-slate-800 last:border-r-0 ${
+                                    isRootFret
+                                      ? 'bg-amber-500/20 text-amber-300 border-t-2 border-t-amber-400 font-extrabold'
+                                      : 'text-slate-300'
+                                  }`}
+                                >
+                                  Fr {f}
+                                  {suit ? (
+                                    <span className={`ml-0.5 ${suit.color}`}>
+                                      {markerStyle === 'dots' ? suit.dotSymbol : suit.symbol}
+                                    </span>
+                                  ) : null}
+                                </th>
+                              );
+                            })}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Array.from({ length: psg.notes.length }, (_, s) => {
+                            const isMuted = mutedStrings.has(s);
+                            const hasToneOnString = pk.validFrets.some((f: number) => Boolean(pk.matrix[f]?.[s]));
+                            return (
+                              <tr
+                                key={s}
+                                data-testid={`pocket-chunk-row-s${s + 1}`}
+                                className={`h-[17px] border-b border-slate-800/35 last:border-b-0 ${
+                                  isMuted ? 'opacity-25' : !hasToneOnString ? 'opacity-45' : ''
+                                }`}
+                              >
+                                <th
+                                  className="px-1 py-0 text-left font-mono text-[8.5px] font-bold text-slate-300 bg-slate-950/90 border-r border-slate-700/80 leading-none"
+                                  title={`String ${s + 1} (${Note.formatNoteString(psg.notes[s])})`}
+                                >
+                                  S{s + 1}
+                                </th>
+                                {pk.validFrets.map((f: number) => {
+                                  const role = pk.matrix[f]?.[s];
+                                  const cellD = tempPsg.getNoteAt(s, f);
+                                  const nName = cellD?.note ? scale.spellNote(cellD.note) : '';
+                                  const degStr = role ? (scaleDegreeNumberMap[String(role)] || String(role)) : '';
+                                  const cellLabel =
+                                    fbView === 'note'
+                                      ? nName
+                                      : fbView === 'interval'
+                                      ? degStr
+                                      : `${nName}·${degStr}`;
+                                  const fretBorder =
+                                    f === 12
+                                      ? 'border-r-2 border-r-teal-400/70'
+                                      : f === 0
+                                      ? 'border-l-4 border-l-slate-300 border-r border-r-slate-600/45'
+                                      : 'border-r border-r-slate-600/45';
+                                  const isRoleSpot =
+                                    !scaleSpotlightRoles ||
+                                    scaleSpotlightRoles.size === 0 ||
+                                    (role && scaleSpotlightRoles.has(String(role)));
+                                  const tierCss = role
+                                    ? isStructuralScaleRole(String(role))
+                                      ? 'scale-structural-tone'
+                                      : 'scale-passing-tone'
+                                    : '';
+                                  const rCss = role
+                                    ? `${role} ${String(role).includes('°') ? 'dim-passing' : ''} ${tierCss} ${
+                                        isRoleSpot ? '' : 'opacity-25'
+                                      }`
+                                    : '';
+                                  return (
+                                    <td
+                                      key={f}
+                                      title={
+                                        role
+                                          ? `String ${s + 1}, Fret ${f}: ${cellD?.note?.getNameWithOctave() || nName} (${FUNCTION_NAMES[String(role)] || role})`
+                                          : `String ${s + 1}, Fret ${f}: Outside scale`
+                                      }
+                                      className={`pocket-fret-cell relative h-[17px] p-0 text-center align-middle ${fretBorder} ${
+                                        s >= 5 ? 'wound-string' : ''
+                                      } ${f === pk.centerFret ? 'bg-amber-500/[0.06]' : ''}`}
+                                      style={{ '--wire-w': `${(1.0 + s * 0.1).toFixed(2)}px` } as React.CSSProperties}
+                                    >
+                                      {role ? (
+                                        <span
+                                          className={`note-pill relative z-10 inline-flex items-center justify-center px-1 py-0 rounded-[3px] text-[8px] font-mono font-extrabold leading-[13px] shadow-xs ${rCss}`}
+                                        >
+                                          {cellLabel}
+                                        </span>
+                                      ) : (
+                                        <span className="relative z-10 text-slate-600/55 text-[8px] leading-none">·</span>
+                                      )}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

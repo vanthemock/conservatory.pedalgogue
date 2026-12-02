@@ -4,6 +4,7 @@ import { PedalSteelGuitar } from './musicTheory';
 import {
   DEFAULT_C6_COPEDENT,
   DEFAULT_E9_COPEDENT,
+  DEFAULT_E9_4PEDAL_COPEDENT,
   C6_EXCLUSIVITY,
   E9_EXCLUSIVITY,
   COPEDENT_PRESETS
@@ -37,6 +38,13 @@ test('buildCopedentMechanicalRack unifies RKR_Half and RKR_Full into a single an
 
   assert.deepEqual(
     rack0.pedals.map(p => p.baseId),
+    ['A', 'B', 'C']
+  );
+  const rack4p = buildCopedentMechanicalRack(
+    new PedalSteelGuitar(DEFAULT_E9_4PEDAL_COPEDENT, E9_EXCLUSIVITY)
+  );
+  assert.deepEqual(
+    rack4p.pedals.map(p => p.baseId),
     ['A', 'B', 'C', 'D']
   );
   assert.deepEqual(

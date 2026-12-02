@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sliders, ChevronDown, ChevronUp, Info, Volume2, Lock, Unlock } from 'lucide-react';
+import { Sliders, ChevronDown, ChevronUp, Info, Volume2, Lock, Unlock, Square } from 'lucide-react';
 import { NeckType, ScaleView, WorkstationMode } from '../types/pedalSteel';
 import { useViewportClampedPopover } from '../utils/popoverPosition';
 import {
@@ -8,6 +8,10 @@ import {
   buildDiatonicRibbonSteps,
   getQualityFormulaText
 } from '../utils/chordAtlasEngine';
+import {
+  getRelativeMajorMinorToggle,
+  getScaleWorksOverLabel
+} from '../utils/scaleMapsEngine';
 import {
   CHROMATIC_SMART,
   CHROMATIC_SHARP,
@@ -137,18 +141,38 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
     12,
     'right'
   );
+  const [isScalePopoverOpen, setIsScalePopoverOpen] = React.useState<boolean>(false);
+  const scalePopoverRef = React.useRef<HTMLDivElement | null>(null);
+  const scalePopoverStyle = useViewportClampedPopover(
+    scalePopoverRef,
+    isScalePopoverOpen,
+    460,
+    12,
+    'right'
+  );
+  const [isScalePlaying, setIsScalePlaying] = React.useState<boolean>(false);
+  const [scalePlayDirection, setScalePlayDirection] = React.useState<'upDown' | 'asc' | 'desc'>('upDown');
+  const [scaleLoop, setScaleLoop] = React.useState<boolean>(false);
+  const [scaleBpm, setScaleBpm] = React.useState<number>(110);
+  const [isScaleDroneOn, setIsScaleDroneOn] = React.useState<boolean>(false);
   const [isSongKeyLocked, setIsSongKeyLocked] = React.useState<boolean>(false);
   const [lockedSongKeyRoot, setLockedSongKeyRoot] = React.useState<string>(rootNote);
 
   React.useEffect(() => {
-    if (!isQualityPopoverOpen) return;
+    if (!isQualityPopoverOpen && !isScalePopoverOpen) return;
     const onOutside = (e: MouseEvent) => {
       if (qualityPopoverRef.current && !qualityPopoverRef.current.contains(e.target as Node)) {
         setIsQualityPopoverOpen(false);
       }
+      if (scalePopoverRef.current && !scalePopoverRef.current.contains(e.target as Node)) {
+        setIsScalePopoverOpen(false);
+      }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsQualityPopoverOpen(false);
+      if (e.key === 'Escape') {
+        setIsQualityPopoverOpen(false);
+        setIsScalePopoverOpen(false);
+      }
     };
     window.addEventListener('mousedown', onOutside);
     window.addEventListener('keydown', onKey);
@@ -156,7 +180,30 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
       window.removeEventListener('mousedown', onOutside);
       window.removeEventListener('keydown', onKey);
     };
-  }, [isQualityPopoverOpen]);
+  }, [isQualityPopoverOpen, isScalePopoverOpen]);
+
+  React.useEffect(() => {
+    if (activeMode === 'scale' && isScaleDroneOn) {
+      soundEngine.init();
+      soundEngine.startTonicDrone(rootNote);
+    } else if (!isScaleDroneOn || activeMode !== 'scale') {
+      if (soundEngine.isDroneActive()) {
+        soundEngine.stopTonicDrone();
+      }
+    }
+    return () => {
+      if (soundEngine.isDroneActive()) {
+        soundEngine.stopTonicDrone();
+      }
+    };
+  }, [activeMode, isScaleDroneOn, rootNote]);
+
+  React.useEffect(() => {
+    if (activeMode !== 'scale' && isScalePlaying) {
+      soundEngine.stopSequenceScheduler();
+      setIsScalePlaying(false);
+    }
+  }, [activeMode, isScalePlaying]);
 
   React.useEffect(() => {
     if (!isSongKeyLocked) {
@@ -564,71 +611,252 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 })}
               </div>
 
-              {/* All Scales (28) Selector */}
+              {/* Floating Categorized Scale Catalog Popover (All Scales + Formulas + Works-Over) */}
               <div
+                ref={scalePopoverRef}
                 data-formula-tooltip={`${getScaleDisplayName(scaleType)} · ${activeScaleFormula}`}
                 data-tooltip={`${getScaleDisplayName(scaleType)} · Formula: ${activeScaleFormula}`}
                 className="relative inline-flex flex-1 sm:flex-initial"
               >
-                <select
+                <button
+                  type="button"
                   id="selectScaleType"
-                  value={scaleType}
-                  onChange={e => onScaleTypeChange(e.target.value)}
-                  aria-label="All Scale Types"
-                  data-testid="scale-type-select"
-                  title={`${getScaleDisplayName(scaleType)} (Formula: ${activeScaleFormula}) — Browse all ${totalScaleCount} scales & modes`}
-                  className={`min-h-[42px] sm:min-h-0 w-full sm:w-auto py-1 px-2.5 rounded-lg border text-xs font-mono font-bold cursor-pointer transition-colors touch-manipulation ${
-                    isExtendedScaleActive
+                  data-testid="scale-type-popover-btn"
+                  aria-expanded={isScalePopoverOpen}
+                  onClick={() => setIsScalePopoverOpen(prev => !prev)}
+                  title={`${getScaleDisplayName(scaleType)} (${activeScaleFormula}) · ${getScaleWorksOverLabel(scaleType)}`}
+                  className={`min-h-[42px] sm:min-h-0 w-full sm:w-auto inline-flex items-center justify-between gap-1.5 py-1 px-2.5 rounded-lg border text-xs font-mono font-bold cursor-pointer transition-colors touch-manipulation ${
+                    isExtendedScaleActive || isScalePopoverOpen
                       ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent shadow-xs'
                       : 'border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] text-slate-100 hover:border-[var(--pg-border-bright)]'
                   }`}
                 >
-                  {SCALE_GROUPS.map(grp => (
-                    <optgroup key={grp.group} label={grp.group}>
-                      {grp.items.map(item => (
-                        <option key={item.id} value={item.id} className="bg-slate-950 text-slate-100">
-                          {item.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
+                  <span className="truncate max-w-[200px]">
+                    {getScaleDisplayName(scaleType)} ({totalScaleCount})
+                  </span>
+                  <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${isScalePopoverOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {isScalePopoverOpen && (
+                  <div
+                    data-testid="scale-type-popover-grid"
+                    style={scalePopoverStyle}
+                    className="absolute top-full mt-1.5 p-3 rounded-xl bg-slate-950/98 border border-slate-700 shadow-2xl space-y-3 z-[220] max-h-[70vh] overflow-y-auto studio-scroll"
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                        Scale Atlas ({totalScaleCount})
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-400">
+                        {getScaleWorksOverLabel(scaleType)}
+                      </span>
+                    </div>
+                    {SCALE_GROUPS.map(grp => (
+                      <div key={grp.group} className="space-y-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                          {grp.group}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {grp.items.map(item => {
+                            const isAct = scaleType === item.id;
+                            const formula = SCALE_FORMULAS[item.id] || '';
+                            const worksOver = getScaleWorksOverLabel(item.id);
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                data-testid={`popover-scale-${item.id}`}
+                                onClick={() => {
+                                  onScaleTypeChange(item.id);
+                                  setIsScalePopoverOpen(false);
+                                }}
+                                className={`min-h-[42px] px-2.5 py-1.5 rounded-lg border text-left transition-all cursor-pointer ${
+                                  isAct
+                                    ? 'bg-amber-500 text-slate-950 border-amber-300 font-extrabold shadow-xs'
+                                    : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-200'
+                                }`}
+                              >
+                                <div className="text-[11px] font-mono font-extrabold leading-tight">
+                                  {item.name}
+                                </div>
+                                <div className={`text-[9.5px] font-mono mt-0.5 ${isAct ? 'text-slate-900 font-bold' : 'text-amber-300/90'}`}>
+                                  {formula}
+                                </div>
+                                <div className={`text-[9px] font-mono ${isAct ? 'text-slate-900/90' : 'text-sky-300/80'}`}>
+                                  {worksOver}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {/* Play Scale Audition Button */}
-              <button
-                type="button"
-                data-testid="play-scale-up-down-btn"
-                onClick={() => {
-                  soundEngine.init();
-                  soundEngine.stopAllVoices();
-                  const sc = new Scale(rootNote, scaleType);
-                  const rootMidi = 60 + Note.pitchClassFromName(rootNote);
-                  const semitoneOffsets = sc.tones
-                    .map(t => (t.note.getPitchClass() - sc.rootNote.getPitchClass() + 12) % 12)
-                    .sort((a, b) => a - b);
-                  const ascMidis = [...semitoneOffsets.map(semi => rootMidi + semi), rootMidi + 12];
-                  const descMidis = [...ascMidis].slice(0, -1).reverse();
-                  const fullRun = [...ascMidis, ...descMidis];
-                  fullRun.forEach((m, idx) => {
-                    soundEngine.playNote(new Note(m), {
-                      delay: idx * 0.2,
-                      duration: 0.24
-                    });
-                  });
-                }}
-                title={`Audition ${rootNote} ${getScaleDisplayName(scaleType)} (${activeScaleFormula}) ascending and descending`}
-                className="luthier-btn-live min-h-[42px] sm:min-h-0 px-2.5 py-1 text-xs whitespace-nowrap shrink-0 touch-manipulation"
+              {/* 1-Tap Relative Major / Minor Toggle */}
+              {(() => {
+                const relTarget = getRelativeMajorMinorToggle(rootNote, scaleType);
+                if (!relTarget) return null;
+                return (
+                  <button
+                    type="button"
+                    data-testid="scale-relative-toggle-btn"
+                    onClick={() => {
+                      onRootNoteChange(relTarget.targetRoot);
+                      onScaleTypeChange(relTarget.targetScaleType);
+                    }}
+                    title={relTarget.tooltip}
+                    className="luthier-btn min-h-[42px] sm:min-h-0 px-2 py-1 text-[11px] font-mono font-bold text-sky-300 whitespace-nowrap shrink-0 touch-manipulation"
+                  >
+                    {relTarget.buttonLabel}
+                  </button>
+                );
+              })()}
+
+              {/* Scale Practice Transport (Play/Stop, Direction, Loop, BPM, Tonic Drone) */}
+              <div
+                data-testid="scale-practice-transport"
+                className="inline-flex flex-wrap items-center gap-1 rounded-lg luthier-well p-0.5 font-mono text-[10.5px]"
               >
-                <Volume2 className="w-3.5 h-3.5" />
-                <span>Play Scale</span>
-              </button>
+                <button
+                  type="button"
+                  data-testid="play-scale-up-down-btn"
+                  onClick={() => {
+                    if (isScalePlaying) {
+                      soundEngine.stopSequenceScheduler();
+                      soundEngine.stopAllVoices();
+                      setIsScalePlaying(false);
+                      return;
+                    }
+                    soundEngine.init();
+                    soundEngine.stopAllVoices();
+                    const sc = new Scale(rootNote, scaleType);
+                    const rootMidi = 60 + Note.pitchClassFromName(rootNote);
+                    const semitoneOffsets = Array.from(
+                      new Set(
+                        sc.tones.map(
+                          t => (t.note.getPitchClass() - sc.rootNote.getPitchClass() + 12) % 12
+                        )
+                      )
+                    ).sort((a, b) => a - b);
+                    const ascMidis = [...semitoneOffsets.map(semi => rootMidi + semi), rootMidi + 12];
+                    const descMidis = [...ascMidis].reverse();
+                    const runMidis =
+                      scalePlayDirection === 'asc'
+                        ? ascMidis
+                        : scalePlayDirection === 'desc'
+                        ? descMidis
+                        : [...ascMidis, ...descMidis.slice(1)];
+                    const stepSec = Math.max(0.14, 60 / scaleBpm / 2);
+                    const events = runMidis.map((m, idx) => ({
+                      stepIndex: idx,
+                      timeOffsetSec: idx * stepSec,
+                      durationSec: stepSec * 1.15,
+                      triggerAudio: (audioTime: number) => {
+                        soundEngine.playNote(new Note(m), {
+                          audioTime,
+                          duration: stepSec * 1.2
+                        });
+                      }
+                    }));
+                    setIsScalePlaying(true);
+                    soundEngine.startSequenceScheduler({
+                      events,
+                      totalDurationSec: runMidis.length * stepSec + 0.15,
+                      loop: scaleLoop,
+                      onComplete: () => {
+                        setIsScalePlaying(false);
+                      }
+                    });
+                  }}
+                  title={
+                    isScalePlaying
+                      ? 'Stop scale playback'
+                      : `Audition ${rootNote} ${getScaleDisplayName(scaleType)} (${activeScaleFormula}) · ${getScaleWorksOverLabel(scaleType)}`
+                  }
+                  className={`min-h-[38px] sm:min-h-0 inline-flex items-center gap-1 px-2 py-1 rounded font-bold cursor-pointer whitespace-nowrap touch-manipulation ${
+                    isScalePlaying
+                      ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                      : 'luthier-btn-live text-xs'
+                  }`}
+                >
+                  {isScalePlaying ? (
+                    <>
+                      <Square className="w-3 h-3 fill-current" />
+                      <span>Stop</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>Play</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="scale-play-dir-btn"
+                  onClick={() =>
+                    setScalePlayDirection(prev =>
+                      prev === 'upDown' ? 'asc' : prev === 'asc' ? 'desc' : 'upDown'
+                    )
+                  }
+                  title="Cycle playback direction: Up & Down (↑↓) / Ascending (↑) / Descending (↓)"
+                  className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold cursor-pointer"
+                >
+                  {scalePlayDirection === 'upDown' ? '↑↓' : scalePlayDirection === 'asc' ? '↑' : '↓'}
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="scale-play-bpm-btn"
+                  onClick={() =>
+                    setScaleBpm(prev => (prev === 80 ? 110 : prev === 110 ? 140 : 80))
+                  }
+                  title="Cycle scale playback tempo (80 / 110 / 140 BPM)"
+                  className="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-300 font-bold cursor-pointer tabular-nums"
+                >
+                  {scaleBpm}
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="scale-play-loop-btn"
+                  aria-pressed={scaleLoop}
+                  onClick={() => setScaleLoop(prev => !prev)}
+                  title="Toggle continuous loop during scale playback"
+                  className={`px-1.5 py-0.5 rounded border font-bold cursor-pointer ${
+                    scaleLoop
+                      ? 'bg-sky-600 border-sky-400 text-white'
+                      : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-400'
+                  }`}
+                >
+                  Loop
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="scale-drone-toggle-btn"
+                  aria-pressed={isScaleDroneOn}
+                  onClick={() => setIsScaleDroneOn(prev => !prev)}
+                  title={`Toggle sustained ${rootNote} root-fifth practice drone for intonation & scale shedding`}
+                  className={`px-1.5 py-0.5 rounded border font-bold cursor-pointer ${
+                    isScaleDroneOn
+                      ? 'bg-emerald-600 border-emerald-400 text-white'
+                      : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-400'
+                  }`}
+                >
+                  Drone
+                </button>
+              </div>
             </div>
           )}
         </div>
       </div>
 
-      {/* Row 2 for Scale Maps: 5 Top-Level Topology Sub-Tabs */}
+      {/* Row 2 for Scale Maps: 4 Consolidated Topology Tabs */}
       {isScaleMode && (
         <div
           className="pt-1.5 border-t flex flex-wrap items-center justify-between gap-2 text-xs"
@@ -643,68 +871,58 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               type="button"
               onClick={() => onScaleViewChange('pockets')}
               data-testid="scale-view-btn-pockets"
-              title="5-Fret Stationary Box Pockets: Play the entire scale within a 5-fret reach without sliding the bar"
+              title="Stationary Pockets: Pedals-in-place anchor boxes & 5-fret pockets without chasing the bar"
               className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
                 scaleView === 'pockets'
                   ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              5-Fret Pockets
+              Stationary Pockets
+            </button>
+            <button
+              type="button"
+              onClick={() => onScaleViewChange('runs')}
+              data-testid="scale-view-btn-runs"
+              title="Scale Runs & Full-Neck Map: Vertical Box, Linear, Diagonal & Hybrid runs plus full-neck Target Tone explorer"
+              className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
+                scaleView === 'runs' || scaleView === 'single'
+                  ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Scale Runs &amp; Licks
             </button>
             <button
               type="button"
               onClick={() => onScaleViewChange('harmonized')}
               data-testid="scale-view-btn-harmonized"
-              title="Harmonized 2-String Dyads & 3-String Triad Pathways: Two- and three-string harmonized scale runs across the neck"
+              title="Harmonized 2-String Dyads & 3-String Triad Pathways across pedal-steel string pairs"
               className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
                 scaleView === 'harmonized'
                   ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              2 &amp; 3-Str Tracks
+              2 &amp; 3-Str Harmonized
             </button>
             <button
               type="button"
               onClick={() => onScaleViewChange('bh4note')}
               data-testid="scale-view-btn-bh4note"
-              title="4-String Chord-Scale Harmonizer: Diatonic 7th Chords (7-Step) & Barry Harris 6th-Diminished (8-Step) 4-voice pathways"
+              title="4-String Chord-Scale Harmonizer: Diatonic 7th Chords & Barry Harris 6th-Diminished 4-voice pathways"
               className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
                 scaleView === 'bh4note'
                   ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              4-Str Harmonized
-            </button>
-            <button
-              type="button"
-              onClick={() => onScaleViewChange('runs')}
-              data-testid="scale-view-btn-runs"
-              title="4-Mode Scale Runs Generator: Vertical Box, Horizontal Linear, Diagonal Climb, and Hybrid Permutations with Open vs. Pedal mechanics"
-              className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
-                scaleView === 'runs'
-                  ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Scale Runs
-            </button>
-            <button
-              type="button"
-              onClick={() => onScaleViewChange('single')}
-              data-testid="scale-view-btn-single"
-              title="Full-Neck Map Workbench: Interactive scale-degree & skeleton spotlight filter, nut-to-octave diagonal runs, and diatonic chord family"
-              className={`min-h-[42px] sm:min-h-0 px-2.5 py-1 rounded font-semibold cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
-                scaleView === 'single'
-                  ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Full-Neck Map
+              4-Str Chord-Scales
             </button>
           </div>
+          <span className="hidden md:inline text-[10.5px] font-mono text-sky-300/85">
+            {getScaleWorksOverLabel(scaleType)}
+          </span>
         </div>
       )}
 
@@ -1043,7 +1261,7 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
                 <optgroup key={grp.group} label={grp.group}>
                   {grp.items.map(item => (
                     <option key={item.id} value={item.id} className="bg-slate-950 text-slate-100">
-                      Scale: {item.name}
+                      {item.name}
                     </option>
                   ))}
                 </optgroup>
@@ -1154,10 +1372,10 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
           </div>
         )}
 
-        {/* Inline 5 Scale Sub-Modes on Mobile when Grid Drawer is Closed */}
+        {/* Inline 4 Scale Sub-Modes on Mobile when Grid Drawer is Closed */}
         {isScaleMode && effectiveBay !== '1' && (
           <div
-            className="scale-topology-grid flex flex-wrap gap-1 rounded-xl bg-slate-950/95 p-1 border border-slate-800 text-[11px] font-mono"
+            className="scale-topology-grid grid grid-cols-2 gap-1 rounded-xl bg-slate-950/95 p-1 border border-slate-800 text-[11px] font-mono"
             role="group"
             aria-label="Scale Mapping Mode"
           >
@@ -1165,55 +1383,45 @@ export const ThreeBayConsole: React.FC<ThreeBayConsoleProps> = ({
               type="button"
               onClick={() => onScaleViewChange('pockets')}
               data-testid="scale-view-btn-pockets"
-              className={`min-h-[34px] flex-1 px-2 py-1 rounded-lg font-bold cursor-pointer whitespace-nowrap ${
+              className={`min-h-[34px] px-2 py-1 rounded-lg font-bold cursor-pointer whitespace-nowrap ${
                 scaleView === 'pockets' ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300'
               }`}
             >
-              5-Fret Pockets
-            </button>
-            <button
-              type="button"
-              onClick={() => onScaleViewChange('harmonized')}
-              data-testid="scale-view-btn-harmonized"
-              className={`min-h-[34px] flex-1 px-2 py-1 rounded-lg font-bold cursor-pointer whitespace-nowrap ${
-                scaleView === 'harmonized' ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300'
-              }`}
-            >
-              2 &amp; 3-Str Tracks
-            </button>
-            <button
-              type="button"
-              onClick={() => onScaleViewChange('bh4note')}
-              data-testid="scale-view-btn-bh4note"
-              className={`min-h-[34px] flex-1 px-2 py-1 rounded-lg font-bold cursor-pointer whitespace-nowrap ${
-                scaleView === 'bh4note'
-                  ? 'bg-amber-500 text-slate-950'
-                  : 'bg-slate-900 text-amber-300'
-              }`}
-            >
-              4-Str Harmonized
+              Pockets
             </button>
             <button
               type="button"
               onClick={() => onScaleViewChange('runs')}
               data-testid="scale-view-btn-runs"
-              className={`min-h-[34px] flex-1 px-2 py-1 rounded-lg font-bold cursor-pointer whitespace-nowrap ${
-                scaleView === 'runs'
+              className={`min-h-[34px] px-2 py-1 rounded-lg font-bold cursor-pointer whitespace-nowrap ${
+                scaleView === 'runs' || scaleView === 'single'
                   ? 'bg-emerald-600 text-white'
                   : 'bg-slate-900 text-emerald-300'
               }`}
             >
-              Scale Runs
+              Runs &amp; Licks
             </button>
             <button
               type="button"
-              onClick={() => onScaleViewChange('single')}
-              data-testid="scale-view-btn-single"
-              className={`min-h-[34px] flex-1 px-2 py-1 rounded-lg font-bold cursor-pointer whitespace-nowrap ${
-                scaleView === 'single' ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300'
+              onClick={() => onScaleViewChange('harmonized')}
+              data-testid="scale-view-btn-harmonized"
+              className={`min-h-[34px] px-2 py-1 rounded-lg font-bold cursor-pointer whitespace-nowrap ${
+                scaleView === 'harmonized' ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-300'
               }`}
             >
-              Full-Neck Map
+              2 &amp; 3-Str
+            </button>
+            <button
+              type="button"
+              onClick={() => onScaleViewChange('bh4note')}
+              data-testid="scale-view-btn-bh4note"
+              className={`min-h-[34px] px-2 py-1 rounded-lg font-bold cursor-pointer whitespace-nowrap ${
+                scaleView === 'bh4note'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-slate-900 text-amber-300'
+              }`}
+            >
+              4-Str Chords
             </button>
           </div>
         )}

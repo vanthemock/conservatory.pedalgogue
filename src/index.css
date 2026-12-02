@@ -1004,6 +1004,24 @@ html.theme-light .fret-cell::before {
   color: #fde68a !important;
   border: 1.5px dashed #fbbf24 !important;
 }
+.scale-passing-tone:not(.opacity-\[0\.16\]):not(.opacity-30) {
+  opacity: 0.72;
+  filter: saturate(0.75);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+.scale-structural-tone {
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+.scale-ghost-pull-pill {
+  background-color: rgba(14, 116, 144, 0.26);
+  color: #7dd3fc;
+  border: 1px dashed rgba(56, 189, 248, 0.7);
+}
+.scale-ghost-pull-pill:hover {
+  background-color: rgba(245, 158, 11, 0.28);
+  color: #fde68a;
+  border-color: #fbbf24;
+}
 
 /* Tab Writer Interactive Staff Lines */
 .tab-col.active-cursor {
