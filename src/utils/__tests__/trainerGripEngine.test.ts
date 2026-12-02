@@ -424,6 +424,9 @@ test('Universal 2-Wheel Selector adoption: interval and chord ID questions acros
 test('Contextual Fretboard Reveal Objects illuminate matching interval, chord (e.g. Abm7b5), pitch, and scale tones across the neck', () => {
   const makeCell = (midi: number) => ({
     note: new Note(midi),
+    openFretNote: null,
+    delta: 0,
+    isOutOfTune: false,
     isOpen: true,
     activeMechs: []
   });
@@ -499,6 +502,9 @@ test('Barry Harris 6th-Diminished Scales & 8-Step 4-Note Harmonized Pathway Engi
   const cMajor6Dim = new Scale('C', 'bhMajor6Dim');
   const makeCell = (midi: number) => ({
     note: new Note(midi),
+    openFretNote: null,
+    delta: 0,
+    isOutOfTune: false,
     isOpen: true,
     activeMechs: []
   });
@@ -662,7 +668,7 @@ test('Staff-to-Tab (staff-sightread) validates ANY fretboard position or option 
 
   // 4. Even if P5 was left latched from a previous question (which lowers String 5 G3 -> F#3),
   // clicking String 5 Fret 2 for an Open staff-sightread question still validates as correct!
-  c6Psg.actuated = new Set(['P5']);
+  c6Psg.actuated = { P5: true };
   const s5f2WithLatchedP5 = validateStaffSightreadSubmission({
     psg: c6Psg,
     targetMidi: targetMidiA3,
@@ -675,7 +681,7 @@ test('Staff-to-Tab (staff-sightread) validates ANY fretboard position or option 
     true,
     'C6 String 5 Fret 2 must still validate as correct for A3 even when P5 was left latched'
   );
-  c6Psg.actuated = new Set();
+  c6Psg.actuated = {};
 
   // 5. Option label validation also accepts any label producing MIDI 57
   const labelS5F2 = validateStaffSightreadSubmission({
@@ -991,9 +997,9 @@ test('15-Point Directive Verification: 27 Lap Steel Tunings, True Sounding-Pitch
   }
   const lapC6 = PG_LAP_STEEL_TUNINGS.lap_6_c6_std;
   assert.equal(lapC6.stringCount, 6);
-  const lapC6Psg = new PedalSteelGuitar(buildCopedentFromLapTuning(lapC6), []);
+  const lapC6Psg = new PedalSteelGuitar(buildCopedentFromLapTuning(lapC6), {});
   assert.equal(lapC6Psg.getNotesAt(0).length, 6);
-  assert.equal(lapC6Psg.getNotesAt(0)[0].note.name, 'E4');
+  assert.equal(lapC6Psg.getNotesAt(0)[0].note?.name, 'E4');
 
   // 3. True Voicing Inversion by Lowest Sounding MIDI Pitch (fixes C6 S1=D4 re-entrant bug)
   // On 10-String C6 Open at Fret 0: S2=E4(64), S3=C4(60), S4=A3(57), S5=G3(55) -> lowest sounding pitch is G3 (5th of C)
@@ -1004,9 +1010,10 @@ test('15-Point Directive Verification: 27 Lap Steel Tunings, True Sounding-Pitch
     { stringIndex: 5, midiPitch: 55, pitchClass: 7, noteName: 'G3' }
   ];
   const invRes = getTrueVoicingInversion(c6OpenVoicing, 0);
-  assert.equal(invRes.invCode, '2ND');
-  assert.equal(invRes.invLabel, '2nd Inv (5th in Bass)');
-  assert.equal(invRes.bassNote.noteName, 'G3');
+  assert.ok(invRes);
+  assert.equal(invRes!.invCode, '2ND');
+  assert.equal(invRes!.invLabel, '2nd Inv (5th in Bass)');
+  assert.equal(invRes!.bassNote.noteName, 'G3');
 
   const c6Psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT, C6_EXCLUSIVITY);
   const bhPath = buildBarryHarris4NotePathway(new Scale('C', 'bhMajor6Dim'), c6Psg, '1,2,3,4').steps;
@@ -1122,7 +1129,8 @@ test('v2.7.1 Live Update Audit: Version Manifest, Grip Lab NNS Function Badges, 
   ];
   const historyState = {
     lastSignature: null,
-    recentSignatures: [],
+    recentQueue: [] as string[],
+    recentSignatures: [] as string[],
     maxCooldown: 3,
     deck: []
   };

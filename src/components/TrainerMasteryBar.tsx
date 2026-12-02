@@ -4,6 +4,9 @@ import {
   TrainerGamificationProfile,
   getRankForXp,
   getActiveWeakSpots,
+  getTopConfusionPairs,
+  computeConceptRetrievability,
+  ConfusionPairRecord,
   WeakSpotRecord
 } from '../utils/trainerGamificationEngine';
 
@@ -20,6 +23,7 @@ interface TrainerMasteryBarProps {
   } | null;
   onChangeDailyGoal?: (goal: 50 | 100 | 150) => void;
   onLaunchWeakSpotWorkout?: (spots: WeakSpotRecord[]) => void;
+  onLaunchConfusionShootout?: (pair: ConfusionPairRecord) => void;
   onClearWeakSpots?: () => void;
 }
 
@@ -31,12 +35,14 @@ export const TrainerMasteryBar: React.FC<TrainerMasteryBarProps> = ({
   recentXpToast = null,
   onChangeDailyGoal,
   onLaunchWeakSpotWorkout,
+  onLaunchConfusionShootout,
   onClearWeakSpots
 }) => {
   const [weakPopoverOpen, setWeakPopoverOpen] = useState(false);
 
   const rank = getRankForXp(profile.totalXp);
   const weakSpots = getActiveWeakSpots(profile);
+  const confusionPairs = getTopConfusionPairs(profile, 3);
   const dailyPct = Math.min(100, Math.round((profile.dailyXpEarned / Math.max(1, profile.dailyXpGoal)) * 100));
   const dailyComplete = profile.dailyXpEarned >= profile.dailyXpGoal;
 
@@ -253,51 +259,94 @@ export const TrainerMasteryBar: React.FC<TrainerMasteryBarProps> = ({
                 </button>
               </div>
 
-              {weakSpots.length === 0 ? (
+              {weakSpots.length === 0 && confusionPairs.length === 0 ? (
                 <div className="py-3 text-center text-[11px] text-slate-400 leading-relaxed">
-                  No active weak spots tracked yet. Missed concepts automatically enter your 1.5× XP spaced-repetition review deck here.
+                  No active weak spots tracked yet. Missed concepts automatically enter your 1.5× XP FSRS spaced-repetition review deck here.
                 </div>
               ) : (
                 <>
-                  <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
-                    {weakSpots.slice(0, 6).map(spot => (
-                      <div
-                        key={spot.key}
-                        className="p-2 rounded-lg bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-[11px] font-bold text-white truncate">
-                            {spot.label}
+                  {weakSpots.length > 0 && (
+                    <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                      {weakSpots.slice(0, 6).map(spot => {
+                        const retentionPct = Math.round(computeConceptRetrievability(spot) * 100);
+                        return (
+                          <div
+                            key={spot.key}
+                            className="p-2 rounded-lg bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-bold text-white truncate">
+                                {spot.label}
+                              </div>
+                              <div className="text-[9.5px] text-slate-400">
+                                {spot.category === 'applied' ? 'Applied Neck' : 'Ear Academy'} · {spot.misses} miss{spot.misses === 1 ? '' : 'es'} · {retentionPct}% FSRS
+                              </div>
+                            </div>
+                            <span
+                              className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-black ${
+                                spot.masteryScore < 45
+                                  ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                                  : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                              }`}
+                            >
+                              {spot.masteryScore}%
+                            </span>
                           </div>
-                          <div className="text-[9.5px] text-slate-400">
-                            {spot.category === 'applied' ? 'Applied Neck' : 'Ear Academy'} · {spot.misses} miss{spot.misses === 1 ? '' : 'es'}
-                          </div>
-                        </div>
-                        <span
-                          className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-black ${
-                            spot.masteryScore < 45
-                              ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                              : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                          }`}
-                        >
-                          {spot.masteryScore}%
-                        </span>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {confusionPairs.length > 0 && (
+                    <div className="space-y-1.5 pt-1.5 border-t border-slate-800">
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">
+                        Confusion Pairs (Contrastive A/B)
                       </div>
-                    ))}
-                  </div>
+                      {confusionPairs.map(pair => (
+                        <div
+                          key={pair.pairKey}
+                          className="p-2 rounded-lg bg-cyan-950/25 border border-cyan-500/30 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-[10.5px] font-bold text-cyan-100 truncate">
+                              {pair.targetLabel.replace(/^.*:\s*/, '')} ↔ {pair.chosenLabel}
+                            </div>
+                            <div className="text-[9px] text-slate-400">
+                              Confused {pair.count}× · {pair.category === 'applied' ? 'Neck' : 'Ear'}
+                            </div>
+                          </div>
+                          {onLaunchConfusionShootout && (
+                            <button
+                              type="button"
+                              data-testid="launch-confusion-shootout-btn"
+                              onClick={() => {
+                                setWeakPopoverOpen(false);
+                                onLaunchConfusionShootout(pair);
+                              }}
+                              className="shrink-0 px-2 py-1 rounded-md bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-[10px] font-black text-cyan-200 cursor-pointer"
+                            >
+                              ⚡ A/B Shootout
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   <div className="flex items-center gap-2 pt-1 border-t border-slate-800">
-                    <button
-                      type="button"
-                      data-testid="launch-weak-spots-workout-btn"
-                      onClick={() => {
-                        setWeakPopoverOpen(false);
-                        onLaunchWeakSpotWorkout?.(weakSpots);
-                      }}
-                      className="luthier-btn-brass flex-1 py-1.5 text-[11px] font-extrabold cursor-pointer"
-                    >
-                      Practice Weak Spots (1.5× XP)
-                    </button>
+                    {weakSpots.length > 0 && (
+                      <button
+                        type="button"
+                        data-testid="launch-weak-spots-workout-btn"
+                        onClick={() => {
+                          setWeakPopoverOpen(false);
+                          onLaunchWeakSpotWorkout?.(weakSpots);
+                        }}
+                        className="luthier-btn-brass flex-1 py-1.5 text-[11px] font-extrabold cursor-pointer"
+                      >
+                        Practice Weak Spots (1.5× XP)
+                      </button>
+                    )}
                     {onClearWeakSpots && (
                       <button
                         type="button"

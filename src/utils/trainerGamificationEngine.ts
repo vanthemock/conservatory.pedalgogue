@@ -3,10 +3,22 @@
 // ============================================================================
 
 import { computeStreakMultiplier } from './earTrainingCurriculumEngine';
+import { mirrorStudioStorageToIdb } from './studioBackupAndIdb';
 
 export const STORAGE_KEY_GAMIFICATION = 'pedalgogue_trainer_gamification_v1';
 
 export type WeakSpotCategory = 'applied' | 'ear';
+
+export interface ConfusionPairRecord {
+  pairKey: string;
+  category: WeakSpotCategory;
+  moduleOrEngine: string;
+  targetKey: string;
+  targetLabel: string;
+  chosenLabel: string;
+  count: number;
+  lastSeenAt: number;
+}
 
 export interface WeakSpotRecord {
   key: string;
@@ -19,6 +31,9 @@ export interface WeakSpotRecord {
   avgLatencyMs: number;
   lastSeenAt: number;
   masteryScore: number; // 0..100
+  stabilityHours?: number; // FSRS memory half-life stability in hours
+  nextDueAtMs?: number;
+  confusedWith?: Record<string, number>;
 }
 
 export interface TrainerGamificationProfile {
@@ -34,6 +49,7 @@ export interface TrainerGamificationProfile {
   bestComboStreak: number;
   flawlessRoundsCount: number;
   weakSpots: Record<string, WeakSpotRecord>;
+  confusionPairs?: Record<string, ConfusionPairRecord>;
 }
 
 export interface ConservatoryRankSpec {
@@ -79,8 +95,22 @@ export function createDefaultGamificationProfile(): TrainerGamificationProfile {
     totalCorrect: 0,
     bestComboStreak: 0,
     flawlessRoundsCount: 0,
-    weakSpots: {}
+    weakSpots: {},
+    confusionPairs: {}
   };
+}
+
+/**
+ * FSRS-style exponential memory retrievability curve (`0..1`) combining stability hours and elapsed time.
+ */
+export function computeConceptRetrievability(
+  record: Pick<WeakSpotRecord, 'lastSeenAt' | 'stabilityHours'>,
+  nowMs: number = Date.now()
+): number {
+  const stability = Math.max(1, record.stabilityHours ?? 6);
+  const elapsedHours = Math.max(0, (nowMs - (record.lastSeenAt || nowMs)) / 3600000);
+  const retrievability = Math.pow(0.9, elapsedHours / stability);
+  return Math.max(0.05, Math.min(1, Number(retrievability.toFixed(3))));
 }
 
 export function getRankForXp(totalXp: number): ConservatoryRankStatus {
@@ -269,6 +299,7 @@ export function recordConceptAttempt(
     isCorrect: boolean;
     latencyMs: number;
     nowMs?: number;
+    chosenWrongAnswer?: string;
   }
 ): TrainerGamificationProfile {
   const {
@@ -278,7 +309,8 @@ export function recordConceptAttempt(
     label,
     isCorrect,
     latencyMs,
-    nowMs = Date.now()
+    nowMs = Date.now(),
+    chosenWrongAnswer
   } = params;
 
   const cleanKey = (key || '').trim();
@@ -289,6 +321,7 @@ export function recordConceptAttempt(
   const prevMisses = existing?.misses ?? 0;
   const prevMastery = existing?.masteryScore ?? 65;
   const prevAvgLatency = existing?.avgLatencyMs ?? latencyMs;
+  const prevStability = existing?.stabilityHours ?? 6;
 
   const nextAttempts = prevAttempts + 1;
   const nextMisses = isCorrect ? prevMisses : prevMisses + 1;
@@ -298,8 +331,39 @@ export function recordConceptAttempt(
       ? Math.max(100, Math.round(latencyMs))
       : Math.round((prevAvgLatency * prevAttempts + Math.max(100, latencyMs)) / nextAttempts);
 
-  const delta = isCorrect ? (latencyMs <= 2200 ? 14 : 10) : -22;
+  const delta = isCorrect ? (latencyMs <= 2200 ? 14 : latencyMs <= 4800 ? 10 : 7) : -22;
   const nextMastery = Math.min(100, Math.max(0, prevMastery + delta));
+
+  // FSRS stability adaptation: fast automatic hits expand half-life sharply; slow or wrong answers reset stability
+  const nextStability = !isCorrect
+    ? 3
+    : latencyMs <= 2200
+    ? Math.min(720, Number((prevStability * 2.4).toFixed(1)))
+    : latencyMs <= 4800
+    ? Math.min(720, Number((prevStability * 1.65).toFixed(1)))
+    : Math.min(720, Number((prevStability * 1.25).toFixed(1)));
+  const nextDueAtMs = nowMs + nextStability * 3600000;
+
+  const nextConfusedWith = { ...(existing?.confusedWith || {}) };
+  const nextConfusionPairs: Record<string, ConfusionPairRecord> = { ...(profile.confusionPairs || {}) };
+  const cleanWrong = (chosenWrongAnswer || '').trim();
+  const cleanTargetLabel = label || existing?.label || cleanKey;
+
+  if (!isCorrect && cleanWrong && cleanWrong !== cleanTargetLabel) {
+    nextConfusedWith[cleanWrong] = (nextConfusedWith[cleanWrong] || 0) + 1;
+    const pairKey = `${moduleOrEngine}::${cleanKey}::vs::${cleanWrong}`;
+    const prevPair = nextConfusionPairs[pairKey];
+    nextConfusionPairs[pairKey] = {
+      pairKey,
+      category,
+      moduleOrEngine,
+      targetKey: cleanKey,
+      targetLabel: cleanTargetLabel,
+      chosenLabel: cleanWrong,
+      count: (prevPair?.count || 0) + 1,
+      lastSeenAt: nowMs
+    };
+  }
 
   return {
     ...profile,
@@ -311,29 +375,51 @@ export function recordConceptAttempt(
         key: cleanKey,
         category,
         moduleOrEngine,
-        label: label || existing?.label || cleanKey,
+        label: cleanTargetLabel,
         attempts: nextAttempts,
         misses: nextMisses,
         recentMissStreak: nextMissStreak,
         avgLatencyMs: nextAvgLatency,
         lastSeenAt: nowMs,
-        masteryScore: nextMastery
+        masteryScore: nextMastery,
+        stabilityHours: nextStability,
+        nextDueAtMs,
+        confusedWith: nextConfusedWith
       }
-    }
+    },
+    confusionPairs: nextConfusionPairs
   };
+}
+
+export function getTopConfusionPairs(
+  profile: TrainerGamificationProfile,
+  limit = 5
+): ConfusionPairRecord[] {
+  return Object.values(profile.confusionPairs || {})
+    .filter(p => p.count > 0)
+    .sort((a, b) => {
+      if (b.count !== a.count) return b.count - a.count;
+      return b.lastSeenAt - a.lastSeenAt;
+    })
+    .slice(0, limit);
 }
 
 export function getActiveWeakSpots(
   profile: TrainerGamificationProfile,
-  filterCategory?: WeakSpotCategory
+  filterCategory?: WeakSpotCategory,
+  nowMs: number = Date.now()
 ): WeakSpotRecord[] {
   return Object.values(profile.weakSpots || {})
     .filter(item => {
       if (filterCategory && item.category !== filterCategory) return false;
-      return item.misses > 0 && item.masteryScore < 72;
+      const retrievability = computeConceptRetrievability(item, nowMs);
+      return (item.misses > 0 && item.masteryScore < 72) || (item.attempts >= 2 && retrievability < 0.78);
     })
     .sort((a, b) => {
       if (a.masteryScore !== b.masteryScore) return a.masteryScore - b.masteryScore;
+      const retA = computeConceptRetrievability(a, nowMs);
+      const retB = computeConceptRetrievability(b, nowMs);
+      if (retA !== retB) return retA - retB;
       if (b.recentMissStreak !== a.recentMissStreak) return b.recentMissStreak - a.recentMissStreak;
       return b.misses - a.misses;
     });
@@ -352,7 +438,9 @@ export function loadGamificationProfile(): TrainerGamificationProfile {
       ...base,
       ...parsed,
       dailyXpGoal: parsed?.dailyXpGoal === 50 || parsed?.dailyXpGoal === 150 ? parsed.dailyXpGoal : 100,
-      weakSpots: parsed?.weakSpots && typeof parsed.weakSpots === 'object' ? parsed.weakSpots : {}
+      weakSpots: parsed?.weakSpots && typeof parsed.weakSpots === 'object' ? parsed.weakSpots : {},
+      confusionPairs:
+        parsed?.confusionPairs && typeof parsed.confusionPairs === 'object' ? parsed.confusionPairs : {}
     };
     // Reset daily counter visually if lastPracticeDateISO is not today
     const todayISO = new Date().toISOString().slice(0, 10);
@@ -369,6 +457,7 @@ export function saveGamificationProfile(profile: TrainerGamificationProfile): vo
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
     window.localStorage.setItem(STORAGE_KEY_GAMIFICATION, JSON.stringify(profile));
+    void mirrorStudioStorageToIdb();
   } catch {
     // Ignore storage quota errors
   }

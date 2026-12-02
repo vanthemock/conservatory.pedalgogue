@@ -947,7 +947,7 @@ export function resolveMeasureRhythmEvents(
 }
 
 export function computeTabRhythmBeams(
-  steps: { type: 'note' | 'rest' | 'bar'; duration?: 'w' | 'h' | 'q' | '8' | '16'; triplet?: boolean }[]
+  steps: { type: 'note' | 'rest' | 'bar'; duration?: 'w' | 'h' | 'q' | '8' | '16' | string; triplet?: boolean }[]
 ): TabRhythmBeamInfo[] {
   const result: TabRhythmBeamInfo[] = steps.map((st, idx) => {
     const beamCount: 0 | 1 | 2 =
@@ -1463,7 +1463,7 @@ export function computeVoiceLeadingRuler(
   input:
     | {
         id: string;
-        stampedGrip?: { fret: number; mechLabel?: string };
+        stampedGrip?: { fret: number; mechLabel?: string } | null;
         chords: { id: string; degree: string; quality: string; bassDegree?: string }[];
       }[]
     | {
@@ -1471,7 +1471,7 @@ export function computeVoiceLeadingRuler(
         rows?: {
           measures?: {
             id: string;
-            stampedGrip?: { fret: number; mechLabel?: string };
+            stampedGrip?: { fret: number; mechLabel?: string } | null;
             chords: { id: string; degree: string; quality: string; bassDegree?: string }[];
           }[];
         }[];
@@ -1488,7 +1488,7 @@ export function computeVoiceLeadingRuler(
 
   const measures: {
     id: string;
-    stampedGrip?: { fret: number; mechLabel?: string };
+    stampedGrip?: { fret: number; mechLabel?: string } | null;
     chords: { id: string; degree: string; quality: string; bassDegree?: string }[];
   }[] = Array.isArray(input)
     ? input

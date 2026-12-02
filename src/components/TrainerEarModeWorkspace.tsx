@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { SlidersHorizontal, Timer, Play, Volume2, Sparkles } from 'lucide-react';
+import { SlidersHorizontal, Timer, Play, Volume2, Sparkles, Mic, MicOff, Radio } from 'lucide-react';
 import {
   NeckType,
-  NoteCellData,
-  QuizFretboardConfig
+  NoteCellData
 } from '../types/pedalSteel';
 import { Note, PedalSteelGuitar } from '../utils/musicTheory';
 import { soundEngine } from '../services/soundEngine';
@@ -11,6 +10,7 @@ import { useStudioActionRegistry } from '../contexts/StudioContexts';
 import {
   CLASSIC_EAR_CHAPTERS,
   EASY_EAR_CHAPTERS,
+  CONSERVATORY_EAR_CHAPTERS,
   ARCADE_BLITZ_DRILLS,
   EAR_INTERVALS_24,
   EAR_CHORD_TYPES_36,
@@ -27,14 +27,16 @@ import {
   computeStreakMultiplier,
   encodeCustomProgramHash,
   decodeCustomProgramHash,
-  mapMidiNotesToSlimNeckBadges
+  mapMidiNotesToSlimNeckBadges,
+  spliceEarQuestionForRetry
 } from '../utils/earTrainingCurriculumEngine';
 import {
   computeQuestionXpGain,
   computeRoundCompletionBonusXp
 } from '../utils/trainerGamificationEngine';
-import { TrainerEarArenaDeck } from './TrainerEarArenaDeck';
-import { QuizNeckSyncPayload, QuizExternalInteractionHandlers } from './views/TrainerQuizView';
+import { TrainerEarArenaDeck, FretClickEventPayload } from './TrainerEarArenaDeck';
+import { QuizNeckSyncPayload, QuizExternalInteractionHandlers } from '../utils/trainerAppliedQuestionEngine';
+import { useTrainerMidiInput } from '../utils/trainerMidiController';
 
 export interface EarDrillProgressRecord {
   drillId: string;
@@ -55,7 +57,7 @@ interface EarRoundLedgerItem {
 }
 
 interface TrainerEarModeWorkspaceProps {
-  activeSubMode: 'ear_classic' | 'ear_easy' | 'arcade_blitz' | 'custom_programs';
+  activeSubMode: 'ear_classic' | 'ear_easy' | 'ear_conservatory' | 'arcade_blitz' | 'custom_programs';
   currentNeck: NeckType;
   psg: PedalSteelGuitar;
   notationSystem: NotationSystemId;
@@ -81,6 +83,7 @@ interface TrainerEarModeWorkspaceProps {
     xpEarned: number;
     multiplier: 1 | 2 | 4 | 8;
     speedTier: string;
+    chosenWrongAnswer?: string;
   }) => void;
   onRoundCompleted?: (info: { stars: 0 | 1 | 2 | 3 | 4 | 5; bonusXp: number }) => void;
 }
@@ -125,6 +128,9 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
   const [selectedEasyChapterId, setSelectedEasyChapterId] = useState<string>(
     EASY_EAR_CHAPTERS[0].id
   );
+  const [selectedConservatoryChapterId, setSelectedConservatoryChapterId] = useState<string>(
+    CONSERVATORY_EAR_CHAPTERS[0].id
+  );
   const [theoryAuditionOpen, setTheoryAuditionOpen] = useState<boolean>(false);
 
   // Strict State-Machine View Isolation: 'hub' | 'active_gameplay' | 'results_ledger'
@@ -145,10 +151,18 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
   const [autoAdvanceMode, setAutoAdvanceMode] = useState<'auto' | 'tap'>('tap');
   const [useAltChordSymbols, setUseAltChordSymbols] = useState<boolean>(false);
   const [externalFretClickedNote, setExternalFretClickedNote] = useState<string | null>(null);
+  const [externalFretClickEvent, setExternalFretClickEvent] = useState<FretClickEventPayload | null>(null);
   const [slowPlayback, setSlowPlayback] = useState<boolean>(false);
+  const [steelPocketVoicing, setSteelPocketVoicing] = useState<boolean>(true);
+  const [droneEnabled, setDroneEnabled] = useState<boolean>(false);
+  const [earMicActive, setEarMicActive] = useState<boolean>(false);
+  const [earMicDetected, setEarMicDetected] = useState<{ label: string; cents: number } | null>(null);
+  const [singFirstGate, setSingFirstGate] = useState<boolean>(false);
+  const [singGateCleared, setSingGateCleared] = useState<boolean>(false);
   const [activeAudioStepId, setActiveAudioStepId] = useState<string | null>(null);
   const [roundXpEarned, setRoundXpEarned] = useState<number>(0);
   const stepTimerRefs = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  const micSteadyRef = useRef<{ midi: number; count: number }>({ midi: -1, count: 0 });
 
   // Sync resetNonce from parent Reset Records modal
   useEffect(() => {
@@ -228,9 +242,20 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
   // Reset to hub when switching top-level operating mode tabs
   useEffect(() => {
     soundEngine.stopAllVoices();
+    soundEngine.stopTonicDrone();
+    setDroneEnabled(false);
+    setEarMicActive(false);
+    soundEngine.stopMicPitchTracking();
     setScreenState('hub');
     setTheoryAuditionOpen(false);
   }, [activeSubMode]);
+
+  useEffect(() => {
+    return () => {
+      soundEngine.stopTonicDrone();
+      soundEngine.stopMicPitchTracking();
+    };
+  }, []);
 
   const currentQ = questionQueue[currentQIdx] || null;
 
@@ -265,8 +290,9 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
         : q.playbackEvents;
 
       events.forEach(ev => {
+        const startMidi = (ev as { startMidi?: number }).startMidi;
         soundEngine.playNote(new Note(ev.midi), {
-          startNote: ev.startMidi ? new Note(ev.startMidi) : undefined,
+          startNote: startMidi ? new Note(startMidi) : undefined,
           delay: leadOffset + ev.delaySec * speedScale,
           duration: ev.durationSec * speedScale
         });
@@ -319,6 +345,12 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
               fret: f
             });
             setExternalFretClickedNote(`${cellD.note.getName()}${Date.now() % 100}`);
+            setExternalFretClickEvent({
+              midi: cellD.note.num,
+              stringIdx: s,
+              fret: f,
+              nonce: Date.now()
+            });
           }
         }
       };
@@ -380,7 +412,8 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
             easyMode: easyFlag,
             fixedRoot: tonicKey,
             cadentialPriming: cadentialPrimingEnabled,
-            notationSystem
+            notationSystem,
+            voicingStyle: steelPocketVoicing ? 'steel_pocket' : 'close'
           });
           let attempts = 0;
           while (
@@ -399,7 +432,8 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
               easyMode: easyFlag,
               fixedRoot: tonicKey,
               cadentialPriming: cadentialPrimingEnabled,
-              notationSystem
+              notationSystem,
+              voicingStyle: steelPocketVoicing ? 'steel_pocket' : 'close'
             });
             attempts++;
           }
@@ -420,12 +454,20 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
       setIsCurrentCorrect(false);
       setIsPaused(false);
       setTheoryHintOpen(false);
+      setSingGateCleared(false);
       setRoundScore(0);
       setRoundXpEarned(0);
       setStreak(0);
       setBestRoundStreak(0);
       setLedger([]);
       setScreenState('active_gameplay');
+      const shouldAutoDrone = drill.engine === 'drone_degree' || droneEnabled;
+      if (shouldAutoDrone && qList[0]) {
+        setDroneEnabled(true);
+        soundEngine.startTonicDrone(qList[0].rootSpelling);
+      } else {
+        soundEngine.stopTonicDrone();
+      }
       onActiveDrillChange?.(true, {
         label: `Ch ${drill.code} · ${drill.title.split('—')[0].trim()}`,
         drill
@@ -442,10 +484,12 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
       cadentialPrimingEnabled,
       clearStepTimers,
       currentNeck,
+      droneEnabled,
       notationSystem,
       onActiveDrillChange,
       playQuestionEvents,
       psg,
+      steelPocketVoicing,
       tonicKey
     ]
   );
@@ -495,6 +539,9 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
       if (autoAdvanceTimerRef.current) clearTimeout(autoAdvanceTimerRef.current);
       clearStepTimers();
       soundEngine.stopAllVoices();
+      soundEngine.stopTonicDrone();
+      soundEngine.stopMicPitchTracking();
+      setEarMicActive(false);
       const usedLedger = finalLedgerOverride || ledger;
       const usedScore = finalScoreOverride !== undefined ? finalScoreOverride : roundScore;
       const usedBestStreak =
@@ -598,7 +645,8 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
               entropySalt: sessionEntropy + idx * 7919,
               fixedRoot: tonicKey,
               cadentialPriming: cadentialPrimingEnabled,
-              notationSystem
+              notationSystem,
+              voicingStyle: steelPocketVoicing ? 'steel_pocket' : 'close'
             })
           );
           queueRef = [...questionQueue, ...more];
@@ -616,7 +664,11 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
       setSelectedAnswer(null);
       setIsCurrentCorrect(false);
       setTheoryHintOpen(false);
+      setSingGateCleared(false);
       const nextQ = queueRef[nextIdx];
+      if (droneEnabled && nextQ) {
+        soundEngine.startTonicDrone(nextQ.rootSpelling);
+      }
       if (autoPlayAudio && nextQ && nextQ.engine !== 'interval_spell') {
         setTimeout(() => playQuestionEvents(nextQ, false), 120);
       }
@@ -628,18 +680,20 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
       clearStepTimers,
       currentNeck,
       currentQIdx,
+      droneEnabled,
       finishDrillRound,
       isArcadeSession,
       notationSystem,
       playQuestionEvents,
       psg,
       questionQueue,
+      steelPocketVoicing,
       tonicKey
     ]
   );
 
   const handleSubmitEarAnswer = useCallback(
-    (userAnswer: string, isCorrectOverride?: boolean) => {
+    (userAnswer: string, isCorrectOverride?: boolean, partialScoreRatio?: number) => {
       if (!currentQ || isAnswered) return;
       soundEngine.gateOnAnswerIfConfigured();
 
@@ -656,7 +710,11 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
       const nextBestStreak = Math.max(bestRoundStreak, nextStreak);
       const mult = computeStreakMultiplier(nextStreak);
       const speedBonus = latencySec <= 1.8 ? 150 : latencySec <= 3.0 ? 75 : 25;
-      const points = isCorrect ? (200 + speedBonus) * mult : 0;
+      const partialPoints =
+        !isCorrect && typeof partialScoreRatio === 'number' && partialScoreRatio > 0
+          ? Math.round(180 * partialScoreRatio)
+          : 0;
+      const points = isCorrect ? (200 + speedBonus) * mult : partialPoints;
       const nextScore = roundScore + points;
 
       const isWeakSpotRun = Boolean(activeDrill?.id.startsWith('weakspot-'));
@@ -679,7 +737,8 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
         streakAfterAnswer: nextStreak,
         xpEarned: xpRes.totalXp,
         multiplier: xpRes.multiplier,
-        speedTier: xpRes.speedTier
+        speedTier: xpRes.speedTier,
+        chosenWrongAnswer: isCorrect ? undefined : userAnswer
       });
 
       const newEntry: EarRoundLedgerItem = {
@@ -691,6 +750,11 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
         pointsAwarded: points
       };
       const nextLedger = [...ledger, newEntry];
+
+      // In-round immediate reinforcement: splice missed non-arcade question 4 cards ahead (max 1 retry)
+      if (!isCorrect && !isArcadeSession && !currentQ.isRetry) {
+        setQuestionQueue(prev => spliceEarQuestionForRetry(prev, currentQIdx, currentQ, 4));
+      }
 
       setSelectedAnswer(userAnswer);
       setIsCurrentCorrect(isCorrect);
@@ -728,7 +792,126 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
     ]
   );
 
-  // Full Hardware Keyboard Shortcuts (R = Replay, B = Break/Arp, Space/Enter = Next, 1-9 = Option)
+  // Live Microphone YIN Pitch Answering & Pre-Singing Audiation Gate in Ear Mode
+  const handleSubmitRef = useRef(handleSubmitEarAnswer);
+  handleSubmitRef.current = handleSubmitEarAnswer;
+
+  useEffect(() => {
+    if (!earMicActive || screenState !== 'active_gameplay' || !currentQ || isAnswered) {
+      if (!earMicActive) {
+        soundEngine.stopMicPitchTracking();
+        setEarMicDetected(null);
+      }
+      micSteadyRef.current = { midi: -1, count: 0 };
+      return;
+    }
+
+    let cancelled = false;
+    soundEngine.init();
+    soundEngine
+      .startMicPitchTracking(detected => {
+        if (cancelled || !detected || detected.confidence < 0.78) return;
+        setEarMicDetected({
+          label: detected.noteNameWithOctave,
+          cents: detected.centsDeviation
+        });
+
+        if (micSteadyRef.current.midi === detected.nearestMidi) {
+          micSteadyRef.current.count += 1;
+        } else {
+          micSteadyRef.current = { midi: detected.nearestMidi, count: 1 };
+        }
+
+        if (micSteadyRef.current.count >= 3) {
+          micSteadyRef.current = { midi: -1, count: 0 };
+
+          // 1. Pre-Singing Audiation Gate cleared when user hums/sings a steady note
+          if (singFirstGate && !singGateCleared) {
+            setSingGateCleared(true);
+            return;
+          }
+
+          // 2. Live Steel Call-and-Response Pitch Grading for interval/degree/drone/dictation
+          const supportsPitchAnswer =
+            currentQ.engine === 'drone_degree' ||
+            currentQ.engine === 'functional_harmony' ||
+            currentQ.engine === 'interval_id' ||
+            currentQ.engine === 'interval_spell';
+
+          if (supportsPitchAnswer) {
+            const targetEv = currentQ.playbackEvents[currentQ.playbackEvents.length - 1];
+            const targetPc = targetEv ? ((targetEv.midi % 12) + 12) % 12 : -1;
+            const detPc = ((detected.nearestMidi % 12) + 12) % 12;
+            const isMatch = detPc === targetPc;
+            handleSubmitRef.current(
+              isMatch ? currentQ.correctAnswer : `Mic: ${detected.noteNameWithOctave}`,
+              isMatch
+            );
+          } else if (
+            currentQ.engine === 'melodic_dictation' ||
+            currentQ.engine === 'chord_spell' ||
+            currentQ.engine === 'scale_spell'
+          ) {
+            // Feed steady detected pitch directly into active slot!
+            setExternalFretClickEvent({
+              midi: detected.nearestMidi,
+              stringIdx: 4,
+              fret: 0,
+              nonce: Date.now()
+            });
+          }
+        }
+      })
+      .then(res => {
+        if (!res.ok && !cancelled) {
+          setEarMicActive(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      soundEngine.stopMicPitchTracking();
+    };
+  }, [earMicActive, screenState, currentQ, isAnswered, singFirstGate, singGateCleared]);
+
+  // WebMIDI Keyboard + Foot-Switch (CC#64) Listener during Active Ear Gameplay
+  const midiStatus = useTrainerMidiInput({
+    enabled: screenState === 'active_gameplay' && !isPaused,
+    onNoteOn: ({ midi }) => {
+      if (!currentQ || isAnswered) return;
+      if (
+        currentQ.engine === 'melodic_dictation' ||
+        currentQ.engine === 'interval_spell' ||
+        currentQ.engine === 'chord_spell' ||
+        currentQ.engine === 'scale_spell'
+      ) {
+        setExternalFretClickEvent({ midi, stringIdx: 0, fret: 0, nonce: Date.now() });
+      } else if (
+        currentQ.engine === 'drone_degree' ||
+        currentQ.engine === 'functional_harmony' ||
+        currentQ.engine === 'interval_id'
+      ) {
+        const targetEv = currentQ.playbackEvents[currentQ.playbackEvents.length - 1];
+        const targetPc = targetEv ? ((targetEv.midi % 12) + 12) % 12 : -1;
+        const hitPc = ((midi % 12) + 12) % 12;
+        const match = hitPc === targetPc;
+        handleSubmitRef.current(
+          match ? currentQ.correctAnswer : `MIDI: ${new Note(midi).getNameWithOctave()}`,
+          match
+        );
+      }
+    },
+    onFootswitchPress: () => {
+      if (!currentQ) return;
+      if (isAnswered) {
+        handleAdvanceQuestion();
+      } else {
+        playQuestionEvents(currentQ, false);
+      }
+    }
+  });
+
+  // Full Hardware Keyboard Shortcuts (R = Replay, B = Break/Arp, D = Drone, Space/Enter = Next, 1-9 = Option)
   useEffect(() => {
     if (screenState !== 'active_gameplay' || !currentQ) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -744,6 +927,16 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
       if (e.key === 'b' || e.key === 'B') {
         e.preventDefault();
         playQuestionEvents(currentQ, true);
+        return;
+      }
+      if (e.key === 'd' || e.key === 'D') {
+        e.preventDefault();
+        setDroneEnabled(prev => {
+          const next = !prev;
+          if (next) soundEngine.startTonicDrone(currentQ.rootSpelling);
+          else soundEngine.stopTonicDrone();
+          return next;
+        });
         return;
       }
       if ((e.key === ' ' || e.key === 'Enter') && isAnswered) {
@@ -854,6 +1047,10 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
               data-testid="ear-gameplay-back-btn"
               onClick={() => {
                 soundEngine.stopAllVoices();
+                soundEngine.stopTonicDrone();
+                soundEngine.stopMicPitchTracking();
+                setDroneEnabled(false);
+                setEarMicActive(false);
                 setScreenState('hub');
                 onActiveDrillChange?.(false);
               }}
@@ -864,12 +1061,75 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
             <span className="rounded bg-emerald-950/80 px-2 py-0.5 font-mono text-xs font-black text-emerald-300 border border-emerald-500/40">
               {activeDrill.code}
             </span>
+            {currentQ.isRetry && (
+              <span
+                data-testid="ear-retry-badge"
+                className="rounded bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] font-black text-amber-300 border border-amber-400/50"
+              >
+                ↻ RETRY
+              </span>
+            )}
             <h3 className="font-console text-sm font-extrabold text-white sm:text-base">
               {activeDrill.title}
             </h3>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
+            <button
+              type="button"
+              data-testid="ear-drone-toggle-btn"
+              onClick={() => {
+                setDroneEnabled(prev => {
+                  const next = !prev;
+                  if (next) soundEngine.startTonicDrone(currentQ.rootSpelling);
+                  else soundEngine.stopTonicDrone();
+                  return next;
+                });
+              }}
+              data-tooltip="Toggle continuous tonic drone (Shortcut: D)"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-bold cursor-pointer ${
+                droneEnabled
+                  ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
+                  : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+              }`}
+            >
+              <Radio className="w-3.5 h-3.5" />
+              <span>{droneEnabled ? 'Drone ON' : '〰 Drone'}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="ear-mic-toggle-btn"
+              onClick={() => setEarMicActive(m => !m)}
+              data-tooltip="Answer with live steel / mic pitch"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-bold cursor-pointer ${
+                earMicActive
+                  ? 'border-rose-400 bg-rose-500/25 text-rose-200'
+                  : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+              }`}
+            >
+              {earMicActive ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
+              <span>{earMicActive ? 'Mic ON' : 'Mic'}</span>
+            </button>
+            {earMicDetected && (
+              <span
+                data-testid="ear-mic-cents-badge"
+                className={`rounded-lg border px-2 py-1 text-[11px] font-black ${
+                  Math.abs(earMicDetected.cents) <= 8
+                    ? 'border-emerald-400/60 bg-emerald-950/60 text-emerald-200'
+                    : 'border-amber-400/60 bg-amber-950/60 text-amber-200'
+                }`}
+              >
+                {earMicDetected.label} · {earMicDetected.cents > 0 ? `+${earMicDetected.cents}` : earMicDetected.cents}¢
+              </span>
+            )}
+            {midiStatus.connectedInputs > 0 && (
+              <span
+                data-testid="ear-midi-status-pill"
+                className="rounded-lg border border-sky-400/50 bg-sky-950/50 px-2 py-1 text-[10px] font-black text-sky-200"
+              >
+                MIDI ×{midiStatus.connectedInputs}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => setIsPaused(p => !p)}
@@ -1155,33 +1415,61 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
           </div>
         )}
 
-        {/* Unified Answer Deck */}
-        <TrainerEarArenaDeck
-          question={currentQ}
-          isAnswered={isAnswered}
-          selectedAnswer={selectedAnswer}
-          onSubmitAnswer={handleSubmitEarAnswer}
-          onInspectStepSlot={slotIdx => {
-            const stepCfg = currentQ.stepFretboardConfigs?.[slotIdx];
-            if (stepCfg) {
-              onSyncQuizNeckState?.({
-                actuated: {},
-                highlightedFret: 5,
-                activeGripOverride: null,
-                quizFretboardConfig: stepCfg,
-                quizInteractivePrompt: null
-              });
-            }
-          }}
-          notationSystem={notationSystem}
-          useAltChordSymbols={useAltChordSymbols}
-          onToggleAltChordSymbols={() => setUseAltChordSymbols(v => !v)}
-          externalFretClickedNote={externalFretClickedNote}
-        />
+        {/* Pre-Singing Audiation Gate ("Ears -> Mind -> Hands") */}
+        {singFirstGate && !singGateCleared && !isAnswered && (
+          <div
+            data-testid="ear-sing-first-gate"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/60 bg-amber-950/35 px-3.5 py-2.5 font-mono text-xs"
+          >
+            <div className="space-y-0.5">
+              <div className="font-extrabold text-amber-200">
+                Sing / Hum Target First (&ldquo;Ears → Mind → Hands&rdquo;)
+              </div>
+              <div className="text-[11px] text-slate-300">
+                Audiate or hum the target pitch over the tonic{earMicActive ? ' (live mic auto-unlocks)' : ''}, then unlock answers.
+              </div>
+            </div>
+            <button
+              type="button"
+              data-testid="ear-sing-unlock-btn"
+              onClick={() => setSingGateCleared(true)}
+              className="luthier-btn-brass px-3 py-1.5 text-xs font-black cursor-pointer"
+            >
+              ✓ Hummed · Unlock Options
+            </button>
+          </div>
+        )}
 
-        {/* Footer: Theory Hint & Auto-Advance Switch */}
+        {/* Unified Answer Deck */}
+        {(!singFirstGate || singGateCleared || isAnswered) && (
+          <TrainerEarArenaDeck
+            question={currentQ}
+            isAnswered={isAnswered}
+            selectedAnswer={selectedAnswer}
+            onSubmitAnswer={handleSubmitEarAnswer}
+            onInspectStepSlot={slotIdx => {
+              const stepCfg = currentQ.stepFretboardConfigs?.[slotIdx];
+              if (stepCfg) {
+                onSyncQuizNeckState?.({
+                  actuated: {},
+                  highlightedFret: 5,
+                  activeGripOverride: null,
+                  quizFretboardConfig: stepCfg,
+                  quizInteractivePrompt: null
+                });
+              }
+            }}
+            notationSystem={notationSystem}
+            useAltChordSymbols={useAltChordSymbols}
+            onToggleAltChordSymbols={() => setUseAltChordSymbols(v => !v)}
+            externalFretClickedNote={externalFretClickedNote}
+            externalFretClickEvent={externalFretClickEvent}
+          />
+        )}
+
+        {/* Footer: Theory Hint, Sing-First / Steel Voicing Toggles & Auto-Advance Switch */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2 font-mono text-xs">
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setTheoryHintOpen(h => !h)}
@@ -1189,9 +1477,32 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
             >
               Theory Hint {theoryHintOpen ? '▴' : '▾'}
             </button>
+            <label className="inline-flex items-center gap-1 cursor-pointer text-[11px] text-slate-300">
+              <input
+                type="checkbox"
+                data-testid="ear-sing-first-checkbox"
+                checked={singFirstGate}
+                onChange={e => {
+                  setSingFirstGate(e.target.checked);
+                  setSingGateCleared(false);
+                }}
+                className="rounded text-amber-500"
+              />
+              <span>Sing First</span>
+            </label>
+            <label className="inline-flex items-center gap-1 cursor-pointer text-[11px] text-slate-300">
+              <input
+                type="checkbox"
+                data-testid="ear-steel-pocket-checkbox"
+                checked={steelPocketVoicing}
+                onChange={e => setSteelPocketVoicing(e.target.checked)}
+                className="rounded text-emerald-500"
+              />
+              <span>Steel Grips</span>
+            </label>
             {theoryHintOpen && (
-              <span className="ml-2 text-[11px] text-slate-300">
-                Anchor pitch is highlighted on the Slim Neck above; listen for distance relative to {currentQ.rootSpelling}.
+              <span className="ml-1 text-[11px] text-slate-300">
+                Anchor pitch is highlighted on the Slim Neck above; listen relative to {currentQ.rootSpelling}.
               </span>
             )}
           </div>
@@ -1237,7 +1548,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
         : 0;
 
     // Find next drill in chapter for Deficit Coaching Banner & Next Drill button
-    const allChapters = [...CLASSIC_EAR_CHAPTERS, ...EASY_EAR_CHAPTERS];
+    const allChapters = [...CLASSIC_EAR_CHAPTERS, ...EASY_EAR_CHAPTERS, ...CONSERVATORY_EAR_CHAPTERS];
     const parentChapter = allChapters.find(c => c.id === activeDrill.chapterId);
     const drillIdxInCh = parentChapter?.drills.findIndex(d => d.id === activeDrill.id) ?? -1;
     const nextDrillInCh =
@@ -1420,20 +1731,29 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
   // ============================================================================
   const cleanUiTitle = (t: string) => t.replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, '');
 
-  // A. CLASSIC MODE (28 Chapters) & EASY MODE (12 Chapters)
-  if (activeSubMode === 'ear_classic' || activeSubMode === 'ear_easy') {
+  // A. CLASSIC MODE (28 Chapters), CONSERVATORY MODE (6 Chapters) & EASY MODE (12 Chapters)
+  if (activeSubMode === 'ear_classic' || activeSubMode === 'ear_easy' || activeSubMode === 'ear_conservatory') {
     const isClassic = activeSubMode === 'ear_classic';
-    const allChapters = isClassic ? CLASSIC_EAR_CHAPTERS : EASY_EAR_CHAPTERS;
+    const isConservatory = activeSubMode === 'ear_conservatory';
+    const allChapters = isClassic
+      ? CLASSIC_EAR_CHAPTERS
+      : isConservatory
+      ? CONSERVATORY_EAR_CHAPTERS
+      : EASY_EAR_CHAPTERS;
     const filteredChapters = isClassic
       ? allChapters.filter(c => c.level === selectedClassicLevel)
       : allChapters;
-    const activeChapterId = isClassic ? selectedClassicChapterId : selectedEasyChapterId;
+    const activeChapterId = isClassic
+      ? selectedClassicChapterId
+      : isConservatory
+      ? selectedConservatoryChapterId
+      : selectedEasyChapterId;
     const activeChapter =
       allChapters.find(c => c.id === activeChapterId) || filteredChapters[0] || allChapters[0];
 
     return (
       <div data-testid="ear-chapter-hub-view" className="space-y-3">
-        {/* Level Switcher + Instructor Unlock Toggle */}
+        {/* Level Switcher + Steel Voicing & Instructor Unlock Toggles */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           {isClassic ? (
             <div className="inline-flex flex-wrap gap-1 rounded-xl luthier-well p-1 font-mono text-xs">
@@ -1466,21 +1786,36 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                 </button>
               ))}
             </div>
+          ) : isConservatory ? (
+            <div className="font-mono text-xs font-extrabold uppercase tracking-wider text-amber-300">
+              Ear: Drone &amp; Steel Conservatory — Continuous Drone, Lead Separation &amp; Pedal Squeezes
+            </div>
           ) : (
             <div className="font-mono text-xs font-extrabold uppercase tracking-wider text-emerald-400">
               Ear: Foundations Onboarding — 12 Scaffolding Chapters
             </div>
           )}
 
-          <label className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[11px] text-slate-400 hover:text-slate-200">
-            <input
-              type="checkbox"
-              checked={unlockAllChapters}
-              onChange={e => setUnlockAllChapters(e.target.checked)}
-              className="rounded text-emerald-500"
-            />
-            <span>Unlock All Chapters</span>
-          </label>
+          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-300">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 hover:text-white">
+              <input
+                type="checkbox"
+                checked={steelPocketVoicing}
+                onChange={e => setSteelPocketVoicing(e.target.checked)}
+                className="rounded text-amber-500"
+              />
+              <span>Steel Grips</span>
+            </label>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-slate-400 hover:text-slate-200">
+              <input
+                type="checkbox"
+                checked={unlockAllChapters}
+                onChange={e => setUnlockAllChapters(e.target.checked)}
+                className="rounded text-emerald-500"
+              />
+              <span>Unlock All Chapters</span>
+            </label>
+          </div>
         </div>
 
         {/* 2-Pane Split Chapter Accordion Grid */}
@@ -1507,6 +1842,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                   data-module-accuracy={Math.round((earnedStars / Math.max(1, maxStars)) * 100)}
                   onClick={() => {
                     if (isClassic) setSelectedClassicChapterId(ch.id);
+                    else if (isConservatory) setSelectedConservatoryChapterId(ch.id);
                     else setSelectedEasyChapterId(ch.id);
                   }}
                   className={`trainer-module-card drill-launch-card flex w-full items-center justify-between gap-2 rounded-xl border p-3 text-left font-mono transition cursor-pointer ${
@@ -1766,7 +2102,10 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
     { id: 'scale_spell', label: '3.8 Scale Spelling (Degree Slots)' },
     { id: 'melodic_dictation', label: '3.9 Melodic Dictation (Neck Click / Wheel)' },
     { id: 'functional_harmony', label: '3.10 Functional Harmony & Scale Degrees' },
-    { id: 'chord_progressions', label: '3.11 Multi-Bar Chord Progressions' }
+    { id: 'chord_progressions', label: '3.11 Multi-Bar Chord Progressions' },
+    { id: 'drone_degree', label: '3.12 "The Interminable" Drone Degrees' },
+    { id: 'melody_over_chord', label: '3.13 Lead Tone Over Band Chord' },
+    { id: 'pedal_squeeze_id', label: '3.14 Pedal-Squeeze & Lever Harmonic ID' }
   ];
 
   return (
@@ -1804,7 +2143,7 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <div>
               <label className="block text-[10px] font-bold uppercase text-slate-400">
-                1. Ear Drill Engine (All 11 Engines):
+                1. Ear Drill Engine (All 14 Engines):
               </label>
               <select
                 value={sandboxEngine}
@@ -1874,9 +2213,15 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                         ? EAR_INTERVALS_24.slice(1, 13).map(i => i.id)
                         : sandboxEngine.startsWith('chord_prog')
                         ? ['I-IV-V-I', 'I-V-vi-IV', 'ii-V-I-vi', 'I-IV-iv-I']
+                        : sandboxEngine === 'melody_over_chord'
+                        ? ['3', '5', '6', 'b7', '7', '9']
+                        : sandboxEngine === 'pedal_squeeze_id'
+                        ? ['ab_1_4', 'bc_1_6m', 'sus_release_4_3', 'iv_minor_plagal', 'a_elower_2m', 'b_elower_57']
+                        : sandboxEngine === 'drone_degree'
+                        ? ['1', '5', '3', '7', 'b7', '11', '9', '13', 'b3', '#11']
                         : sandboxEngine.startsWith('chord')
                         ? EAR_CHORD_TYPES_36.slice(0, 12).map(c => c.id)
-                        : sandboxEngine.startsWith('scale')
+                        : sandboxEngine.startsWith('scale') || sandboxEngine === 'melodic_dictation'
                         ? EAR_SCALES_28.slice(0, 7).map(s => s.id)
                         : ['1', '2', '3', '4', '5', '6', '7'];
 

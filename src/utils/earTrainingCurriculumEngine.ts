@@ -3,7 +3,7 @@ import {
   QuizFretboardCellBadge,
   QuizFretboardConfig
 } from '../types/pedalSteel';
-import { Note, PedalSteelGuitar } from './musicTheory';
+import { Chord, Note, PedalSteelGuitar, findChordPositions } from './musicTheory';
 import {
   createChordRevealMusicalObject,
   createIntervalRevealMusicalObject,
@@ -14,6 +14,7 @@ export type TrainerOperatingModeId =
   | 'applied_steel'
   | 'ear_classic'
   | 'ear_easy'
+  | 'ear_conservatory'
   | 'arcade_blitz'
   | 'custom_programs';
 
@@ -28,7 +29,10 @@ export type EarDrillEngineId =
   | 'scale_spell'
   | 'melodic_dictation'
   | 'functional_harmony'
-  | 'chord_progressions';
+  | 'chord_progressions'
+  | 'melody_over_chord'
+  | 'drone_degree'
+  | 'pedal_squeeze_id';
 
 export type NotationSystemId = 'english' | 'solfege' | 'german' | 'nashville';
 export type AccidentalModifier = 'bb' | 'b' | 'nat' | '#' | '##';
@@ -371,7 +375,7 @@ export interface EarCurriculumDrill {
 
 export interface EarCurriculumChapter {
   id: string;
-  mode: 'ear_classic' | 'ear_easy';
+  mode: 'ear_classic' | 'ear_easy' | 'ear_conservatory';
   level: 1 | 2 | 3 | 4;
   chapterNumber: number;
   title: string;
@@ -677,6 +681,131 @@ export const EASY_EAR_CHAPTERS: EarCurriculumChapter[] = EASY_CHAPTER_SPECS.map(
   };
 });
 
+const CONSERVATORY_CHAPTER_SPECS: Array<{
+  ch: number;
+  level: 1 | 2 | 3 | 4;
+  title: string;
+  badge: string;
+  engine: EarDrillEngineId;
+  pool: string[];
+  auditionKind: 'interval' | 'chord' | 'scale';
+}> = [
+  {
+    ch: 1,
+    level: 1,
+    title: '"The Interminable" Modal Drone Core (1 · 5 · 3 · 7 · ♭7)',
+    badge: 'Conservatory · Drone I',
+    engine: 'drone_degree',
+    pool: ['1', '5', '3', '7', 'b7'],
+    auditionKind: 'scale'
+  },
+  {
+    ch: 2,
+    level: 2,
+    title: '"The Interminable" Upper Extensions & Color Tones (11 · 9 · 13 · ♯11 · ♭6 · ♭9)',
+    badge: 'Conservatory · Drone II',
+    engine: 'drone_degree',
+    pool: ['11', '9', '13', 'b3', '#11', 'b6', 'b9'],
+    auditionKind: 'scale'
+  },
+  {
+    ch: 3,
+    level: 2,
+    title: 'Lead Tone Over Major & Dominant Band Harmony (3 · 5 · 6/13 · ♭7 · 7 · 9)',
+    badge: 'Conservatory · Lead Separation I',
+    engine: 'melody_over_chord',
+    pool: ['3', '5', '6', 'b7', '7', '9'],
+    auditionKind: 'chord'
+  },
+  {
+    ch: 4,
+    level: 3,
+    title: 'Lead Color Extensions & Upper Tensions Over Comping (11 · ♯11 · ♭9 · 13)',
+    badge: 'Conservatory · Lead Separation II',
+    engine: 'melody_over_chord',
+    pool: ['b3', '3', '4', '#11', '6', 'b7', '7', 'b9', '9'],
+    auditionKind: 'chord'
+  },
+  {
+    ch: 5,
+    level: 3,
+    title: 'Pedal-Squeeze Gliss Moves I (Open → A+B · B+C · 5sus4 → 5)',
+    badge: 'Conservatory · Pedal Squeezes I',
+    engine: 'pedal_squeeze_id',
+    pool: ['ab_1_4', 'bc_1_6m', 'sus_release_4_3', 'iv_minor_plagal'],
+    auditionKind: 'chord'
+  },
+  {
+    ch: 6,
+    level: 4,
+    title: 'Pedal & Knee-Lever Voice-Leading ID (A+F · B+E-Lower · C+A)',
+    badge: 'Conservatory · Pedal Squeezes II',
+    engine: 'pedal_squeeze_id',
+    pool: ['ab_1_4', 'bc_1_6m', 'a_elower_2m', 'b_elower_57', 'iv_minor_plagal', 'sus_release_4_3'],
+    auditionKind: 'chord'
+  }
+];
+
+export const CONSERVATORY_EAR_CHAPTERS: EarCurriculumChapter[] = CONSERVATORY_CHAPTER_SPECS.map(spec => {
+  const chNum = spec.ch;
+  const subPool1 = spec.pool.slice(0, Math.max(2, Math.ceil(spec.pool.length * 0.6)));
+  const drills: EarCurriculumDrill[] = [
+    {
+      id: `cons-${chNum}-1`,
+      chapterId: `cons-ch-${chNum}`,
+      code: `D${chNum}.1`,
+      title: `${spec.title.split('(')[0].trim()} — Guided Contrast`,
+      engine: spec.engine,
+      poolIds: subPool1,
+      directions: spec.engine === 'pedal_squeeze_id' ? ['gliss'] : ['asc', 'harm'],
+      questionCount: 10,
+      targetFastSec: 2.4,
+      targetPassSec: 4.5
+    },
+    {
+      id: `cons-${chNum}-2`,
+      chapterId: `cons-ch-${chNum}`,
+      code: `D${chNum}.2`,
+      title: `${spec.title.split('(')[0].trim()} — Full Palette`,
+      engine: spec.engine,
+      poolIds: spec.pool,
+      directions: spec.engine === 'pedal_squeeze_id' ? ['gliss', 'harm'] : ['asc', 'desc', 'harm', 'gliss'],
+      questionCount: 12,
+      targetFastSec: 2.1,
+      targetPassSec: 4.0
+    },
+    {
+      id: `cons-${chNum}-3`,
+      chapterId: `cons-ch-${chNum}`,
+      code: `D${chNum}.3`,
+      title: `Conservatory D${chNum} Mastery Check`,
+      engine: spec.engine,
+      poolIds: spec.pool,
+      directions: ['asc', 'desc', 'harm', 'gliss'],
+      questionCount: 15,
+      targetFastSec: 1.9,
+      targetPassSec: 3.6
+    }
+  ];
+
+  const auditionItems =
+    spec.auditionKind === 'chord'
+      ? makeChordAuditionItems(['Maj', 'm', '7', 'Maj7', 'm7', '6'])
+      : makeScaleAuditionItems(['ionian', 'dorian', 'mixolydian', 'lydian']);
+
+  return {
+    id: `cons-ch-${chNum}`,
+    mode: 'ear_conservatory',
+    level: spec.level,
+    chapterNumber: chNum,
+    title: spec.title,
+    subtitleBadge: spec.badge,
+    drills,
+    theoryPrimerTitle: `Conservatory Module D${chNum} Primer`,
+    theoryAuditionItems: auditionItems
+  };
+});
+
 export const ARCADE_BLITZ_DRILLS: ArcadeBlitzDrill[] = [
   { id: 'blitz-1', title: '3rds & 6ths Double-Stop Reflex', badge: 'Ear Blitz 1', track: 'ear', engine: 'interval_id', poolIds: ['m3', 'M3', 'm6', 'M6'], questionTimeLimitSec: 6, defaultBlitzDurationSec: 60 },
   { id: 'blitz-2', title: 'Chromatic 12-Interval Shootout', badge: 'Ear Blitz 2', track: 'ear', engine: 'interval_id', poolIds: ['m2', 'M2', 'm3', 'M3', 'P4', 'TT', 'P5', 'm6', 'M6', 'm7', 'M7', 'P8'], questionTimeLimitSec: 7, defaultBlitzDurationSec: 120 },
@@ -861,8 +990,10 @@ export interface EarGeneratedQuestion {
   options: string[];
   slotLabels?: string[];
   expectedSlots?: string[];
+  stepNnsLabels?: string[];
   rootSpelling: string;
   anchorMidi: number;
+  isRetry?: boolean;
   playbackEvents: Array<{
     midi: number;
     delaySec: number;
@@ -886,6 +1017,390 @@ export interface EarGeneratedQuestion {
   revealActuated?: Record<string, boolean>;
   stepFretboardConfigs?: QuizFretboardConfig[];
   explanationShort: string;
+}
+
+const FLAT_SIGNATURE_ROOTS = new Set([
+  'F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Cb',
+  'Dm', 'Gm', 'Cm', 'Fm', 'Bbm', 'Ebm', 'Abm'
+]);
+
+const SHARP_PC_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const FLAT_PC_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+const ROMAN_PROGRESSION_INTERVALS: Record<string, { relRoot: number; offsets: number[]; nns: string }> = {
+  I: { relRoot: 0, offsets: [0, 4, 7], nns: '1' },
+  ii: { relRoot: 2, offsets: [2, 5, 9], nns: '2m' },
+  iii: { relRoot: 4, offsets: [4, 7, 11], nns: '3m' },
+  IV: { relRoot: 5, offsets: [5, 9, 12], nns: '4' },
+  iv: { relRoot: 5, offsets: [5, 8, 12], nns: '4m' },
+  V: { relRoot: 7, offsets: [7, 11, 14], nns: '5' },
+  vi: { relRoot: 9, offsets: [9, 12, 16], nns: '6m' },
+  VI7: { relRoot: 9, offsets: [9, 13, 16, 19], nns: '67' },
+  bVII: { relRoot: 10, offsets: [10, 14, 17], nns: '♭7' }
+};
+
+export function romanToNnsToken(roman: string): string {
+  const clean = roman.trim();
+  return ROMAN_PROGRESSION_INTERVALS[clean]?.nns || clean;
+}
+
+export function normalizeProgressionSlotToken(token: string): string {
+  const cleaned = token
+    .trim()
+    .replace(/♭/g, 'b')
+    .replace(/♯/g, '#')
+    .replace(/\s+/g, '');
+  const map: Record<string, string> = {
+    I: 'I', '1': 'I',
+    ii: 'ii', '2m': 'ii', '2-': 'ii',
+    iii: 'iii', '3m': 'iii', '3-': 'iii',
+    IV: 'IV', '4': 'IV',
+    iv: 'iv', '4m': 'iv', '4-': 'iv',
+    V: 'V', '5': 'V',
+    vi: 'vi', '6m': 'vi', '6-': 'vi',
+    VI7: 'VI7', '67': 'VI7',
+    bVII: 'bVII', b7: 'bVII'
+  };
+  return map[cleaned] || cleaned;
+}
+
+/**
+ * Generates smooth stationary-pocket upper-voice chord inversions coupled with a true bass root,
+ * eliminating parallel root-position pitch-height planing in NNS progression drills.
+ */
+export function buildVoiceLedProgressionVoicings(
+  anchorMidi: number,
+  bars: string[]
+): Array<{ barRoman: string; bassMidi: number; upperMidis: number[]; allMidis: number[] }> {
+  const result: Array<{ barRoman: string; bassMidi: number; upperMidis: number[]; allMidis: number[] }> = [];
+  let prevUpper: number[] | null = null;
+
+  const generateInversionsInBand = (baseOffsets: number[]): number[][] => {
+    const absLow = anchorMidi - 2;
+    const absHigh = anchorMidi + 11;
+    const pcs = baseOffsets.map(o => ((anchorMidi + o) % 12 + 12) % 12);
+    const candidates: number[][] = [];
+
+    for (let inv = 0; inv < pcs.length; inv++) {
+      const voicing: number[] = [];
+      for (let v = 0; v < pcs.length; v++) {
+        const pc = pcs[(inv + v) % pcs.length];
+        let midi = Math.floor(absLow / 12) * 12 + pc;
+        while (midi < absLow) midi += 12;
+        if (v > 0) {
+          while (midi <= voicing[v - 1]) midi += 12;
+        }
+        voicing.push(midi);
+      }
+      if (voicing[voicing.length - 1] > absHigh + 4) {
+        voicing.forEach((_, idx) => {
+          voicing[idx] -= 12;
+        });
+      }
+      candidates.push(voicing);
+    }
+    return candidates;
+  };
+
+  for (const barRoman of bars) {
+    const spec = ROMAN_PROGRESSION_INTERVALS[barRoman] || ROMAN_PROGRESSION_INTERVALS.I;
+    const bassMidi = Math.max(36, anchorMidi - 12 + (spec.relRoot > 7 ? spec.relRoot - 12 : spec.relRoot));
+    const candidates = generateInversionsInBand(spec.offsets);
+
+    let chosenUpper = candidates[0] || spec.offsets.map(o => anchorMidi + o);
+    if (prevUpper && candidates.length > 1) {
+      let bestCost = Infinity;
+      for (const cand of candidates) {
+        const len = Math.min(prevUpper.length, cand.length);
+        let cost = 0;
+        for (let i = 0; i < len; i++) {
+          cost += Math.abs(cand[i] - prevUpper[i]);
+        }
+        // Mild bias for staying comfortably inside the anchor pocket center
+        const avg = cand.reduce((s, m) => s + m, 0) / cand.length;
+        cost += Math.abs(avg - (anchorMidi + 4)) * 0.25;
+        if (cost < bestCost) {
+          bestCost = cost;
+          chosenUpper = cand;
+        }
+      }
+    }
+
+    prevUpper = chosenUpper;
+    result.push({
+      barRoman,
+      bassMidi,
+      upperMidis: chosenUpper,
+      allMidis: [bassMidi, ...chosenUpper]
+    });
+  }
+
+  return result;
+}
+
+/**
+ * Resolves a Slim Neck fretboard click using the question's tonal center so flat keys (Eb, Ab, Bb, Fm)
+ * spell notes as flats rather than sharp defaults.
+ */
+export function resolveClickedFretPitchForQuestion(params: {
+  midi: number;
+  question: EarGeneratedQuestion;
+  activeSlotIdx?: number;
+}): {
+  spelledDisplay: string;
+  midi: number;
+  pitchClassMatchedExpected: boolean;
+  octaveMatchedExpected: boolean;
+} {
+  const { midi, question, activeSlotIdx = 0 } = params;
+  const pc = ((midi % 12) + 12) % 12;
+
+  const expectedToken = question.expectedSlots?.[activeSlotIdx];
+  let pitchClassMatchedExpected = false;
+  if (expectedToken && question.engine !== 'chord_progressions') {
+    const cleanedExp = normalizeNoteSpellingToken(expectedToken).replace('bb', 'b').replace('##', '#');
+    try {
+      const expPc = Note.pitchClassFromName(expectedToken);
+      pitchClassMatchedExpected = expPc === pc;
+      if (pitchClassMatchedExpected && cleanedExp) {
+        // Keep key-aware enharmonic display ONLY for non-spelling drills; for strict spelling
+        // use the key signature preference so we don't auto-give double-flats/double-sharps!
+        const strictSpelling =
+          question.engine === 'interval_spell' ||
+          question.engine === 'chord_spell' ||
+          question.engine === 'scale_spell';
+        if (!strictSpelling) {
+          const octaveMatchedExpected =
+            Math.abs(midi - (question.playbackEvents?.[activeSlotIdx]?.midi ?? midi)) <= 5;
+          return {
+            spelledDisplay: formatPrettyNoteSpelling(expectedToken),
+            midi,
+            pitchClassMatchedExpected: true,
+            octaveMatchedExpected
+          };
+        }
+      }
+    } catch {
+      // Fall back to signature spelling below
+    }
+  }
+
+  const normalizedRoot = normalizeNoteSpellingToken(question.rootSpelling || 'C');
+  const preferFlats =
+    FLAT_SIGNATURE_ROOTS.has(normalizedRoot) || normalizedRoot.includes('b');
+  const rawName = (preferFlats ? FLAT_PC_NAMES[pc] : SHARP_PC_NAMES[pc]) || 'C';
+  const expectedMidi = question.playbackEvents?.[activeSlotIdx]?.midi ?? midi;
+
+  return {
+    spelledDisplay: formatPrettyNoteSpelling(rawName),
+    midi,
+    pitchClassMatchedExpected,
+    octaveMatchedExpected: Math.abs(midi - expectedMidi) <= 5
+  };
+}
+
+/**
+ * Evaluates multi-slot answers per-slot so students see exact vs. enharmonic vs. wrong slots
+ * plus a fractional score ratio (0..1) rather than opaque all-or-nothing pass/fail.
+ */
+export function evaluateMultiSlotSubmission(params: {
+  engine: EarDrillEngineId;
+  expectedSlots: string[];
+  submittedSlots: string[];
+}): {
+  allExactMatch: boolean;
+  partialScoreRatio: number;
+  slotStatuses: Array<'exact' | 'enharmonic' | 'wrong'>;
+} {
+  const { engine, expectedSlots, submittedSlots } = params;
+  if (!expectedSlots.length) {
+    return { allExactMatch: false, partialScoreRatio: 0, slotStatuses: [] };
+  }
+
+  const strictEnharmonic =
+    engine === 'interval_spell' || engine === 'chord_spell' || engine === 'scale_spell';
+
+  let creditSum = 0;
+  const slotStatuses: Array<'exact' | 'enharmonic' | 'wrong'> = expectedSlots.map((exp, idx) => {
+    const sub = submittedSlots[idx] || '';
+    if (engine === 'chord_progressions') {
+      const ok = normalizeProgressionSlotToken(sub) === normalizeProgressionSlotToken(exp);
+      if (ok) creditSum += 1;
+      return ok ? 'exact' : 'wrong';
+    }
+
+    const normSub = normalizeNoteSpellingToken(sub);
+    const normExp = normalizeNoteSpellingToken(exp);
+    if (!normSub || normSub === '?') return 'wrong';
+    if (normSub === normExp) {
+      creditSum += 1;
+      return 'exact';
+    }
+
+    try {
+      const subPc = Note.pitchClassFromName(normSub);
+      const expPc = Note.pitchClassFromName(normExp);
+      if (subPc === expPc) {
+        if (!strictEnharmonic) {
+          creditSum += 1;
+          return 'exact';
+        }
+        creditSum += 0.5;
+        return 'enharmonic';
+      }
+    } catch {
+      // Fallback on bb / ## edge tokens
+    }
+    return 'wrong';
+  });
+
+  const allExactMatch = slotStatuses.every(s => s === 'exact');
+  const partialScoreRatio = Number((creditSum / expectedSlots.length).toFixed(2));
+  return { allExactMatch, partialScoreRatio, slotStatuses };
+}
+
+/**
+ * Synthesizes the user's wrong choice anchored at the exact same root/tonic MIDI
+ * for instant "Hear Yours vs. Hear Target" acoustic comparison.
+ */
+export function buildComparativeAnswerEvents(
+  question: EarGeneratedQuestion,
+  userAnswer: string
+): Array<{ midi: number; delaySec: number; durationSec: number; startMidi?: number }> | null {
+  const clean = userAnswer.trim();
+  if (!clean) return null;
+
+  if (question.engine === 'interval_id') {
+    const def = EAR_INTERVALS_24.find(i => i.short === clean || i.id === clean || i.name === clean);
+    if (!def) return null;
+    const isDesc = question.promptBadge.includes('Desc') || question.promptBadge.includes('↓');
+    const isHarm = question.promptBadge.includes('Harmonic') || question.promptBadge.includes('‖');
+    const isGliss = question.promptBadge.includes('Gliss') || question.promptBadge.includes('↗');
+    const secondMidi = isDesc ? question.anchorMidi - def.semitones : question.anchorMidi + def.semitones;
+    if (isHarm) {
+      return [
+        { midi: question.anchorMidi, delaySec: 0, durationSec: 1.35 },
+        { midi: secondMidi, delaySec: 0, durationSec: 1.35 }
+      ];
+    }
+    return [
+      { midi: question.anchorMidi, delaySec: 0, durationSec: 0.55 },
+      { midi: secondMidi, delaySec: 0.58, durationSec: 1.15, startMidi: isGliss ? question.anchorMidi : undefined }
+    ];
+  }
+
+  if (question.engine === 'chord_id') {
+    const def = EAR_CHORD_TYPES_36.find(c => c.short === clean || c.id === clean || c.altShort === clean);
+    if (!def) return null;
+    return def.intervals.map((semi, idx) => ({
+      midi: question.anchorMidi + semi,
+      delaySec: idx * 0.03,
+      durationSec: 1.45
+    }));
+  }
+
+  if (question.engine === 'chord_inversion') {
+    const invOrder = ['Root Pos', '1st Inv', '2nd Inv', '3rd Inv'];
+    const invIdx = invOrder.indexOf(clean);
+    if (invIdx < 0) return null;
+    const firstChordDef =
+      EAR_CHORD_TYPES_36.find(c => question.explanationShort.includes(c.short)) || EAR_CHORD_TYPES_36[0];
+    const rotated = firstChordDef.intervals
+      .map((s, idx) => (idx < invIdx ? s + 12 : s))
+      .sort((a, b) => a - b);
+    return rotated.map((s, idx) => ({
+      midi: question.anchorMidi + s,
+      delaySec: idx * 0.04,
+      durationSec: 1.4
+    }));
+  }
+
+  if (question.engine === 'scale_id') {
+    const def = EAR_SCALES_28.find(s => s.short === clean || s.id === clean || s.name === clean);
+    if (!def) return null;
+    const isDesc = question.promptBadge.includes('Desc');
+    const seq = [...def.intervals, 12];
+    const ordered = isDesc ? [...seq].reverse() : seq;
+    return ordered.map((s, idx) => ({
+      midi: question.anchorMidi + s,
+      delaySec: idx * 0.22,
+      durationSec: 0.42
+    }));
+  }
+
+  if (question.engine === 'functional_harmony' || question.engine === 'drone_degree') {
+    const semiLookup: Record<string, number> = {
+      '1 / I': 0, '1 (Tonic)': 0,
+      '♭2 / ♭II': 1, '♭9 / ♭2': 1,
+      '2 / ii': 2, '9 / 2': 2,
+      '♭3 / ♭III': 3, '♭3 (Blue)': 3,
+      '3 / iii': 4, '3 (Maj3)': 4,
+      '4 / IV': 5, '11 / 4': 5,
+      '♯4 / ♭V': 6, '♯11 / ♯4': 6,
+      '5 / V': 7, '5 (Fifth)': 7,
+      '♭6 / ♭VI': 8, '♭6 (Min6)': 8,
+      '6 / vi': 9, '13 / 6': 9,
+      '♭7 / ♭VII': 10, '♭7 (Mix)': 10,
+      '7 / vii°': 11, '7 (Maj7)': 11
+    };
+    const semi = semiLookup[clean];
+    if (semi === undefined) return null;
+    return [
+      { midi: question.anchorMidi, delaySec: 0, durationSec: 0.6 },
+      { midi: question.anchorMidi + semi, delaySec: 0.45, durationSec: 1.2 }
+    ];
+  }
+
+  if (question.engine === 'melody_over_chord') {
+    const leadSemiMap: Record<string, number> = {
+      '1 (Root)': 12,
+      '♭9 / ♭2': 13,
+      '9 (2)': 14,
+      '♭3': 15,
+      '3 (Maj3)': 16,
+      '11 (4)': 17,
+      '♯11': 18,
+      '5 (Fifth)': 19,
+      '6 / 13': 21,
+      '♭7': 22,
+      '7 (Maj7)': 23
+    };
+    const topSemi = leadSemiMap[clean];
+    if (topSemi === undefined) return null;
+    const basePad = question.playbackEvents.slice(0, -1).map(ev => ({
+      midi: ev.midi,
+      delaySec: 0.02,
+      durationSec: 1.2
+    }));
+    return [
+      ...basePad,
+      { midi: question.anchorMidi - 12 + topSemi, delaySec: 0.08, durationSec: 1.35 }
+    ];
+  }
+
+  return null;
+}
+
+/**
+ * Splices a missed Ear Training question 4 cards ahead for immediate reinforcement,
+ * capped at a single retry per item so sessions remain finite.
+ */
+export function spliceEarQuestionForRetry(
+  queue: EarGeneratedQuestion[],
+  currentIdx: number,
+  missedQuestion: EarGeneratedQuestion,
+  aheadOffset = 4
+): EarGeneratedQuestion[] {
+  if (missedQuestion.isRetry) return queue;
+  const retryClone: EarGeneratedQuestion = {
+    ...missedQuestion,
+    id: `${missedQuestion.id}-retry`,
+    isRetry: true
+  };
+  const insertAt = Math.min(queue.length, Math.max(currentIdx + 1, currentIdx + aheadOffset));
+  const next = [...queue];
+  next.splice(insertAt, 0, retryClone);
+  return next;
 }
 
 /**
@@ -1015,6 +1530,7 @@ export function generateEarDrillQuestion(params: {
   cadentialPriming?: boolean;
   notationSystem?: NotationSystemId;
   noteCountOverride?: number;
+  voicingStyle?: 'close' | 'steel_pocket';
 }): EarGeneratedQuestion {
   const {
     engine,
@@ -1027,7 +1543,8 @@ export function generateEarDrillQuestion(params: {
     fixedRoot = null,
     cadentialPriming = false,
     notationSystem = 'english',
-    noteCountOverride
+    noteCountOverride,
+    voicingStyle = 'steel_pocket'
   } = params;
 
   const rootHash = deriveUncorrelatedHash(seedIndex, 0x27d4eb2d, entropySalt);
@@ -1376,7 +1893,53 @@ export function generateEarDrillQuestion(params: {
     const def = EAR_CHORD_TYPES_36.find(c => c.id === targetId) || EAR_CHORD_TYPES_36[0];
     const dir = directions[dirHash % Math.max(1, directions.length)] || 'harm';
 
-    const chordMidis = def.intervals.map(semi => anchorMidi + semi);
+    let chordMidis = def.intervals.map(semi => anchorMidi + semi);
+    let pocketGripUsed = false;
+    let pocketActuated: Record<string, boolean> | undefined;
+    if (voicingStyle === 'steel_pocket') {
+      const qualLookup: Record<string, string> = {
+        Maj: 'M',
+        m: 'm',
+        dim: 'dim',
+        aug: 'aug',
+        sus4: 'sus4',
+        sus2: 'sus2',
+        '7': 'dom7',
+        Maj7: 'M7',
+        m7: 'm7',
+        m7b5: 'm7b5',
+        dim7: 'dim7',
+        '6': '6',
+        m6: 'm6',
+        '9': '9',
+        Maj9: 'M9',
+        m9: 'm9'
+      };
+      const chordKey = qualLookup[def.id];
+      if (chordKey) {
+        try {
+          const chordObj = new Chord(rootSpelling, chordKey, 'any');
+          const grips = findChordPositions(chordObj, psg, false);
+          if (grips.length > 0) {
+            const g = grips[fretHash % Math.min(4, grips.length)];
+            const gripMidis = (g.notesData || [])
+              .filter((nd, idx) => Boolean(g.strings[idx] && nd?.note))
+              .map(nd => nd!.note!.num)
+              .sort((a, b) => a - b);
+            if (gripMidis.length >= 3) {
+              chordMidis = gripMidis;
+              pocketGripUsed = true;
+              if (g.mechList && g.mechList.length > 0) {
+                pocketActuated = Object.fromEntries(g.mechList.map(m => [m, true]));
+              }
+            }
+          }
+        } catch {
+          // Keep clean theoretical voicing fallback
+        }
+      }
+    }
+
     const playbackEvents =
       dir === 'asc'
         ? chordMidis.map((m, idx) => ({ midi: m, delaySec: idx * 0.28, durationSec: 1.1 }))
@@ -1418,7 +1981,9 @@ export function generateEarDrillQuestion(params: {
       id: `ear-chd-${seedIndex}-${targetHash}-${Date.now()}`,
       engine,
       promptBadge: `Identify Chord Quality`,
-      subBadge: `Given Root: ${displayRoot} · ${dir === 'harm' ? 'Block Strum' : 'Arpeggiated'}`,
+      subBadge: `Given Root: ${displayRoot} · ${
+        pocketGripUsed ? 'Steel Pocket Grip' : 'Close Voicing'
+      } · ${dir === 'harm' ? 'Block Strum' : 'Arpeggiated'}`,
       correctAnswer: def.short,
       options: validPool.map(id => EAR_CHORD_TYPES_36.find(c => c.id === id)?.short || id),
       rootSpelling,
@@ -1435,7 +2000,7 @@ export function generateEarDrillQuestion(params: {
         heroToken: `${displayRoot}  [ ? ]`,
         contextPills: [
           { label: 'GIVEN ROOT', value: displayRoot, tone: 'brass' },
-          { label: 'VOICES', value: `${def.intervals.length} Tones`, tone: 'neutral' },
+          { label: 'VOICES', value: `${chordMidis.length} Tones`, tone: 'neutral' },
           { label: 'POOL', value: `${validPool.length} Qualities`, tone: 'sky' }
         ],
         rawPoolCount: validPool.length
@@ -1450,6 +2015,7 @@ export function generateEarDrillQuestion(params: {
         revealMusicalObject,
         revealContextLabel
       },
+      revealActuated: pocketActuated,
       explanationShort: `${prettyRoot}${def.short} (${spelled.map(s => s.display).join(' – ')})`
     };
   }
@@ -1769,13 +2335,15 @@ export function generateEarDrillQuestion(params: {
       ? 5 + (auxHash % 2) // 5 or 6 notes for Ch 26
       : 4;
 
-    // Procedurally generate an idiomatic singable contour always starting on scale degree 0 (Tonic)
-    const pat: number[] = [0];
+    // Non-easy phrases can start on degree 1, 3, or 5 for true intervallic listening rather than static root anchoring
+    const startDegreePool = easyMode ? [0] : [0, Math.min(2, spelled.length - 1), Math.min(4, spelled.length - 1)];
+    const startIdx = seedIndex % 2 === 1 ? startDegreePool[auxHash % startDegreePool.length] : 0;
+    const pat: number[] = [startIdx];
     const stepChoices = [-2, -1, 1, 2, 1, -1, 3];
     for (let s = 1; s < phraseLen; s++) {
       const h = deriveUncorrelatedHash(seedIndex + s * 13, 0x45d9f3b, entropySalt + s);
       const prev = pat[s - 1];
-      let delta = stepChoices[h % stepChoices.length];
+      const delta = stepChoices[h % stepChoices.length];
       let next = prev + delta;
       if (next < 0) next = Math.min(spelled.length - 1, Math.abs(delta));
       if (next >= spelled.length) next = Math.max(0, spelled.length - 1 - ((next - spelled.length) + 1));
@@ -1817,17 +2385,26 @@ export function generateEarDrillQuestion(params: {
       anchorFret
     );
 
-    const playbackEvents = phraseNotes.map((n, idx) => ({
-      midi: anchorMidi + n.semitones,
-      delaySec: idx * 0.48,
-      durationSec: 0.45
-    }));
+    // Musical rhythmic timing: eighth-pickup feel on middle notes and resolving hold on final tone
+    let curDelay = 0;
+    const playbackEvents = phraseNotes.map((n, idx) => {
+      const isLast = idx === phraseNotes.length - 1;
+      const stepSpacing = isLast ? 0.65 : idx % 3 === 1 ? 0.38 : 0.48;
+      const dur = isLast ? 0.78 : stepSpacing * 0.92;
+      const ev = {
+        midi: anchorMidi + n.semitones,
+        delaySec: Number(curDelay.toFixed(2)),
+        durationSec: Number(dur.toFixed(2))
+      };
+      curDelay += stepSpacing;
+      return ev;
+    });
 
     return {
       id: `ear-dict-${seedIndex}-${targetHash}-${Date.now()}`,
       engine,
       promptBadge: `Transcribe ${phraseLen}-Note Melody`,
-      subBadge: `${displayRoot} ${scaleDef.name} · Note 1 = ${formatPitchByNotationSystem(phraseNotes[0].display, notationSystem, rawRootPc)}`,
+      subBadge: `${displayRoot} ${scaleDef.name} · Note 1 = ${formatPitchByNotationSystem(phraseNotes[0].display, notationSystem, rawRootPc)} (Deg ${phraseNotes[0].degree})`,
       correctAnswer: phraseNotes.map(n => n.display).join(' '),
       options: spelled.map(s => s.display),
       slotLabels: phraseNotes.map((_, idx) => (idx === 0 ? 'Note 1 (Given)' : `Note ${idx + 1}`)),
@@ -1839,8 +2416,8 @@ export function generateEarDrillQuestion(params: {
       audioSteps: phraseNotes.map((n, idx) => ({
         id: `mel-note-${idx}`,
         label: idx === 0 ? `N1 (${formatPitchByNotationSystem(n.display, notationSystem, rawRootPc)})` : `N${idx + 1}`,
-        startSec: idx * 0.48,
-        durationSec: 0.45,
+        startSec: playbackEvents[idx].delaySec,
+        durationSec: playbackEvents[idx].durationSec,
         events: [{ midi: anchorMidi + n.semitones, delaySec: 0, durationSec: 0.6 }]
       })),
       challengeSpecs: {
@@ -1886,21 +2463,33 @@ export function generateEarDrillQuestion(params: {
     const targetMeta = degreeMap[targetKey] || degreeMap['1'];
     const targetMidi = anchorMidi + targetMeta.semi;
 
-    const playbackEvents = [
-      { midi: anchorMidi, delaySec: 0, durationSec: 0.35 },
-      { midi: anchorMidi + 4, delaySec: 0, durationSec: 0.35 },
-      { midi: anchorMidi + 7, delaySec: 0, durationSec: 0.35 },
-      { midi: anchorMidi + 5, delaySec: 0.4, durationSec: 0.35 },
-      { midi: anchorMidi + 9, delaySec: 0.4, durationSec: 0.35 },
-      { midi: anchorMidi + 12, delaySec: 0.4, durationSec: 0.35 },
-      { midi: anchorMidi + 7, delaySec: 0.8, durationSec: 0.35 },
-      { midi: anchorMidi + 11, delaySec: 0.8, durationSec: 0.35 },
-      { midi: anchorMidi + 14, delaySec: 0.8, durationSec: 0.35 },
-      { midi: anchorMidi, delaySec: 1.2, durationSec: 0.45 },
-      { midi: anchorMidi + 4, delaySec: 1.2, durationSec: 0.45 },
-      { midi: anchorMidi + 7, delaySec: 1.2, durationSec: 0.45 },
-      { midi: targetMidi, delaySec: 2.0, durationSec: 1.25 }
-    ];
+    const voiceLedCadence = buildVoiceLedProgressionVoicings(anchorMidi, ['I', 'IV', 'V', 'I']);
+    const playbackEvents: Array<{ midi: number; delaySec: number; durationSec: number }> = [];
+    const cadenceStepEvents: EarAudioStepDescriptor[] = [];
+
+    voiceLedCadence.forEach((step, idx) => {
+      const startSec = idx * 0.4;
+      const dur = idx === 3 ? 0.48 : 0.35;
+      const barEvs = step.allMidis.map(m => ({ midi: m, delaySec: 0, durationSec: dur }));
+      step.allMidis.forEach(m => {
+        playbackEvents.push({ midi: m, delaySec: startSec, durationSec: dur });
+      });
+      cadenceStepEvents.push({
+        id: `fh-${idx}-${step.barRoman}`,
+        label: step.barRoman,
+        startSec,
+        durationSec: dur + 0.04,
+        events: barEvs
+      });
+    });
+    playbackEvents.push({ midi: targetMidi, delaySec: 2.0, durationSec: 1.25 });
+    cadenceStepEvents.push({
+      id: 'fh-target',
+      label: 'Target (?)',
+      startSec: 2.0,
+      durationSec: 1.25,
+      events: [{ midi: targetMidi, delaySec: 0, durationSec: 1.25 }]
+    });
 
     const revealMap = mapMidiNotesToSlimNeckBadges(
       psg,
@@ -1923,7 +2512,7 @@ export function generateEarDrillQuestion(params: {
       id: `ear-func-${seedIndex}-${targetHash}-${Date.now()}`,
       engine,
       promptBadge: `Identify Scale Degree / Function`,
-      subBadge: `Key of ${displayRoot} (I–IV–V–I Primed)`,
+      subBadge: `Key of ${displayRoot} (Voice-Led I–IV–V–I)`,
       correctAnswer: targetMeta.display,
       options: validPool.map(k => degreeMap[k]?.display || k),
       rootSpelling,
@@ -1931,18 +2520,12 @@ export function generateEarDrillQuestion(params: {
       playbackEvents,
       brokenEvents: [{ midi: anchorMidi, delaySec: 0, durationSec: 0.5 }, { midi: targetMidi, delaySec: 0.55, durationSec: 1.1 }],
       cadenceEvents,
-      audioSteps: [
-        { id: 'fh-1', label: 'I', startSec: 0, durationSec: 0.38, events: playbackEvents.slice(0, 3) },
-        { id: 'fh-4', label: 'IV', startSec: 0.4, durationSec: 0.38, events: playbackEvents.slice(3, 6).map(e => ({ ...e, delaySec: 0 })) },
-        { id: 'fh-5', label: 'V', startSec: 0.8, durationSec: 0.38, events: playbackEvents.slice(6, 9).map(e => ({ ...e, delaySec: 0 })) },
-        { id: 'fh-1b', label: 'I', startSec: 1.2, durationSec: 0.48, events: playbackEvents.slice(9, 12).map(e => ({ ...e, delaySec: 0 })) },
-        { id: 'fh-target', label: 'Target (?)', startSec: 2.0, durationSec: 1.25, events: [{ midi: targetMidi, delaySec: 0, durationSec: 1.25 }] }
-      ],
+      audioSteps: cadenceStepEvents,
       challengeSpecs: {
         actionLabel: 'IDENTIFY DEGREE IN TONAL CENTER',
         heroToken: `KEY OF ${displayRoot}  ·  [ ? ]`,
         contextPills: [
-          { label: 'CADENCE', value: 'I – IV – V – I', tone: 'sky' },
+          { label: 'CADENCE', value: 'Voice-Led I–IV–V–I', tone: 'sky' },
           { label: 'TARGET', value: 'Mystery Tone', tone: 'brass' }
         ],
         rawPoolCount: validPool.length
@@ -1960,46 +2543,371 @@ export function generateEarDrillQuestion(params: {
     };
   }
 
-  // Default: chord_progressions (3.11)
+  // Conservatory Engine #12: Simultaneous Upper Lead Tone Over Band Harmony
+  if (engine === 'melody_over_chord') {
+    const leadSpecs: Record<string, { semi: number; label: string }> = {
+      '3': { semi: 16, label: '3 (Maj3)' },
+      b3: { semi: 15, label: '♭3' },
+      '4': { semi: 17, label: '11 (4)' },
+      '#11': { semi: 18, label: '♯11' },
+      '5': { semi: 19, label: '5 (Fifth)' },
+      '6': { semi: 21, label: '6 / 13' },
+      b7: { semi: 22, label: '♭7' },
+      '7': { semi: 23, label: '7 (Maj7)' },
+      b9: { semi: 13, label: '♭9 / ♭2' },
+      '9': { semi: 14, label: '9 (2)' }
+    };
+    const validPool = poolIds.length > 0 ? poolIds : ['3', '5', '6', 'b7', '7', '9'];
+    const targetId = validPool[targetHash % validPool.length];
+    const targetSpec = leadSpecs[targetId] || leadSpecs['6'];
+    const baseRoot = anchorMidi - 12;
+    const isMinorContext = targetId === 'b3';
+    const padMidis = isMinorContext
+      ? [baseRoot, baseRoot + 3, baseRoot + 7, baseRoot + 10]
+      : [baseRoot, baseRoot + 4, baseRoot + 7, baseRoot + 12];
+    const leadMidi = baseRoot + targetSpec.semi;
+
+    const playbackEvents = [
+      ...padMidis.map((m, idx) => ({ midi: m, delaySec: idx * 0.018, durationSec: 1.25 })),
+      { midi: leadMidi, delaySec: 0.08, durationSec: 1.4 }
+    ];
+    const brokenEvents = [
+      ...padMidis.map((m, idx) => ({ midi: m, delaySec: idx * 0.018, durationSec: 0.9 })),
+      { midi: leadMidi, delaySec: 0.45, durationSec: 1.1 }
+    ];
+
+    const revealMap = mapMidiNotesToSlimNeckBadges(
+      psg,
+      [
+        { midi: baseRoot + 12, label: `R:${prettyRoot}`, variant: 'quiz-grip' },
+        { midi: leadMidi, label: `★ ${targetSpec.label}`, variant: 'quiz-target' }
+      ],
+      anchorFret
+    );
+
+    const chordQualDisplay = isMinorContext ? `${displayRoot}m7` : displayRoot;
+    return {
+      id: `ear-moc-${seedIndex}-${targetHash}-${Date.now()}`,
+      engine,
+      promptBadge: `Separate Upper Lead Over [ ${chordQualDisplay} ]`,
+      subBadge: `Hear the top steel voice sounding over ${chordQualDisplay}`,
+      correctAnswer: targetSpec.label,
+      options: validPool.map(id => leadSpecs[id]?.label || id),
+      rootSpelling,
+      anchorMidi,
+      playbackEvents,
+      brokenEvents,
+      cadenceEvents,
+      audioSteps: [
+        { id: 'moc-band', label: `Band (${chordQualDisplay})`, startSec: 0, durationSec: 1.0, events: padMidis.map(m => ({ midi: m, delaySec: 0, durationSec: 1.0 })) },
+        { id: 'moc-lead', label: 'Lead Voice (?)', startSec: 0.08, durationSec: 1.35, events: [{ midi: leadMidi, delaySec: 0, durationSec: 1.2 }] }
+      ],
+      challengeSpecs: {
+        actionLabel: 'SEPARATE UPPER LEAD OVER CHORD',
+        heroToken: `[ ${chordQualDisplay} ] + LEAD ?`,
+        contextPills: [
+          { label: 'BAND PAD', value: chordQualDisplay, tone: 'brass' },
+          { label: 'FOCUS', value: 'Top Melody Role', tone: 'sky' }
+        ],
+        rawPoolCount: validPool.length
+      },
+      promptFretboardConfig,
+      revealFretboardConfig: {
+        blindMode: true,
+        isAnswered: true,
+        instructionBanner: `✓ Top Voice Over ${chordQualDisplay} = ${targetSpec.label}`,
+        cellBadges: revealMap.badges,
+        revealContextLabel: `${chordQualDisplay} + ${targetSpec.label}`
+      },
+      explanationShort: `Over ${chordQualDisplay}, the prominent top voice was ${targetSpec.label}.`
+    };
+  }
+
+  // Conservatory Engine #13: "The Interminable" Continuous Tonic Drone Tension Hierarchy
+  if (engine === 'drone_degree') {
+    const droneTensions: Record<string, { semi: number; label: string; colorDesc: string }> = {
+      '1': { semi: 0, label: '1 (Tonic)', colorDesc: 'Unconditional center of tonal gravity.' },
+      '5': { semi: 7, label: '5 (Fifth)', colorDesc: 'Open fifth stability framing the drone.' },
+      '3': { semi: 4, label: '3 (Maj3)', colorDesc: 'Sweet warm Major 3rd defining triad brightness.' },
+      '7': { semi: 11, label: '7 (Maj7)', colorDesc: 'Half-step leading-tone pull straight up to 1.' },
+      b7: { semi: 10, label: '♭7 (Mix)', colorDesc: 'Bluesy Mixolydian / Dominant 7th inflection.' },
+      '11': { semi: 5, label: '11 / 4', colorDesc: 'Plagal Pedal-B suspension pulling gently down to 3.' },
+      '9': { semi: 2, label: '9 / 2', colorDesc: 'Pedal-A whole-step open bloom above tonic.' },
+      '13': { semi: 9, label: '13 / 6', colorDesc: 'Luminous Country 6th sheen (Pedal A raise).' },
+      b3: { semi: 3, label: '♭3 (Blue)', colorDesc: 'Bittersweet blues / E-lower minor third color.' },
+      '#11': { semi: 6, label: '♯11 / ♯4', colorDesc: 'Lydian floating tritone over stationary tonic bass.' },
+      b6: { semi: 8, label: '♭6 (Min6)', colorDesc: 'Yearning minor-plagal / iv nostalgia tension.' },
+      b9: { semi: 1, label: '♭9 / ♭2', colorDesc: 'Altered half-step upper rub resolving down to 1.' }
+    };
+
+    const validPool = poolIds.length > 0 ? poolIds : ['1', '5', '3', '7', 'b7', '11', '9', '13'];
+    const targetId = validPool[targetHash % validPool.length];
+    const meta = droneTensions[targetId] || droneTensions['1'];
+    const targetMidi = anchorMidi + meta.semi;
+
+    const playbackEvents = [
+      { midi: anchorMidi - 12, delaySec: 0, durationSec: 1.8 },
+      { midi: anchorMidi - 5, delaySec: 0.02, durationSec: 1.8 },
+      { midi: targetMidi, delaySec: 0.28, durationSec: 1.55 }
+    ];
+
+    const revealMap = mapMidiNotesToSlimNeckBadges(
+      psg,
+      [
+        { midi: anchorMidi, label: `Drone:${prettyRoot}`, variant: 'quiz-grip' },
+        { midi: targetMidi, label: meta.label, variant: 'quiz-correct' }
+      ],
+      anchorFret
+    );
+
+    return {
+      id: `ear-drone-${seedIndex}-${targetHash}-${Date.now()}`,
+      engine,
+      promptBadge: `Interminable Drone Tension ID`,
+      subBadge: `Tonic Drone: ${displayRoot} · Internalize color against drone`,
+      correctAnswer: meta.label,
+      options: validPool.map(id => droneTensions[id]?.label || id),
+      rootSpelling,
+      anchorMidi,
+      playbackEvents,
+      brokenEvents: [
+        { midi: anchorMidi, delaySec: 0, durationSec: 0.5 },
+        { midi: targetMidi, delaySec: 0.55, durationSec: 1.2 }
+      ],
+      audioSteps: [
+        {
+          id: 'drone-bed',
+          label: `Drone (${displayRoot})`,
+          startSec: 0,
+          durationSec: 0.65,
+          events: [playbackEvents[0], playbackEvents[1]]
+        },
+        {
+          id: 'drone-target',
+          label: 'Tension Tone (?)',
+          startSec: 0.28,
+          durationSec: 1.45,
+          events: [{ midi: targetMidi, delaySec: 0, durationSec: 1.35 }]
+        }
+      ],
+      challengeSpecs: {
+        actionLabel: 'HEAR DEGREE OVER CONTINUOUS DRONE',
+        heroToken: `DRONE [ ${displayRoot} ] · ?`,
+        contextPills: [
+          { label: 'PEDAL DRONE', value: displayRoot, tone: 'emerald' },
+          { label: 'POOL', value: `${validPool.length} Colors`, tone: 'sky' }
+        ],
+        rawPoolCount: validPool.length
+      },
+      promptFretboardConfig,
+      revealFretboardConfig: {
+        blindMode: true,
+        isAnswered: true,
+        instructionBanner: `✓ ${meta.label} over ${prettyRoot} Drone`,
+        cellBadges: revealMap.badges,
+        revealMusicalObject: createScaleRevealMusicalObject({
+          rootPitchClass: anchorMidi % 12,
+          intervals: [0, 2, 4, 5, 7, 9, 11, meta.semi],
+          targetPitchClass: targetMidi % 12,
+          label: `${prettyRoot} Drone · ${meta.label}`
+        }),
+        revealContextLabel: `${meta.label}`
+      },
+      explanationShort: `${meta.label} over ${prettyRoot} Drone: ${meta.colorDesc}`
+    };
+  }
+
+  // Conservatory Engine #14: Pedal-Squeeze & Knee-Lever Harmonic Voice-Leading Moves
+  if (engine === 'pedal_squeeze_id') {
+    const squeezeCatalog: Record<
+      string,
+      {
+        label: string;
+        desc: string;
+        mechs: string[];
+        voices: Array<{ startSemi: number; endSemi: number }>;
+      }
+    > = {
+      ab_1_4: {
+        label: 'A+B Pedals (1 → 4)',
+        desc: 'Stationary grip blooms from Tonic I into Subdominant IV as 3→4 (+1) and 5→6 (+2) bend upward while Root sustains.',
+        mechs: ['A', 'B'],
+        voices: [
+          { startSemi: 0, endSemi: 0 },
+          { startSemi: 4, endSemi: 5 },
+          { startSemi: 7, endSemi: 9 }
+        ]
+      },
+      bc_1_6m: {
+        label: 'B+C Pedals (1 → 6m)',
+        desc: 'B raises 3→4 while C raises 4→5 (+2) and 1→2 (+2), sculpting the soulful 1 → vi minor pedal-steel cry.',
+        mechs: ['B', 'C'],
+        voices: [
+          { startSemi: 0, endSemi: 0 },
+          { startSemi: 4, endSemi: 4 },
+          { startSemi: 7, endSemi: 9 }
+        ]
+      },
+      sus_release_4_3: {
+        label: 'B Pedal Release (4sus → 1)',
+        desc: 'Suspended 4th on String 6/3 relaxes smoothly down a half-step into the bright Major 3rd.',
+        mechs: ['B'],
+        voices: [
+          { startSemi: 0, endSemi: 0 },
+          { startSemi: 5, endSemi: 4 },
+          { startSemi: 7, endSemi: 7 }
+        ]
+      },
+      iv_minor_plagal: {
+        label: 'A + LKL Release (4 → 4m)',
+        desc: 'Classical country-gospel tears: Subdominant Major IV lowers its 3rd into borrowed Minor iv while roots sustain.',
+        mechs: ['LKL'],
+        voices: [
+          { startSemi: 5, endSemi: 5 },
+          { startSemi: 9, endSemi: 8 },
+          { startSemi: 12, endSemi: 12 }
+        ]
+      },
+      a_elower_2m: {
+        label: 'A + E-Lower (1 → 2m/6m)',
+        desc: 'Combining Pedal A raise with Knee E-lower yields modern country Minor-7th color over the stationary tonic.',
+        mechs: ['A', 'RKL'],
+        voices: [
+          { startSemi: 0, endSemi: -1 },
+          { startSemi: 4, endSemi: 4 },
+          { startSemi: 7, endSemi: 9 }
+        ]
+      },
+      b_elower_57: {
+        label: 'E-Lower + B (1 → 57)',
+        desc: 'Lowering the E string to D♯/E♭ while lifting B-pedal leans smoothly into a Dominant V7 cadence.',
+        mechs: ['B', 'RKL'],
+        voices: [
+          { startSemi: 0, endSemi: -1 },
+          { startSemi: 4, endSemi: 5 },
+          { startSemi: 7, endSemi: 7 }
+        ]
+      }
+    };
+
+    const validPool =
+      poolIds.length > 0 ? poolIds : ['ab_1_4', 'bc_1_6m', 'sus_release_4_3', 'iv_minor_plagal'];
+    const targetId = validPool[targetHash % validPool.length];
+    const spec = squeezeCatalog[targetId] || squeezeCatalog.ab_1_4;
+
+    const playbackEvents: Array<{ midi: number; delaySec: number; durationSec: number; startMidi?: number }> = [];
+    spec.voices.forEach((v, idx) => {
+      playbackEvents.push({
+        midi: anchorMidi + v.startSemi,
+        delaySec: idx * 0.02,
+        durationSec: 0.68
+      });
+      playbackEvents.push({
+        midi: anchorMidi + v.endSemi,
+        startMidi: v.startSemi !== v.endSemi ? anchorMidi + v.startSemi : undefined,
+        delaySec: 0.72 + idx * 0.015,
+        durationSec: 1.25
+      });
+    });
+
+    const revealMap = mapMidiNotesToSlimNeckBadges(
+      psg,
+      spec.voices.map((v, idx) => ({
+        midi: anchorMidi + v.endSemi,
+        label: v.startSemi === v.endSemi ? `Common` : `${v.endSemi > v.startSemi ? '↑' : '↓'}${idx + 1}`,
+        variant: v.startSemi === v.endSemi ? 'quiz-grip' : 'quiz-correct'
+      })),
+      anchorFret
+    );
+
+    const revealActuated = Object.fromEntries(spec.mechs.map(m => [m, true]));
+
+    return {
+      id: `ear-squeeze-${seedIndex}-${targetHash}-${Date.now()}`,
+      engine,
+      promptBadge: `Identify Pedal / Lever Squeeze`,
+      subBadge: `Pocket: ${displayRoot} · Listen to which voices glide vs sustain`,
+      correctAnswer: spec.label,
+      options: validPool.map(id => squeezeCatalog[id]?.label || id),
+      rootSpelling,
+      anchorMidi,
+      playbackEvents,
+      brokenEvents: playbackEvents.map(ev => ({ midi: ev.midi, delaySec: ev.delaySec, durationSec: ev.durationSec })),
+      cadenceEvents,
+      audioSteps: [
+        {
+          id: 'sq-start',
+          label: '1 · Open Grip',
+          startSec: 0,
+          durationSec: 0.68,
+          events: spec.voices.map(v => ({ midi: anchorMidi + v.startSemi, delaySec: 0, durationSec: 0.65 }))
+        },
+        {
+          id: 'sq-end',
+          label: '2 · Engaged Gliss',
+          startSec: 0.72,
+          durationSec: 1.2,
+          events: spec.voices.map(v => ({
+            midi: anchorMidi + v.endSemi,
+            startMidi: v.startSemi !== v.endSemi ? anchorMidi + v.startSemi : undefined,
+            delaySec: 0,
+            durationSec: 1.15
+          }))
+        }
+      ],
+      challengeSpecs: {
+        actionLabel: 'IDENTIFY PEDAL / LEVER SQUEEZE',
+        heroToken: `${displayRoot}  OPEN ──▶ [ ? PULL ]`,
+        contextPills: [
+          { label: 'KEY POCKET', value: displayRoot, tone: 'brass' },
+          { label: 'MOTION', value: 'Common + Gliss', tone: 'sky' }
+        ],
+        rawPoolCount: validPool.length
+      },
+      promptFretboardConfig,
+      revealFretboardConfig: {
+        blindMode: true,
+        isAnswered: true,
+        instructionBanner: `✓ ${spec.label}`,
+        cellBadges: revealMap.badges,
+        activeGripStringIndices: revealMap.activeStrings,
+        revealContextLabel: spec.label
+      },
+      revealActuated,
+      explanationShort: `${spec.label}: ${spec.desc}`
+    };
+  }
+
+  // Default: chord_progressions (3.11) — Smooth Voice-Led Pocket Voicings + True Bass Roots + NNS & Roman Support
   const progPool = poolIds.length > 0 ? poolIds : ['I-IV-V-I', 'I-V-vi-IV', 'ii-V-I-vi', 'I-IV-iv-I'];
   const targetProg = progPool[targetHash % progPool.length];
   const bars = targetProg.split('-');
-
-  const romanOffsets: Record<string, number[]> = {
-    I: [0, 4, 7],
-    ii: [2, 5, 9],
-    iii: [4, 7, 11],
-    IV: [5, 9, 12],
-    iv: [5, 8, 12],
-    V: [7, 11, 14],
-    vi: [9, 12, 16],
-    VI7: [9, 13, 16, 19],
-    bVII: [10, 14, 17]
-  };
+  const voiceLedBars = buildVoiceLedProgressionVoicings(anchorMidi, bars);
 
   const playbackEvents: Array<{ midi: number; delaySec: number; durationSec: number }> = [];
   const audioSteps: EarAudioStepDescriptor[] = [];
   const stepConfigs: QuizFretboardConfig[] = [];
 
-  bars.forEach((barRoman, barIdx) => {
-    const offsets = romanOffsets[barRoman] || [0, 4, 7];
+  voiceLedBars.forEach((barData, barIdx) => {
+    const barRoman = barData.barRoman;
+    const nnsLbl = romanToNnsToken(barRoman);
     const barEvents: Array<{ midi: number; delaySec: number; durationSec: number }> = [];
-    offsets.forEach((off, vIdx) => {
+    barData.allMidis.forEach((midi, vIdx) => {
       playbackEvents.push({
-        midi: anchorMidi + off,
-        delaySec: barIdx * 0.72 + vIdx * 0.025,
+        midi,
+        delaySec: barIdx * 0.72 + vIdx * 0.02,
         durationSec: 0.65
       });
       barEvents.push({
-        midi: anchorMidi + off,
-        delaySec: vIdx * 0.025,
+        midi,
+        delaySec: vIdx * 0.02,
         durationSec: 0.65
       });
     });
 
     audioSteps.push({
       id: `prog-bar-${barIdx}`,
-      label: barIdx === 0 ? `Bar 1 (${barRoman})` : `Bar ${barIdx + 1}`,
+      label: barIdx === 0 ? `Bar 1 (${barRoman}/${nnsLbl})` : `Bar ${barIdx + 1}`,
       startSec: barIdx * 0.72,
       durationSec: 0.68,
       events: barEvents
@@ -2007,24 +2915,25 @@ export function generateEarDrillQuestion(params: {
 
     const stepMap = mapMidiNotesToSlimNeckBadges(
       psg,
-      offsets.map((off, vIdx) => ({
-        midi: anchorMidi + off,
-        label: vIdx === 0 ? `${barRoman}` : `v${vIdx + 1}`,
+      barData.upperMidis.map((midi, vIdx) => ({
+        midi,
+        label: vIdx === 0 ? `${barRoman}/${nnsLbl}` : `v${vIdx + 1}`,
         variant: vIdx === 0 ? 'quiz-grip' : 'quiz-correct'
       })),
       anchorFret
     );
-    const barContextLabel = `Key of ${prettyRoot} · Bar ${barIdx + 1}: ${barRoman}`;
+    const barContextLabel = `Key of ${prettyRoot} · Bar ${barIdx + 1}: ${barRoman} (NNS ${nnsLbl})`;
+    const rootMidiBar = barData.upperMidis[0] || anchorMidi;
     const barRevealMusicalObj = createScaleRevealMusicalObject({
-      rootPitchClass: (anchorMidi + offsets[0]) % 12,
-      intervals: offsets.map(o => o - offsets[0]),
+      rootPitchClass: rootMidiBar % 12,
+      intervals: barData.upperMidis.map(m => m - rootMidiBar),
       label: barContextLabel
     });
 
     stepConfigs.push({
       blindMode: true,
       isAnswered: true,
-      instructionBanner: `✓ Bar ${barIdx + 1}: ${barRoman}`,
+      instructionBanner: `✓ Bar ${barIdx + 1}: ${barRoman} (NNS ${nnsLbl})`,
       cellBadges: stepMap.badges,
       activeGripStringIndices: stepMap.activeStrings,
       revealMusicalObject: barRevealMusicalObj,
@@ -2032,15 +2941,23 @@ export function generateEarDrillQuestion(params: {
     });
   });
 
+  const bar1SummaryConfig = stepConfigs[0]
+    ? {
+        ...stepConfigs[0],
+        instructionBanner: `✓ Progression: ${bars.join(' → ')} (${bars.map(romanToNnsToken).join('–')})`
+      }
+    : promptFretboardConfig;
+
   return {
     id: `ear-prog-${seedIndex}-${targetHash}-${Date.now()}`,
     engine: 'chord_progressions',
     promptBadge: `Transcribe ${bars.length}-Bar Chord Progression`,
-    subBadge: `Key of ${displayRoot} · Bar 1 = ${bars[0]}`,
+    subBadge: `Key of ${displayRoot} · Voice-Led Pocket · Bar 1 = ${bars[0]} (${romanToNnsToken(bars[0])})`,
     correctAnswer: bars.join(' – '),
     options: ['I', 'ii', 'iii', 'IV', 'iv', 'V', 'vi', 'VI7', 'bVII'],
     slotLabels: bars.map((_, i) => (i === 0 ? 'Bar 1 (Given)' : `Bar ${i + 1}`)),
     expectedSlots: bars,
+    stepNnsLabels: bars.map(romanToNnsToken),
     rootSpelling,
     anchorMidi,
     playbackEvents,
@@ -2051,13 +2968,13 @@ export function generateEarDrillQuestion(params: {
       heroToken: `${bars.length}-BAR PROGRESSION`,
       contextPills: [
         { label: 'KEY', value: displayRoot, tone: 'brass' },
-        { label: 'BAR 1 (GIVEN)', value: bars[0], tone: 'emerald' }
+        { label: 'BAR 1 (GIVEN)', value: `${bars[0]} / ${romanToNnsToken(bars[0])}`, tone: 'emerald' }
       ],
       givenFirstSlot: true
     },
     promptFretboardConfig,
-    revealFretboardConfig: stepConfigs[bars.length - 1] || promptFretboardConfig,
+    revealFretboardConfig: bar1SummaryConfig,
     stepFretboardConfigs: stepConfigs,
-    explanationShort: `Progression: ${bars.join(' → ')} in ${prettyRoot}`
+    explanationShort: `Voice-Led Progression in ${prettyRoot}: ${bars.join(' → ')} (NNS: ${bars.map(romanToNnsToken).join(' – ')})`
   };
 }

@@ -278,7 +278,8 @@ export function getNoteDistractorsV2(
         });
         tempPsg.applyActuatedState(actuated);
       }
-      addDistractor(tempPsg.getNoteAt(adjStrIdx, fret)?.note);
+      const adjCellNote = tempPsg.getNoteAt(adjStrIdx, fret)?.note;
+      if (adjCellNote) addDistractor(adjCellNote instanceof Note ? adjCellNote : new Note(adjCellNote.num));
     }
   }
 
@@ -447,7 +448,7 @@ export function findErgonomicQuizChordPositions(
         // Build clean per-string mapping limited to the ergonomic grip mask
         const maskedStrings: Array<string | 0> = Array.from(
           { length: tempPsg.notes.length },
-          (_, sIdx) => (validMask.includes(sIdx) ? rawMapping[sIdx] : 0)
+          (_, sIdx) => (validMask.includes(sIdx) ? (rawMapping[sIdx] as string | 0) : 0)
         );
 
         const mechLabel = actuators.length > 0 ? [...actuators].sort().join('+') : '';
@@ -638,7 +639,8 @@ export function generateProceduralQuizQuestion(params: {
     if (!noteData?.note) return null;
 
     const answer = noteData.note.getName();
-    const distractors = getNoteDistractorsV2(noteData.note, tempPsg, strIdx, fret, null);
+    const concreteNote = noteData.note instanceof Note ? noteData.note : new Note(noteData.note.num);
+    const distractors = getNoteDistractorsV2(concreteNote, tempPsg, strIdx, fret, null);
     const options = shuffle([...distractors, answer]);
     const { staffPayload, midiPayload } = buildSingleNoteStaffAndMidi({
       midi: noteData.note.num,
@@ -715,7 +717,8 @@ export function generateProceduralQuizQuestion(params: {
     const answer = mutatedData.note.getName();
     const delta = mutatedData.note.num - openNote.num;
     const deltaLabel = delta > 0 ? `+${delta}` : `${delta}`;
-    const distractors = getNoteDistractorsV2(mutatedData.note, psg, strIdx, fret, mechCombo);
+    const concreteMutated = mutatedData.note instanceof Note ? mutatedData.note : new Note(mutatedData.note.num);
+    const distractors = getNoteDistractorsV2(concreteMutated, psg, strIdx, fret, mechCombo);
 
     const { staffPayload, midiPayload } = buildMutationStaffAndMidi({
       openMidi: openNote.num,
@@ -769,7 +772,8 @@ export function generateProceduralQuizQuestion(params: {
     if (!noteData?.note || noteData.isOutOfTune) return null;
 
     const answer = noteData.note.getName();
-    const distractors = getNoteDistractorsV2(noteData.note, psg, strIdx, fret, mech);
+    const concreteVisual = noteData.note instanceof Note ? noteData.note : new Note(noteData.note.num);
+    const distractors = getNoteDistractorsV2(concreteVisual, psg, strIdx, fret, mech);
     const { staffPayload, midiPayload } = buildSingleNoteStaffAndMidi({
       midi: noteData.note.num,
       strIdx,
@@ -947,7 +951,8 @@ export function generateProceduralQuizQuestion(params: {
     const noteData = tempPsg.getNoteAt(strIdx, fret);
     if (!noteData?.note || noteData.isOutOfTune) return null;
 
-    const intervalCode = noteData.note.getInterval(rootNote);
+    const concreteFuncNote = noteData.note instanceof Note ? noteData.note : new Note(noteData.note.num);
+    const intervalCode = concreteFuncNote.getInterval(rootNote);
     const answer = FUNCTION_NAME_MAP_V2[intervalCode];
     if (!answer) return null;
 

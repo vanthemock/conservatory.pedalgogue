@@ -105,8 +105,17 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
+    },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [{ name: 'vendor', test: /node_modules/ }],
+          },
+        },
+      } as any,
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

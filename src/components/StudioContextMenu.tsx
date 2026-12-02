@@ -33,6 +33,7 @@ export interface StudioContextTarget {
   category: ContextTargetCategory;
   title: string;
   subtitle?: string;
+  isTrainerMasked?: boolean;
   stringIdx?: number; // 0-indexed
   stringNum?: number; // 1-indexed
   fret?: number;
@@ -62,7 +63,7 @@ export interface StudioContextTarget {
   degreeRoman?: string;
   moduleId?: string;
   moduleTitle?: string;
-  moduleAccuracy?: number;
+  moduleAccuracy?: number | string;
   drillPatternId?: string;
   drillTitle?: string;
   drillFingering?: string;
@@ -361,6 +362,16 @@ export function getMusicalClipboard(): PgMusicalClipboardPayload | null {
   }
   return activeMusicalClipboard;
 }
+
+export type StudioContextCategory =
+  | ContextTargetCategory
+  | 'fret-header'
+  | 'griplab-lens'
+  | 'progression-step'
+  | 'nns-measure'
+  | 'tab-beat-header'
+  | 'tab-measure-header'
+  | string;
 
 const ELEMENT_CODE_TO_CATEGORY: Record<string, StudioContextCategory> = {
   '1A': 'fretboard-cell',

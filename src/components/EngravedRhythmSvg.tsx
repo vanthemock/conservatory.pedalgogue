@@ -635,7 +635,9 @@ export const EngravedTabStepRhythmSvg: React.FC<EngravedTabStepRhythmSvgProps> =
     return <div className="h-8 flex items-center justify-center text-slate-600 font-mono text-xs">|</div>;
   }
 
-  const dur = step.duration || 'q';
+  const dur = (['w', 'h', 'q', '8', '16'].includes(step.duration || 'q')
+    ? step.duration || 'q'
+    : 'q') as 'w' | 'h' | 'q' | '8' | '16';
   const isOpenHead = dur === 'w' || dur === 'h';
   const hasStem = dur !== 'w';
   const hasAnyTie =

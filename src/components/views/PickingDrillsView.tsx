@@ -52,6 +52,9 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
   const [metronome, setMetronome] = React.useState<boolean>(false);
   const [metronomeSubdivision, setMetronomeSubdivision] = React.useState<'quarter' | 'eighth' | 'triplet' | 'sixteenth'>('quarter');
   const [bpm, setBpm] = React.useState<number>(100);
+  const [countInEnabled, setCountInEnabled] = React.useState<boolean>(false);
+  const [tempoRampStep, setTempoRampStep] = React.useState<0 | 2 | 5>(0);
+  const countInTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const tapTimesRef = React.useRef<number[]>([]);
   const [gallerySet, setGallerySet] = React.useState<string>('4str');
   const [customPlaylist, setCustomPlaylist] = React.useState<RightHandExercise[]>([]);
@@ -169,9 +172,12 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
             setQueuedStringGroup(null);
           }
           setCurrentIdx(ci => {
+            if (tempoRampStep > 0) {
+              setBpm(b => Math.min(240, b + tempoRampStep));
+            }
             if (ci + step < activeList.length) {
               if (autoAudition && activeList[ci + step]) {
-                onAuditionExercise(activeList[ci + step], bpm, metronomeSubdivision);
+                onAuditionExercise(activeList[ci + step], Math.min(240, bpm + tempoRampStep), metronomeSubdivision);
               }
               return ci + step;
             } else {
@@ -185,7 +191,7 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [isRunning, isPaused, multiPerm, workoutList, queuedStringGroup, timePerDrillSec, autoAudition, onAuditionExercise]);
+  }, [isRunning, isPaused, multiPerm, workoutList, queuedStringGroup, timePerDrillSec, autoAudition, onAuditionExercise, tempoRampStep, bpm, metronomeSubdivision]);
 
   const ex1 = workoutList[currentIdx] || RH_PRESET_4STR[0];
   const ex2 = multiPerm && currentIdx + 1 < workoutList.length ? workoutList[currentIdx + 1] : null;
@@ -948,6 +954,32 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                   <option value="triplet">Triplet</option>
                   <option value="sixteenth">Sixteenth</option>
                 </select>
+                <button
+                  type="button"
+                  data-testid="drills-countin-toggle"
+                  onClick={() => setCountInEnabled(prev => !prev)}
+                  className={`px-2 py-1 rounded border text-[11px] font-mono font-bold cursor-pointer ${
+                    countInEnabled
+                      ? 'border-sky-400 bg-sky-500/20 text-sky-300'
+                      : 'border-[var(--pg-border)] text-slate-400'
+                  }`}
+                  title="Play a 1-bar (4 beat) metronome count-in before starting"
+                >
+                  1-Bar Count-In
+                </button>
+                <button
+                  type="button"
+                  data-testid="drills-tempo-ramp-toggle"
+                  onClick={() => setTempoRampStep(prev => (prev === 0 ? 2 : prev === 2 ? 5 : 0))}
+                  className={`px-2 py-1 rounded border text-[11px] font-mono font-bold cursor-pointer ${
+                    tempoRampStep > 0
+                      ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
+                      : 'border-[var(--pg-border)] text-slate-400'
+                  }`}
+                  title="Auto-increment BPM every drill cycle (+2 or +5 BPM)"
+                >
+                  {tempoRampStep > 0 ? `Ramp +${tempoRampStep} BPM` : 'Tempo Ramp: Off'}
+                </button>
               </div>
             </div>
           </div>
@@ -981,6 +1013,26 @@ export const PickingDrillsView: React.FC<PickingDrillsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    if (countInTimerRef.current) {
+                      clearTimeout(countInTimerRef.current);
+                      countInTimerRef.current = null;
+                    }
+                    if (countInEnabled && !isRunning) {
+                      const beatMs = Math.round((60 / Math.max(40, bpm)) * 1000);
+                      soundEngine.init();
+                      for (let i = 0; i < 4; i++) {
+                        soundEngine.scheduleTimeout(() => {
+                          soundEngine.playMetronomeSubdivisionClick(i === 0 ? 'downbeat' : 'beat');
+                        }, i * beatMs);
+                      }
+                      countInTimerRef.current = setTimeout(() => {
+                        setIsRunning(true);
+                        setIsPaused(false);
+                        setIsMobileSetupOpen(false);
+                        if (autoAudition) onAuditionExercise(ex1, bpm, metronomeSubdivision);
+                      }, beatMs * 4);
+                      return;
+                    }
                     setIsRunning(true);
                     setIsPaused(false);
                     setIsMobileSetupOpen(false);

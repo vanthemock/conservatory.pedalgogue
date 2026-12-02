@@ -1,6 +1,6 @@
 import { AccompanimentSpec, NoteLike, NoteCellData } from '../types/pedalSteel';
 import { Note } from '../utils/musicTheory';
-import { detectPitchYin, YinPitchResult } from '../utils/trainerEngineV2';
+import { detectPitchYin, YinPitchResult } from '../utils/pitchYin';
 import { findActivePlayheadEventIndex } from '../utils/tabPlaybackWindowing';
 
 /**
@@ -170,6 +170,8 @@ interface ActiveSynthVoice {
   startedAt: number;
   stopTime: number;
   stringIdx: number | null;
+  fret?: number | null;
+  pitchedOscs: Array<{ osc: OscillatorNode; mult: number }>;
   oscs: AudioScheduledSourceNode[];
   ampEnv: GainNode;
   cleanup: () => void;
@@ -191,6 +193,7 @@ class SoundEngine {
   private velvetNoiseBuffer: AudioBuffer | null = null;
   private tubeWarmthCurve: Float32Array<ArrayBuffer> | null = null;
   private masterBus: GainNode | null = null;
+  private expressionGain: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private reverbConvolver: ConvolverNode | null = null;
   private reverbWetGain: GainNode | null = null;
@@ -348,7 +351,9 @@ class SoundEngine {
     stringIdx: number | null,
     oscs: AudioScheduledSourceNode[],
     ampEnv: GainNode,
-    cleanup: () => void
+    cleanup: () => void,
+    pitchedOscs: Array<{ osc: OscillatorNode; mult: number }> = [],
+    fret: number | null = null
   ): number {
     const id = this.nextVoiceId++;
     this.activeVoices.push({
@@ -356,11 +361,65 @@ class SoundEngine {
       startedAt,
       stopTime,
       stringIdx,
+      fret,
+      pitchedOscs,
       oscs,
       ampEnv,
       cleanup
     });
     return id;
+  }
+
+  /**
+   * Scales the master expression/volume pedal gain (CC#7 / CC#11) smoothly
+   * using an authentic audio taper while voices sustain.
+   */
+  public setExpressionPedalLevel(normalized0to1: number): void {
+    const clamped = Math.max(0, Math.min(1, normalized0to1));
+    const gainVal = Math.max(0.06, Math.pow(clamped, 1.8));
+    if (!this.ctx || !this.expressionGain) return;
+    const now = this.ctx.currentTime;
+    try {
+      this.expressionGain.gain.cancelScheduledValues(now);
+      this.expressionGain.gain.setTargetAtTime(gainVal, now, 0.025);
+    } catch {}
+  }
+
+  /**
+   * Smoothly bends only the active string voices affected by a new copedent or fret state,
+   * leaving unpulled common-tone strings ringing undisturbed.
+   */
+  public glideActiveVoicesToPsg(
+    psg: { getNoteAt: (sIdx: number, fret: number) => NoteCellData },
+    fret: number,
+    glideSec = 0.12
+  ): number {
+    if (!this.ctx || !this.audioEnabled) return 0;
+    this.pruneExpiredVoices();
+    const now = this.ctx.currentTime;
+    const dur = Math.max(0.04, Math.min(0.45, glideSec));
+    let glided = 0;
+
+    for (const v of this.activeVoices) {
+      if (v.stringIdx === null || now >= v.stopTime - 0.03 || !v.pitchedOscs.length) continue;
+      const cell = psg.getNoteAt(v.stringIdx, fret);
+      if (!cell?.note) continue;
+      const nextHz = this.resolveNoteFrequency(cell.note, 0);
+      for (const item of v.pitchedOscs) {
+        try {
+          const curHz = Math.max(30, Math.min(8000, item.osc.frequency.value || nextHz * item.mult));
+          const targetHz = Math.max(30, Math.min(8000, nextHz * item.mult));
+          if (Math.abs(curHz - targetHz) > 0.25) {
+            item.osc.frequency.cancelScheduledValues(now);
+            item.osc.frequency.setValueAtTime(curHz, now);
+            item.osc.frequency.exponentialRampToValueAtTime(targetHz, now + dur);
+          }
+        } catch {}
+      }
+      v.fret = fret;
+      glided++;
+    }
+    return glided;
   }
 
   private pruneExpiredVoices(): void {
@@ -482,6 +541,9 @@ class SoundEngine {
     this.masterBus = this.ctx.createGain();
     this.masterBus.gain.value = 0.80;
 
+    this.expressionGain = this.ctx.createGain();
+    this.expressionGain.gain.value = 1.0;
+
     // Lush stereo studio plate + subtle vintage spring tail with 14ms pre-delay & HF air damping
     try {
       const sampleRate = this.ctx.sampleRate;
@@ -515,8 +577,12 @@ class SoundEngine {
       this.reverbWetGain = this.ctx.createGain();
       this.reverbWetGain.gain.value = 0.24;
 
-      this.masterBus.connect(this.compressor);
-      this.masterBus.connect(this.reverbConvolver);
+      const exprOut: GainNode = this.expressionGain || this.masterBus;
+      if (this.expressionGain && this.masterBus) {
+        this.masterBus.connect(this.expressionGain);
+      }
+      exprOut.connect(this.compressor);
+      exprOut.connect(this.reverbConvolver);
       this.reverbConvolver.connect(reverbFilter);
       reverbFilter.connect(this.reverbWetGain);
       this.reverbWetGain.connect(this.compressor);
@@ -636,6 +702,10 @@ class SoundEngine {
     const oscMain = this.ctx.createOscillator();
     const oscBody = this.ctx.createOscillator();
     const extraOscs: AudioScheduledSourceNode[] = [];
+    const pitchedOscs: Array<{ osc: OscillatorNode; mult: number }> = [
+      { osc: oscMain, mult: 1 },
+      { osc: oscBody, mult: activeTimbreId === 'drawbar_organ' ? 0.5 : 1 }
+    ];
     const extraNodes: AudioNode[] = [];
 
     const customWave = this.timbreWaves[profile.id] || this.steelWave;
@@ -968,7 +1038,9 @@ class SoundEngine {
       stringIdx,
       [oscMain, oscBody, vibratoOsc, ...extraOscs],
       ampEnv,
-      cleanup
+      cleanup,
+      pitchedOscs,
+      fret
     );
 
     oscMain.start(now);

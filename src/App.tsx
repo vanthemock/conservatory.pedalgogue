@@ -31,7 +31,7 @@ import {
   getScaleDisplayName
 } from './utils/musicTheory';
 import { STUDIO_TOAST_EVENT, StudioToastEventDetail, showStudioToast } from './utils/studioToast';
-import { getTabNoteSoundingMidi } from './utils/notationEngravingEngine';
+import { getTabNoteSoundingMidi } from './utils/tabNoteMidi';
 import { findRibbonIndexForStep } from './utils/tabPlaybackWindowing';
 import {
   DEFAULT_C6_COPEDENT,
@@ -53,6 +53,7 @@ import {
   StudioActionRegistryContext
 } from './contexts/StudioContexts';
 import { usePersistedState } from './hooks/usePersistedState';
+import { useScreenWakeLock } from './hooks/useScreenWakeLock';
 import {
   loadStoredCopedent,
   persistCopedentForNeck,
@@ -60,13 +61,18 @@ import {
   gripCandidateToTabNotes,
   computeUpdatedProgressionSlot
 } from './utils/appWorkbenchHelpers';
-import { routeStudioContextAction } from './utils/studioContextActionRouter';
 import {
   buildCompactStudioSharePayload,
-  decodeStudioSharePayload,
+  decodeStudioSharePayloadAsync,
   encodeStudioSharePayload,
+  encodeStudioSharePayloadCompressed,
   resolveSharedCopedentMap
 } from './utils/studioShareCodec';
+import {
+  buildStudioBackupBundle,
+  hydrateStudioStorageFromIdb,
+  mirrorStudioStorageToIdb
+} from './utils/studioBackupAndIdb';
 
 import { Header } from './components/Header';
 import { Fretboard } from './components/Fretboard';
@@ -76,18 +82,22 @@ import { MobilePedalDock } from './components/MobilePedalDock';
 import { ChordsAndScalesView } from './components/views/ChordsAndScalesView';
 import type { ChartFretboardExternalCommands } from './components/views/NnsChartWriterView';
 import type { QuizExternalInteractionHandlers, QuizNeckSyncPayload } from './components/views/TrainerQuizView';
-
-import { ModeSplashAndTooltipHost } from './components/modals/ModeSplashModal';
 import {
   CanonicalOnboardingModeId,
   canonicalToWorkstationMode,
   normalizeOnboardingModeKey
-} from './utils/onboardingAndTooltips';
+} from './utils/onboardingModeMap';
 import type { TourLiveDemoPayload } from './components/modals/InteractiveStudioTourModal';
 import type { UniversalChartStampPayload } from './components/modals/ChartStampTargetModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { StudioContextMenu } from './components/StudioContextMenu';
 import { WhisperBar } from './components/ui/WhisperBar';
+
+const ModeSplashAndTooltipHost = React.lazy(() =>
+  import('./components/modals/ModeSplashModal').then(m => ({ default: m.ModeSplashAndTooltipHost }))
+);
+const StudioContextMenu = React.lazy(() =>
+  import('./components/StudioContextMenu').then(m => ({ default: m.StudioContextMenu }))
+);
 
 const GripLabView = React.lazy(() =>
   import('./components/views/GripLabView').then(m => ({ default: m.GripLabView }))
@@ -131,6 +141,12 @@ const InteractiveStudioTourModal = React.lazy(() =>
 );
 const ChartStampTargetModal = React.lazy(() =>
   import('./components/modals/ChartStampTargetModal').then(m => ({ default: m.ChartStampTargetModal }))
+);
+const SweetenedTunerModal = React.lazy(() =>
+  import('./components/modals/SweetenedTunerModal').then(m => ({ default: m.SweetenedTunerModal }))
+);
+const ShareStudioModal = React.lazy(() =>
+  import('./components/modals/ShareStudioModal').then(m => ({ default: m.ShareStudioModal }))
 );
 import {
   ConsoleLayoutMode,
@@ -271,12 +287,14 @@ export default function App() {
 
   // Audio State
   const [audioEnabled, setAudioEnabled] = React.useState<boolean>(true);
-  const [bendGlissando, setBendGlissando] = React.useState<boolean>(false);
+  const [bendGlissando, setBendGlissando] = React.useState<boolean>(true);
   const [useJustIntonation, setUseJustIntonation] = React.useState<boolean>(false);
 
   // Modals & Drawers
   const [isCopedentStudioOpen, setIsCopedentStudioOpen] = React.useState<boolean>(false);
   const [isMidiOpen, setIsMidiOpen] = React.useState<boolean>(false);
+  const [isTunerModalOpen, setIsTunerModalOpen] = React.useState<boolean>(false);
+  const [shareModalUrl, setShareModalUrl] = React.useState<string | null>(null);
   const [hasMidiDevice, setHasMidiDevice] = React.useState<boolean>(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = React.useState<boolean>(false);
   const [isHandbookOpen, setIsHandbookOpen] = React.useState<boolean>(false);
@@ -652,6 +670,8 @@ export default function App() {
   const triggerAudioVisualPulse = React.useCallback((durationMs: number = 650) => {
     soundEngine.emitAudioPulse(durationMs);
   }, []);
+
+  useScreenWakeLock(progPlaying || isTabPlaying || chartFretboardState.isPlaying);
 
   // Audio settings sync (live audio readout & pulse isolated inside HeaderSynthTriggerButton & LiveAudioStatusPill)
   React.useEffect(() => {
@@ -1092,6 +1112,9 @@ export default function App() {
       stepCh.name = displayLabel;
       return {
         ...cand,
+        candidateIdx: 0,
+        allCandidates: [cand],
+        transition: null,
         chord: stepCh,
         stepIndex: beatIdx,
         fretJump: 0,
@@ -1311,9 +1334,18 @@ export default function App() {
     basePsg
   ]);
 
-  // Share Link generator
-  const handleShareLink = () => {
+  // Share Link generator (supports v:4 Deflate compression + embedded Nashville Chart)
+  const handleShareLink = async () => {
     try {
+      let currentNnsChart = null;
+      try {
+        const rawNns = localStorage.getItem('pedalgogue_nns_chart_v2');
+        if (rawNns) {
+          const parsedNns = JSON.parse(rawNns);
+          if (parsedNns && Array.isArray(parsedNns.rows)) currentNnsChart = parsedNns;
+        }
+      } catch {}
+
       const payload = buildCompactStudioSharePayload({
         currentNeck,
         activeMode,
@@ -1333,62 +1365,81 @@ export default function App() {
           bpm: tabWriterState.bpm,
           timeSig: tabWriterState.timeSig,
           steps: tabWriterState.steps
-        }
+        },
+        nnsChart: currentNnsChart
       });
-      const encoded = encodeStudioSharePayload(payload);
+      const encoded = await encodeStudioSharePayloadCompressed(payload).catch(() =>
+        encodeStudioSharePayload(payload)
+      );
       const baseUrl = window.location.href.split('#')[0];
       const fullUrl = `${baseUrl}#studio=${encoded}`;
       try {
         window.history.replaceState(null, '', `#studio=${encoded}`);
       } catch (e) {}
+      setShareModalUrl(fullUrl);
+      mirrorStudioStorageToIdb().catch(() => {});
 
       navigator.clipboard
         ?.writeText(fullUrl)
         .then(() => {
-          showToast('🔗 Copied Shareable Studio Link to Clipboard!');
+          showToast('Copied Compressed Studio Link to Clipboard!');
         })
         .catch(() => {
-          showToast('Link created in address bar!');
+          showToast('Compressed share link ready!');
         });
     } catch (e) {
       showToast('Could not encode share link');
     }
   };
 
-  // Restore State from Hash on Mount (supports URL-safe TextEncoder & legacy base64 links)
+  // Restore State from Hash & IndexedDB mirror on Mount
   React.useEffect(() => {
-    const hash = window.location.hash || '';
-    if (!hash.startsWith('#studio=')) return;
-    const data = decodeStudioSharePayload(hash);
-    if (!data) return;
+    hydrateStudioStorageFromIdb().catch(() => {});
+    const onPageHide = () => {
+      mirrorStudioStorageToIdb().catch(() => {});
+    };
+    window.addEventListener('pagehide', onPageHide);
 
-    if (data.pk) {
-      setSelectedPresetKeys(prev => ({ ...prev, ...data.pk }));
+    const hash = window.location.hash || '';
+    if (hash.startsWith('#studio=')) {
+      decodeStudioSharePayloadAsync(hash).then(data => {
+        if (!data) return;
+        if (data.pk) {
+          setSelectedPresetKeys(prev => ({ ...prev, ...data.pk }));
+        }
+        setCopedentMap(prev => resolveSharedCopedentMap(data, prev, COPEDENT_PRESETS));
+        if (data.n) setCurrentNeck(data.n);
+        if (data.m) setActiveMode(data.m);
+        if (data.r) setRootNote(data.r);
+        if (data.ct) setChordType(data.ct);
+        if (data.st) setScaleType(data.st);
+        if (data.bf) setBassFilter(data.bf);
+        if (typeof data.sl === 'boolean') setIncludeSlants(data.sl);
+        if (typeof data.hf === 'number') setHighlightedFret(data.hf);
+        if (data.act) {
+          setTimeout(() => setActuated(data.act!), 0);
+        }
+        if (data.ga) setSelectedGripStrings(data.ga);
+        if (Array.isArray(data.pr)) setProgressionSlots(data.pr);
+        if (data.tw && Array.isArray(data.tw.steps)) {
+          setTabWriterState(prev => ({
+            ...prev,
+            title: data.tw?.title || prev.title,
+            bpm: data.tw?.bpm || prev.bpm,
+            timeSig: data.tw?.timeSig || prev.timeSig,
+            steps: data.tw!.steps!
+          }));
+        }
+        if (data.nc && Array.isArray(data.nc.rows)) {
+          try {
+            localStorage.setItem('pedalgogue_nns_chart_v2', JSON.stringify(data.nc));
+          } catch {}
+          window.dispatchEvent(new CustomEvent('pedalgogue:chart-updated', { detail: { doc: data.nc } }));
+        }
+        showToast('Restored shared Pedal Steel state from link!');
+      });
     }
-    setCopedentMap(prev => resolveSharedCopedentMap(data, prev, COPEDENT_PRESETS));
-    if (data.n) setCurrentNeck(data.n);
-    if (data.m) setActiveMode(data.m);
-    if (data.r) setRootNote(data.r);
-    if (data.ct) setChordType(data.ct);
-    if (data.st) setScaleType(data.st);
-    if (data.bf) setBassFilter(data.bf);
-    if (typeof data.sl === 'boolean') setIncludeSlants(data.sl);
-    if (typeof data.hf === 'number') setHighlightedFret(data.hf);
-    if (data.act) {
-      setTimeout(() => setActuated(data.act!), 0);
-    }
-    if (data.ga) setSelectedGripStrings(data.ga);
-    if (Array.isArray(data.pr)) setProgressionSlots(data.pr);
-    if (data.tw && Array.isArray(data.tw.steps)) {
-      setTabWriterState(prev => ({
-        ...prev,
-        title: data.tw?.title || prev.title,
-        bpm: data.tw?.bpm || prev.bpm,
-        timeSig: data.tw?.timeSig || prev.timeSig,
-        steps: data.tw!.steps!
-      }));
-    }
-    showToast('Restored shared Pedal Steel state from link!');
+    return () => window.removeEventListener('pagehide', onPageHide);
   }, []);
 
   // Synchronize system-wide flat vs sharp note spelling based on the active Smart Key Signature
@@ -1700,11 +1751,17 @@ export default function App() {
   const handlePedalToggle = (mech: string) => {
     const nextActuated = psg.computeToggledActuatedState(mech);
     const nextPsg = commitActuatedState(nextActuated);
+    if (bendGlissando) {
+      soundEngine.glideActiveVoicesToPsg(nextPsg, highlightedFret);
+    }
     propagateActuatedChangeToMode(nextPsg, nextActuated, mech);
   };
 
   const handleReleaseAllMechs = () => {
     const nextPsg = commitActuatedState({});
+    if (bendGlissando) {
+      soundEngine.glideActiveVoicesToPsg(nextPsg, highlightedFret);
+    }
     propagateActuatedChangeToMode(nextPsg, {}, '');
   };
 
@@ -1896,6 +1953,22 @@ export default function App() {
         onToggleJustIntonation={() => setUseJustIntonation(!useJustIntonation)}
         onOpenModeSplash={() => triggerModeSplash(activeMode, true)}
         tipLensActive={tipLensActive}
+        isTunerOpen={isTunerModalOpen}
+        onOpenTuner={() => setIsTunerModalOpen(true)}
+        onQuickStartRig={(neck, defaultPreset) => {
+          setCurrentNeck(neck);
+          setHighlightedFret(neck === 'e9' ? 0 : 0);
+          setRootNote(neck === 'e9' ? 'E' : neck === 'c6' || neck === 'lap' ? 'C' : 'E');
+          const preset = COPEDENT_PRESETS[defaultPreset];
+          if (preset) {
+            setSelectedPresetKeys(prev => ({ ...prev, [neck]: defaultPreset }));
+            setCopedentMap(prev => ({
+              ...prev,
+              [neck]: JSON.parse(JSON.stringify(preset.data))
+            }));
+          }
+          showToast(`Quick-Start Rig ready: ${neck.toUpperCase()}`);
+        }}
         onToggleTipLens={() => {
           const next = !tipLensActive;
           setTipLensActive(next);
@@ -2889,6 +2962,7 @@ export default function App() {
                   quizInteractionRef={quizInteractionRef}
                   onRequestFretboardCollapsed={setIsFretboardCollapsed}
                   onSessionActiveChange={setIsQuizSessionActive}
+                  onNavigateMode={handleWorkstationModeChange}
                 />
                   ) : null}
                 </React.Suspense>
@@ -3090,21 +3164,48 @@ export default function App() {
         />
       )}
 
-      {/* Global Splash & Tooltip Host (eagerly mounted) */}
-      <ModeSplashAndTooltipHost
-        activeSplashModeId={activeSplashModeId}
-        onCloseSplash={() => setActiveSplashModeId(null)}
-        onOpenManualChapter={chapterId => {
-          setHandbookInitialChapter(chapterId);
-          setIsHandbookOpen(true);
-        }}
-        onTriggerSplash={(modeKey, force) => triggerModeSplash(modeKey, force)}
-        psg={psg}
-        tipLensActive={tipLensActive}
-      />
+      {/* Global Splash & Tooltip Host (lazy-loaded) */}
+      <React.Suspense fallback={null}>
+        <ModeSplashAndTooltipHost
+          activeSplashModeId={activeSplashModeId}
+          onCloseSplash={() => setActiveSplashModeId(null)}
+          onOpenManualChapter={chapterId => {
+            setHandbookInitialChapter(chapterId);
+            setIsHandbookOpen(true);
+          }}
+          onTriggerSplash={(modeKey, force) => triggerModeSplash(modeKey, force)}
+          psg={psg}
+          tipLensActive={tipLensActive}
+        />
+      </React.Suspense>
 
       {/* Lazy-Loaded Modals */}
       <React.Suspense fallback={null}>
+        {shareModalUrl && (
+          <ShareStudioModal
+            isOpen={Boolean(shareModalUrl)}
+            onClose={() => setShareModalUrl(null)}
+            shareUrl={shareModalUrl}
+            onDownloadBackupJson={() => {
+              const bundle = buildStudioBackupBundle();
+              const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `pedalgogue-backup-${new Date().toISOString().slice(0, 10)}.pedalgogue.json`;
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+          />
+        )}
+        {isTunerModalOpen && (
+          <SweetenedTunerModal
+            isOpen={isTunerModalOpen}
+            onClose={() => setIsTunerModalOpen(false)}
+            psg={psg}
+            rootNote={rootNote}
+          />
+        )}
         {isCopedentStudioOpen && (
           <CopedentStudioModal
             isOpen={isCopedentStudioOpen}
@@ -3275,50 +3376,54 @@ export default function App() {
       )}
       </React.Suspense>
 
-      <StudioContextMenu
-        activeTab={activeMode}
-        highlightedFret={highlightedFret}
-        actuated={psg.actuated}
-        keyRoot={rootNote}
-        onExecuteAction={(actionId, target, extra) =>
-          routeStudioContextAction(actionId, target, extra, {
-            psg,
-            commitActuatedState,
-            currentNeck,
-            highlightedFret,
-            setHighlightedFret,
-            rootNote,
-            setRootNote,
-            scaleType,
-            setScaleType,
-            setScaleView,
-            setChordType,
-            setActiveMode,
-            handleWorkstationModeChange,
-            setActiveGripOverride,
-            setIsFretboardCollapsed,
-            setIsCopedentStudioOpen,
-            setMutedStringsMap,
-            setSelectedGripStrings,
-            setTabWriterState,
-            setProgressionSlots,
-            copedentMap,
-            setCopedentMap,
-            setSelectedPresetKeys,
-            actionRegistry: actionRegistryRef,
-            handleStrumActive,
-            handleReleaseAllMechs,
-            handlePedalToggle,
-            getCurrentHighlightedFretboardGrip,
-            getActiveContextualSelectionCandidate,
-            extractGripStringsMapFromCandidate,
-            handleSendChordOrGripToProgression,
-            handleStampGripToTab,
-            handleStampGripToChart,
-            handleTransportToChords
-          })
-        }
-      />
+      <React.Suspense fallback={null}>
+        <StudioContextMenu
+          activeTab={activeMode}
+          highlightedFret={highlightedFret}
+          actuated={psg.actuated}
+          keyRoot={rootNote}
+          onExecuteAction={(actionId, target, extra) => {
+            import('./utils/studioContextActionRouter').then(({ routeStudioContextAction }) => {
+              routeStudioContextAction(actionId, target, extra, {
+                psg,
+                commitActuatedState,
+                currentNeck,
+                highlightedFret,
+                setHighlightedFret,
+                rootNote,
+                setRootNote,
+                scaleType,
+                setScaleType,
+                setScaleView,
+                setChordType,
+                setActiveMode,
+                handleWorkstationModeChange,
+                setActiveGripOverride,
+                setIsFretboardCollapsed,
+                setIsCopedentStudioOpen,
+                setMutedStringsMap,
+                setSelectedGripStrings,
+                setTabWriterState,
+                setProgressionSlots,
+                copedentMap,
+                setCopedentMap,
+                setSelectedPresetKeys,
+                actionRegistry: actionRegistryRef,
+                handleStrumActive,
+                handleReleaseAllMechs,
+                handlePedalToggle,
+                getCurrentHighlightedFretboardGrip,
+                getActiveContextualSelectionCandidate,
+                extractGripStringsMapFromCandidate,
+                handleSendChordOrGripToProgression,
+                handleStampGripToTab,
+                handleStampGripToChart,
+                handleTransportToChords
+              });
+            });
+          }}
+        />
+      </React.Suspense>
         </div>
       </StudioTierContext.Provider>
     </ThemeContext.Provider>

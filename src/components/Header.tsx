@@ -15,6 +15,7 @@ import {
   Check,
   ChevronDown,
   HelpCircle,
+  Gauge,
   X
 } from 'lucide-react';
 import { MarkerStyle, NeckType, ThemePalette, WorkstationMode } from '../types/pedalSteel';
@@ -25,6 +26,7 @@ import { PG_VERSION_MANIFEST, initPedalgogueVersionBadge } from '../constants/ve
 import { PG_SYNTH_PATCHES, soundEngine, TimbreProfileId } from '../services/soundEngine';
 import { showStudioToast } from '../utils/studioToast';
 import { connectMidiOnUserClick } from '../utils/debloatTierEngine';
+import { buildStudioBackupBundle, mirrorStudioStorageToIdb, restoreStudioBackupBundle } from '../utils/studioBackupAndIdb';
 import { useViewportClampedPopover } from '../utils/popoverPosition';
 import { useStudioActionRegistry } from '../contexts/StudioContexts';
 import {
@@ -96,6 +98,9 @@ interface HeaderProps {
   onToggleTipLens?: () => void;
   tooltipsEnabled?: boolean;
   onToggleTooltips?: () => void;
+  isTunerOpen?: boolean;
+  onOpenTuner?: () => void;
+  onQuickStartRig?: (neck: NeckType, defaultPresetKey: string) => void;
 }
 
 const HeaderSynthTriggerButton: React.FC<{
@@ -209,8 +214,12 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleTooltips,
   rootNote = 'C',
   highlightedFret = 0,
-  engagedMechsLabel = 'Open'
+  engagedMechsLabel = 'Open',
+  isTunerOpen = false,
+  onOpenTuner,
+  onQuickStartRig
 }) => {
+  const backupFileInputRef = React.useRef<HTMLInputElement | null>(null);
   const actionRegistry = useStudioActionRegistry();
   const [isInstrumentOpen, setIsInstrumentOpen] = React.useState(false);
   const [isSynthPopoverOpen, setIsSynthPopoverOpen] = React.useState(false);
@@ -851,6 +860,26 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </button>
 
+            {/* 3B. Copedent-Aware Sweetened-JI Tuner */}
+            {onOpenTuner && (
+              <button
+                type="button"
+                onClick={onOpenTuner}
+                data-testid="header-tuner-btn"
+                aria-label="Open Pedal Steel Sweetened Tuner"
+                title="Copedent-Aware Sweetened JI & Equal 440Hz Pedal Steel Tuner"
+                className="luthier-btn h-8 px-2 text-xs shrink-0"
+                style={{
+                  backgroundColor: isTunerOpen ? 'var(--pg-accent-wash)' : 'transparent',
+                  borderColor: isTunerOpen ? 'var(--pg-border-accent)' : 'var(--pg-border)',
+                  color: isTunerOpen ? 'var(--pg-accent-amber)' : 'var(--pg-text-main)'
+                }}
+              >
+                <Gauge className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">Tuner</span>
+              </button>
+            )}
+
             {/* 4. Player's Guide */}
             <button
               type="button"
@@ -1215,6 +1244,109 @@ export const Header: React.FC<HeaderProps> = ({
                       variant="settings"
                       onActionComplete={() => setIsSettingsOpen(false)}
                     />
+                  </div>
+
+                  {/* 1-Click Rig Quick-Start Presets & Studio Data Backup */}
+                  <div
+                    className="space-y-2 pt-2.5"
+                    style={{ borderTop: '1px solid var(--pg-border)' }}
+                  >
+                    {onQuickStartRig && (
+                      <div className="space-y-1">
+                        <div
+                          className="text-[10.5px] font-semibold uppercase tracking-wider"
+                          style={{ color: 'var(--pg-text-muted)' }}
+                        >
+                          1-Click Rig Quick-Start
+                        </div>
+                        <div className="grid grid-cols-4 gap-1 font-mono text-[10.5px]">
+                          {(
+                            [
+                              { neck: 'e9' as NeckType, preset: 'e9_default', label: 'E9 Country' },
+                              { neck: 'c6' as NeckType, preset: 'c6_default', label: 'C6 Swing' },
+                              { neck: 'u12' as NeckType, preset: 'u12_default', label: 'U12 Univ' },
+                              { neck: 'lap' as NeckType, preset: 'lap_6_c6_std', label: 'Lap 6-Str' }
+                            ] as const
+                          ).map(r => (
+                            <button
+                              key={r.neck}
+                              type="button"
+                              data-testid={`rig-quickstart-${r.neck}`}
+                              onClick={() => {
+                                onQuickStartRig(r.neck, r.preset);
+                                setIsSettingsOpen(false);
+                              }}
+                              className={`luthier-btn h-7 px-1 text-[10px] font-bold justify-center ${
+                                currentNeck === r.neck ? 'border-[var(--pg-accent-amber)] text-amber-300' : ''
+                              }`}
+                            >
+                              {r.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <div
+                        className="text-[10.5px] font-semibold uppercase tracking-wider"
+                        style={{ color: 'var(--pg-text-muted)' }}
+                      >
+                        Studio Data Backup (.JSON + IndexedDB)
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          data-testid="studio-export-backup-btn"
+                          onClick={() => {
+                            const bundle = buildStudioBackupBundle();
+                            const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = `pedalgogue-backup-${new Date().toISOString().slice(0, 10)}.pedalgogue.json`;
+                            a.click();
+                            URL.revokeObjectURL(url);
+                            mirrorStudioStorageToIdb().catch(() => {});
+                            showStudioToast('Exported full Studio Backup (.pedalgogue.json)');
+                          }}
+                          className="luthier-btn h-8 px-2 text-[11px]"
+                        >
+                          Export Backup (.json)
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="studio-import-backup-btn"
+                          onClick={() => backupFileInputRef.current?.click()}
+                          className="luthier-btn h-8 px-2 text-[11px]"
+                        >
+                          Import Backup
+                        </button>
+                        <input
+                          ref={backupFileInputRef}
+                          type="file"
+                          accept=".json,application/json"
+                          className="hidden"
+                          onChange={e => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              const res = restoreStudioBackupBundle(String(reader.result || ''));
+                              if (res.ok) {
+                                mirrorStudioStorageToIdb().catch(() => {});
+                                showStudioToast(`Restored ${res.restoredKeys} Studio keys — reloading...`);
+                                setTimeout(() => window.location.reload(), 650);
+                              } else {
+                                showStudioToast(res.error || 'Could not import backup file');
+                              }
+                            };
+                            reader.readAsText(file);
+                            e.target.value = '';
+                          }}
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}

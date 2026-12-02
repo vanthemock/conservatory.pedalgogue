@@ -103,7 +103,7 @@ export function buildLedgerBeatColumns(steps: TabStep[], globalOffset = 0): Ledg
   return cols;
 }
 
-function resolveStepCalloutMark(step: TabStep): 'SQ' | 'RLS' | 'CHIME' | '' {
+function resolveStepCalloutMark(step: TabStep): string {
   if (step.stepMark) return step.stepMark;
   if (!step.notes) return '';
   const vals = Object.values(step.notes);
@@ -167,8 +167,9 @@ export const StudioLedgerTabEngraver: React.FC<StudioLedgerTabEngraverProps> = (
       Object.entries(step.notes).forEach(([sKey, noteVal]) => {
         if (!noteVal || noteVal.fret === undefined || noteVal.tie) return;
         const stringIdx = Number(sKey);
-        const openMidi = psg.notes[stringIdx]?.midi;
-        if (openMidi === undefined) return;
+        const openStrName = psg.notes[stringIdx];
+        if (!openStrName) return;
+        const openMidi = new Note(openStrName).num;
         const delta = computeTabNoteSemitoneDelta(noteVal, stringIdx, psg);
         const soundingMidi = openMidi + noteVal.fret + delta;
         soundEngine.playNote(new Note(soundingMidi), {

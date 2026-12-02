@@ -1,6 +1,6 @@
 import React from 'react';
 import { useStudioTier, useStudioActionRegistry } from '../../contexts/StudioContexts';
-import { TabStep, TabWriterState, NotationStampLayerMode } from '../../types/pedalSteel';
+import { TabStep, TabWriterState, NotationStampLayerMode, NoteDuration } from '../../types/pedalSteel';
 import {
   Note,
   PedalSteelGuitar,
@@ -3896,8 +3896,11 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                     const sysConv = convertTabStepsToEngravedBeats(
                       sys.steps,
                       tuningPsg.notes.length,
-                      tabState.duration as NoteDuration,
-                      voiceFilter
+                      {
+                        defaultDuration: tabState.duration as NoteDuration,
+                        useRawUnpruned,
+                        voiceFilter
+                      }
                     );
                     const localActiveStep =
                       tabState.playingIdx !== undefined && tabState.playingIdx >= sys.startGlobalIdx
@@ -3937,17 +3940,16 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                               leftHeaderWidth={ledgerHeaderWidth}
                               columnWidth={ledgerColWidth}
                               disableInternalScroll={true}
-                              beamGroups={beamGroups}
                               voiceColorCoding={voiceColorCoding}
                               activeBeatIdx={localActiveBeat}
                               selectedBeatIdx={localSelectedBeat}
                               onSelectBeat={bIdx => {
                                 const localStep = sysConv.beatToStepIdx[bIdx];
                                 if (localStep !== undefined) {
-                                  setTabState(prev => ({
-                                    ...prev,
+                                  onTabStateChange({
+                                    ...tabState,
                                     cursorIdx: sys.startGlobalIdx + localStep
-                                  }));
+                                  });
                                 }
                               }}
                             />
@@ -3960,7 +3962,7 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                             paperMode={isLedgerLight}
                             themeMode={isLedgerLight ? 'light' : 'dark'}
                             title={sysIdx === 0 ? tabState.title || 'Untitled Pedal Steel Study' : undefined}
-                            tuningLabel={sysIdx === 0 ? tabState.tuning || 'E9' : undefined}
+                            tuningLabel={sysIdx === 0 ? (tabState as { tuning?: string }).tuning || 'E9' : undefined}
                             keyLabel={sysIdx === 0 ? `Key of ${tabKeyRoot}` : undefined}
                             leftHeaderWidth={ledgerHeaderWidth}
                             columnWidth={ledgerColWidth}
@@ -3968,10 +3970,10 @@ export const TabScoreView: React.FC<TabScoreViewProps> = ({
                             activeStepIdx={localActiveStep}
                             selectedStepIdx={localSelectedStep}
                             onStepClick={localIdx =>
-                              setTabState(prev => ({
-                                ...prev,
+                              onTabStateChange({
+                                ...tabState,
                                 cursorIdx: sys.startGlobalIdx + localIdx
-                              }))
+                              })
                             }
                             testId={sysIdx === 0 ? 'tab-studio-ledger-engraver' : `tab-studio-ledger-engraver-${sysIdx}`}
                           />

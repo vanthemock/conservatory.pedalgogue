@@ -4,7 +4,7 @@ import { getChromaticDegreeMeta } from './chartStudioEngine';
 import { COPEDENT_PRESETS } from '../constants/copedents';
 
 export type WorkspaceDensityMode = 'focused' | 'studio';
-export type ConsoleLayoutMode = 'compact' | 'two_bay' | 'three_bay';
+export type ConsoleLayoutMode = 'compact' | 'two_bay' | 'three_bay' | 'hidden';
 export type WorkflowPillarId = 'explore' | 'arrange' | 'practice';
 
 export interface WorkflowPillarMeta {

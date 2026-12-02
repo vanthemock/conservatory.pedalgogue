@@ -131,6 +131,7 @@ export interface ScalePocket {
   mechLabel: string;
   matrix: Record<number, (string | number)[]>;
   score: number;
+  coverage?: number;
 }
 
 export interface HarmonizedPathwayStep {
@@ -223,7 +224,7 @@ export interface TabStep {
   isRest?: boolean;
   chordLabel?: string;
   articulation?: string;
-  stepMark?: 'SQ' | 'RLS' | 'CHIME' | '';
+  stepMark?: 'SQ' | 'RLS' | 'CHIME' | '' | (string & {});
   circledGrip?: boolean;
   notes?: Record<number, TabNote>;
   rawNotes?: Record<number, TabNote>;
@@ -399,6 +400,12 @@ export interface QuizQuestion {
   grip?: GripCandidate;
   gripDifficulty?: 1 | 2 | 3 | 4;
   chordInputDifficulty?: 1 | 2 | 3;
+  chordInputRoot?: string;
+  chordInputType?: string;
+  chordInputSymbol?: string;
+  chordInputRequiredNotes?: number;
+  targetStringGroupIndices?: number[] | null;
+  targetStringGroupLabel?: string;
   chordInputTargetRoot?: string;
   chordInputTargetQuality?: string;
   chordInputTargetSymbol?: string;
@@ -461,6 +468,9 @@ export interface QuizQuestion {
   earRevealBadges?: QuizFretboardCellBadge[];
   staffSteps?: TabStep[];
   staffClef?: 'treble' | 'bass' | 'grand';
+  isRetry?: boolean;
+  etudeHash?: string;
+  etudePreScanCue?: string;
   challengeSpecs?: {
     actionLabel: string;
     heroToken: string;
@@ -486,6 +496,7 @@ export interface NnsMelodyNoteEvent {
   duration: NoteDuration;
   dotted?: boolean;
   tuplet?: 3 | boolean | null;
+  triplet?: boolean;
   tied?: boolean;
   tieNext?: boolean;
   articulation?:
@@ -527,7 +538,7 @@ export interface NnsChordItem {
   walkDir?: 'none' | 'up' | 'down'; // ↗ walk-up or ↘ walk-down arrow
   rhythmStampId?: string;
   chordMelodyNumbers?: string; // Notation-driven melody snippet stamped directly onto this chord
-  chordMelodyClef?: 'treble' | 'bass' | 'grand' | 'nns_staff';
+  chordMelodyClef?: 'treble' | 'bass' | 'grand' | 'nns_staff' | 'none';
   stampedNotation?: NnsStampedNotationSnippet | null;
   stampedGrip?: NnsStampedGrip | null;
   scale?: number;
@@ -554,7 +565,7 @@ export interface NnsMeasure {
   timeSigChange?: string;   // e.g. '2/4', '3/4', '4/4'
   rhythmBelow?: string;     // e.g. '♩ ♩', '♩. ♪ ♩', '𝅗𝅥 𝅗𝅥', '↑1 ↓3 ↑5'
   melodyNumbers?: string;   // e.g. '3:q 1↓:8 3:8 1:h' or '3 1↓ 3 1 1 6↓ 5↓'
-  melodyClef?: 'treble' | 'bass' | 'grand' | 'nns_staff';
+  melodyClef?: 'treble' | 'bass' | 'grand' | 'nns_staff' | 'none';
   stampedNotation?: NnsStampedNotationSnippet | null;
   lyricsBelow?: string;     // e.g. 'Swing low sweet cha-ri-ot'
   repeatStart?: boolean;    // |:

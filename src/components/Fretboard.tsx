@@ -256,6 +256,21 @@ export const Fretboard: React.FC<FretboardProps> = ({
     axisLock: TouchPanAxisLock;
   } | null>(null);
   const fretboardTableRef = React.useRef<HTMLTableElement | null>(null);
+  const neckViewRef = React.useRef<HTMLDivElement | null>(null);
+  const [isNeckViewPopoverOpen, setIsNeckViewPopoverOpen] = React.useState<boolean>(false);
+  const neckViewPopoverStyle = useViewportClampedPopover(neckViewRef, isNeckViewPopoverOpen, 280, 10, 'right');
+
+  React.useEffect(() => {
+    if (!isNeckViewPopoverOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (neckViewRef.current && !neckViewRef.current.contains(e.target as Node)) {
+        setIsNeckViewPopoverOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isNeckViewPopoverOpen]);
+
   const isMobileVerticalMode = isMobileMode && mobileFretboardMode === 'vertical';
 
   const [fbZoom, setFbZoom] = React.useState<{
@@ -1126,6 +1141,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
       mechLabel: string;
       isPulledInStep: boolean;
       stepGrip: GripCandidate;
+      isDim?: boolean;
       isExtension?: boolean;
     };
     const hitsByCell = new Map<string, PathwayHitItem[]>();
@@ -1934,100 +1950,138 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 </div>
               )}
 
-              {/* Display Mode: Note + Role / Notes / Intervals */}
-              <div
-                className="inline-flex rounded-md p-0.5 border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] text-[11px] font-ui"
-                title="Choose whether fretboard cells display Note Names, Interval Roles, or Note + Role"
-              >
+              {/* Progressive-Disclosure Neck View Popover (Display Mode, Fret Span & Compact) */}
+              <div className="relative shrink-0" ref={neckViewRef}>
                 <button
                   type="button"
-                  onClick={() => onFbViewChange('both')}
-                  title="Show both Pitch Name and Interval Role on each fretboard cell (e.g., E·M3)"
-                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    fbView === 'both'
-                      ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
-                      : 'text-slate-400 hover:text-slate-200'
+                  data-testid="fretboard-neck-view-btn"
+                  aria-expanded={isNeckViewPopoverOpen}
+                  onClick={() => setIsNeckViewPopoverOpen(prev => !prev)}
+                  className={`luthier-btn px-2.5 py-0.5 sm:py-1 text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    isNeckViewPopoverOpen ? 'border-[var(--pg-accent-amber)] text-amber-300' : ''
                   }`}
+                  title="Open Neck View options (Note/Interval Labels, 12/24 Fret Span, Compact Spacing)"
                 >
-                  Note + Role
+                  <Sliders className="w-3 h-3" />
+                  <span>Neck View</span>
+                  <span className="px-1 rounded bg-slate-900/90 border border-slate-700 text-[10px] font-mono text-amber-300">
+                    {fbMaxFret}F{effectiveSlimNeck ? '·Slim' : ''}
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onFbViewChange('note')}
-                  title="Show only Pitch Names on fretboard cells (e.g., C, E, G)"
-                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    fbView === 'note'
-                      ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Notes
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onFbViewChange('interval')}
-                  title="Show only Interval Roles on fretboard cells (e.g., R, M3, P5, m7)"
-                  className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    fbView === 'interval'
-                      ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Intervals
-                </button>
-              </div>
 
-              {/* 12 Frets / 24 Frets Range Switch */}
-              {(!isMobileMode || mobileFretboardMode !== 'pocket') && (
                 <div
-                  className="inline-flex rounded-md p-0.5 border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] text-[11px] font-ui"
-                  title="Toggle between 12-Fret compact view (wider cells) and full 24-Fret neck"
+                  data-testid="fretboard-neck-view-popover"
+                  style={neckViewPopoverStyle}
+                  className={`${
+                    isNeckViewPopoverOpen ? 'block' : 'hidden'
+                  } luthier-popover absolute right-0 mt-1.5 w-[min(90vw,280px)] p-3 z-50 space-y-2.5 font-ui text-xs shadow-2xl`}
                 >
-                  <button
-                    type="button"
-                    data-fret-span="12"
-                    onClick={() => onFbMaxFretChange(12)}
-                    title="12-Fret First Octave View"
-                    className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      fbMaxFret === 12
-                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    12 Frets
-                  </button>
-                  <button
-                    type="button"
-                    data-fret-span="24"
-                    onClick={() => onFbMaxFretChange(24)}
-                    title="Full 24-Fret Two-Octave Neck View"
-                    className={`px-2 py-0.5 rounded font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      fbMaxFret === 24
-                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    24 Frets
-                  </button>
-                </div>
-              )}
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                      Cell Labels
+                    </span>
+                    <div
+                      className="grid grid-cols-3 rounded-md p-0.5 border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] text-[11px] font-ui"
+                      title="Choose whether fretboard cells display Note Names, Interval Roles, or Note + Role"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onFbViewChange('both')}
+                        title="Show both Pitch Name and Interval Role on each fretboard cell (e.g., E·M3)"
+                        className={`px-1.5 py-1 rounded font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                          fbView === 'both'
+                            ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Note + Role
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onFbViewChange('note')}
+                        title="Show only Pitch Names on fretboard cells (e.g., C, E, G)"
+                        className={`px-1.5 py-1 rounded font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                          fbView === 'note'
+                            ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Notes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onFbViewChange('interval')}
+                        title="Show only Interval Roles on fretboard cells (e.g., R, M3, P5, m7)"
+                        className={`px-1.5 py-1 rounded font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                          fbView === 'interval'
+                            ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Intervals
+                      </button>
+                    </div>
+                  </div>
 
-              {/* Global Compact Neck Row-Height Toggle */}
-              <button
-                type="button"
-                onClick={handleToggleSlimNeck}
-                data-testid="fretboard-slim-neck-btn"
-                aria-pressed={effectiveSlimNeck}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  effectiveSlimNeck
-                    ? 'border-[var(--pg-accent-amber)] bg-amber-500/15 text-amber-300'
-                    : 'border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:border-[var(--pg-border-bright)] text-slate-300'
-                }`}
-                title="Toggle Compact Neck string row spacing"
-              >
-                {effectiveSlimNeck ? <Maximize2 className="w-3 h-3" /> : <Minimize2 className="w-3 h-3" />}
-                <span>Compact</span>
-              </button>
+                  {(!isMobileMode || mobileFretboardMode !== 'pocket') && (
+                    <div className="space-y-1">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                        Neck Span
+                      </span>
+                      <div
+                        className="grid grid-cols-2 rounded-md p-0.5 border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] text-[11px] font-ui"
+                        title="Toggle between 12-Fret compact view (wider cells) and full 24-Fret neck"
+                      >
+                        <button
+                          type="button"
+                          data-fret-span="12"
+                          onClick={() => onFbMaxFretChange(12)}
+                          title="12-Fret First Octave View"
+                          className={`px-2 py-1 rounded font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                            fbMaxFret === 12
+                              ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                              : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          12 Frets
+                        </button>
+                        <button
+                          type="button"
+                          data-fret-span="24"
+                          onClick={() => onFbMaxFretChange(24)}
+                          title="Full 24-Fret Two-Octave Neck View"
+                          className={`px-2 py-1 rounded font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                            fbMaxFret === 24
+                              ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold'
+                              : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          24 Frets
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between pt-1 border-t" style={{ borderColor: 'var(--pg-border)' }}>
+                    <span className="text-[11px] font-semibold text-slate-300">Row Spacing</span>
+                    <button
+                      type="button"
+                      onClick={handleToggleSlimNeck}
+                      data-testid="fretboard-slim-neck-btn"
+                      aria-pressed={effectiveSlimNeck}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        effectiveSlimNeck
+                          ? 'border-[var(--pg-accent-amber)] bg-amber-500/15 text-amber-300'
+                          : 'border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:border-[var(--pg-border-bright)] text-slate-300'
+                      }`}
+                      title="Toggle Compact Neck string row spacing"
+                    >
+                      {effectiveSlimNeck ? <Maximize2 className="w-3 h-3" /> : <Minimize2 className="w-3 h-3" />}
+                      <span>{effectiveSlimNeck ? 'Compact On' : 'Compact Off'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </>
           )}
 

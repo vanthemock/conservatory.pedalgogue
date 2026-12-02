@@ -1,15 +1,13 @@
 import { WorkstationMode } from '../types/pedalSteel';
 import { Note, PedalSteelGuitar } from './musicTheory';
+import {
+  CanonicalOnboardingModeId,
+  normalizeOnboardingModeKey,
+  canonicalToWorkstationMode
+} from './onboardingModeMap';
 
-export type CanonicalOnboardingModeId =
-  | 'chords'
-  | 'scales'
-  | 'grips'
-  | 'progression'
-  | 'drills'
-  | 'trainer'
-  | 'chart-writer'
-  | 'tab-writer';
+export type { CanonicalOnboardingModeId };
+export { normalizeOnboardingModeKey, canonicalToWorkstationMode };
 
 export interface ModeSplashTutorial {
   modeId: CanonicalOnboardingModeId;
@@ -52,46 +50,8 @@ export interface ManualChapter {
 
 export interface GlossaryTerm {
   term: string;
-  category: 'Voicings & Chords' | 'Scales & Harmony' | 'Steel Mechanics' | 'Tab & Chart Writing';
+  category: 'Voicings & Chords' | 'Scales & Harmony' | 'Steel Mechanics' | 'Tab & Chart Writing' | 'Bandstand Charts';
   plainEnglish: string;
-}
-
-const MODE_TO_CANONICAL: Record<string, CanonicalOnboardingModeId> = {
-  chord: 'chords',
-  chords: 'chords',
-  scale: 'scales',
-  scales: 'scales',
-  gripanalyzer: 'grips',
-  grips: 'grips',
-  progression: 'progression',
-  righthand: 'drills',
-  drills: 'drills',
-  quiz: 'trainer',
-  trainer: 'trainer',
-  nnschart: 'chart-writer',
-  'chart-writer': 'chart-writer',
-  tabwriter: 'tab-writer',
-  'tab-writer': 'tab-writer',
-};
-
-const CANONICAL_TO_WORKSTATION: Record<CanonicalOnboardingModeId, WorkstationMode> = {
-  chords: 'chord',
-  scales: 'scale',
-  grips: 'gripanalyzer',
-  progression: 'progression',
-  drills: 'righthand',
-  trainer: 'quiz',
-  'chart-writer': 'nnschart',
-  'tab-writer': 'tabwriter',
-};
-
-export function normalizeOnboardingModeKey(modeId: string): CanonicalOnboardingModeId {
-  const key = (modeId || '').trim().toLowerCase();
-  return MODE_TO_CANONICAL[key] || 'chords';
-}
-
-export function canonicalToWorkstationMode(modeId: CanonicalOnboardingModeId): WorkstationMode {
-  return CANONICAL_TO_WORKSTATION[modeId] || 'chord';
 }
 
 export const PG_SPLASH_TUTORIALS: Record<CanonicalOnboardingModeId, ModeSplashTutorial> = {

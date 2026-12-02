@@ -264,7 +264,8 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
 
     const activeNns = chordSlotToNnsItem({ root: rootNote, type: chordType, bass: bassFilter }, refKeyCenter);
     const activeDegMeta = getChromaticDegreeMeta(activeNns.degree, activeNns.quality);
-    const activeVoicingSpec = VOICING_TYPE_CATALOG[grabFilter];
+    const activeVoicingSpec =
+      grabFilter in VOICING_TYPE_CATALOG ? VOICING_TYPE_CATALOG[grabFilter as keyof typeof VOICING_TYPE_CATALOG] : undefined;
     const hasActiveFilterOrGrip =
       grabFilter !== 'all' ||
       pedalFilter !== 'all' ||
@@ -462,7 +463,10 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
                     onChange={e => {
                       const nextVal = e.target.value as GrabFilter;
                       onGrabFilterChange(nextVal);
-                      const spec = VOICING_TYPE_CATALOG[nextVal];
+                      const spec =
+                        nextVal in VOICING_TYPE_CATALOG
+                          ? VOICING_TYPE_CATALOG[nextVal as keyof typeof VOICING_TYPE_CATALOG]
+                          : undefined;
                       if (spec) {
                         showStudioToast(
                           `Voicing: ${spec.label} (${spec.shortBadge}) — ${spec.formula}`,
@@ -821,12 +825,13 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
         : buildBarryHarris4NotePathway(scale, psg, bhStringGroup);
     const steps = pathwayData.steps || [];
 
+    const pathwayMeta = pathwayData as { isDominant7Dim?: boolean; isMinor6Dim?: boolean };
     const systemBadgeLabel =
       fourStrEngine === 'diatonic7th'
         ? '7-Step Diatonic 7th Chords (Drop 2 / Close)'
-        : pathwayData.isDominant7Dim
+        : pathwayMeta.isDominant7Dim
         ? '8-Step Barry Harris Dom7-Dim (I7 ↔ vii°7)'
-        : pathwayData.isMinor6Dim
+        : pathwayMeta.isMinor6Dim
         ? '8-Step Barry Harris Minor 6th-Dim (Im6 ↔ vii°7)'
         : '8-Step Barry Harris Major 6th-Dim (I6 ↔ vii°7)';
 
@@ -834,9 +839,9 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
       fourStrEngine === 'diatonic7th'
         ? `${rootNote} ${getScaleDisplayName(scaleType)} — 7-Step Diatonic 7th Pathway`
         : `${scale.rootName} ${
-            pathwayData.isDominant7Dim
+            pathwayMeta.isDominant7Dim
               ? 'Dominant 7th Diminished'
-              : pathwayData.isMinor6Dim
+              : pathwayMeta.isMinor6Dim
               ? 'Minor 6th Diminished'
               : 'Major 6th Diminished'
           } — 8-Step Pathway`;
@@ -1409,8 +1414,8 @@ export const ChordsAndScalesView: React.FC<ChordsAndScalesViewProps> = ({
         return a.mechList.length - b.mechList.length || a.centerFret - b.centerFret;
       }
       // Ergonomic Score: favor full coverage + fewer pulls + sweet-spot fret zones
-      const scoreA = a.coverage * 10 - a.mechList.length * 4 - (a.centerFret > 14 ? 3 : 0);
-      const scoreB = b.coverage * 10 - b.mechList.length * 4 - (b.centerFret > 14 ? 3 : 0);
+      const scoreA = (a.coverage ?? a.validFrets.length) * 10 - a.mechList.length * 4 - (a.centerFret > 14 ? 3 : 0);
+      const scoreB = (b.coverage ?? b.validFrets.length) * 10 - b.mechList.length * 4 - (b.centerFret > 14 ? 3 : 0);
       return scoreB - scoreA || a.centerFret - b.centerFret;
     });
 

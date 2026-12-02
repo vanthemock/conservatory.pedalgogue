@@ -91,6 +91,9 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
   const [selectedQuality, setSelectedQuality] = React.useState<string | null>(null);
   const [textValue, setTextValue] = React.useState<string>('');
   const [includeExtBasicTriads, setIncludeExtBasicTriads] = React.useState<boolean>(true);
+  const [compactMatrixMode, setCompactMatrixMode] = React.useState<boolean>(
+    () => typeof window !== 'undefined' && window.innerWidth < 440
+  );
 
   const qualities = React.useMemo<CustomQualityWheelItem[]>(
     () =>
@@ -268,6 +271,19 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
           )}
 
           <button
+            type="button"
+            data-testid="chord-wheels-layout-toggle"
+            onClick={() => setCompactMatrixMode(m => !m)}
+            className={`min-h-[42px] touch-manipulation px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+              compactMatrixMode
+                ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-500'
+            }`}
+          >
+            {compactMatrixMode ? 'Touch Grid' : 'Wheels'}
+          </button>
+
+          <button
             type="submit"
             disabled={isAnswered || !canSubmit}
             data-testid="trainer-submit-chord-btn"
@@ -292,7 +308,88 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
         </div>
       </form>
 
-      {/* Dual SVG Selector Wheels: Wheel 1 (Root Circle of 5ths) + Wheel 2 (Dynamic Chord Quality Ring) */}
+      {/* Selector Interface: Mobile-Ergonomic Touch Matrix OR Dual SVG Selector Wheels */}
+      {compactMatrixMode ? (
+        <div
+          id="trainerWheelInputContainer"
+          data-testid="chord-touch-matrix-grid"
+          className="trainer-touch-matrix flex flex-col gap-3 font-mono"
+        >
+          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div className="text-[11px] font-extrabold uppercase text-sky-400">
+              1. Root Note {bassRootNote ? `(Bass: ${bassRootNote})` : ''}
+            </div>
+            <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
+              {CIRCLE_OF_FIFTHS_ROOTS.map(item => {
+                const isSelected = selectedRoot === item.root;
+                const isCorrectRoot =
+                  isAnswered &&
+                  (primaryCorrectParsed?.rootPc === item.pitchClass ||
+                    acceptedIdentities[0]?.rootPc === item.pitchClass ||
+                    (bassRootNote ? Note.pitchClassFromName(bassRootNote) === item.pitchClass : false));
+                return (
+                  <button
+                    key={item.root}
+                    type="button"
+                    disabled={isAnswered}
+                    data-testid={`wheel-root-${item.root}`}
+                    onClick={() => handleSelectRootWedge(item.root)}
+                    className={`min-h-[44px] min-w-[44px] px-1 rounded-lg border text-[11px] sm:text-xs font-black transition-all cursor-pointer touch-manipulation truncate ${
+                      isCorrectRoot
+                        ? 'border-emerald-400 bg-emerald-600 text-white'
+                        : isSelected
+                        ? isAnswered && !isCorrect
+                          ? 'border-rose-400 bg-rose-700 text-white'
+                          : 'border-sky-400 bg-sky-600 text-white shadow'
+                        : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-sky-400/60'
+                    }`}
+                  >
+                    {item.displayLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div className="text-[11px] font-extrabold uppercase text-amber-400">
+              2. Chord Quality ({qualityCount})
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+              {qualities.map(qItem => {
+                const isSelected = selectedQuality === qItem.id;
+                const isCorrectQual =
+                  isAnswered &&
+                  (primaryCorrectParsed?.quality === qItem.id ||
+                    acceptedIdentities[0]?.quality === qItem.id ||
+                    correctAnswerSymbol === qItem.id ||
+                    correctAnswerSymbol === qItem.displaySuffix ||
+                    correctAnswerSymbol.endsWith(` ${qItem.displaySuffix}`));
+                return (
+                  <button
+                    key={qItem.id}
+                    type="button"
+                    disabled={isAnswered}
+                    data-testid={`wheel-quality-${qItem.id}`}
+                    onClick={() => handleSelectQualityWedge(qItem.id)}
+                    className={`min-h-[44px] rounded-lg border text-xs font-black transition-all cursor-pointer touch-manipulation ${
+                      isCorrectQual
+                        ? 'border-emerald-400 bg-emerald-600 text-white'
+                        : isSelected
+                        ? isAnswered && !isCorrect
+                          ? 'border-rose-400 bg-rose-700 text-white'
+                          : 'border-amber-400 bg-amber-500 text-slate-950 shadow'
+                        : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-400/60'
+                    }`}
+                  >
+                    {qItem.wheelLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : (
       <div id="trainerWheelInputContainer" className="trainer-wheels-grid grid grid-cols-2 gap-2 sm:gap-3 items-center">
         {/* WHEEL 1: ROOT SELECTOR WHEEL (Circle of Fifths) */}
         <div className="p-2 sm:p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center">
@@ -517,6 +614,7 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
           </svg>
         </div>
       </div>
+      )}
 
       {/* Secondary Enharmonic / Dual Identity Footnote Pill at 45% Opacity (P3.5) */}
       {isAnswered && secondaryIdentities.length > 0 && (

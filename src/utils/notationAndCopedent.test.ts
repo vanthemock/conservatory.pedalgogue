@@ -221,7 +221,7 @@ test('rest durations and dotted rests convert and layout properly on the staff',
 
 test('Standard MIDI (.mid) parser and Pedal Steel auto-transcriber parse notes, chords, rests, tempo, and key signature accurately', () => {
   const e9 = new PedalSteelGuitar(COPEDENT_PRESETS['e9_emmons'].data, {});
-  const sample = buildSampleMidiBytes('default');
+  const sample = buildSampleMidiBytes('g_major_steel_lick');
   const parsed = parseStandardMidiFileBytes(sample.bytes);
 
   assert.equal(parsed.bpm, 108);
@@ -572,7 +572,9 @@ test('Pedalgogue v2.0 5 Procedural Pillars, Sight-Reading 2-Take Cap, Coker Turn
       elapsedActiveSeconds: 1850,
       sessionPhase: 'deliberate_work',
       fatigueWarningTriggered: false,
-      sightReadingHashesUsedToday: ['sr_hash_1', 'sr_hash_2']
+      currentPrompt: null,
+      sightReadingHashesUsedToday: ['sr_hash_1', 'sr_hash_2'],
+      sightReadingTakesByHash: {}
     },
     masteryNodes: { [nodeKey]: step3.updatedNode },
     sessionHistoryLogs: [

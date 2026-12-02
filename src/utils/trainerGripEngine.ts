@@ -2966,6 +2966,8 @@ export function validateStaffSightreadSubmission(params: {
 export interface QuestionHistoryState<T = any> {
   lastSignature: string | null;
   recentQueue: string[];
+  recentSignatures?: string[];
+  maxCooldown?: number;
   deck: T[];
 }
 

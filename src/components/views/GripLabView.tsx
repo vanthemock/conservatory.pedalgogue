@@ -255,7 +255,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
         grip: {
           ...activeGripCandidate,
           strings: [...activeGripCandidate.strings],
-          stringFrets: activeGripCandidate.stringFrets ? [...activeGripCandidate.stringFrets] : undefined,
+          stringFrets: activeGripCandidate.stringFrets ? [...activeGripCandidate.stringFrets] : [],
           mechList: [...activeGripCandidate.mechList]
         }
       }
@@ -416,7 +416,7 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
         soundEngine.init();
         const notesAtFret = activeGripCandidate.notesData || psg.getNotesAt(activeGripCandidate.fret);
         const notes = activeGripCandidate.strings
-          .map(sIdx => notesAtFret[sIdx]?.note)
+          .map(sIdx => notesAtFret[Number(sIdx)]?.note)
           .filter((n): n is Note => Boolean(n));
         notes.forEach((n, idx) => {
           soundEngine.playNote(n, { delay: idx * 0.14, duration: 0.65 });

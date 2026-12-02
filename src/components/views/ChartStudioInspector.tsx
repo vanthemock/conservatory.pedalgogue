@@ -19,7 +19,8 @@ import {
   NnsStampedNotationSnippet,
   NnsStampedGrip,
   NoteDuration,
-  NotationStampLayerMode
+  NotationStampLayerMode,
+  TabStep
 } from '../../types/pedalSteel';
 import { Chord, Note, PedalSteelGuitar, findChordPositions, nnsChordItemToChordSlot } from '../../utils/musicTheory';
 import {
@@ -194,7 +195,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
   const [engraverTie, setEngraverTie] = React.useState<boolean>(false);
   const [engraverOctave, setEngraverOctave] = React.useState<-1 | 0 | 1>(0);
   const [engraverArticulation, setEngraverArticulation] = React.useState<
-    'none' | 'slide' | 'bend' | 'vibrato' | 'staccato' | 'accent' | 'marcato' | 'fermata'
+    'none' | 'slide' | 'bend' | 'release' | 'vibrato' | 'staccato' | 'accent' | 'marcato' | 'fermata'
   >('none');
   const [engraverPedalLabel, setEngraverPedalLabel] = React.useState<string>('');
   const [accidentalInput, setAccidentalInput] = React.useState<StaffAccidentalInputMode>('key');
@@ -1426,19 +1427,19 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                     >
                       {(
                         [
-                          { id: 'key', label: 'Key Sig' },
-                          { id: 'flat', label: '♭ Flat' },
-                          { id: 'natural', label: '♮ Nat' },
-                          { id: 'sharp', label: '♯ Sharp' }
+                          { id: 'key', val: 'key' as StaffAccidentalInputMode, label: 'Key Sig' },
+                          { id: 'flat', val: -1 as StaffAccidentalInputMode, label: '♭ Flat' },
+                          { id: 'natural', val: 0 as StaffAccidentalInputMode, label: '♮ Nat' },
+                          { id: 'sharp', val: 1 as StaffAccidentalInputMode, label: '♯ Sharp' }
                         ] as const
                       ).map(acc => (
                         <button
                           key={acc.id}
                           type="button"
                           data-testid={`engraver-acc-${acc.id}`}
-                          onClick={() => setAccidentalInput(acc.id)}
+                          onClick={() => setAccidentalInput(acc.val)}
                           className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
-                            accidentalInput === acc.id
+                            accidentalInput === acc.val
                               ? 'luthier-btn-brass'
                               : 'text-[var(--pg-text-secondary)] hover:text-white'
                           }`}
@@ -1606,7 +1607,10 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                         setEngraverDotted(Boolean(ev.dotted));
                         setEngraverTriplet(Boolean(ev.tuplet));
                         setEngraverTie(Boolean(ev.tieNext));
-                        if (ev.octaveShift !== undefined) setEngraverOctave(ev.octaveShift);
+                        if (ev.octaveShift !== undefined) {
+                          const clampedOct = ev.octaveShift > 0 ? 1 : ev.octaveShift < 0 ? -1 : 0;
+                          setEngraverOctave(clampedOct);
+                        }
                         if (ev.articulation) setEngraverArticulation(ev.articulation);
                         setEngraverPedalLabel(ev.pedalLabel || '');
                       }
@@ -2227,7 +2231,7 @@ export const ChartStudioInspector: React.FC<ChartStudioInspectorProps> = ({
                           data-testid={`inspector-minitab-mark-${mark}`}
                           onClick={() => {
                             onUpdateSelectedMeasure(m => {
-                              const nextSteps = (m.stampedTabSteps || []).map((st, idx) =>
+                              const nextSteps: TabStep[] = (m.stampedTabSteps || []).map((st, idx) =>
                                 idx !== selectedMiniTabStepIdx
                                   ? st
                                   : { ...st, stepMark: st.stepMark === mark ? '' : mark }

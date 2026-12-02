@@ -6,7 +6,11 @@ import {
   formatPrettyNoteSpelling,
   normalizeNoteSpellingToken,
   NotationSystemId,
-  formatPitchByNotationSystem
+  formatPitchByNotationSystem,
+  resolveClickedFretPitchForQuestion,
+  evaluateMultiSlotSubmission,
+  buildComparativeAnswerEvents,
+  romanToNnsToken
 } from '../utils/earTrainingCurriculumEngine';
 import {
   resolveAcceptedIntervalIdentities,
@@ -18,16 +22,24 @@ import { TrainerNoteWheelsDeck } from './TrainerNoteWheelsDeck';
 import { Note } from '../utils/musicTheory';
 import { soundEngine } from '../services/soundEngine';
 
+export interface FretClickEventPayload {
+  midi: number;
+  stringIdx: number;
+  fret: number;
+  nonce: number;
+}
+
 interface TrainerEarArenaDeckProps {
   question: EarGeneratedQuestion;
   isAnswered: boolean;
   selectedAnswer: string | null;
-  onSubmitAnswer: (answer: string, isCorrectOverride?: boolean) => void;
+  onSubmitAnswer: (answer: string, isCorrectOverride?: boolean, partialScoreRatio?: number) => void;
   onInspectStepSlot?: (slotIdx: number) => void;
   notationSystem: NotationSystemId;
   useAltChordSymbols: boolean;
   onToggleAltChordSymbols: () => void;
   externalFretClickedNote?: string | null;
+  externalFretClickEvent?: FretClickEventPayload | null;
 }
 
 export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
@@ -39,7 +51,8 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
   notationSystem,
   useAltChordSymbols,
   onToggleAltChordSymbols,
-  externalFretClickedNote
+  externalFretClickedNote,
+  externalFretClickEvent
 }) => {
   const isSlotEngine =
     question.engine === 'interval_spell' ||
@@ -51,9 +64,16 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
   const slotCount = question.expectedSlots?.length || 1;
   const [slotValues, setSlotValues] = useState<string[]>(Array(slotCount).fill(''));
   const [activeSlotIdx, setActiveSlotIdx] = useState<number>(0);
+  const [useNnsProgMode, setUseNnsProgMode] = useState<boolean>(
+    notationSystem === 'nashville'
+  );
 
   const supportsQuickPads =
-    question.engine === 'interval_id' || question.engine === 'chord_id';
+    question.engine === 'interval_id' ||
+    question.engine === 'chord_id' ||
+    question.engine === 'melody_over_chord' ||
+    question.engine === 'drone_degree' ||
+    question.engine === 'pedal_squeeze_id';
   const [padOrWheelMode, setPadOrWheelMode] = useState<'pads' | 'wheels'>(() =>
     supportsQuickPads && (question.options?.length ?? 99) <= 12 ? 'pads' : 'wheels'
   );
@@ -84,11 +104,30 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
     setActiveSlotIdx(hasGivenFirstSlot && count > 1 ? 1 : 0);
   }, [question.id]);
 
-  // Allow clicking frets directly on the Slim Neck to populate Melodic Dictation or Spelling slots
+  // Allow clicking frets directly on the Slim Neck (with key-aware enharmonic spelling!)
   useEffect(() => {
-    if (!externalFretClickedNote || isAnswered || !isSlotEngine) return;
-    const pretty = formatPrettyNoteSpelling(externalFretClickedNote.replace(/\d+$/, ''));
-    fillCurrentSlotAndAdvance(pretty);
+    if (!externalFretClickEvent || isAnswered || !isSlotEngine) return;
+    const resolved = resolveClickedFretPitchForQuestion({
+      midi: externalFretClickEvent.midi,
+      question,
+      activeSlotIdx
+    });
+    fillCurrentSlotAndAdvance(resolved.spelledDisplay);
+  }, [externalFretClickEvent?.nonce]);
+
+  useEffect(() => {
+    if (!externalFretClickedNote || externalFretClickEvent || isAnswered || !isSlotEngine) return;
+    const cleanedRaw = externalFretClickedNote.replace(/\d+$/, '');
+    let midiGuess = 60;
+    try {
+      midiGuess = new Note(`${normalizeNoteSpellingToken(cleanedRaw)}4`).num;
+    } catch {}
+    const resolved = resolveClickedFretPitchForQuestion({
+      midi: midiGuess,
+      question,
+      activeSlotIdx
+    });
+    fillCurrentSlotAndAdvance(resolved.spelledDisplay);
   }, [externalFretClickedNote]);
 
   // Backspace / Enter hotkeys for active multi-slot dictation & spelling
@@ -115,17 +154,7 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
         }
       } else if (e.key === 'Enter' && slotValues.every(v => v.trim().length > 0)) {
         e.preventDefault();
-        const expected = question.expectedSlots || [];
-        const filled = slotValues.map(s => s.trim() || '?');
-        const allMatch =
-          expected.length > 0 &&
-          expected.every(
-            (exp, idx) =>
-              normalizeNoteSpellingToken(filled[idx] || '') === normalizeNoteSpellingToken(exp)
-          );
-        const formattedUserAnswer =
-          question.engine === 'chord_progressions' ? filled.join(' – ') : filled.join(' ');
-        onSubmitAnswer(formattedUserAnswer, allMatch);
+        handleSubmitSlots();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -151,17 +180,16 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
     const expected = question.expectedSlots || [];
     const sourceSlots = overrideSlots || slotValues;
     const filled = sourceSlots.map(s => s.trim() || '?');
-    const allMatch =
-      expected.length > 0 &&
-      expected.every(
-        (exp, idx) =>
-          normalizeNoteSpellingToken(filled[idx] || '') === normalizeNoteSpellingToken(exp)
-      );
+    const evaluation = evaluateMultiSlotSubmission({
+      engine: question.engine,
+      expectedSlots: expected,
+      submittedSlots: filled
+    });
     const formattedUserAnswer =
       question.engine === 'chord_progressions'
         ? filled.join(' – ')
         : filled.join(' ');
-    onSubmitAnswer(formattedUserAnswer, allMatch);
+    onSubmitAnswer(formattedUserAnswer, evaluation.allExactMatch, evaluation.partialScoreRatio);
   };
 
   const handleHearYoursVsTarget = () => {
@@ -208,42 +236,134 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
 
   const rootPcForNotation = question.anchorMidi % 12;
 
+  const playEventsList = (
+    evs: Array<{ midi: number; delaySec: number; durationSec: number; startMidi?: number }>,
+    extraDelay = 0
+  ) => {
+    soundEngine.init();
+    if (extraDelay === 0) soundEngine.stopAllVoices();
+    evs.forEach(ev => {
+      soundEngine.playNote(new Note(ev.midi), {
+        startNote: ev.startMidi ? new Note(ev.startMidi) : undefined,
+        delay: extraDelay + ev.delaySec,
+        duration: ev.durationSec
+      });
+    });
+  };
+
+  const comparativeEvents =
+    isAnswered && selectedAnswer && selectedAnswer !== question.correctAnswer
+      ? buildComparativeAnswerEvents(question, selectedAnswer)
+      : null;
+
+  const renderComparativeAudioBar = () => {
+    if (!comparativeEvents) return null;
+    return (
+      <div
+        data-testid="ear-comparative-audio-bar"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-500/40 bg-cyan-950/30 px-3 py-2 font-mono text-[11px]"
+      >
+        <span className="font-bold text-cyan-200">
+          Acoustic Diff ({selectedAnswer} vs. {question.correctAnswer}):
+        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="ear-hear-yours-btn"
+            onClick={() => playEventsList(comparativeEvents)}
+            className="rounded-md border border-rose-400/60 bg-rose-950/60 px-2.5 py-1 font-bold text-rose-200 hover:bg-rose-900/60 cursor-pointer"
+          >
+            🔊 Yours: {selectedAnswer}
+          </button>
+          <button
+            type="button"
+            data-testid="ear-hear-target-btn"
+            onClick={() => playEventsList(question.playbackEvents)}
+            className="rounded-md border border-emerald-400/60 bg-emerald-950/60 px-2.5 py-1 font-bold text-emerald-200 hover:bg-emerald-900/60 cursor-pointer"
+          >
+            🔊 Target: {question.correctAnswer}
+          </button>
+          <button
+            type="button"
+            data-testid="ear-compare-ab-btn"
+            onClick={() => {
+              soundEngine.init();
+              soundEngine.stopAllVoices();
+              playEventsList(comparativeEvents, 0);
+              const maxYours = comparativeEvents.reduce(
+                (m, e) => Math.max(m, e.delaySec + e.durationSec),
+                0.8
+              );
+              playEventsList(question.playbackEvents, maxYours + 0.45);
+            }}
+            className="rounded-md border border-cyan-400/60 bg-cyan-500/20 px-2.5 py-1 font-black text-cyan-100 hover:bg-cyan-500/30 cursor-pointer"
+          >
+            ⇄ Compare A→B
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   if (isSlotEngine) {
     const expected = question.expectedSlots || [];
     const labels = question.slotLabels || expected.map((_, i) => `${i + 1}`);
+    const slotEval = evaluateMultiSlotSubmission({
+      engine: question.engine,
+      expectedSlots: expected,
+      submittedSlots: slotValues
+    });
 
     return (
       <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/90 p-3.5 shadow-inner">
-        {/* Sequential Slot Strip */}
+        {/* Sequential Slot Strip with Exact / Enharmonic / Wrong per-slot grading */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             {labels.map((lbl, idx) => {
               const val = slotValues[idx] || '';
               const exp = expected[idx] || '';
-              const isSlotCorrect =
-                isAnswered &&
-                normalizeNoteSpellingToken(val) === normalizeNoteSpellingToken(exp);
-              const isSlotWrong = isAnswered && !isSlotCorrect;
+              const slotStatus = isAnswered ? slotEval.slotStatuses[idx] || 'wrong' : null;
+              const isSlotCorrect = slotStatus === 'exact';
+              const isSlotEnharmonic = slotStatus === 'enharmonic';
+              const isSlotWrong = slotStatus === 'wrong';
               const isCurrent = !isAnswered && activeSlotIdx === idx;
+              const displayExpectedProg =
+                question.engine === 'chord_progressions' && useNnsProgMode
+                  ? romanToNnsToken(exp)
+                  : exp;
+              const displayValProg =
+                question.engine === 'chord_progressions' && useNnsProgMode && val
+                  ? romanToNnsToken(val)
+                  : val;
 
               return (
                 <button
                   key={`slot-${idx}`}
                   type="button"
+                  data-testid={`ear-slot-${idx}`}
                   onClick={() => {
                     if (isAnswered) {
                       onInspectStepSlot?.(idx);
-                      const ev = question.playbackEvents[idx];
-                      if (ev) {
-                        soundEngine.playNote(new Note(ev.midi), { duration: 0.85 });
+                      if (question.engine === 'chord_progressions' && question.audioSteps?.[idx]) {
+                        soundEngine.stopAllVoices();
+                        question.audioSteps[idx].events.forEach(ev => {
+                          soundEngine.playNote(new Note(ev.midi), { delay: ev.delaySec, duration: 0.75 });
+                        });
+                      } else {
+                        const ev = question.playbackEvents[idx];
+                        if (ev) {
+                          soundEngine.playNote(new Note(ev.midi), { duration: 0.85 });
+                        }
                       }
                     } else {
                       setActiveSlotIdx(idx);
                     }
                   }}
-                  className={`flex min-w-[76px] flex-col items-center rounded-lg border px-2.5 py-1.5 text-center transition-all cursor-pointer ${
+                  className={`flex min-w-[80px] flex-col items-center rounded-lg border px-2.5 py-1.5 text-center transition-all cursor-pointer ${
                     isSlotCorrect
                       ? 'border-emerald-500 bg-emerald-950/60 text-emerald-200'
+                      : isSlotEnharmonic
+                      ? 'border-amber-400 bg-amber-950/55 text-amber-100'
                       : isSlotWrong
                       ? 'border-red-500 bg-red-950/70 text-red-200'
                       : isCurrent
@@ -261,13 +381,18 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
                   >
                     {val
                       ? question.engine === 'chord_progressions'
-                        ? val
+                        ? displayValProg
                         : formatPitchByNotationSystem(val, notationSystem, rootPcForNotation)
                       : '?'}
                   </span>
+                  {isSlotEnharmonic && (
+                    <span className="mt-0.5 font-mono text-[10px] font-black text-amber-300">
+                      ≈ Pitch · Spell → {formatPitchByNotationSystem(exp, notationSystem, rootPcForNotation)}
+                    </span>
+                  )}
                   {isSlotWrong && (
                     <span className="mt-0.5 font-mono text-[11px] font-black text-emerald-400">
-                      → {question.engine === 'chord_progressions' ? exp : formatPitchByNotationSystem(exp, notationSystem, rootPcForNotation)}
+                      → {question.engine === 'chord_progressions' ? displayExpectedProg : formatPitchByNotationSystem(exp, notationSystem, rootPcForNotation)}
                     </span>
                   )}
                 </button>
@@ -276,6 +401,14 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {isAnswered && expected.length > 1 && (
+              <span
+                data-testid="ear-partial-credit-badge"
+                className="rounded-lg border border-sky-500/40 bg-sky-950/50 px-2 py-1 font-mono text-[11px] font-black text-sky-200"
+              >
+                Slots: {Math.round(slotEval.partialScoreRatio * 100)}%
+              </span>
+            )}
             {!isAnswered ? (
               <>
                 <button
@@ -304,31 +437,66 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
               question.engine !== 'chord_progressions' && (
                 <button
                   type="button"
+                  data-testid="ear-hear-yours-vs-target-btn"
                   onClick={handleHearYoursVsTarget}
                   className="rounded-lg border border-cyan-500/50 bg-cyan-500/15 px-3 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
                 >
-                  Hear Yours vs. Target
+                  🔊 Hear Yours vs. Target
                 </button>
               )
             )}
           </div>
         </div>
 
-        {/* Chord Progressions Roman Numeral Pad */}
+        {/* Chord Progressions Nashville / Roman Numeral Pad */}
         {question.engine === 'chord_progressions' ? (
-          <div className="flex flex-wrap gap-2 pt-1">
-            {question.options.map((roman, rIdx) => (
-              <button
-                key={roman}
-                type="button"
-                disabled={isAnswered}
-                onClick={() => fillCurrentSlotAndAdvance(roman)}
-                className="min-w-[74px] flex-1 rounded-lg border border-slate-700 bg-slate-900/90 px-3 py-2.5 font-mono text-sm font-black text-slate-100 transition hover:border-amber-400/60 hover:bg-slate-800 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                <span className="text-[10px] text-slate-500">{rIdx + 1}</span>
-                <span>{roman}</span>
-              </button>
-            ))}
+          <div className="space-y-2 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+              <div className="inline-flex rounded-lg luthier-well p-0.5">
+                <button
+                  type="button"
+                  data-testid="ear-prog-display-nns"
+                  onClick={() => setUseNnsProgMode(true)}
+                  className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                    useNnsProgMode ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  NNS (1 · 4 · 5 · 6m)
+                </button>
+                <button
+                  type="button"
+                  data-testid="ear-prog-display-roman"
+                  onClick={() => setUseNnsProgMode(false)}
+                  className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                    !useNnsProgMode ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Roman (I · IV · V · vi)
+                </button>
+              </div>
+              {isAnswered && (
+                <span className="text-[10.5px] text-emerald-300 font-bold">
+                  Tap any Bar 1–{labels.length} pill above to inspect voice-leading on Slim Neck ↑
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {question.options.map((roman, rIdx) => {
+                const nnsTok = romanToNnsToken(roman);
+                return (
+                  <button
+                    key={roman}
+                    type="button"
+                    disabled={isAnswered}
+                    onClick={() => fillCurrentSlotAndAdvance(useNnsProgMode ? nnsTok : roman)}
+                    className="min-w-[74px] min-h-[44px] flex-1 rounded-lg border border-slate-700 bg-slate-900/90 px-3 py-2 font-mono text-sm font-black text-slate-100 transition hover:border-amber-400/60 hover:bg-slate-800 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <span className="text-[10px] text-slate-500">{rIdx + 1}</span>
+                    <span>{useNnsProgMode ? nnsTok : roman}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ) : (
           /* Two-Wheel Note Name (C..B) + Accidental (♮, ♯, ♭, 𝄪, ♭♭) Selector Deck */
@@ -403,6 +571,7 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
 
     return (
       <div className="space-y-2.5">
+        {renderComparativeAudioBar()}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex rounded-lg luthier-well p-0.5 text-[11px] font-mono">
             <button
@@ -524,6 +693,7 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
 
     return (
       <div className="space-y-2.5">
+        {renderComparativeAudioBar()}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex rounded-lg luthier-well p-0.5 text-[11px] font-mono">
             <button
@@ -648,11 +818,12 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
     );
   }
 
-  // Non-slot engines: Interval Compare, Chord Inversion, Scale ID, Functional Harmony
+  // Non-slot engines: Interval Compare, Chord Inversion, Scale ID, Functional Harmony, Drone, Lead Over Chord, Pedal Squeeze
   const opts = question.options;
 
   return (
     <div className="flex flex-col gap-2.5 rounded-xl border border-slate-800 bg-slate-950/90 p-3.5 shadow-inner">
+      {renderComparativeAudioBar()}
       <div
         className="grid gap-2"
         style={{
@@ -673,7 +844,7 @@ export const TrainerEarArenaDeck: React.FC<TrainerEarArenaDeckProps> = ({
               data-testid={`ear-opt-${idx}`}
               disabled={isAnswered}
               onClick={() => onSubmitAnswer(opt)}
-              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-3 font-mono text-xs font-black transition-all cursor-pointer ${
+              className={`min-h-[44px] flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 font-mono text-xs font-black transition-all cursor-pointer ${
                 isCorrect
                   ? 'border-emerald-500 bg-emerald-950/70 text-emerald-200 ring-1 ring-emerald-400/50'
                   : isWrong

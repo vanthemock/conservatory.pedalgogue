@@ -184,6 +184,9 @@ export const MidiConverterDrawer: React.FC<MidiConverterDrawerProps> = ({
                 next.add(data1);
                 return next;
               });
+            } else if (cmd === 0xb0 && (data1 === 7 || data1 === 11)) {
+              soundEngine.init();
+              soundEngine.setExpressionPedalLevel((data2 || 0) / 127);
             } else if (cmd === 0x80 || (cmd === 0x90 && data2 === 0)) {
               if (!latchChordRef.current) {
                 setActiveMidiNotes(prev => {
@@ -302,7 +305,7 @@ export const MidiConverterDrawer: React.FC<MidiConverterDrawerProps> = ({
           // Compute exact harmonic role matching Chords Mode GripCard
           let role = 'R';
           if (detectedChord) {
-            role = detectedChord.contains(cellNote) || 'R';
+            role = String(detectedChord.contains(cellNote) || 'R');
           } else {
             const bassMidi = sorted[0];
             const semi = (((cellNote.num - bassMidi) % 12) + 12) % 12;

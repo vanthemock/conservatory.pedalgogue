@@ -25,6 +25,18 @@ import {
 } from 'lucide-react';
 import { useViewportClampedPopover } from '../../utils/popoverPosition';
 import {
+  STORAGE_KEY_NNS_SETLISTS,
+  NnsSetlist,
+  createSetlist,
+  addChartToSetlist,
+  removeSetlistItem,
+  moveSetlistItem,
+  stepSetlistIndex,
+  applySetlistGigOverrides,
+  resolveBandstandPedalAction
+} from '../../utils/setlistBinderEngine';
+import { useScreenWakeLock } from '../../hooks/useScreenWakeLock';
+import {
   NnsChartDocument,
   NnsChartRow,
   NnsMeasure,
@@ -101,8 +113,8 @@ import {
 
 const STORAGE_KEY_NNS_LIBRARY = 'pedalgogue_nns_chart_library_v2';
 const DEFAULT_CHART_WRITER_MODULES = [
-  { id: 'chart_canvas', defaultCollapsed: false },
-  { id: 'studio_inspector', defaultCollapsed: true }
+  { id: 'chart_canvas', title: 'Bandstand Chart Canvas', defaultCollapsed: false },
+  { id: 'studio_inspector', title: 'Chart Studio Inspector', defaultCollapsed: true }
 ];
 
 export interface ChartFretboardExternalCommands {
@@ -1044,6 +1056,80 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
     } catch (e) {}
   }, []);
 
+  // Gigging Setlist Binder State
+  const [setlists, setSetlists] = React.useState<NnsSetlist[]>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_NNS_SETLISTS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (e) {}
+    return [createSetlist('Main Bandstand Set')];
+  });
+  const [activeSetlistId, setActiveSetlistId] = React.useState<string>('');
+  const [activeSetlistIdx, setActiveSetlistIdx] = React.useState<number>(0);
+
+  const persistSetlists = React.useCallback((next: NnsSetlist[]) => {
+    setSetlists(next);
+    try {
+      localStorage.setItem(STORAGE_KEY_NNS_SETLISTS, JSON.stringify(next));
+    } catch (e) {}
+  }, []);
+
+  const currentSetlist = React.useMemo(
+    () => setlists.find(s => s.id === activeSetlistId) || setlists[0] || null,
+    [setlists, activeSetlistId]
+  );
+
+  const loadSetlistSongAt = React.useCallback(
+    (setlist: NnsSetlist | null, targetIdx: number) => {
+      if (!setlist || setlist.items.length === 0) return;
+      const safeIdx = Math.max(0, Math.min(setlist.items.length - 1, targetIdx));
+      const item = setlist.items[safeIdx];
+      setActiveSetlistIdx(safeIdx);
+      const sourceDoc =
+        chartLibrary.find(c => c.id === item.chartId) ||
+        (docRef.current.id === item.chartId ? docRef.current : chartLibrary[0] || docRef.current);
+      if (!sourceDoc) return;
+      const gigViewDoc = applySetlistGigOverrides(sourceDoc, item);
+      setDoc(gigViewDoc);
+      docRef.current = gigViewDoc;
+      setHistoryStack(prev => pushHistoryState(prev, gigViewDoc));
+      const firstM = gigViewDoc.rows?.[0]?.measures?.[0];
+      if (firstM) {
+        setSelectedMeasureId(firstM.id);
+        setSelectedChordId(firstM.chords?.[0]?.id || null);
+      }
+    },
+    [chartLibrary]
+  );
+
+  const isBandstandActive = Boolean(isSheetMaximized || mobileChartMode === 'stand');
+  const stageWakeLock = useScreenWakeLock(isBandstandActive || isPlayingChart);
+
+  React.useEffect(() => {
+    if (!isBandstandActive || !currentSetlist || currentSetlist.items.length < 2) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase() || '';
+      const isEditable =
+        Boolean(target?.isContentEditable) ||
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select';
+      const action = resolveBandstandPedalAction(e.key, isEditable);
+      if (!action) return;
+      e.preventDefault();
+      const nextIdx = stepSetlistIndex(currentSetlist, activeSetlistIdx, action === 'next' ? 1 : -1);
+      if (nextIdx !== activeSetlistIdx) {
+        loadSetlistSongAt(currentSetlist, nextIdx);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isBandstandActive, currentSetlist, activeSetlistIdx, loadSetlistSongAt]);
+
   const flashLibraryStatus = (msg: string) => {
     setLibraryStatusMsg(msg);
     setTimeout(() => setLibraryStatusMsg(''), 3200);
@@ -1461,6 +1547,9 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
       runningAnchor = g.fret;
       return {
         ...g,
+        candidateIdx: 0,
+        allCandidates: [g],
+        transition: null,
         stepIndex: idx,
         fretJump: idx === 0 ? 0 : Math.abs(g.fret - prevFret),
         commonToneCount: 0
@@ -1784,8 +1873,9 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             Object.entries(st.notes || {}).forEach(([sKey, noteVal]) => {
               if (!noteVal || noteVal.fret === undefined || noteVal.tie) return;
               const stringIdx = Number(sKey);
-              const openMidi = psg.notes[stringIdx]?.midi;
-              if (openMidi === undefined) return;
+              const openStrName = psg.notes[stringIdx];
+              if (!openStrName) return;
+              const openMidi = new Note(openStrName).num;
               const delta = computeTabNoteSemitoneDelta(noteVal, stringIdx, psg);
               const soundingMidi = openMidi + noteVal.fret + delta;
               soundEngine.playNote(new Note(soundingMidi), {
@@ -1809,7 +1899,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
       const melodySummary = ch?.chordMelodyNumbers || meas.melodyNumbers || stamp?.rawSummary || '';
       const bpm = Math.max(40, doc.bpm || 100);
       const secPerBeat = 60 / bpm;
-      const keyMeta = getSmartKeySignatureMeta(doc.keyRoot);
+      const keyPc = new Note(doc.keyRoot || 'C').getPitchClass();
       const DEGREE_OFFSET: Record<string, number> = {
         '1': 0,
         b2: 1,
@@ -1838,8 +1928,8 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
       if (stamp && (stamp.mode === 'slash' || stamp.mode === 'rhythm') && (stamp.events || []).length > 0) {
         const targetChord = ch || meas.chords[0] || { id: 'tmp', degree: '1', quality: '' };
         const slot = nnsChordItemToChordSlot(targetChord, doc.keyRoot);
-        const chordObj = new Chord(new Note(slot.root), slot.type || 'maj');
-        const chordMidis = chordObj.getNotes(4).map(n => n.num);
+        const chordObj = new Chord(slot.root, slot.type || 'M', slot.bass);
+        const chordMidis = chordObj.tones.slice(0, 4).map(t => t.note.num);
         let accBeats = 0;
         (stamp.events || []).forEach(ev => {
           const baseBeats = DUR_BEATS[ev.duration || 'q'] || 1;
@@ -1848,7 +1938,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
           const durSec = Math.max(0.16, beats * secPerBeat * 0.88);
           if (!ev.isRest && ev.degree !== 'R') {
             soundEngine.scheduleTimeout(() => {
-              chordMidis.slice(0, 4).forEach(m => soundEngine.playNote(new Note(m), { duration: durSec }));
+              chordMidis.slice(0, 4).forEach((m: number) => soundEngine.playNote(new Note(m), { duration: durSec }));
             }, startMs);
           }
           accBeats += beats;
@@ -1872,7 +1962,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             if (semi !== undefined) {
               const midi =
                 60 +
-                keyMeta.pc +
+                keyPc +
                 semi +
                 (ev.octaveShift ? ev.octaveShift * 12 : 0) +
                 (up ? 12 : 0) -
@@ -1896,13 +1986,13 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
           const beats = (DUR_BEATS[baseDur] || 1) * (durPart.includes('.') ? 1.5 : 1);
           const startMs = Math.round(accBeats * secPerBeat * 1000);
           const durSec = Math.max(0.18, beats * secPerBeat * 0.92);
-          if (!tok.isRest) {
+          if (tok.degree.toUpperCase() !== 'R') {
             const cleanDeg = tok.degree.replace(/[↑↓^v]/g, '');
             const semi = DEGREE_OFFSET[cleanDeg];
             if (semi !== undefined) {
               const up = tok.raw.includes('↑') || tok.raw.includes('^');
               const dn = tok.raw.includes('↓') || tok.raw.includes('v');
-              const midi = 60 + keyMeta.pc + semi + (up ? 12 : 0) - (dn ? 12 : 0);
+              const midi = 60 + keyPc + semi + (up ? 12 : 0) - (dn ? 12 : 0);
               soundEngine.scheduleTimeout(() => {
                 soundEngine.playNote(new Note(midi), { duration: durSec });
               }, startMs);
@@ -2125,7 +2215,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
       if (mode === 'notation') {
         let srcNot: any = null;
         let srcMel: string | undefined;
-        let srcClef: 'treble' | 'bass' | 'none' | undefined;
+        let srcClef: 'treble' | 'bass' | 'grand' | 'nns_staff' | 'none' | undefined;
 
         for (const r of doc.rows) {
           for (const m of r.measures) {
@@ -2915,8 +3005,8 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             fret,
             psg,
             keyRoot: doc.keyRoot,
-            prevSlot,
-            nextSlot
+            prevSlot: prevSlot ?? undefined,
+            nextSlot: nextSlot ?? undefined
           })
         );
       },
@@ -2928,16 +3018,16 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             slot: currentSlot,
             psg: activePsg,
             keyRoot: doc.keyRoot,
-            prevSlot,
-            nextSlot
+            prevSlot: prevSlot ?? undefined,
+            nextSlot: nextSlot ?? undefined
           });
           return syncSlotChordFromAlteredGrip({
             grip: rawGrip,
             slot: currentSlot,
             psg: activePsg,
             keyRoot: doc.keyRoot,
-            prevSlot,
-            nextSlot
+            prevSlot: prevSlot ?? undefined,
+            nextSlot: nextSlot ?? undefined
           });
         });
       },
@@ -2949,16 +3039,16 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             targetFret,
             psg,
             keyRoot: doc.keyRoot,
-            prevSlot,
-            nextSlot
+            prevSlot: prevSlot ?? undefined,
+            nextSlot: nextSlot ?? undefined
           });
           return syncSlotChordFromAlteredGrip({
             grip: rawGrip,
             slot: currentSlot,
             psg,
             keyRoot: doc.keyRoot,
-            prevSlot,
-            nextSlot
+            prevSlot: prevSlot ?? undefined,
+            nextSlot: nextSlot ?? undefined
           });
         });
       }
@@ -4587,6 +4677,163 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
               })
             )}
           </div>
+
+          {/* Gigging Setlist Binder */}
+          <div
+            data-testid="chart-setlist-binder-panel"
+            className="pt-3 border-t border-slate-800 space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-console font-bold text-emerald-300">
+                  Gigging Setlist Binder (Ordered Songs &amp; Per-Gig Key Overrides)
+                </h4>
+                <p className="text-[10.5px] text-slate-400">
+                  Step through ordered gig songs with Bluetooth foot-pedals (PageDown/Arrows) &amp; automatic Screen Wake Lock.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <select
+                  aria-label="Select Active Setlist"
+                  value={currentSetlist?.id || ''}
+                  onChange={e => {
+                    setActiveSetlistId(e.target.value);
+                    setActiveSetlistIdx(0);
+                  }}
+                  className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-white text-[11px] font-bold"
+                >
+                  {setlists.map(sl => (
+                    <option key={sl.id} value={sl.id}>
+                      {sl.name} ({sl.items.length})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextSl = createSetlist(`Set ${setlists.length + 1}`);
+                    persistSetlists([...setlists, nextSl]);
+                    setActiveSetlistId(nextSl.id);
+                    setActiveSetlistIdx(0);
+                  }}
+                  className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-[11px] cursor-pointer"
+                >
+                  + New Setlist
+                </button>
+                <button
+                  type="button"
+                  data-testid="add-current-to-setlist-btn"
+                  onClick={() => {
+                    if (!currentSetlist) return;
+                    if (!chartLibrary.some(c => c.id === doc.id)) {
+                      persistLibrary([JSON.parse(JSON.stringify(doc)), ...chartLibrary]);
+                    }
+                    const updated = addChartToSetlist(currentSetlist, doc);
+                    persistSetlists(setlists.map(sl => (sl.id === currentSetlist.id ? updated : sl)));
+                  }}
+                  className="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] cursor-pointer"
+                >
+                  + Add Current Chart
+                </button>
+                <button
+                  type="button"
+                  data-testid="launch-setlist-bandstand-btn"
+                  disabled={!currentSetlist || currentSetlist.items.length === 0}
+                  onClick={() => {
+                    if (!currentSetlist || currentSetlist.items.length === 0) return;
+                    loadSetlistSongAt(currentSetlist, 0);
+                    setIsSheetMaximized(true);
+                    layout.setModuleCollapsed('studio_inspector', true);
+                    layout.setModuleCollapsed('chart_canvas', false);
+                    setShowLibraryDrawer(false);
+                  }}
+                  className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-[11px] cursor-pointer"
+                >
+                  Open Setlist on Bandstand
+                </button>
+              </div>
+            </div>
+
+            {currentSetlist && currentSetlist.items.length > 0 && (
+              <div className="space-y-1.5 max-h-40 overflow-y-auto studio-scroll pr-1">
+                {currentSetlist.items.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className={`px-2.5 py-1.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 ${
+                      idx === activeSetlistIdx
+                        ? 'bg-emerald-950/40 border-emerald-500/50'
+                        : 'bg-slate-900/90 border-slate-800'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => loadSetlistSongAt(currentSetlist, idx)}
+                      className="text-left flex items-center gap-2 font-bold text-white hover:text-amber-300 cursor-pointer"
+                    >
+                      <span className="text-amber-400">#{idx + 1}</span>
+                      <span>{item.titleSnapshot}</span>
+                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        aria-label={`Gig key override for ${item.titleSnapshot}`}
+                        value={item.gigKeyOverride || ''}
+                        onChange={e => {
+                          const keyVal = e.target.value || undefined;
+                          const nextItems = currentSetlist.items.map(it =>
+                            it.id === item.id ? { ...it, gigKeyOverride: keyVal } : it
+                          );
+                          persistSetlists(
+                            setlists.map(sl => (sl.id === currentSetlist.id ? { ...sl, items: nextItems } : sl))
+                          );
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700 text-amber-300 text-[10.5px] font-bold"
+                      >
+                        <option value="">Master Key</option>
+                        {CHROMATIC_SMART.map(k => (
+                          <option key={k} value={k}>
+                            Gig: {k}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updated = moveSetlistItem(currentSetlist, item.id, -1);
+                          persistSetlists(setlists.map(sl => (sl.id === currentSetlist.id ? updated : sl)));
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold cursor-pointer"
+                        title="Move Up"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updated = moveSetlistItem(currentSetlist, item.id, 1);
+                          persistSetlists(setlists.map(sl => (sl.id === currentSetlist.id ? updated : sl)));
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold cursor-pointer"
+                        title="Move Down"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updated = removeSetlistItem(currentSetlist, item.id);
+                          persistSetlists(setlists.map(sl => (sl.id === currentSetlist.id ? updated : sl)));
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 hover:text-rose-300 font-bold cursor-pointer"
+                        title="Remove from Setlist"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -5192,6 +5439,80 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
             >
               Inspector
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Bandstand Stage & Setlist Bar (Active in Stand Mode or Mobile Bandstand Read Mode) */}
+      {isBandstandActive && (
+        <div
+          data-testid="bandstand-setlist-bar"
+          className="no-print mb-2 p-2.5 rounded-xl bg-slate-950/95 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-2 font-mono text-xs shadow-lg"
+        >
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {currentSetlist && currentSetlist.items.length > 0 ? (
+              <>
+                <button
+                  type="button"
+                  data-testid="bandstand-prev-song-btn"
+                  disabled={activeSetlistIdx <= 0}
+                  onClick={() =>
+                    loadSetlistSongAt(currentSetlist, stepSetlistIndex(currentSetlist, activeSetlistIdx, -1))
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 disabled:opacity-40 text-white font-bold cursor-pointer"
+                >
+                  ◀ Prev Song
+                </button>
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 font-bold">
+                  {activeSetlistIdx + 1}/{currentSetlist.items.length}: {doc.title} · Key {doc.keyRoot} · {doc.bpm} BPM
+                </span>
+                <button
+                  type="button"
+                  data-testid="bandstand-next-song-btn"
+                  disabled={activeSetlistIdx >= currentSetlist.items.length - 1}
+                  onClick={() =>
+                    loadSetlistSongAt(currentSetlist, stepSetlistIndex(currentSetlist, activeSetlistIdx, 1))
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 disabled:opacity-40 text-white font-bold cursor-pointer"
+                >
+                  Next Song ▶
+                </button>
+              </>
+            ) : (
+              <span className="text-amber-300 font-bold">
+                Bandstand View · {doc.title} · Key {doc.keyRoot}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span
+              className={`px-2 py-0.5 rounded border text-[10.5px] font-bold ${
+                stageWakeLock.isLocked
+                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                  : 'border-slate-700 bg-slate-900 text-slate-300'
+              }`}
+              title="Prevents mobile/tablet screens from sleeping on stage"
+            >
+              {stageWakeLock.isLocked ? 'Screen Awake' : 'Stage Lock Ready'}
+            </span>
+            <span className="hidden sm:inline px-2 py-0.5 rounded border border-slate-700 bg-slate-900 text-sky-300 text-[10.5px]">
+              Pedal Turn: ← / →
+            </span>
+            {isSheetMaximized && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSheetMaximized(false);
+                  if (typeof document !== 'undefined') {
+                    document.body.classList.remove('is-stand-fullscreen');
+                  }
+                }}
+                className="px-2.5 py-1 rounded-lg bg-rose-700 hover:bg-rose-600 text-white font-bold cursor-pointer"
+              >
+                Exit Stand
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -7383,7 +7704,7 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                                         meas.stampedGrip!.strings
                                       );
                                       if (onSelectGripOnNeck) {
-                                        onSelectGripOnNeck(resolveGripForMeasure(meas));
+                                        onSelectGripOnNeck(resolveGripForMeasure(meas, highlightedFret));
                                       }
                                     }}
                                     onDoubleClick={e => {

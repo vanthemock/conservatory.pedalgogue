@@ -103,6 +103,9 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
   const [selectedQuality, setSelectedQuality] = React.useState<TrainerIntervalQualityId | null>(null);
   const [textValue, setTextValue] = React.useState<string>('');
   const [showCompoundWedges, setShowCompoundWedges] = React.useState<boolean>(false);
+  const [compactMatrixMode, setCompactMatrixMode] = React.useState<boolean>(
+    () => typeof window !== 'undefined' && window.innerWidth < 440
+  );
 
   const useRootLabel = Boolean(isChordRoleContext || bandChordSymbol);
 
@@ -286,6 +289,19 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
           )}
 
           <button
+            type="button"
+            data-testid="interval-wheels-layout-toggle"
+            onClick={() => setCompactMatrixMode(m => !m)}
+            className={`min-h-[42px] touch-manipulation px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+              compactMatrixMode
+                ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-500'
+            }`}
+          >
+            {compactMatrixMode ? 'Touch Grid' : 'Wheels'}
+          </button>
+
+          <button
             type="submit"
             disabled={isAnswered || !canSubmit}
             data-testid="trainer-submit-interval-btn"
@@ -310,7 +326,78 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
         </div>
       </form>
 
-      {/* Dual SVG Selector Wheels: Wheel 1 (Interval Type) + Wheel 2 (Interval Quality) */}
+      {/* Mobile-Ergonomic Touch Matrix OR Dual SVG Selector Wheels */}
+      {compactMatrixMode ? (
+        <div
+          id="trainerWheelInputContainer"
+          data-testid="interval-touch-matrix-grid"
+          className="trainer-touch-matrix flex flex-col gap-3 font-mono"
+        >
+          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div className="text-[11px] font-extrabold uppercase text-sky-400">
+              1. Interval Number ({typeCount})
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {typeWheelItems.map(item => {
+                const isSelected = selectedType === item.id;
+                const isCorrectType = isAnswered && primaryCorrectParsed?.typeId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={isAnswered}
+                    data-testid={`wheel-interval-type-${item.id}`}
+                    onClick={() => handleSelectTypeWedge(item.id)}
+                    className={`min-h-[44px] min-w-[44px] px-1 rounded-lg border text-[11px] sm:text-xs font-black transition-all cursor-pointer touch-manipulation truncate ${
+                      isCorrectType
+                        ? 'border-emerald-400 bg-emerald-600 text-white'
+                        : isSelected
+                        ? isAnswered && !isCorrect
+                          ? 'border-rose-400 bg-rose-700 text-white'
+                          : 'border-sky-400 bg-sky-600 text-white shadow'
+                        : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-sky-400/60'
+                    }`}
+                  >
+                    {item.wheelLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div className="text-[11px] font-extrabold uppercase text-amber-400">
+              2. Interval Quality
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+              {INTERVAL_QUALITY_WHEEL_ITEMS.map(qItem => {
+                const isSelected = selectedQuality === qItem.id;
+                const isCorrectQual = isAnswered && primaryCorrectParsed?.qualityId === qItem.id;
+                return (
+                  <button
+                    key={qItem.id}
+                    type="button"
+                    disabled={isAnswered}
+                    data-testid={`wheel-interval-quality-${qItem.id}`}
+                    onClick={() => handleSelectQualityWedge(qItem.id)}
+                    className={`min-h-[44px] min-w-[44px] px-1.5 rounded-lg border text-xs font-black transition-all cursor-pointer touch-manipulation truncate ${
+                      isCorrectQual
+                        ? 'border-emerald-400 bg-emerald-600 text-white'
+                        : isSelected
+                        ? isAnswered && !isCorrect
+                          ? 'border-rose-400 bg-rose-700 text-white'
+                          : 'border-amber-400 bg-amber-500 text-slate-950 shadow'
+                        : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-400/60'
+                    }`}
+                  >
+                    {qItem.wheelLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : (
       <div id="trainerWheelInputContainer" className="trainer-wheels-grid grid grid-cols-2 gap-2 sm:gap-3 items-center">
         {/* WHEEL 1: INTERVAL TYPE WHEEL (Root/Unison, 2nd, 3rd, 4th, 5th, 6th, 7th, Octave...) */}
         <div className="p-2 sm:p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center">
@@ -532,6 +619,7 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
           </svg>
         </div>
       </div>
+      )}
 
       {/* Rare Enharmonic Footnote Pill at 45% Opacity (P3.5) */}
       {isAnswered && secondaryEnharmonicIdentities.length > 0 && (

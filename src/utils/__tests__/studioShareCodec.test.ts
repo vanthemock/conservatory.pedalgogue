@@ -12,10 +12,13 @@ import { PedalSteelGuitar } from '../musicTheory';
 import {
   buildCompactStudioSharePayload,
   decodeStudioSharePayload,
+  decodeStudioSharePayloadAsync,
   encodeStudioSharePayload,
+  encodeStudioSharePayloadCompressed,
   resolveSharedCopedentMap,
   StudioSharePayload
 } from '../studioShareCodec';
+import { NnsChartDocument } from '../../types/pedalSteel';
 
 test('encodeStudioSharePayload and decodeStudioSharePayload round-trip UTF-8 payloads and legacy hashes', () => {
   const payload: StudioSharePayload = {
@@ -121,4 +124,51 @@ test('PedalSteelGuitar computeToggledActuatedState and withActuatedState avoid i
   assert.equal(withLkr.actuated.LKR, true);
   assert.equal(toggledLkl.LKL, true);
   assert.equal(toggledLkl.LKR, false);
+});
+
+test('v4 compressed studioShareCodec round-trips embedded NnsChartDocument via deflate-raw', async () => {
+  const chart: NnsChartDocument = {
+    id: 'share_chart_v4',
+    title: 'Bandstand Deflate Showcase',
+    subtitle: '',
+    keyRoot: 'A',
+    timeSig: '4/4',
+    bpm: 112,
+    feelText: 'Shuffle',
+    rows: []
+  };
+  const payload = buildCompactStudioSharePayload({
+    currentNeck: 'e9',
+    activeMode: 'nnschart',
+    rootNote: 'A',
+    chordType: 'M',
+    scaleType: 'ionian',
+    bassFilter: 'any',
+    includeSlants: false,
+    highlightedFret: 5,
+    selectedPresetKeys: {
+      c6: 'c6_default',
+      e9: 'e9_default',
+      u12: 'u12_default',
+      lap: 'lap_6_c6_std'
+    },
+    copedentMap: {
+      c6: DEFAULT_C6_COPEDENT,
+      e9: DEFAULT_E9_COPEDENT,
+      u12: DEFAULT_U12_COPEDENT,
+      lap: DEFAULT_LAP_COPEDENT
+    },
+    actuated: {},
+    selectedGripStrings: {},
+    progressionSlots: [],
+    tabWriter: { title: 'Test', bpm: 100, timeSig: '4/4', steps: [] },
+    nnsChart: chart
+  });
+  assert.equal(payload.v, 4);
+  assert.equal(payload.nc?.title, 'Bandstand Deflate Showcase');
+
+  const encoded = await encodeStudioSharePayloadCompressed(payload);
+  const decoded = await decodeStudioSharePayloadAsync(`#studio=${encoded}`);
+  assert.equal(decoded?.nc?.title, 'Bandstand Deflate Showcase');
+  assert.equal(decoded?.nc?.keyRoot, 'A');
 });
