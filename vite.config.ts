@@ -21,10 +21,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Pedalgogue — C6, E9 & U12 Pedal Steel Suite',
-          short_name: 'Pedalgogue',
+          name: 'Pedalgogue Conservatory — Music Theory Classroom',
+          short_name: 'Conservatory',
           description:
-            'Interactive C6, E9 & U12 Pedal Steel Guitar Chord, Scale, Copedent, Voice-Leading Sequencer, Tab Writer, Picking & Ear Trainer Workstation.',
+            'Conservatory-grade Music Theory Classroom, 4-Part SATB & Species Counterpoint Engraving Studio, and Book-Closed Ear Lab with live E9, C6, U12 & Lap Steel demonstration.',
           theme_color: '#061c14',
           background_color: '#061c14',
           display: 'standalone',

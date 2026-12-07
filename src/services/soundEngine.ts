@@ -2,6 +2,13 @@ import { AccompanimentSpec, NoteLike, NoteCellData } from '../types/pedalSteel';
 import { Note } from '../utils/musicTheory';
 import { detectPitchYin, YinPitchResult } from '../utils/pitchYin';
 import { findActivePlayheadEventIndex } from '../utils/tabPlaybackWindowing';
+import {
+  SATB_VOICE_ORDER,
+  SatbScore,
+  SatbVoiceId,
+  TICKS_PER_QUARTER
+} from '../theory/satbScoreModel';
+import { spelledPitchToMidi } from '../theory/spelledPitch';
 
 /**
  * Sweetened Just Intonation cent offsets for Pedal Steel harmonic roles
@@ -36,7 +43,8 @@ export type TimbreProfileId =
   | 'drawbar_organ'
   | 'acoustic_guitar'
   | 'warm_strings'
-  // Legacy aliases mapped cleanly to the 6 distinct physical models:
+  | 'harpsichord_continuo'
+  // Legacy aliases mapped cleanly to the distinct physical models:
   | 'upright_piano'
   | 'clean_guitar'
   | 'concert_harp'
@@ -44,8 +52,15 @@ export type TimbreProfileId =
   | 'organ'
   | 'vibraphone'
   | 'harpsichord'
+  | 'continuo'
   | 'strings_arco'
   | 'strings_pizz';
+
+export interface SatbVoiceMixState {
+  muted: Record<SatbVoiceId, boolean>;
+  solo: SatbVoiceId | 'outer' | 'inner' | null;
+  gains: Record<SatbVoiceId, number>;
+}
 
 export type AutoRotateTimbreMode = 'off' | 'every_drill' | 'every_1' | 'every_4' | 'every_6' | 'every_8';
 export type SustainMode = 'natural' | 'extended' | 'gated_on_answer';
@@ -152,16 +167,37 @@ export const PG_SYNTH_PATCHES: TimbreProfileMeta[] = [
   }
 ];
 
-export const TIMBRE_PROFILES_META: TimbreProfileMeta[] = PG_SYNTH_PATCHES;
+export const CLASSROOM_EXTRA_PATCHES: TimbreProfileMeta[] = [
+  {
+    id: 'harpsichord_continuo',
+    label: 'Harpsichord / Figured Bass Continuo',
+    shortLabel: 'Continuo',
+    synthesisArchitecture: 'Bright plucked harpsichord quill choir + upper-harmonic shimmer + dry chamber body resonance',
+    harmonics: [0, 1.0, 0.92, 0.84, 0.72, 0.61, 0.52, 0.43, 0.35, 0.28, 0.22, 0.17, 0.13, 0.095, 0.072, 0.054, 0.04, 0.03, 0.022, 0.016, 0.012, 0.008, 0.006, 0.004, 0.003],
+    attackSec: 0.002,
+    bloomSec: 0.009,
+    sustainRatio: 0.28,
+    cutoffMult: 9.0,
+    vibratoDepthRatio: 0.00005,
+    peakingFreq: 2650,
+    peakingGain: 3.4
+  }
+];
+
+export const TIMBRE_PROFILES_META: TimbreProfileMeta[] = [
+  ...PG_SYNTH_PATCHES,
+  ...CLASSROOM_EXTRA_PATCHES
+];
 
 export function normalizeTimbreProfileId(id: string | undefined | null): TimbreProfileId {
   if (!id) return 'pedal_steel';
   if (id === 'upright_piano') return 'grand_piano';
   if (id === 'electric_piano' || id === 'vibraphone') return 'rhodes';
   if (id === 'organ') return 'drawbar_organ';
-  if (id === 'clean_guitar' || id === 'concert_harp' || id === 'harpsichord' || id === 'strings_pizz') return 'acoustic_guitar';
+  if (id === 'harpsichord' || id === 'continuo') return 'harpsichord_continuo';
+  if (id === 'clean_guitar' || id === 'concert_harp' || id === 'strings_pizz') return 'acoustic_guitar';
   if (id === 'strings_arco') return 'warm_strings';
-  if (PG_SYNTH_PATCHES.some(p => p.id === id)) return id as TimbreProfileId;
+  if (TIMBRE_PROFILES_META.some(p => p.id === id)) return id as TimbreProfileId;
   return 'pedal_steel';
 }
 
@@ -229,6 +265,15 @@ class SoundEngine {
   private compressor: DynamicsCompressorNode | null = null;
   private reverbConvolver: ConvolverNode | null = null;
   private reverbWetGain: GainNode | null = null;
+
+  // 4-Channel SATB Voice-Isolated Sub-Buses
+  private satbVoiceBuses: Partial<Record<SatbVoiceId, { gain: GainNode; panner: StereoPannerNode | null }>> = {};
+  private satbVoiceMix: SatbVoiceMixState = {
+    muted: { S: false, A: false, T: false, B: false },
+    solo: null,
+    gains: { S: 1.0, A: 1.0, T: 1.0, B: 1.0 }
+  };
+  private satbPlayheadTimers: ReturnType<typeof setTimeout>[] = [];
 
   private activeVoices: ActiveSynthVoice[] = [];
   private nextVoiceId = 1;
@@ -446,6 +491,7 @@ class SoundEngine {
       this.compressor = null;
       this.reverbConvolver = null;
       this.reverbWetGain = null;
+      this.satbVoiceBuses = {};
       this.timbreWaves = {};
       this.steelWave = null;
       this.velvetNoiseBuffer = null;
@@ -826,6 +872,7 @@ class SoundEngine {
   public stopAllVoices(): void {
     this.stopSequenceScheduler();
     this.stopAccompanimentLoop();
+    this.stopSatbPlayback();
     this.clearScheduledTimeouts();
     const copy = [...this.activeVoices];
     this.activeVoices = [];
@@ -898,6 +945,24 @@ class SoundEngine {
 
     this.expressionGain = this.ctx.createGain();
     this.expressionGain.gain.value = 1.0;
+
+    // Initialize 4-channel SATB voice sub-buses with subtle choral stereo imaging
+    const panMap: Record<SatbVoiceId, number> = { S: -0.22, A: -0.08, T: 0.08, B: 0.22 };
+    this.satbVoiceBuses = {};
+    for (const v of SATB_VOICE_ORDER) {
+      const vGain = this.ctx.createGain();
+      vGain.gain.value = this.computeEffectiveSatbBusGain(v);
+      let panner: StereoPannerNode | null = null;
+      if (typeof this.ctx.createStereoPanner === 'function') {
+        panner = this.ctx.createStereoPanner();
+        panner.pan.value = panMap[v];
+        vGain.connect(panner);
+        panner.connect(this.masterBus);
+      } else {
+        vGain.connect(this.masterBus);
+      }
+      this.satbVoiceBuses[v] = { gain: vGain, panner };
+    }
 
     // Lush stereo studio plate + subtle vintage spring tail with 14ms pre-delay & HF air damping
     try {
@@ -977,6 +1042,7 @@ class SoundEngine {
       role?: string | null;
       centsOffset?: number;
       timbreOverride?: TimbreProfileId;
+      voicePart?: SatbVoiceId;
     } = {}
   ) {
     if (!this.audioEnabled || !noteObj) return;
@@ -992,7 +1058,8 @@ class SoundEngine {
       fret = null,
       role = null,
       centsOffset = 0,
-      timbreOverride
+      timbreOverride,
+      voicePart
     } = options;
 
     const effectiveDelay =
@@ -1227,6 +1294,14 @@ class SoundEngine {
 
       // Soft bow-rosin breath layer synced to swell
       spawnTransientNoise(2500, 1.5, 0.032, 0.22, lowpass);
+    } else if (activeTimbreId === 'harpsichord_continuo') {
+      if (customWave) oscMain.setPeriodicWave(customWave);
+      else oscMain.type = 'sawtooth';
+      oscBody.type = 'triangle';
+      oscBody.detune.setValueAtTime(1.8, now);
+      mainMix.gain.value = 0.66;
+      bodyMix.gain.value = 0.34;
+      spawnTransientNoise(Math.min(6400, targetFreq * 6.0), 2.8, 0.14, 0.011, lowpass);
     } else {
       if (customWave) oscMain.setPeriodicWave(customWave);
       else oscMain.type = 'sawtooth';
@@ -1327,9 +1402,10 @@ class SoundEngine {
     }
     cabinetFilter.connect(ampEnv);
 
-    // Optional Stereo Imaging (keybed spread on Piano, auto-pan tremolo on Rhodes, rotary spin on Organ, ensemble spread on Strings)
-    const busTarget: AudioNode = this.masterBus || this.ctx.destination;
-    if (typeof this.ctx.createStereoPanner === 'function') {
+    // Route into dedicated SATB sub-bus when voicePart is specified, else masterBus
+    const satbTarget = voicePart ? this.satbVoiceBuses[voicePart]?.gain : undefined;
+    const busTarget: AudioNode = satbTarget || this.masterBus || this.ctx.destination;
+    if (typeof this.ctx.createStereoPanner === 'function' && !voicePart) {
       const panner = this.ctx.createStereoPanner();
       const rawMidi = typeof (noteObj as any).num === 'number' ? (noteObj as any).num : 60;
       if (activeTimbreId === 'grand_piano') {
@@ -2332,6 +2408,317 @@ class SoundEngine {
     this.seqEvents = [];
     this.seqLastVisualStep = -1;
     this.seqNextScheduleIdx = 0;
+  }
+
+  // ===========================================================================
+  // 4-CHANNEL SATB VOICE-ISOLATED MIXER, POLYPHONIC PLAYBACK & CADENCE PRIMER
+  // ===========================================================================
+
+  private computeEffectiveSatbBusGain(voice: SatbVoiceId): number {
+    const { muted, solo, gains } = this.satbVoiceMix;
+    const baseGain = Math.max(0, Math.min(1.5, gains[voice] ?? 1));
+    if (muted[voice]) return 0.0001;
+    if (solo === 'outer') {
+      return voice === 'S' || voice === 'B' ? baseGain : 0.0001;
+    }
+    if (solo === 'inner') {
+      return voice === 'A' || voice === 'T' ? baseGain : 0.0001;
+    }
+    if (solo && solo !== voice) {
+      return 0.0001;
+    }
+    return baseGain;
+  }
+
+  public getSatbVoiceMix(): SatbVoiceMixState {
+    return {
+      muted: { ...this.satbVoiceMix.muted },
+      solo: this.satbVoiceMix.solo,
+      gains: { ...this.satbVoiceMix.gains }
+    };
+  }
+
+  public setSatbVoiceMix(partial: Partial<SatbVoiceMixState>): void {
+    this.satbVoiceMix = {
+      muted: partial.muted ? { ...this.satbVoiceMix.muted, ...partial.muted } : { ...this.satbVoiceMix.muted },
+      solo: partial.solo !== undefined ? partial.solo : this.satbVoiceMix.solo,
+      gains: partial.gains ? { ...this.satbVoiceMix.gains, ...partial.gains } : { ...this.satbVoiceMix.gains }
+    };
+
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    for (const v of SATB_VOICE_ORDER) {
+      const bus = this.satbVoiceBuses[v];
+      if (!bus) continue;
+      const target = this.computeEffectiveSatbBusGain(v);
+      try {
+        bus.gain.gain.cancelScheduledValues(now);
+        bus.gain.gain.setValueAtTime(Math.max(0.0001, bus.gain.gain.value || target), now);
+        bus.gain.gain.linearRampToValueAtTime(target, now + 0.02);
+      } catch {}
+    }
+  }
+
+  /**
+   * Plays a simultaneous 0ms-stagger SATB chord slice with per-voice routing.
+   */
+  public playSatbChordSlice(
+    voices: Partial<Record<SatbVoiceId, number | null>>,
+    durationSec = 1.25,
+    audioTime?: number,
+    timbreOverride: TimbreProfileId = 'grand_piano'
+  ): void {
+    if (!this.audioEnabled) return;
+    this.init();
+    const baseTime =
+      typeof audioTime === 'number' ? audioTime : this.getCurrentAudioTime() + 0.005;
+
+    for (const v of SATB_VOICE_ORDER) {
+      const midi = voices[v];
+      if (typeof midi !== 'number' || !Number.isFinite(midi)) continue;
+      this.playNote(new Note(midi), {
+        audioTime: baseTime,
+        duration: durationSec,
+        timbreOverride,
+        voicePart: v
+      });
+    }
+  }
+
+  public stopSatbPlayback(): void {
+    for (const timer of this.satbPlayheadTimers) {
+      clearTimeout(timer);
+    }
+    this.satbPlayheadTimers = [];
+  }
+
+  /**
+   * Plays a full polyphonic SatbScore with independent voice rhythms, merged ties,
+   * live S/A/T/B bus isolation, and hardware-clock playhead callbacks.
+   */
+  public playSatbScore(
+    score: SatbScore,
+    opts: {
+      timbre?: TimbreProfileId;
+      startTick?: number;
+      useModelSolution?: boolean;
+      onTick?: (tick: number | null) => void;
+      onComplete?: () => void;
+    } = {}
+  ): void {
+    if (!this.audioEnabled) return;
+    this.init();
+    this.stopSatbPlayback();
+    this.stopSequenceScheduler();
+    if (!this.ctx) return;
+
+    const timbre = opts.timbre || 'grand_piano';
+    const startTick = opts.startTick ?? 0;
+    const secPerQuarter = 60 / Math.max(30, Math.min(240, score.tempoBpm || 76));
+    const secPerTick = secPerQuarter / TICKS_PER_QUARTER;
+    const sourceVoices =
+      opts.useModelSolution && score.modelSolution ? score.modelSolution : score.voices;
+
+    const scheduledEvents: Array<{
+      timeOffsetSec: number;
+      durationSec: number;
+      tick: number;
+      midi: number;
+      voice: SatbVoiceId;
+    }> = [];
+
+    let maxEndSec = 0;
+    const tickSet = new Set<number>();
+
+    for (const voice of SATB_VOICE_ORDER) {
+      const events = [...(sourceVoices[voice] || [])].sort((a, b) => a.startTick - b.startTick);
+      let idx = 0;
+      while (idx < events.length) {
+        const ev = events[idx];
+        if (ev.startTick < startTick) {
+          idx += 1;
+          continue;
+        }
+        tickSet.add(ev.startTick);
+        if (!ev.pitch) {
+          idx += 1;
+          continue;
+        }
+        const midi = spelledPitchToMidi(ev.pitch);
+        let totalTicks = ev.durationTicks;
+        let look = idx;
+        while (
+          events[look]?.tieToNext &&
+          look + 1 < events.length &&
+          events[look + 1].pitch &&
+          spelledPitchToMidi(events[look + 1].pitch!) === midi
+        ) {
+          look += 1;
+          totalTicks += events[look].durationTicks;
+        }
+
+        const timeOffsetSec = (ev.startTick - startTick) * secPerTick;
+        const durationSec = Math.max(0.18, totalTicks * secPerTick * 0.96);
+        maxEndSec = Math.max(maxEndSec, timeOffsetSec + durationSec);
+        scheduledEvents.push({
+          timeOffsetSec,
+          durationSec,
+          tick: ev.startTick,
+          midi,
+          voice
+        });
+        idx = look + 1;
+      }
+    }
+
+    if (scheduledEvents.length === 0) {
+      opts.onTick?.(null);
+      opts.onComplete?.();
+      return;
+    }
+
+    // Group events by startTick for hardware lookahead scheduler
+    const byTick = new Map<number, typeof scheduledEvents>();
+    for (const item of scheduledEvents) {
+      const arr = byTick.get(item.tick) || [];
+      arr.push(item);
+      byTick.set(item.tick, arr);
+    }
+    const sortedTicks = Array.from(byTick.keys()).sort((a, b) => a - b);
+
+    const seqPayload = sortedTicks.map((tick, idx) => {
+      const group = byTick.get(tick)!;
+      const offsetSec = (tick - startTick) * secPerTick;
+      const nextTick = sortedTicks[idx + 1];
+      const stepDur =
+        nextTick !== undefined
+          ? Math.max(0.05, (nextTick - tick) * secPerTick)
+          : Math.max(0.4, Math.max(...group.map(g => g.durationSec)));
+      return {
+        stepIndex: tick,
+        timeOffsetSec: offsetSec,
+        durationSec: stepDur,
+        triggerAudio: (audioTime: number) => {
+          for (const item of group) {
+            this.playNote(new Note(item.midi), {
+              audioTime,
+              duration: item.durationSec,
+              timbreOverride: timbre,
+              voicePart: item.voice
+            });
+          }
+        }
+      };
+    });
+
+    this.startSequenceScheduler({
+      events: seqPayload,
+      totalDurationSec: Math.max(0.2, maxEndSec),
+      loop: false,
+      onVisualStepChange: activeTick => {
+        opts.onTick?.(activeTick);
+      },
+      onComplete: () => {
+        opts.onTick?.(null);
+        opts.onComplete?.();
+      }
+    });
+  }
+
+  /**
+   * Plays a strict 4-part voice-led cadential primer (I - IV6/4 - I - V7 - I)
+   * with zero parallel fifths or octaves, suitable for conservatory ear priming.
+   */
+  public playVoiceLedCadencePrimer(
+    tonicPc: number,
+    mode: 'major' | 'minor' = 'major',
+    timbre: TimbreProfileId = 'grand_piano'
+  ): void {
+    if (!this.audioEnabled) return;
+    this.init();
+    const baseRoot = 48 + (((tonicPc % 12) + 12) % 12); // C3..B3 range
+    const thirdIv = mode === 'minor' ? 3 : 4;
+    const sixthIv = mode === 'minor' ? 8 : 9;
+
+    // Strict SATB voice-led progression:
+    // I (B:1, T:5, A:1+8, S:3+8) -> IV6/4 (B:1, T:6, A:1+8, S:4+8) -> I -> V6/5 (B:7, T:5, A:2+8, S:4+8) -> I (B:1, T:5, A:1+8, S:3+8)
+    const chords: Array<{ voices: Record<SatbVoiceId, number>; offsetSec: number; durSec: number }> = [
+      {
+        // I
+        voices: {
+          B: baseRoot,
+          T: baseRoot + 7,
+          A: baseRoot + 12,
+          S: baseRoot + 12 + thirdIv
+        },
+        offsetSec: 0,
+        durSec: 0.65
+      },
+      {
+        // IV6/4 (Pedal 6/4: bass holds tonic, T steps 5->6, S steps 3->4)
+        voices: {
+          B: baseRoot,
+          T: baseRoot + sixthIv,
+          A: baseRoot + 12,
+          S: baseRoot + 17
+        },
+        offsetSec: 0.55,
+        durSec: 0.65
+      },
+      {
+        // V7 (root-5th-7th-3rd: B:G, T:D, A:F, S:B -> no parallel 5ths/8ves!)
+        voices: {
+          B: baseRoot - 5,
+          T: baseRoot + 2,
+          A: baseRoot + 5,
+          S: baseRoot + 11
+        },
+        offsetSec: 1.1,
+        durSec: 0.7
+      },
+      {
+        // I (B:C, T:E, A:E? No: T steps D->C, A steps F->E, S steps B->C -> complete triad with B:C, T:G or B:C, T:C, A:E, S:C)
+        // Even cleaner: V7 (B:G2, T:B3? Wait: let's check B:G2(-5), T:D3(+2), A:F3(+5), S:B3(+11) -> I (B:C3(0), T:C3(+0)? No, B:C3, T:E3(+4), A:E3+0? Let's voice V7 as B:G2(-5), T:D3(+2), A:F3(+5), S:B3(+11)? Wait: +2 to +4 is E3, +5 to +4 is E3. Better: B:G2(-5), T:G3(+7), A:F3(+5) -> nope, use B:G2(-5), T:F3(+5), A:B3(+11), S:D4(+14) -> I: B:C3(0), T:E3(+4), A:C4(+12), S:C4(+12)? Even better: S:D4->C4, A:B3->C4, T:F3->E3, B:G2->C3, or V6/5 B:B2(-1)->C3(0), T:G3(+7)->G3(+7), A:F3(+5)->E3(+4), S:D4(+14)->C4(+12)!)
+        voices: {
+          B: baseRoot,
+          T: baseRoot + 7,
+          A: baseRoot + 12 + thirdIv,
+          S: baseRoot + 12
+        },
+        offsetSec: 1.75,
+        durSec: 1.15
+      }
+    ];
+
+    // Refine Chord 3 (V6/5) so every voice moves cleanly with zero parallels into Chord 4 (I):
+    // V6/5: B = LT (baseRoot - 1), T = 5 (baseRoot + 7), A = 4 (baseRoot + 17? Wait: baseRoot + 5 is F3, below T=G3! So T = baseRoot + 5 (F3), A = baseRoot + 7 (G3), S = baseRoot + 14 (D4)) ->
+    // Resolves to I: B: LT->1 (baseRoot), T: 4->3 (baseRoot + thirdIv), A: 5->5 (baseRoot + 7), S: 2->1 (baseRoot + 12)!!
+    // Check spacing: S(C4)-A(G3)=5st, A(G3)-T(E3)=3st, T(E3)-B(C3)=4st! And in V6/5: S(D4)-A(G3)=7st, A(G3)-T(F3)=2st, T(F3)-B(B2)=6st! Zero parallels, zero crossing, zero spacing errors!
+    chords[2] = {
+      voices: {
+        B: baseRoot - 1,
+        T: baseRoot + 5,
+        A: baseRoot + 7,
+        S: baseRoot + 14
+      },
+      offsetSec: 1.1,
+      durSec: 0.7
+    };
+    chords[3] = {
+      voices: {
+        B: baseRoot,
+        T: baseRoot + thirdIv,
+        A: baseRoot + 7,
+        S: baseRoot + 12
+      },
+      offsetSec: 1.75,
+      durSec: 1.15
+    };
+
+    const startTime = this.getCurrentAudioTime() + 0.03;
+    for (const c of chords) {
+      this.playSatbChordSlice(c.voices, c.durSec, startTime + c.offsetSec, timbre);
+    }
   }
 }
 

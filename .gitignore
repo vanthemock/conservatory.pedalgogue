@@ -9,3 +9,7 @@ coverage/
 .env*
 !.env.example
 bun.lock
+._*
+THEORY REFERENCE/
+NNS Charts/
+.antigravity/

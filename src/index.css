@@ -279,6 +279,10 @@ body {
 }
 
 body {
+  --pg-surface-elevated: var(--pg-bg-elevated);
+  --pg-well: var(--pg-bg-recessed);
+  --pg-text: var(--pg-text-main);
+  --pg-accent: var(--pg-accent-amber);
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   background-color: var(--pg-bg-deep);
   background-image: var(--pg-body-image);
