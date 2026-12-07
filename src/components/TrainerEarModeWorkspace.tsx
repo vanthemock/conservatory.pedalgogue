@@ -24,6 +24,7 @@ import {
   CustomProgramDefinition,
   generateEarDrillQuestion,
   evaluateDrillAttemptStars,
+  computeEarPromptPlaybackSec,
   computeStreakMultiplier,
   encodeCustomProgramHash,
   decodeCustomProgramHash,
@@ -186,8 +187,9 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
   const [streak, setStreak] = useState<number>(0);
   const [bestRoundStreak, setBestRoundStreak] = useState<number>(0);
   const [liveQuestionElapsedSec, setLiveQuestionElapsedSec] = useState<number>(0);
+  const [isPromptPlaying, setIsPromptPlaying] = useState<boolean>(false);
   const [ledger, setLedger] = useState<EarRoundLedgerItem[]>([]);
-  const questionStartMsRef = useRef<number>(Date.now());
+  const questionStartMsRef = useRef<number>(0);
   const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Custom Sandbox & Program Builder State
@@ -357,17 +359,57 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
     }
   }, [quizInteractionRef, screenState, currentQ, isAnswered]);
 
-  // Live question response timer
+  // Live post-audio question response timer: waits until the initial prompt playback finishes before counting response time
   useEffect(() => {
-    if (screenState !== 'active_gameplay' || isAnswered || isPaused) return;
-    questionStartMsRef.current = Date.now();
+    if (screenState !== 'active_gameplay' || isAnswered || isPaused || !currentQ) {
+      setIsPromptPlaying(false);
+      return;
+    }
+
+    const willAutoPlay = autoPlayAudio && currentQ.engine !== 'interval_spell';
+    const initialLeadDelayMs = willAutoPlay ? 150 : 0;
+    const promptPlaybackSec = willAutoPlay
+      ? computeEarPromptPlaybackSec(currentQ, cadentialPrimingEnabled, slowPlayback)
+      : 0;
+    const totalWaitMs = initialLeadDelayMs + Math.round(promptPlaybackSec * 1000);
+
     setLiveQuestionElapsedSec(0);
-    const interval = setInterval(() => {
-      const elapsed = (Date.now() - questionStartMsRef.current) / 1000;
-      setLiveQuestionElapsedSec(Number(elapsed.toFixed(1)));
-    }, 100);
-    return () => clearInterval(interval);
-  }, [screenState, currentQIdx, isAnswered, isPaused]);
+    if (totalWaitMs > 0) {
+      questionStartMsRef.current = 0;
+      setIsPromptPlaying(true);
+    } else {
+      questionStartMsRef.current = Date.now();
+      setIsPromptPlaying(false);
+    }
+
+    let interval: ReturnType<typeof setInterval> | null = null;
+    const armTimer =
+      totalWaitMs > 0
+        ? setTimeout(() => {
+            questionStartMsRef.current = Date.now();
+            setIsPromptPlaying(false);
+            setLiveQuestionElapsedSec(0);
+            interval = setInterval(() => {
+              if (questionStartMsRef.current <= 0) return;
+              const elapsed = (Date.now() - questionStartMsRef.current) / 1000;
+              setLiveQuestionElapsedSec(Number(elapsed.toFixed(1)));
+            }, 100);
+          }, totalWaitMs)
+        : null;
+
+    if (totalWaitMs === 0) {
+      interval = setInterval(() => {
+        if (questionStartMsRef.current <= 0) return;
+        const elapsed = (Date.now() - questionStartMsRef.current) / 1000;
+        setLiveQuestionElapsedSec(Number(elapsed.toFixed(1)));
+      }, 100);
+    }
+
+    return () => {
+      if (armTimer) clearTimeout(armTimer);
+      if (interval) clearInterval(interval);
+    };
+  }, [screenState, currentQIdx, currentQ, isAnswered, isPaused, autoPlayAudio, cadentialPrimingEnabled, slowPlayback]);
 
   // Arcade Blitz countdown timer
   useEffect(() => {
@@ -697,10 +739,13 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
       if (!currentQ || isAnswered) return;
       soundEngine.gateOnAnswerIfConfigured();
 
-      const latencySec = Math.max(
-        0.2,
-        Number(((Date.now() - questionStartMsRef.current) / 1000).toFixed(2))
-      );
+      const latencySec =
+        questionStartMsRef.current <= 0
+          ? 0.2
+          : Math.max(
+              0.2,
+              Number(((Date.now() - questionStartMsRef.current) / 1000).toFixed(2))
+            );
       const isCorrect =
         typeof isCorrectOverride === 'boolean'
           ? isCorrectOverride
@@ -718,12 +763,19 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
       const nextScore = roundScore + points;
 
       const isWeakSpotRun = Boolean(activeDrill?.id.startsWith('weakspot-'));
+      const drillChapterLevel =
+        [...CLASSIC_EAR_CHAPTERS, ...EASY_EAR_CHAPTERS, ...CONSERVATORY_EAR_CHAPTERS].find(
+          c => c.id === activeDrill?.chapterId
+        )?.level ?? 2;
       const xpRes = computeQuestionXpGain({
         isCorrect,
         streakAfterAnswer: nextStreak,
         responseLatencySec: latencySec,
         targetFastSec: activeDrill?.targetFastSec ?? 2.0,
-        isWeakSpotRemediation: isWeakSpotRun
+        isWeakSpotRemediation: isWeakSpotRun,
+        moduleOrEngine: currentQ.engine,
+        difficulty: drillChapterLevel,
+        category: 'ear'
       });
       setRoundXpEarned(prev => prev + xpRes.totalXp);
 
@@ -1179,8 +1231,11 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-slate-300">
-              Time <strong className="text-sky-300">{liveQuestionElapsedSec.toFixed(1)}s</strong>
+            <span className="text-slate-300" data-testid="ear-question-timer">
+              Time{' '}
+              <strong className={isPromptPlaying ? 'text-amber-300' : 'text-sky-300'}>
+                {isPromptPlaying ? 'Listening…' : `${liveQuestionElapsedSec.toFixed(1)}s`}
+              </strong>
             </span>
             <span className="text-slate-300">
               Streak <strong className="text-amber-400">{streak}</strong>{' '}
@@ -2047,10 +2102,10 @@ export const TrainerEarModeWorkspace: React.FC<TrainerEarModeWorkspaceProps> = (
                         title: cleanUiTitle(blitz.title),
                         engine: blitz.engine as EarDrillEngineId,
                         poolIds: blitz.poolIds,
-                        directions: ['asc', 'desc', 'harm', 'gliss'],
+                        directions: ['asc', 'desc', 'harm'],
                         questionCount: 40,
-                        targetFastSec: 1.5,
-                        targetPassSec: 2.8
+                        targetFastSec: 2.2,
+                        targetPassSec: 4.5
                       },
                       true
                     );

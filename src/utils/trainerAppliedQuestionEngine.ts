@@ -262,8 +262,8 @@ export const TRAINER_MODULES_META: {
     label: 'Ear: Melodic, Harmonic & Bend Intervals',
     shortLabel: '12 Intervals',
     badge: 'Functional Ear • World 5',
-    sourceMode: 'Audio Engine & Changer Gliss',
-    desc: 'Identify ascending, descending, harmonic, and pedal-gliss intervals across the full 12-Interval Board'
+    sourceMode: 'Interval Recognition Audio Engine',
+    desc: 'Identify ascending, descending, and harmonic intervals across the full 12-Interval Board'
   },
   {
     id: 'ear-dictation',
@@ -910,6 +910,7 @@ export function buildSessionQuestionQueue(
     failedSignatures?: Set<string>;
     encounteredSignatures?: Set<string>;
     excludedSightReadingHashes?: string[];
+    weakSpotModuleIds?: string[];
   }
 ): QuizQuestion[] {
   const {
@@ -922,7 +923,8 @@ export function buildSessionQuestionQueue(
     intervalVariantMode = 'both',
     failedSignatures = new Set<string>(),
     encounteredSignatures = new Set<string>(),
-    excludedSightReadingHashes = []
+    excludedSightReadingHashes = [],
+    weakSpotModuleIds = []
   } = params;
 
   const activeMods = allowedMods.length > 0 ? allowedMods : ALL_MODULE_IDS;
@@ -1131,7 +1133,7 @@ export function buildSessionQuestionQueue(
         });
       });
     } else if (mod === 'ear-interval') {
-      const styles = ['Ascending Gliss', 'Descending', 'Harmonic Dyad'] as const;
+      const styles = ['Ascending', 'Descending', 'Harmonic Dyad'] as const;
       const intervalAnchorRoots = shuffleArray([...CHROMATIC_SMART]);
       INTERVAL_CATALOG.forEach((picked, pIdx) => {
         const styleIdx = Math.floor(Math.random() * styles.length);
@@ -1155,7 +1157,6 @@ export function buildSessionQuestionQueue(
               { midi: baseMidi, delaySec: 0, durationSec: 0.55 },
               {
                 midi: secondMidi,
-                startMidi: styleLabel === 'Ascending Gliss' ? baseMidi : undefined,
                 delaySec: 0.6,
                 durationSec: 0.75
               }
@@ -1418,7 +1419,8 @@ export function buildSessionQuestionQueue(
           const tempPsg = psg.getCopy();
           tempPsg.applyActuatedState(chosenMech ? { [chosenMech]: true } : {});
           const targetCell = tempPsg.getNoteAt(sIdx, targetFret);
-          const targetName = targetCell.note!.getName();
+          const smartBoard = Note.globalPreferFlats ? CHROMATIC_FLAT : CHROMATIC_SMART;
+          const targetName = smartBoard[targetCell.note!.getPitchClass()];
           const mechShort = chosenMech
             ? `+${chosenMech.replace('_Half', ' ½').replace('_Full', ' Full')}`
             : 'Open';
@@ -1429,6 +1431,7 @@ export function buildSessionQuestionQueue(
             signatureKey: `string-target:${copedentFp}:S${sIdx + 1}:${targetName}:${chosenMech || 'open'}`,
             boardType: 'fretboard-click',
             category: 'fretboard',
+            preferFlats: Note.globalPreferFlats || isSmartFlatKey(targetName, 'M'),
             type: 'fretboard-click',
             prompt: `Click [ ${targetName} ] on String ${sIdx + 1} (${mechShort})`,
             targetStringIdx: sIdx,
@@ -1463,6 +1466,11 @@ export function buildSessionQuestionQueue(
           const openCell = psg.getNoteAt(targetStrIdx, pickedFret);
           const openNote = openCell.openFretNote!;
           const bentNote = openNote.addHalfSteps(delta);
+          const smartBoard = Note.globalPreferFlats ? CHROMATIC_FLAT : CHROMATIC_SMART;
+          const openName = smartBoard[openNote.getPitchClass()];
+          const bentName = smartBoard[bentNote.getPitchClass()];
+          const openWithOct = `${openName}${Math.floor(openNote.num / 12) - 1}`;
+          const bentWithOct = `${bentName}${Math.floor(bentNote.num / 12) - 1}`;
           const dirWord = delta > 0 ? 'raises' : 'lowers';
           const cleanMech = targetMech.replace('_Half', ' ½').replace('_Full', ' Full');
 
@@ -1472,20 +1480,21 @@ export function buildSessionQuestionQueue(
             signatureKey: `copedent-mech:${copedentFp}:${targetMech}:S${targetStrIdx + 1}:F${pickedFret}`,
             boardType: 'copedent-mech',
             category: 'copedent',
+            preferFlats: Note.globalPreferFlats || isSmartFlatKey(bentName, 'M'),
             type: 'mc',
             targetStringIdx: targetStrIdx,
             targetFret: pickedFret,
             mechKey: targetMech,
             requiredMechs: [targetMech],
-            prompt: `Engage Pull for String ${targetStrIdx + 1} @ Fret ${pickedFret}: ${openNote.getName()} → ${bentNote.getName()}`,
+            prompt: `Engage Pull for String ${targetStrIdx + 1} @ Fret ${pickedFret}: ${openName} → ${bentName}`,
             answer: cleanMech,
             options: activeMechsPool,
-            explanation: `On ${currentNeck.toUpperCase()} at Fret ${pickedFret}, ${cleanMech} ${dirWord} String ${targetStrIdx + 1} (${openNote.getNameWithOctave()} → ${bentNote.getNameWithOctave()}).`,
+            explanation: `On ${currentNeck.toUpperCase()} at Fret ${pickedFret}, ${cleanMech} ${dirWord} String ${targetStrIdx + 1} (${openWithOct} → ${bentWithOct}).`,
             previewNote: bentNote,
             previewStartNote: openNote,
             challengeSpecs: {
               actionLabel: 'ENGAGE COPEDENT PEDAL OR LEVER',
-              heroToken: `${openNote.getName()}  ──▶  ${bentNote.getName()}`,
+              heroToken: `${openName}  ──▶  ${bentName}`,
               secondaryToken: `STRING ${targetStrIdx + 1} @ FRET ${pickedFret}`,
               pills: [
                 { label: 'SHIFT', value: `${delta > 0 ? '+' : ''}${delta} st (${delta > 0 ? 'Raise' : 'Lower'})`, tone: 'brass' },
@@ -1508,17 +1517,25 @@ export function buildSessionQuestionQueue(
       );
 
       intervalCandidates.forEach(cand => {
-        const dyadSequenceNotes = [
-          { midi: cand.nodeA.midi, delaySec: 0, durationSec: 0.95 },
-          { midi: cand.nodeB.midi, delaySec: 0.04, durationSec: 0.95 },
-          { midi: cand.nodeA.midi, delaySec: 0.65, durationSec: 0.5 },
-          { midi: cand.nodeB.midi, delaySec: 1.05, durationSec: 0.65 }
-        ];
         const isBand = cand.variant === 'band_chord' && Boolean(cand.bandChordSymbol);
-        const spanText =
-          cand.nodeA.fret === cand.nodeB.fret
-            ? `S${cand.nodeA.stringIdx + 1} ↔ S${cand.nodeB.stringIdx + 1} @ Fret ${cand.nodeA.fret}`
-            : `S${cand.nodeA.stringIdx + 1}@Fr ${cand.nodeA.fret} ↔ S${cand.nodeB.stringIdx + 1}@Fr ${cand.nodeB.fret}`;
+        const isSingleTargetBand = isBand && cand.nodeA.stringIdx < 0;
+        const dyadSequenceNotes = isSingleTargetBand
+          ? [{ midi: cand.nodeB.midi, delaySec: 0, durationSec: 1.05 }]
+          : [
+              { midi: cand.nodeA.midi, delaySec: 0, durationSec: 0.95 },
+              { midi: cand.nodeB.midi, delaySec: 0.04, durationSec: 0.95 },
+              { midi: cand.nodeA.midi, delaySec: 0.65, durationSec: 0.5 },
+              { midi: cand.nodeB.midi, delaySec: 1.05, durationSec: 0.65 }
+            ];
+        const spanText = isSingleTargetBand
+          ? `S${cand.nodeB.stringIdx + 1} @ Fret ${cand.nodeB.fret}`
+          : cand.nodeA.fret === cand.nodeB.fret
+          ? `S${cand.nodeA.stringIdx + 1} ↔ S${cand.nodeB.stringIdx + 1} @ Fret ${cand.nodeA.fret}`
+          : `S${cand.nodeA.stringIdx + 1}@Fr ${cand.nodeA.fret} ↔ S${cand.nodeB.stringIdx + 1}@Fr ${cand.nodeB.fret}`;
+        const keyCtxRoot = normalizeCanonicalRoot(
+          cand.bandChordRoot || cand.nodeA.noteName || 'C',
+          cand.bandChordQuality || 'M'
+        );
 
         allCandidates.push({
           module: 'Name That Interval (2-Node & Band Context)',
@@ -1526,6 +1543,7 @@ export function buildSessionQuestionQueue(
           signatureKey: cand.signatureKey,
           boardType: 'interval-wheels',
           category: 'harmony',
+          preferFlats: isSmartFlatKey(keyCtxRoot, cand.bandChordQuality || 'M'),
           type: 'name-that-interval',
           prompt: cand.prompt,
           targetFret: cand.centerFret,
@@ -1666,12 +1684,21 @@ export function buildSessionQuestionQueue(
           strumNotesData: cand.grip.notesData,
           strumMask: cand.grip.strings,
           challengeSpecs: {
-            actionLabel: 'NAME HIGHLIGHTED FRETBOARD GRIP',
-            heroToken: `FRET ${cand.fret}  ·  [ ? CHORD ]`,
+            actionLabel: cand.bassRootNote
+              ? 'UPPER STRUCTURE OVER BAND BASS'
+              : 'NAME HIGHLIGHTED FRETBOARD GRIP',
+            heroToken: cand.bassRootNote
+              ? `BAND BASS: [ ${cand.bassRootNote} ]  +  STEEL GRIP @ FR ${cand.fret}`
+              : `FRET ${cand.fret}  ·  [ ? CHORD ]`,
+            secondaryToken: cand.bassRootNote
+              ? `Bass player holds ${cand.bassRootNote} — name the resulting ${cand.bassRootNote} chord`
+              : undefined,
             pills: [
+              ...(cand.bassRootNote
+                ? [{ label: 'BASS LOCK', value: `${cand.bassRootNote} Root`, tone: 'brass' as const }]
+                : []),
               { label: 'STRINGS', value: `S${cand.stringIndices.map(s => s + 1).join('·')}`, tone: 'sky' },
-              { label: 'PULLS', value: cand.mechLabel, tone: cand.mechList.length > 0 ? 'brass' : 'neutral' },
-              ...(cand.bassRootNote ? [{ label: 'BASS LOCK', value: cand.bassRootNote, tone: 'emerald' as const }] : [])
+              { label: 'PULLS', value: cand.mechLabel, tone: cand.mechList.length > 0 ? 'brass' : 'neutral' }
             ]
           }
         });
@@ -2095,39 +2122,111 @@ export function buildSessionQuestionQueue(
   const prioritizedPool = [...failedTier, ...unencounteredTier, ...masteredTier];
   const byModule = new Map<string, QuizQuestion[]>();
   for (const q of prioritizedPool) {
-    const list = byModule.get(q.module) || [];
+    const bucketKey = q.moduleId || q.module;
+    const list = byModule.get(bucketKey) || [];
     list.push(q);
-    byModule.set(q.module, list);
+    byModule.set(bucketKey, list);
   }
 
-  const interleaved: QuizQuestion[] = [];
-  const modKeys = shuffleArray(Array.from(byModule.keys()));
-  let added = true;
-  while (added) {
-    added = false;
-    for (const mKey of modKeys) {
-      const list = byModule.get(mKey);
-      if (list && list.length > 0) {
-        interleaved.push(list.shift()!);
-        added = true;
+  // Interleave dyad vs band_chord variants evenly inside name-that-interval so neither sub-variant floods
+  const intervalBucket = byModule.get('name-that-interval');
+  if (intervalBucket && intervalBucket.length > 1) {
+    const dyads = intervalBucket.filter(q => q.intervalVariant !== 'band_chord');
+    const bandChords = intervalBucket.filter(q => q.intervalVariant === 'band_chord');
+    if (dyads.length > 0 && bandChords.length > 0) {
+      const mergedIntervals: QuizQuestion[] = [];
+      let di = 0;
+      let bi = 0;
+      const bandFirst = Math.random() < 0.5;
+      while (di < dyads.length || bi < bandChords.length) {
+        if (bandFirst) {
+          if (bi < bandChords.length) mergedIntervals.push(bandChords[bi++]);
+          if (di < dyads.length) mergedIntervals.push(dyads[di++]);
+        } else {
+          if (di < dyads.length) mergedIntervals.push(dyads[di++]);
+          if (bi < bandChords.length) mergedIntervals.push(bandChords[bi++]);
+        }
+      }
+      byModule.set('name-that-interval', mergedIntervals);
+    }
+  }
+
+  const allModKeys = shuffleArray(Array.from(byModule.keys()));
+  const weakSpotSet = new Set(weakSpotModuleIds);
+  const weakModKeys = allModKeys.filter(k => weakSpotSet.has(k));
+
+  const selected: QuizQuestion[] = [];
+  const seenPrompts = new Set<string>();
+  const seenSigs = new Set<string>();
+
+  const pullNextFromBucket = (modKey: string, allowDuplicatePrompt = false): QuizQuestion | null => {
+    const bucket = byModule.get(modKey);
+    if (!bucket || bucket.length === 0) return null;
+    for (let i = 0; i < bucket.length; i++) {
+      const cand = bucket[i];
+      const sig =
+        cand.signatureKey ||
+        `${modKey}:${cand.prompt}:${cand.answer}:${cand.targetStringIdx ?? ''}:${cand.targetFret ?? ''}`;
+      const promptKey = `${modKey}::${cand.prompt}::${cand.answer}`;
+      if (seenSigs.has(sig)) continue;
+      if (!allowDuplicatePrompt && seenPrompts.has(promptKey)) continue;
+      bucket.splice(i, 1);
+      seenSigs.add(sig);
+      seenPrompts.add(promptKey);
+      return cand;
+    }
+    if (allowDuplicatePrompt && bucket.length > 0) {
+      return bucket.shift() || null;
+    }
+    return null;
+  };
+
+  // Cap weak-spot priority boost at ~30% of queue when multiple modules are active
+  if (allModKeys.length > 1 && weakModKeys.length > 0 && count >= 3) {
+    const weakBudget = Math.min(Math.max(1, Math.round(count * 0.3)), count - 1);
+    let weakIdx = 0;
+    let guard = 0;
+    while (selected.length < weakBudget && guard < weakModKeys.length * 4) {
+      guard++;
+      const modKey = weakModKeys[weakIdx % weakModKeys.length];
+      weakIdx++;
+      const picked = pullNextFromBucket(modKey, false);
+      if (picked) {
+        selected.push(picked);
       }
     }
   }
 
-  const result: QuizQuestion[] = [];
-  const historyState: QuestionHistoryState = {
-    lastSignature: null,
-    recentQueue: [],
-    recentSignatures: [],
-    maxCooldown: Math.min(4, Math.max(0, interleaved.length - 1)),
-    deck: []
-  };
-
-  while (result.length < count && interleaved.length > 0) {
-    const nextItem = pickNonRepeatingQuestion(interleaved, historyState);
-    if (!nextItem) break;
-    result.push(nextItem);
+  // Stratified round-robin across all active modules so no high-volume module floods the session
+  while (selected.length < count) {
+    let addedInPass = false;
+    const passOrder = shuffleArray([...allModKeys]);
+    for (const modKey of passOrder) {
+      if (selected.length >= count) break;
+      const picked = pullNextFromBucket(modKey, false);
+      if (picked) {
+        selected.push(picked);
+        addedInPass = true;
+      }
+    }
+    if (!addedInPass) break;
   }
 
-  return result;
+  // Fallback if unique prompt pool was smaller than requested count (e.g., single-module long blitz)
+  if (selected.length < count) {
+    while (selected.length < count) {
+      let addedInPass = false;
+      for (const modKey of allModKeys) {
+        if (selected.length >= count) break;
+        const picked = pullNextFromBucket(modKey, true);
+        if (picked) {
+          selected.push(picked);
+          addedInPass = true;
+        }
+      }
+      if (!addedInPass) break;
+    }
+  }
+
+  return shuffleArray(selected);
 }

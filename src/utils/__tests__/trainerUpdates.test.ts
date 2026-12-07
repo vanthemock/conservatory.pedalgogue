@@ -16,18 +16,30 @@ import {
 } from '../../constants/copedents';
 import {
   generateGripChordIdCandidates,
+  getQualitiesForDifficulty,
+  parseTrainerChordSymbol,
   resolveAcceptedGripIdentities,
+  resolveAcceptedIntervalIdentities,
   validateGripChordAnswer
 } from '../trainerGripEngine';
 import { ROOT_MOTION_SEQUENCES } from '../ProceduralQuizEngine';
-import { buildSessionQuestionQueue } from '../trainerAppliedQuestionEngine';
+import {
+  APPLIED_STUDIES_MODULE_IDS,
+  buildSessionQuestionQueue
+} from '../trainerAppliedQuestionEngine';
 import {
   CONSERVATORY_RANKS,
   DEFAULT_DAILY_XP_GOAL,
+  clearTrackWeakSpots,
+  computeQuestionXpGain,
   createDefaultGamificationProfile,
+  getActiveWeakSpots,
   getRankForXp,
+  getTopConfusionPairs,
   getTrackProgress,
+  getXpCalibrationForDrill,
   normalizeDailyXpGoal,
+  recordConceptAttempt,
   recordPracticeActivityForDate,
   setTrackDailyXpGoal
 } from '../trainerGamificationEngine';
@@ -232,4 +244,196 @@ test('Daily ~20m XP quota, 6-month level curve, legacy migration, and 5 independ
   prof = setTrackDailyXpGoal(prof, 'u12', 2250);
   assert.equal(getTrackProgress(prof, 'u12').dailyXpGoal, 2250);
   assert.equal(getTrackProgress(prof, 'c6').dailyXpGoal, 1500);
+});
+
+test('Voice Memo Applied Overhaul: 9sus4 bass-lock, clean single-target band chord intervals, strict compound intervals, queue balance, per-track weak spots & XP calibration', () => {
+  // 1. 9sus4 parsing & F Maj / G => G9sus4 resolution
+  const parsed9Sus4 = parseTrainerChordSymbol('G9sus4');
+  assert.equal(parsed9Sus4?.root, 'G');
+  assert.equal(parsed9Sus4?.quality, '9sus4');
+
+  const fOverG = resolveAcceptedGripIdentities({
+    primaryRoot: 'G',
+    primaryQuality: '9sus4',
+    soundingPitchClasses: [5, 9, 0], // F, A, C upper structure over G bass
+    bassRootNote: 'G'
+  });
+  assert.equal(validateGripChordAnswer('G9sus4', fOverG).isCorrect, true);
+  assert.equal(
+    validateGripChordAnswer('FMaj', fOverG).isCorrect,
+    false,
+    'Bass-locked upper structure F Maj over G bass must reject plain F Maj'
+  );
+
+  // Confirm Lv 3 keeps intuitive triad-over-bass while reserving 9sus4/rootless 9ths for Lv 4
+  const c6Psg = new PedalSteelGuitar(DEFAULT_C6_COPEDENT, C6_EXCLUSIVITY);
+  const lv3Grips = generateGripChordIdCandidates({
+    psg: c6Psg,
+    currentNeck: 'c6',
+    difficulty: 3,
+    maxFret: 12
+  });
+  const lv4Grips = generateGripChordIdCandidates({
+    psg: c6Psg,
+    currentNeck: 'c6',
+    difficulty: 4,
+    maxFret: 12
+  });
+  assert.equal(
+    lv3Grips.some(g => g.targetQuality === '9sus4'),
+    false,
+    'Lv 3 Grip Chord ID must reserve 9sus4 for Lv 4'
+  );
+  assert.equal(
+    lv4Grips.some(g => g.targetQuality === '9sus4'),
+    true,
+    'Lv 4 Grip Chord ID must synthesize F Maj / G => G9sus4 bass-lock candidates'
+  );
+  assert.equal(
+    lv3Grips.some(g => g.targetQuality === '9sus4'),
+    false,
+    'Lv 3 Grip Chord ID must reserve 9sus4 for Lv 4'
+  );
+  assert.equal(
+    getQualitiesForDifficulty(3).some(q => q.id === '9sus4' || q.id === 'Maj9' || q.id === '7alt'),
+    false
+  );
+  assert.equal(
+    getQualitiesForDifficulty(4).some(q => q.id === '9sus4'),
+    true
+  );
+
+  // 2. Clean single-target Interval Over Band Chord + zero A#/D#/G# enharmonic leaks
+  const bandQs = buildSessionQuestionQueue(24, {
+    allowedMods: ['name-that-interval'],
+    psg: c6Psg,
+    currentNeck: 'c6',
+    earTonicKey: 'random',
+    maxFret: 12,
+    gripDifficulty: 3,
+    intervalVariantMode: 'band_chord'
+  });
+  assert.ok(bandQs.length >= 8, 'Must build band_chord interval questions');
+  for (const q of bandQs) {
+    assert.equal(q.intervalVariant, 'band_chord');
+    assert.equal(
+      q.intervalNodeA?.stringIdx,
+      -1,
+      `Band-chord interval nodeA should represent band root (-1), not an extra fretboard dot (${q.prompt})`
+    );
+    const activeTargetIdx = q.intervalNodeB?.stringIdx ?? -1;
+    assert.ok(activeTargetIdx >= 0, 'Band-chord interval must highlight 1 active steel target string');
+    for (const mech of q.requiredMechs || []) {
+      const delta = c6Psg.pedals[mech]?.[activeTargetIdx] ?? 0;
+      assert.notEqual(
+        delta,
+        0,
+        `Irrelevant mechanism ${mech} must never be shown when it does not pull string S${activeTargetIdx + 1}`
+      );
+    }
+    const sym = q.bandChordSymbol || '';
+    assert.equal(
+      /^(A#|D#|G#)/.test(sym),
+      false,
+      `Unnatural sharp chord root leaked in bandChordSymbol: ${sym}`
+    );
+    assert.equal(
+      /(A#|D#|G#)m7/.test(q.prompt),
+      false,
+      `Prompt must use Bbm7/Ebm7/Abm7 instead of A#m7/D#m7/G#m7: ${q.prompt}`
+    );
+  }
+
+  // 3. Strict compound interval grading (semitones > 12 must NOT accept simple M2/M3)
+  const ids14 = resolveAcceptedIntervalIdentities(14);
+  assert.ok(
+    ids14.some(id => id.semitones === 14 && (id.shortCode === 'M9' || id.displayName.includes('9th'))),
+    '14 semitones must accept Major 9th'
+  );
+  assert.equal(
+    ids14.some(id => id.semitones === 2 || id.shortCode === 'M2'),
+    false,
+    '14 semitones must strictly require compound Major 9th, rejecting Major 2nd'
+  );
+
+  // 4. Stratified 20-Q queue balance across All 13 Applied Steel modules
+  const mixed20 = buildSessionQuestionQueue(20, {
+    allowedMods: APPLIED_STUDIES_MODULE_IDS,
+    psg: c6Psg,
+    currentNeck: 'c6',
+    earTonicKey: 'random',
+    maxFret: 12,
+    gripDifficulty: 3,
+    intervalVariantMode: 'both'
+  });
+  assert.equal(mixed20.length, 20);
+  const countsByMod = new Map<string, number>();
+  for (const q of mixed20) {
+    const k = q.moduleId || q.module;
+    countsByMod.set(k, (countsByMod.get(k) || 0) + 1);
+  }
+  assert.ok(
+    countsByMod.size >= 10,
+    `20-Q All Applied Mix should cover >=10 distinct modules, covered ${countsByMod.size}`
+  );
+  for (const [modId, n] of countsByMod.entries()) {
+    assert.ok(n <= 4, `Module ${modId} dominated 20-Q mixed session with ${n}/20 questions`);
+  }
+
+  // 5. Track-isolated weak spots & confusion pairs (e9 vs c6 vs ear)
+  let trackProf = createDefaultGamificationProfile();
+  trackProf = recordConceptAttempt(trackProf, {
+    key: 'applied:grip-chord-id:AbMaj7',
+    category: 'applied',
+    moduleOrEngine: 'grip-chord-id',
+    label: 'AbMaj7',
+    isCorrect: false,
+    latencyMs: 5200,
+    chosenWrongAnswer: 'Cm7',
+    trackId: 'c6'
+  });
+  trackProf = recordConceptAttempt(trackProf, {
+    key: 'applied:pedal-pivot:E9',
+    category: 'applied',
+    moduleOrEngine: 'pedal-pivot',
+    label: 'A+B Pivot',
+    isCorrect: false,
+    latencyMs: 4100,
+    chosenWrongAnswer: 'F Lever',
+    trackId: 'e9'
+  });
+  assert.equal(getActiveWeakSpots(trackProf, undefined, undefined, 'c6').length, 1);
+  assert.equal(getActiveWeakSpots(trackProf, undefined, undefined, 'e9').length, 1);
+  assert.equal(getActiveWeakSpots(trackProf, undefined, undefined, 'ear').length, 0);
+  assert.equal(getTopConfusionPairs(trackProf, 5, 'c6')[0]?.targetLabel, 'AbMaj7');
+
+  trackProf = clearTrackWeakSpots(trackProf, 'c6');
+  assert.equal(getActiveWeakSpots(trackProf, undefined, undefined, 'c6').length, 0);
+  assert.equal(getActiveWeakSpots(trackProf, undefined, undefined, 'e9').length, 1);
+
+  // 6. Time-parity XP calibration scales complex Lv3 C6 drills above Foundation Lv1 Ear
+  const foundationEarCal = getXpCalibrationForDrill({
+    moduleOrEngine: 'interval_id',
+    difficulty: 1,
+    category: 'ear'
+  });
+  const c6Lv3GripCal = getXpCalibrationForDrill({
+    moduleOrEngine: 'grip-chord-id',
+    difficulty: 3,
+    category: 'applied'
+  });
+  assert.ok(
+    c6Lv3GripCal.baseXp > foundationEarCal.baseXp * 2,
+    `Expected Lv3 grip-chord-id base XP (${c6Lv3GripCal.baseXp}) > 2x Lv1 interval_id (${foundationEarCal.baseXp})`
+  );
+  const c6Lv3Xp = computeQuestionXpGain({
+    isCorrect: true,
+    streakAfterAnswer: 3,
+    responseLatencySec: 6.5,
+    targetFastSec: 2.4,
+    moduleOrEngine: 'grip-chord-id',
+    difficulty: 3,
+    category: 'applied'
+  });
+  assert.ok(c6Lv3Xp.totalXp >= 35, `Expected Lv3 Applied question XP >= 35, got ${c6Lv3Xp.totalXp}`);
 });

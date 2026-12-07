@@ -48,11 +48,25 @@ test('getQualitiesForDifficulty scales wheel wedges cleanly across Levels 1, 2, 
   const lv3 = getQualitiesForDifficulty(3);
   const lv4 = getQualitiesForDifficulty(4);
 
+  const lv2Ids = new Set(lv2.map(q => q.id));
+  const lv3Ids = new Set(lv3.map(q => q.id));
+  const lv4Ids = new Set(lv4.map(q => q.id));
+
   assert.equal(lv1.length, 2);
   assert.equal(lv1Ext.length, 5);
-  assert.equal(lv2.length, 10);
-  assert.equal(lv3.length, 16);
-  assert.equal(lv4.length, 16);
+  assert.equal(lv2.length, 6);
+  for (const id of ['Maj', 'm', '6', '7', 'Maj7', 'm7'] as const) {
+    assert.ok(lv2Ids.has(id), `Lv2 must include ${id}`);
+  }
+  assert.ok(lv3.length > lv2.length, 'Lv3 must expand beyond Lv2');
+  for (const id of ['m6', 'm7b5', 'dim7', 'aug', 'sus4'] as const) {
+    assert.ok(lv3Ids.has(id), `Lv3 must include ${id}`);
+  }
+  for (const lv4Only of ['6/9', '9sus4', '9', 'Maj9', 'm9', '13', '7alt'] as const) {
+    assert.equal(lv3Ids.has(lv4Only), false, `Lv3 must reserve ${lv4Only} for Lv4`);
+    assert.ok(lv4Ids.has(lv4Only), `Lv4 must include ${lv4Only}`);
+  }
+  assert.ok(lv4.length > lv3.length, 'Lv4 must expand beyond Lv3');
 });
 
 test('parseTrainerChordSymbol parses standard, jazz, and shorthand chord symbols', () => {
@@ -190,9 +204,9 @@ test('parseTrainerIntervalSymbol & validateTrainerIntervalAnswer parse full word
   assert.equal(validateTrainerIntervalAnswer('A4', tritoneAccepted).isCorrect, true);
   assert.equal(validateTrainerIntervalAnswer('Perfect 5th', tritoneAccepted).isCorrect, false);
 
-  // Compound 16 semitones (Major 10th) accepts both Major 3rd (simple) and Major 10th (compound)
+  // Compound 16 semitones (Major 10th) strictly requires compound input (Major 10th, NOT Major 3rd)
   const compoundTenAccepted = resolveAcceptedIntervalIdentities(16);
-  assert.equal(validateTrainerIntervalAnswer('Major 3rd', compoundTenAccepted).isCorrect, true);
+  assert.equal(validateTrainerIntervalAnswer('Major 3rd', compoundTenAccepted).isCorrect, false);
   assert.equal(validateTrainerIntervalAnswer('Major 10th', compoundTenAccepted).isCorrect, true);
 });
 

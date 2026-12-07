@@ -908,7 +908,15 @@ export default function App() {
           : gripToUse.fret;
         return gripToUse.notesData?.[sIdx] || activePsg.getNoteAt(sIdx, sFret);
       });
-      soundEngine.strumGrip(notesData, gripToUse.strings);
+      const hasExplicitRootVoice = gripToUse.strings.some(r => String(r) === 'R');
+      const isRootlessOrSlashBass =
+        activeMode === 'chord' && (!hasExplicitRootVoice || Boolean(gripToUse.isRootless) || bassFilter !== 'any');
+      if (isRootlessOrSlashBass) {
+        const impliedRoot = bassFilter !== 'any' ? bassFilter : gripToUse.chord?.rootName || rootNote;
+        soundEngine.strumGripWithBass(notesData, gripToUse.strings, new Note(`${impliedRoot}2`).num);
+      } else {
+        soundEngine.strumGrip(notesData, gripToUse.strings);
+      }
       return;
     }
 
@@ -923,7 +931,13 @@ export default function App() {
     const ch = new Chord(rootNote, chordType, bassFilter);
     const ev = ch.evaluateVoicingAtFret(notesAtFret, muted);
     const mask = ev ? ev.strings : notesAtFret.map((d, sIdx) => (!muted.has(sIdx) && d?.note) ? ch.contains(d) : 0);
-    soundEngine.strumGrip(notesAtFret, mask);
+    const hasRootVoice = mask.some((r: string | number) => String(r) === 'R');
+    if (!hasRootVoice || bassFilter !== 'any') {
+      const impliedRoot = bassFilter !== 'any' ? bassFilter : rootNote;
+      soundEngine.strumGripWithBass(notesAtFret, mask, new Note(`${impliedRoot}2`).num);
+    } else {
+      soundEngine.strumGrip(notesAtFret, mask);
+    }
   };
 
   const getCurrentHighlightedFretboardGrip = (): GripCandidate =>
@@ -2786,7 +2800,14 @@ export default function App() {
               setHighlightedFret(validGrip.fret);
               setHighlightedPocketFrets([]);
               setActiveGripOverride(validGrip);
-              soundEngine.strumGrip(validGrip.notesData || nextPsg.getNotesAt(validGrip.fret), validGrip.strings);
+              const notesData = validGrip.notesData || nextPsg.getNotesAt(validGrip.fret);
+              const hasExplicitRoot = validGrip.strings.some((r: unknown) => String(r) === 'R');
+              if (activeMode === 'chord' && (!hasExplicitRoot || Boolean(validGrip.isRootless) || bassFilter !== 'any')) {
+                const impliedRoot = bassFilter !== 'any' ? bassFilter : validGrip.chord?.rootName || rootNote;
+                soundEngine.strumGripWithBass(notesData, validGrip.strings, new Note(`${impliedRoot}2`).num);
+              } else {
+                soundEngine.strumGrip(notesData, validGrip.strings);
+              }
             }}
             onStampGripToTab={handleStampGripToTab}
             onStampScaleRunToTab={handleStampScaleRunToTab}
@@ -2898,7 +2919,14 @@ export default function App() {
                     setHighlightedFret(validGrip.fret);
                     setHighlightedPocketFrets([]);
                     setActiveGripOverride(validGrip);
-                    soundEngine.strumGrip(validGrip.notesData || nextPsg.getNotesAt(validGrip.fret), validGrip.strings);
+                    const notesData = validGrip.notesData || nextPsg.getNotesAt(validGrip.fret);
+              const hasExplicitRoot = validGrip.strings.some((r: unknown) => String(r) === 'R');
+              if (activeMode === 'chord' && (!hasExplicitRoot || Boolean(validGrip.isRootless) || bassFilter !== 'any')) {
+                const impliedRoot = bassFilter !== 'any' ? bassFilter : validGrip.chord?.rootName || rootNote;
+                soundEngine.strumGripWithBass(notesData, validGrip.strings, new Note(`${impliedRoot}2`).num);
+              } else {
+                soundEngine.strumGrip(notesData, validGrip.strings);
+              }
                   }}
                   onSelectScalePocket={(fret, validFrets, mechList, scaleObj) => {
                     const act: Record<string, boolean> = {};

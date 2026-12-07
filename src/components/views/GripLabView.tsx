@@ -214,10 +214,12 @@ export const GripLabView: React.FC<GripLabViewProps> = ({
 
   const auditionGripWithOptionalBass = (cand: GripCandidate) => {
     soundEngine.init();
+    const notesData = cand.notesData || psg.getNotesAt(cand.fret);
     if (bassContextRoot && playBassRootWithGrip) {
-      soundEngine.playWalkingBassNote(new Note(`${bassContextRoot}2`), 1.15);
+      soundEngine.strumGripWithBass(notesData, cand.strings, new Note(`${bassContextRoot}2`).num);
+      return;
     }
-    soundEngine.strumGrip(cand.notesData || psg.getNotesAt(cand.fret), cand.strings);
+    soundEngine.strumGrip(notesData, cand.strings);
   };
 
   // Nudge fret -1f / +1f smoothly across the 12th-fret boundary (0..24) while preserving actuated pedals/levers

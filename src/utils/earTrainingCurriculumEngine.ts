@@ -495,10 +495,28 @@ const CLASSIC_CHAPTER_SPECS: Array<{
   { ch: 28, level: 4, title: 'Secondary Dominants, Borrowed iv & Turnarounds', badge: 'Lv 4 · Progressions II', engine: 'chord_progressions', pool: ['I-IV-iv-I', 'I-VI7-ii-V', 'iii-VI7-ii-V', 'I-bVII-IV-I'], auditionKind: 'chord' }
 ];
 
+function getClassicDrillTiming(engine: EarDrillEngineId): { fast: number; pass: number } {
+  if (
+    engine === 'melodic_dictation' ||
+    engine === 'chord_progressions' ||
+    engine === 'chord_spell' ||
+    engine === 'scale_spell'
+  ) {
+    return { fast: 6.5, pass: 12.0 };
+  }
+  if (engine === 'scale_id' || engine === 'chord_inversion' || engine === 'interval_spell') {
+    return { fast: 3.8, pass: 7.5 };
+  }
+  return { fast: 2.6, pass: 5.2 };
+}
+
 export const CLASSIC_EAR_CHAPTERS: EarCurriculumChapter[] = CLASSIC_CHAPTER_SPECS.map(spec => {
   const chNum = spec.ch;
   const subPool1 = spec.pool.slice(0, Math.max(2, Math.ceil(spec.pool.length * 0.5)));
   const subPool2 = spec.pool.slice(Math.max(0, Math.floor(spec.pool.length * 0.35)));
+  const timing = getClassicDrillTiming(spec.engine);
+  const harmDirections: Array<'asc' | 'desc' | 'harm'> = ['harm'];
+  const fullDirections: Array<'asc' | 'desc' | 'harm'> = ['asc', 'desc', 'harm'];
   const drills: EarCurriculumDrill[] = [
     {
       id: `classic-${chNum}-1`,
@@ -509,8 +527,8 @@ export const CLASSIC_EAR_CHAPTERS: EarCurriculumChapter[] = CLASSIC_CHAPTER_SPEC
       poolIds: subPool1,
       directions: ['asc'],
       questionCount: 10,
-      targetFastSec: 2.0,
-      targetPassSec: 4.0
+      targetFastSec: Number((timing.fast * 1.1).toFixed(1)),
+      targetPassSec: Number((timing.pass * 1.1).toFixed(1))
     },
     {
       id: `classic-${chNum}-2`,
@@ -521,8 +539,8 @@ export const CLASSIC_EAR_CHAPTERS: EarCurriculumChapter[] = CLASSIC_CHAPTER_SPEC
       poolIds: subPool2.length >= 2 ? subPool2 : spec.pool,
       directions: ['desc'],
       questionCount: 10,
-      targetFastSec: 1.9,
-      targetPassSec: 3.8
+      targetFastSec: timing.fast,
+      targetPassSec: timing.pass
     },
     {
       id: `classic-${chNum}-3`,
@@ -533,20 +551,20 @@ export const CLASSIC_EAR_CHAPTERS: EarCurriculumChapter[] = CLASSIC_CHAPTER_SPEC
       poolIds: spec.pool,
       directions: ['asc', 'desc'],
       questionCount: 12,
-      targetFastSec: 1.8,
-      targetPassSec: 3.5
+      targetFastSec: timing.fast,
+      targetPassSec: timing.pass
     },
     {
       id: `classic-${chNum}-4`,
       chapterId: `classic-ch-${chNum}`,
       code: `${chNum}.4`,
-      title: `${spec.title.split(':')[0]} — Harmonic & Pedal Gliss`,
+      title: `${spec.title.split(':')[0]} — Harmonic Voicings`,
       engine: spec.engine,
       poolIds: spec.pool,
-      directions: ['harm', 'gliss'],
+      directions: harmDirections,
       questionCount: 12,
-      targetFastSec: 1.8,
-      targetPassSec: 3.4
+      targetFastSec: timing.fast,
+      targetPassSec: timing.pass
     },
     {
       id: `classic-${chNum}-5`,
@@ -555,10 +573,10 @@ export const CLASSIC_EAR_CHAPTERS: EarCurriculumChapter[] = CLASSIC_CHAPTER_SPEC
       title: `Chapter ${chNum} Mastery Gate Challenge`,
       engine: spec.engine,
       poolIds: spec.pool,
-      directions: ['asc', 'desc', 'harm', 'gliss'],
+      directions: fullDirections,
       questionCount: 15,
-      targetFastSec: 1.7,
-      targetPassSec: 3.2
+      targetFastSec: Number(Math.max(2.4, timing.fast * 0.95).toFixed(1)),
+      targetPassSec: Number(Math.max(4.8, timing.pass * 0.95).toFixed(1))
     }
   ];
 
@@ -614,6 +632,7 @@ const EASY_CHAPTER_SPECS: Array<{
 
 export const EASY_EAR_CHAPTERS: EarCurriculumChapter[] = EASY_CHAPTER_SPECS.map(spec => {
   const chNum = spec.ch;
+  const easyTiming = getClassicDrillTiming(spec.engine);
   const drills: EarCurriculumDrill[] = [
     {
       id: `easy-${chNum}-1`,
@@ -624,8 +643,8 @@ export const EASY_EAR_CHAPTERS: EarCurriculumChapter[] = EASY_CHAPTER_SPECS.map(
       poolIds: spec.pool,
       directions: ['asc'],
       questionCount: 8,
-      targetFastSec: 2.8,
-      targetPassSec: 6.0
+      targetFastSec: Number((easyTiming.fast * 1.2).toFixed(1)),
+      targetPassSec: Number((easyTiming.pass * 1.25).toFixed(1))
     },
     {
       id: `easy-${chNum}-2`,
@@ -636,20 +655,20 @@ export const EASY_EAR_CHAPTERS: EarCurriculumChapter[] = EASY_CHAPTER_SPECS.map(
       poolIds: spec.pool,
       directions: ['asc', 'desc'],
       questionCount: 10,
-      targetFastSec: 2.5,
-      targetPassSec: 5.5
+      targetFastSec: Number((easyTiming.fast * 1.1).toFixed(1)),
+      targetPassSec: Number((easyTiming.pass * 1.15).toFixed(1))
     },
     {
       id: `easy-${chNum}-3`,
       chapterId: `easy-ch-${chNum}`,
       code: `E${chNum}.3`,
-      title: `${spec.title} — Harmonic & Gliss`,
+      title: `${spec.title} — Harmonic & Melodic`,
       engine: spec.engine,
       poolIds: spec.pool,
-      directions: ['asc', 'harm', 'gliss'],
+      directions: ['asc', 'harm'],
       questionCount: 10,
-      targetFastSec: 2.4,
-      targetPassSec: 5.0
+      targetFastSec: easyTiming.fast,
+      targetPassSec: easyTiming.pass
     },
     {
       id: `easy-${chNum}-4`,
@@ -660,8 +679,8 @@ export const EASY_EAR_CHAPTERS: EarCurriculumChapter[] = EASY_CHAPTER_SPECS.map(
       poolIds: spec.pool,
       directions: ['asc', 'desc', 'harm'],
       questionCount: 12,
-      targetFastSec: 2.2,
-      targetPassSec: 4.5
+      targetFastSec: easyTiming.fast,
+      targetPassSec: easyTiming.pass
     }
   ];
 
@@ -767,8 +786,8 @@ export const CONSERVATORY_EAR_CHAPTERS: EarCurriculumChapter[] = CONSERVATORY_CH
       poolIds: subPool1,
       directions: spec.engine === 'pedal_squeeze_id' ? ['gliss'] : ['asc', 'harm'],
       questionCount: 10,
-      targetFastSec: 2.4,
-      targetPassSec: 4.5
+      targetFastSec: 2.8,
+      targetPassSec: 5.5
     },
     {
       id: `cons-${chNum}-2`,
@@ -777,10 +796,10 @@ export const CONSERVATORY_EAR_CHAPTERS: EarCurriculumChapter[] = CONSERVATORY_CH
       title: `${spec.title.split('(')[0].trim()} — Full Palette`,
       engine: spec.engine,
       poolIds: spec.pool,
-      directions: spec.engine === 'pedal_squeeze_id' ? ['gliss', 'harm'] : ['asc', 'desc', 'harm', 'gliss'],
+      directions: spec.engine === 'pedal_squeeze_id' ? ['gliss', 'harm'] : ['asc', 'desc', 'harm'],
       questionCount: 12,
-      targetFastSec: 2.1,
-      targetPassSec: 4.0
+      targetFastSec: 2.6,
+      targetPassSec: 5.2
     },
     {
       id: `cons-${chNum}-3`,
@@ -789,10 +808,10 @@ export const CONSERVATORY_EAR_CHAPTERS: EarCurriculumChapter[] = CONSERVATORY_CH
       title: `Conservatory D${chNum} Mastery Check`,
       engine: spec.engine,
       poolIds: spec.pool,
-      directions: ['asc', 'desc', 'harm', 'gliss'],
+      directions: spec.engine === 'pedal_squeeze_id' ? ['gliss', 'harm'] : ['asc', 'desc', 'harm'],
       questionCount: 15,
-      targetFastSec: 1.9,
-      targetPassSec: 3.6
+      targetFastSec: 2.5,
+      targetPassSec: 5.0
     }
   ];
 
@@ -854,6 +873,24 @@ export function computeStreakMultiplier(streak: number): 1 | 2 | 4 | 8 {
   return 1;
 }
 
+export function computeEarPromptPlaybackSec(
+  question: Pick<EarGeneratedQuestion, 'cadenceEvents' | 'playbackEvents' | 'engine'>,
+  cadentialPrimingEnabled: boolean,
+  slowPlayback = false
+): number {
+  const speedScale = slowPlayback ? 1.54 : 1.0;
+  const hasCadence =
+    cadentialPrimingEnabled &&
+    Boolean(question.cadenceEvents && question.cadenceEvents.length > 0) &&
+    question.engine !== 'functional_harmony';
+  const leadOffset = hasCadence ? 1.65 * speedScale : 0;
+  const stimEnd = (question.playbackEvents || []).reduce(
+    (mx, ev) => Math.max(mx, ((ev.delaySec || 0) + (ev.durationSec || 0.5)) * speedScale),
+    0.7
+  );
+  return Number((leadOffset + stimEnd).toFixed(2));
+}
+
 export function evaluateDrillAttemptStars(params: {
   correctCount: number;
   totalQuestions: number;
@@ -866,8 +903,8 @@ export function evaluateDrillAttemptStars(params: {
     correctCount,
     totalQuestions,
     avgLatencySec,
-    targetFastSec = 1.8,
-    targetPassSec = 3.5,
+    targetFastSec = 2.5,
+    targetPassSec = 5.0,
     nextDrillLabel = 'the next drill'
   } = params;
 
@@ -879,11 +916,11 @@ export function evaluateDrillAttemptStars(params: {
   let stars: 0 | 1 | 2 | 3 | 4 | 5 = 0;
   if (accuracyPct >= 95 && cleanLatency <= targetFastSec) {
     stars = 5;
-  } else if (accuracyPct >= 88 && cleanLatency <= targetMedSec) {
+  } else if (accuracyPct >= 85 && cleanLatency <= targetMedSec) {
     stars = 4;
-  } else if (accuracyPct >= 80 && cleanLatency <= targetPassSec) {
+  } else if (accuracyPct >= 75 && cleanLatency <= targetPassSec) {
     stars = 3;
-  } else if (accuracyPct >= 65) {
+  } else if (accuracyPct >= 60) {
     stars = 2;
   } else if (correctCount > 0) {
     stars = 1;
@@ -893,7 +930,7 @@ export function evaluateDrillAttemptStars(params: {
   let deficitCoachingText: string | null = null;
 
   if (!passedMasteryGate) {
-    const minCorrectFor3Stars = Math.ceil(total * 0.8);
+    const minCorrectFor3Stars = Math.ceil(total * 0.75);
     const missingCorrect = Math.max(0, minCorrectFor3Stars - correctCount);
     const latencyExcess = Math.max(0, Number((cleanLatency - targetPassSec).toFixed(1)));
 
@@ -905,7 +942,7 @@ export function evaluateDrillAttemptStars(params: {
       parts.push(`${latencyExcess.toFixed(1)}s faster average response (${targetPassSec.toFixed(1)}s target)`);
     }
     if (parts.length === 0) {
-      parts.push(`80%+ accuracy under ${targetPassSec.toFixed(1)}s average`);
+      parts.push(`75%+ accuracy under ${targetPassSec.toFixed(1)}s average`);
     }
     deficitCoachingText = `Need ${parts.join(' and ')} to earn ★★★ and unlock ${nextDrillLabel}.`;
   }

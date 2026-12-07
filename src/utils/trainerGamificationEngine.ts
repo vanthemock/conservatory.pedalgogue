@@ -89,6 +89,8 @@ export interface TrainerTrackProgress {
   totalCorrect: number;
   bestComboStreak: number;
   flawlessRoundsCount: number;
+  weakSpots?: Record<string, WeakSpotRecord>;
+  confusionPairs?: Record<string, ConfusionPairRecord>;
 }
 
 export interface TrainerGamificationProfile {
@@ -156,7 +158,9 @@ export function createDefaultTrackProgress(
     totalQuestionsAnswered: 0,
     totalCorrect: 0,
     bestComboStreak: 0,
-    flawlessRoundsCount: 0
+    flawlessRoundsCount: 0,
+    weakSpots: {},
+    confusionPairs: {}
   };
 }
 
@@ -172,7 +176,7 @@ export function createDefaultTracksRecord(): Record<TrainerTrackId, TrainerTrack
 
 export function createDefaultGamificationProfile(): TrainerGamificationProfile {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     totalXp: 0,
     dailyXpEarned: 0,
     dailyXpGoal: DEFAULT_DAILY_XP_GOAL,
@@ -199,7 +203,10 @@ export function getTrackProgress(
   return {
     ...createDefaultTrackProgress(),
     ...existing,
-    dailyXpGoal: normalizeDailyXpGoal(existing.dailyXpGoal)
+    dailyXpGoal: normalizeDailyXpGoal(existing.dailyXpGoal),
+    weakSpots: existing.weakSpots && typeof existing.weakSpots === 'object' ? existing.weakSpots : {},
+    confusionPairs:
+      existing.confusionPairs && typeof existing.confusionPairs === 'object' ? existing.confusionPairs : {}
   };
 }
 
@@ -258,25 +265,142 @@ export interface QuestionXpBreakdown {
   speedTier: 'lightning' | 'fast' | 'steady' | 'miss';
 }
 
+export interface DrillXpCalibration {
+  baseXp: number;
+  missXp: number;
+  targetFastSec: number;
+  maxComboMultiplier: 1 | 2 | 4 | 8;
+}
+
+const FAST_FOUNDATION_DRILLS = new Set([
+  'interval_id',
+  'interval_compare',
+  'chord_id',
+  'drone_degree',
+  'ear-scale-degree',
+  'ear-interval',
+  'note-radar',
+  'string-target'
+]);
+
+const MEDIUM_BANDSTAND_DRILLS = new Set([
+  'copedent-mech',
+  'grip-anatomy',
+  'chord_inversion',
+  'scale_id',
+  'melody_over_chord',
+  'pedal_squeeze_id',
+  'ear-triad-inversion',
+  'ear-dictation',
+  'ear-nns-function',
+  'ear-melody-over-chord',
+  'ear-scale-melody'
+]);
+
+const DEEP_CONSERVATORY_DRILLS = new Set([
+  'chord-input',
+  'pedal-pivot',
+  'fretboard-math',
+  'book-closed-nns',
+  'etude-sightread',
+  'rhythmic-gears',
+  'staff-sightread',
+  'interval_spell',
+  'chord_spell',
+  'scale_spell',
+  'melodic_dictation',
+  'functional_harmony',
+  'chord_progressions',
+  'ear-cadence'
+]);
+
+/**
+ * Calibrates per-question XP so ~20 minutes of focused practice averages ~1,500 XP
+ * whether doing rapid Foundation Ear Training (~5-8s/Q) or deep Lv 3-4 C6 Applied Steel (~18-25s/Q).
+ */
+export function getXpCalibrationForDrill(params: {
+  moduleOrEngine?: string;
+  difficulty?: number;
+  category?: WeakSpotCategory;
+}): DrillXpCalibration {
+  const { moduleOrEngine = '', difficulty = 1 } = params;
+  const mod = moduleOrEngine.trim();
+
+  if (mod === 'grip-chord-id' || mod === 'name-that-interval') {
+    if (difficulty >= 4) {
+      return { baseXp: 44, missXp: 14, targetFastSec: 11.0, maxComboMultiplier: 4 };
+    }
+    if (difficulty === 3) {
+      return { baseXp: 38, missXp: 12, targetFastSec: 9.5, maxComboMultiplier: 4 };
+    }
+    return { baseXp: 22, missXp: 6, targetFastSec: 5.5, maxComboMultiplier: 4 };
+  }
+
+  if (DEEP_CONSERVATORY_DRILLS.has(mod)) {
+    const diffBoost = difficulty >= 4 ? 10 : difficulty === 3 ? 6 : 0;
+    return {
+      baseXp: 32 + diffBoost,
+      missXp: 10,
+      targetFastSec: 10.0,
+      maxComboMultiplier: 4
+    };
+  }
+
+  if (MEDIUM_BANDSTAND_DRILLS.has(mod)) {
+    const diffBoost = difficulty >= 3 ? 6 : 0;
+    return {
+      baseXp: 20 + diffBoost,
+      missXp: 6,
+      targetFastSec: 5.5,
+      maxComboMultiplier: 4
+    };
+  }
+
+  if (FAST_FOUNDATION_DRILLS.has(mod)) {
+    const diffBoost = difficulty >= 3 ? 6 : 0;
+    return {
+      baseXp: 10 + diffBoost,
+      missXp: 3,
+      targetFastSec: 2.5,
+      maxComboMultiplier: 4
+    };
+  }
+
+  return { baseXp: 10, missXp: 2, targetFastSec: 2.0, maxComboMultiplier: 8 };
+}
+
 export function computeQuestionXpGain(params: {
   isCorrect: boolean;
   streakAfterAnswer: number;
   responseLatencySec: number;
   targetFastSec?: number;
   isWeakSpotRemediation?: boolean;
+  moduleOrEngine?: string;
+  difficulty?: number;
+  category?: WeakSpotCategory;
 }): QuestionXpBreakdown {
   const {
     isCorrect,
     streakAfterAnswer,
     responseLatencySec,
-    targetFastSec = 2.0,
-    isWeakSpotRemediation = false
+    targetFastSec,
+    isWeakSpotRemediation = false,
+    moduleOrEngine,
+    difficulty,
+    category
   } = params;
+
+  const hasDrillCalib = Boolean(moduleOrEngine || difficulty !== undefined);
+  const calib = hasDrillCalib
+    ? getXpCalibrationForDrill({ moduleOrEngine, difficulty, category })
+    : { baseXp: 10, missXp: 2, targetFastSec: 2.0, maxComboMultiplier: 8 as const };
+
+  const effectiveTargetFast = targetFastSec ?? calib.targetFastSec;
 
   if (!isCorrect) {
     return {
-      totalXp: 2,
-      baseXp: 2,
+      totalXp: calib.missXp,
+      baseXp: calib.missXp,
       comboBonusXp: 0,
       speedBonusXp: 0,
       multiplier: 1,
@@ -284,18 +408,19 @@ export function computeQuestionXpGain(params: {
     };
   }
 
-  const baseXp = 10;
-  const multiplier = computeStreakMultiplier(Math.max(0, streakAfterAnswer));
+  const baseXp = calib.baseXp;
+  const rawMult = computeStreakMultiplier(Math.max(0, streakAfterAnswer));
+  const multiplier = Math.min(calib.maxComboMultiplier, rawMult) as 1 | 2 | 4 | 8;
   const multiplied = baseXp * multiplier;
   const comboBonusXp = multiplied - baseXp;
   const safeLatency = Math.max(0.1, responseLatencySec || 0.1);
   let speedBonusXp = 0;
   let speedTier: QuestionXpBreakdown['speedTier'] = 'steady';
-  if (safeLatency <= targetFastSec) {
-    speedBonusXp = 6;
+  if (safeLatency <= effectiveTargetFast) {
+    speedBonusXp = baseXp >= 30 ? 10 : baseXp >= 18 ? 8 : 6;
     speedTier = 'lightning';
-  } else if (safeLatency <= targetFastSec * 1.6) {
-    speedBonusXp = 3;
+  } else if (safeLatency <= effectiveTargetFast * 1.6) {
+    speedBonusXp = baseXp >= 30 ? 5 : baseXp >= 18 ? 4 : 3;
     speedTier = 'fast';
   }
 
@@ -552,7 +677,14 @@ export function recordConceptAttempt(
   const cleanKey = (key || '').trim();
   if (!cleanKey) return profile;
 
-  const existing = profile.weakSpots[cleanKey];
+  const resolvedTrackId: TrainerTrackId = trackId ?? (category === 'ear' ? 'ear' : 'e9');
+  const prevTrack = getTrackProgress(profile, resolvedTrackId);
+  const trackWeakSpots = { ...(prevTrack.weakSpots || {}) };
+  const trackConfusionPairs: Record<string, ConfusionPairRecord> = {
+    ...(prevTrack.confusionPairs || {})
+  };
+
+  const existing = trackWeakSpots[cleanKey];
   const prevAttempts = existing?.attempts ?? 0;
   const prevMisses = existing?.misses ?? 0;
   const prevMastery = existing?.masteryScore ?? 65;
@@ -588,8 +720,8 @@ export function recordConceptAttempt(
   if (!isCorrect && cleanWrong && cleanWrong !== cleanTargetLabel) {
     nextConfusedWith[cleanWrong] = (nextConfusedWith[cleanWrong] || 0) + 1;
     const pairKey = `${moduleOrEngine}::${cleanKey}::vs::${cleanWrong}`;
-    const prevPair = nextConfusionPairs[pairKey];
-    nextConfusionPairs[pairKey] = {
+    const prevPair = trackConfusionPairs[pairKey] || nextConfusionPairs[pairKey];
+    const updatedPair: ConfusionPairRecord = {
       pairKey,
       category,
       moduleOrEngine,
@@ -599,53 +731,93 @@ export function recordConceptAttempt(
       count: (prevPair?.count || 0) + 1,
       lastSeenAt: nowMs
     };
+    trackConfusionPairs[pairKey] = updatedPair;
+    nextConfusionPairs[pairKey] = updatedPair;
   }
 
-  let nextTracks = profile.tracks || createDefaultTracksRecord();
-  if (trackId) {
-    const prevTrack = getTrackProgress(profile, trackId);
-    nextTracks = {
-      ...nextTracks,
-      [trackId]: {
-        ...prevTrack,
-        totalQuestionsAnswered: prevTrack.totalQuestionsAnswered + 1,
-        totalCorrect: prevTrack.totalCorrect + (isCorrect ? 1 : 0)
-      }
-    };
-  }
+  const updatedRecord: WeakSpotRecord = {
+    key: cleanKey,
+    category,
+    moduleOrEngine,
+    label: cleanTargetLabel,
+    attempts: nextAttempts,
+    misses: nextMisses,
+    recentMissStreak: nextMissStreak,
+    avgLatencyMs: nextAvgLatency,
+    lastSeenAt: nowMs,
+    masteryScore: nextMastery,
+    stabilityHours: nextStability,
+    nextDueAtMs,
+    confusedWith: nextConfusedWith
+  };
+
+  trackWeakSpots[cleanKey] = updatedRecord;
+
+  const baseTracks = profile.tracks || createDefaultTracksRecord();
+  const nextTracks: Record<TrainerTrackId, TrainerTrackProgress> = {
+    ...baseTracks,
+    [resolvedTrackId]: {
+      ...prevTrack,
+      totalQuestionsAnswered: prevTrack.totalQuestionsAnswered + 1,
+      totalCorrect: prevTrack.totalCorrect + (isCorrect ? 1 : 0),
+      weakSpots: trackWeakSpots,
+      confusionPairs: trackConfusionPairs
+    }
+  };
 
   return {
     ...profile,
+    schemaVersion: 3,
     totalQuestionsAnswered: profile.totalQuestionsAnswered + 1,
     totalCorrect: profile.totalCorrect + (isCorrect ? 1 : 0),
     tracks: nextTracks,
     weakSpots: {
       ...profile.weakSpots,
-      [cleanKey]: {
-        key: cleanKey,
-        category,
-        moduleOrEngine,
-        label: cleanTargetLabel,
-        attempts: nextAttempts,
-        misses: nextMisses,
-        recentMissStreak: nextMissStreak,
-        avgLatencyMs: nextAvgLatency,
-        lastSeenAt: nowMs,
-        masteryScore: nextMastery,
-        stabilityHours: nextStability,
-        nextDueAtMs,
-        confusedWith: nextConfusedWith
-      }
+      [`${resolvedTrackId}::${cleanKey}`]: updatedRecord
     },
     confusionPairs: nextConfusionPairs
   };
 }
 
+export function clearTrackWeakSpots(
+  profile: TrainerGamificationProfile,
+  trackId: TrainerTrackId
+): TrainerGamificationProfile {
+  const baseTracks = profile.tracks || createDefaultTracksRecord();
+  const prevTrack = getTrackProgress(profile, trackId);
+  const nextTracks: Record<TrainerTrackId, TrainerTrackProgress> = {
+    ...baseTracks,
+    [trackId]: {
+      ...prevTrack,
+      weakSpots: {},
+      confusionPairs: {}
+    }
+  };
+  const nextLegacyWeakSpots: Record<string, WeakSpotRecord> = {};
+  Object.entries(profile.weakSpots || {}).forEach(([k, v]) => {
+    const matchesTrack =
+      k.startsWith(`${trackId}::`) ||
+      (trackId === 'ear' ? v.category === 'ear' && !k.includes('::') : v.category === 'applied' && trackId === 'e9' && !k.includes('::'));
+    if (!matchesTrack) {
+      nextLegacyWeakSpots[k] = v;
+    }
+  });
+  return {
+    ...profile,
+    tracks: nextTracks,
+    weakSpots: nextLegacyWeakSpots
+  };
+}
+
 export function getTopConfusionPairs(
   profile: TrainerGamificationProfile,
-  limit = 5
+  limit = 5,
+  trackId?: TrainerTrackId
 ): ConfusionPairRecord[] {
-  return Object.values(profile.confusionPairs || {})
+  const sourcePairs = trackId
+    ? Object.values(getTrackProgress(profile, trackId).confusionPairs || {})
+    : Object.values(profile.confusionPairs || {});
+  return sourcePairs
     .filter(p => p.count > 0)
     .sort((a, b) => {
       if (b.count !== a.count) return b.count - a.count;
@@ -657,9 +829,32 @@ export function getTopConfusionPairs(
 export function getActiveWeakSpots(
   profile: TrainerGamificationProfile,
   filterCategory?: WeakSpotCategory,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  trackId?: TrainerTrackId
 ): WeakSpotRecord[] {
-  return Object.values(profile.weakSpots || {})
+  let pool: WeakSpotRecord[];
+  if (trackId) {
+    pool = Object.values(getTrackProgress(profile, trackId).weakSpots || {});
+  } else if (filterCategory === 'ear') {
+    const trackEar = Object.values(getTrackProgress(profile, 'ear').weakSpots || {});
+    pool =
+      trackEar.length > 0
+        ? trackEar
+        : Object.values(profile.weakSpots || {}).filter(item => item.category === 'ear');
+  } else {
+    const unionMap = new Map<string, WeakSpotRecord>();
+    for (const tid of TRAINER_TRACK_IDS) {
+      Object.entries(profile.tracks?.[tid]?.weakSpots || {}).forEach(([k, v]) => {
+        unionMap.set(`${tid}::${k}`, v);
+      });
+    }
+    if (unionMap.size === 0) {
+      Object.entries(profile.weakSpots || {}).forEach(([k, v]) => unionMap.set(k, v));
+    }
+    pool = Array.from(unionMap.values());
+  }
+
+  return pool
     .filter(item => {
       if (filterCategory && item.category !== filterCategory) return false;
       const retrievability = computeConceptRetrievability(item, nowMs);
@@ -685,6 +880,10 @@ export function loadGamificationProfile(): TrainerGamificationProfile {
     const parsed = JSON.parse(raw);
     const base = createDefaultGamificationProfile();
     const normalizedGoal = normalizeDailyXpGoal(parsed?.dailyXpGoal);
+    const legacyWeakSpots: Record<string, WeakSpotRecord> =
+      parsed?.weakSpots && typeof parsed.weakSpots === 'object' ? parsed.weakSpots : {};
+    const legacyConfusions: Record<string, ConfusionPairRecord> =
+      parsed?.confusionPairs && typeof parsed.confusionPairs === 'object' ? parsed.confusionPairs : {};
 
     let tracks: Record<TrainerTrackId, TrainerTrackProgress>;
     if (parsed?.tracks && typeof parsed.tracks === 'object') {
@@ -695,14 +894,36 @@ export function loadGamificationProfile(): TrainerGamificationProfile {
           tracks[id] = {
             ...createDefaultTrackProgress(normalizedGoal),
             ...rawTr,
-            dailyXpGoal: normalizeDailyXpGoal(rawTr.dailyXpGoal ?? normalizedGoal)
+            dailyXpGoal: normalizeDailyXpGoal(rawTr.dailyXpGoal ?? normalizedGoal),
+            weakSpots: rawTr.weakSpots && typeof rawTr.weakSpots === 'object' ? rawTr.weakSpots : {},
+            confusionPairs:
+              rawTr.confusionPairs && typeof rawTr.confusionPairs === 'object' ? rawTr.confusionPairs : {}
           };
         } else {
           tracks[id] = createDefaultTrackProgress(normalizedGoal);
         }
       }
+      // Migrate v2 root weakSpots / confusionPairs into tracks.e9 and tracks.ear if tracks don't have any yet
+      const hasAnyTrackWeak = TRAINER_TRACK_IDS.some(
+        id => Object.keys(tracks[id].weakSpots || {}).length > 0
+      );
+      if (!hasAnyTrackWeak && Object.keys(legacyWeakSpots).length > 0) {
+        Object.entries(legacyWeakSpots).forEach(([k, rec]) => {
+          const targetTid: TrainerTrackId = rec.category === 'ear' ? 'ear' : 'e9';
+          tracks[targetTid].weakSpots![k] = rec;
+        });
+      }
+      const hasAnyTrackConf = TRAINER_TRACK_IDS.some(
+        id => Object.keys(tracks[id].confusionPairs || {}).length > 0
+      );
+      if (!hasAnyTrackConf && Object.keys(legacyConfusions).length > 0) {
+        Object.entries(legacyConfusions).forEach(([k, rec]) => {
+          const targetTid: TrainerTrackId = rec.category === 'ear' ? 'ear' : 'e9';
+          tracks[targetTid].confusionPairs![k] = rec;
+        });
+      }
     } else {
-      // Migrate legacy v1 global profile safely into tracks.e9
+      // Migrate legacy v1 global profile safely into tracks.e9 + ear weak spots into tracks.ear
       tracks = createDefaultTracksRecord();
       for (const id of TRAINER_TRACK_IDS) {
         tracks[id].dailyXpGoal = normalizedGoal;
@@ -719,20 +940,29 @@ export function loadGamificationProfile(): TrainerGamificationProfile {
           totalQuestionsAnswered: Math.max(0, Number(parsed.totalQuestionsAnswered || 0)),
           totalCorrect: Math.max(0, Number(parsed.totalCorrect || 0)),
           bestComboStreak: Math.max(0, Number(parsed.bestComboStreak || 0)),
-          flawlessRoundsCount: Math.max(0, Number(parsed.flawlessRoundsCount || 0))
+          flawlessRoundsCount: Math.max(0, Number(parsed.flawlessRoundsCount || 0)),
+          weakSpots: {},
+          confusionPairs: {}
         };
       }
+      Object.entries(legacyWeakSpots).forEach(([k, rec]) => {
+        const targetTid: TrainerTrackId = rec.category === 'ear' ? 'ear' : 'e9';
+        tracks[targetTid].weakSpots![k] = rec;
+      });
+      Object.entries(legacyConfusions).forEach(([k, rec]) => {
+        const targetTid: TrainerTrackId = rec.category === 'ear' ? 'ear' : 'e9';
+        tracks[targetTid].confusionPairs![k] = rec;
+      });
     }
 
     const merged: TrainerGamificationProfile = {
       ...base,
       ...parsed,
-      schemaVersion: 2,
+      schemaVersion: 3,
       dailyXpGoal: normalizedGoal,
       tracks,
-      weakSpots: parsed?.weakSpots && typeof parsed.weakSpots === 'object' ? parsed.weakSpots : {},
-      confusionPairs:
-        parsed?.confusionPairs && typeof parsed.confusionPairs === 'object' ? parsed.confusionPairs : {}
+      weakSpots: legacyWeakSpots,
+      confusionPairs: legacyConfusions
     };
 
     const todayISO = new Date().toISOString().slice(0, 10);

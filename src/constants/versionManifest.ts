@@ -23,11 +23,23 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '4.5.0',
-  updatedAt: '2026-12-06',
+  version: '4.6.0',
+  updatedAt: '2026-12-07',
   releaseType: 'minor',
-  releaseTitle: 'Voice-Leading Studio Overhaul & Independent Ear/Neck Trainer Tracks',
+  releaseTitle: 'Ear & Neck Trainer Field-Test Overhaul',
   changelog: [
+    {
+      version: '4.6.0',
+      date: '2026-12-07',
+      type: 'minor',
+      title: 'Ear & Neck Trainer Field-Test Overhaul',
+      highlights: [
+        'Added post-audio response timer (Listening… hold until audio prompt finishes), Complete Ear Trainer–aligned 3-star thresholds (75%+), and removed gliss from standard interval drills',
+        'Added prominent Bass-Lock banner and synthesized bass voice accompaniment across upper-structure voicings, Chord Atlas, Grip Lab, and Interval Over Band Chord, plus G9sus4 (F Maj / G) support',
+        'Cleaned up Interval Over Band Chord to highlight a single target string with zero irrelevant pedals, enforced strict compound intervals (9th–15th) at Lv 3–4, and eliminated unnatural sharp root leaks (A#/D#/G#)',
+        'Scoped weak spots, confusion pairs, and neck proficiency per track (E9, C6, U12, Lap, Ear), balanced mixed 20-Q queues via stratified round-robin, added on-the-fly multi-pill batch selection, and calibrated XP for ~20m daily quota time parity'
+      ]
+    },
     {
       version: '4.5.0',
       date: '2026-12-06',

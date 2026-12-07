@@ -67,6 +67,8 @@ import {
   loadGamificationProfile,
   saveGamificationProfile,
   resetGamificationProfile,
+  clearTrackWeakSpots,
+  getActiveWeakSpots,
   computeQuestionXpGain,
   computeRoundCompletionBonusXp,
   recordPracticeActivityForDate,
@@ -205,6 +207,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   }, [mode, onRequestFretboardCollapsed]);
 
   const [appliedCategoryFilter, setAppliedCategoryFilter] = React.useState<string>('tier');
+  const [selectedBatchMods, setSelectedBatchMods] = React.useState<string[]>([]);
   const [earCategoryFilter, setEarCategoryFilter] = React.useState<string>('world');
   const [earWorld, setEarWorld] = React.useState<number>(1);
   const [level, setLevel] = React.useState<number>(1);
@@ -279,34 +282,68 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   const lastAutoPlayedQuestionKeyRef = React.useRef<string | null>(null);
   const playQuestionAudioRef = React.useRef<(q: QuizQuestion) => void>(() => {});
 
-  const [moduleStats, setModuleStats] = React.useState<
-    Record<string, { correct: number; total: number; attempts?: number; totalResponseMs?: number; lastPlayedAt?: number }>
+  type ModuleStatEntry = {
+    correct: number;
+    total: number;
+    attempts?: number;
+    totalResponseMs?: number;
+    lastPlayedAt?: number;
+  };
+  const normalizeModuleStatMap = (parsed: any): Record<string, ModuleStatEntry> => {
+    const normalized: Record<string, ModuleStatEntry> = {};
+    if (parsed && typeof parsed === 'object') {
+      Object.entries(parsed).forEach(([k, v]: [string, any]) => {
+        const total = Number(v?.attempts ?? v?.total ?? 0);
+        const correct = Number(v?.correct ?? 0);
+        normalized[k] = {
+          correct,
+          total,
+          attempts: total,
+          totalResponseMs: Number(v?.totalResponseMs ?? 0),
+          lastPlayedAt: Number(v?.lastPlayedAt ?? Date.now())
+        };
+      });
+    }
+    return normalized;
+  };
+
+  const [moduleStatsByNeck, setModuleStatsByNeck] = React.useState<
+    Record<NeckType, Record<string, ModuleStatEntry>>
   >(() => {
+    const base: Record<NeckType, Record<string, ModuleStatEntry>> = {
+      e9: {},
+      c6: {},
+      u12: {},
+      lap: {}
+    };
     try {
-      const lifetimeRaw = localStorage.getItem('pg_trainer_lifetime_v1');
-      if (lifetimeRaw) {
-        const parsed = JSON.parse(lifetimeRaw);
+      const v2Raw = localStorage.getItem('pg_trainer_lifetime_v2');
+      if (v2Raw) {
+        const parsed = JSON.parse(v2Raw);
         if (parsed && typeof parsed === 'object') {
-          const normalized: Record<string, any> = {};
-          Object.entries(parsed).forEach(([k, v]: [string, any]) => {
-            const total = Number(v?.attempts ?? v?.total ?? 0);
-            const correct = Number(v?.correct ?? 0);
-            normalized[k] = {
-              correct,
-              total,
-              attempts: total,
-              totalResponseMs: Number(v?.totalResponseMs ?? 0),
-              lastPlayedAt: Number(v?.lastPlayedAt ?? Date.now())
-            };
+          (['e9', 'c6', 'u12', 'lap'] as NeckType[]).forEach(nk => {
+            if (parsed[nk]) base[nk] = normalizeModuleStatMap(parsed[nk]);
           });
-          return normalized;
+          return base;
         }
       }
+      const lifetimeRaw = localStorage.getItem('pg_trainer_lifetime_v1');
+      if (lifetimeRaw) {
+        base.e9 = normalizeModuleStatMap(JSON.parse(lifetimeRaw));
+        return base;
+      }
       const raw = localStorage.getItem('psg_trainer_module_stats_v2');
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        base.e9 = normalizeModuleStatMap(JSON.parse(raw));
+      }
     } catch (e) {}
-    return {};
+    return base;
   });
+
+  const moduleStats = React.useMemo(
+    () => moduleStatsByNeck[currentNeck] || {},
+    [moduleStatsByNeck, currentNeck]
+  );
   const [showClearRecordsModal, setShowClearRecordsModal] = React.useState<boolean>(false);
 
   React.useEffect(() => {
@@ -339,7 +376,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     Object.entries(moduleStats).forEach(([k, st]) => {
       mappedStats[k] = { score: st.correct || 0, attempted: st.total || st.attempts || 0 };
     });
-    const mappedWeakSpots = Object.values(gamificationProfile.weakSpots || {}).map(w => ({
+    const mappedWeakSpots = getActiveWeakSpots(gamificationProfile, undefined, undefined, currentNeck).map(w => ({
       itemId: w.key,
       moduleOrEngine: w.moduleOrEngine,
       label: w.label,
@@ -351,7 +388,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       earProgress,
       weakSpots: mappedWeakSpots
     });
-  }, [moduleStats, gamificationProfile.weakSpots, earWorkspaceResetNonce]);
+  }, [moduleStats, gamificationProfile, currentNeck, earWorkspaceResetNonce]);
 
   const saveScoreEntry = (entry: ScoreboardEntry) => {
     setScoreboard(prev => {
@@ -366,12 +403,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
   const recordModuleAttempt = (modLabel: string, isCorrect: boolean, responseMs = 1500) => {
     const matchedMeta = TRAINER_MODULES_META.find(m => modLabel.includes(m.label.slice(3)) || m.label === modLabel);
     const key = matchedMeta ? matchedMeta.id : modLabel;
-    setModuleStats(prev => {
-      const curr = prev[key] || { correct: 0, total: 0, attempts: 0, totalResponseMs: 0, lastPlayedAt: 0 };
+    setModuleStatsByNeck(prev => {
+      const neckStats = prev[currentNeck] || {};
+      const curr = neckStats[key] || { correct: 0, total: 0, attempts: 0, totalResponseMs: 0, lastPlayedAt: 0 };
       const nextTotal = (curr.total || curr.attempts || 0) + 1;
       const nextCorrect = (curr.correct || 0) + (isCorrect ? 1 : 0);
-      const next = {
-        ...prev,
+      const nextNeckStats = {
+        ...neckStats,
         [key]: {
           correct: nextCorrect,
           total: nextTotal,
@@ -380,9 +418,12 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           lastPlayedAt: Date.now()
         }
       };
+      const next = {
+        ...prev,
+        [currentNeck]: nextNeckStats
+      };
       try {
-        localStorage.setItem('psg_trainer_module_stats_v2', JSON.stringify(next));
-        localStorage.setItem('pg_trainer_lifetime_v1', JSON.stringify(next));
+        localStorage.setItem('pg_trainer_lifetime_v2', JSON.stringify(next));
       } catch (e) {}
       return next;
     });
@@ -439,7 +480,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       }
 
       if (q.moduleId === 'name-that-interval') {
-        if (q.intervalVariant === 'band_chord' && q.bandChordNotesData) {
+        if (q.intervalVariant === 'band_chord' && q.bandChordRoot && q.bandChordQuality) {
+          soundEngine.playBandChordPad(q.bandChordRoot, q.bandChordQuality, 1.45);
+          offsetSec += 0.52;
+        } else if (q.intervalVariant === 'band_chord' && q.bandChordNotesData) {
           onStrumGrip(q.bandChordNotesData, q.bandChordMask);
           offsetSec += 0.55;
         }
@@ -447,7 +491,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           q.earSequenceNotes.forEach(item => {
             soundEngine.playNote(new Note(item.midi), {
               delay: offsetSec + item.delaySec,
-              duration: item.durationSec || 0.65
+              duration: item.durationSec || 0.72
             });
           });
           return;
@@ -483,14 +527,14 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       }
       if (q.strumNotesData) {
         if (q.bassMidi) {
-          soundEngine.playNote(new Note(q.bassMidi), {
-            delay: offsetSec,
-            duration: 1.15
-          });
+          soundEngine.scheduleTimeout(() => {
+            soundEngine.strumGripWithBass(q.strumNotesData!, q.strumMask, q.bassMidi);
+          }, Math.round(offsetSec * 1000));
+        } else {
+          soundEngine.scheduleTimeout(() => {
+            onStrumGrip(q.strumNotesData!, q.strumMask);
+          }, Math.round(offsetSec * 1000));
         }
-        soundEngine.scheduleTimeout(() => {
-          onStrumGrip(q.strumNotesData!, q.strumMask);
-        }, Math.round((offsetSec + (q.bassMidi ? 0.08 : 0)) * 1000));
         return;
       }
       if (q.previewNote) {
@@ -518,6 +562,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       return FUNCTIONAL_EAR_MODULE_IDS;
     }
     if (mode === 'levels') {
+      if (appliedCategoryFilter === 'custom_batch' && selectedBatchMods.length > 0) {
+        return selectedBatchMods;
+      }
       if (appliedCategoryFilter === 'all_applied') {
         return APPLIED_STUDIES_MODULE_IDS;
       }
@@ -534,7 +581,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       return selectedMods.length > 0 ? selectedMods : ALL_MODULE_IDS;
     }
     return ALL_MODULE_IDS;
-  }, [mode, earWorld, earCategoryFilter, level, appliedCategoryFilter, selectedMods]);
+  }, [mode, earWorld, earCategoryFilter, level, appliedCategoryFilter, selectedBatchMods, selectedMods]);
 
   const handleStartSession = (
     overrideQuestionList?: QuizQuestion[],
@@ -581,6 +628,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       .filter(([, takes]) => takes >= 2)
       .map(([hash]) => hash);
 
+    const activeWeakSpotModIds = getActiveWeakSpots(
+      gamificationProfile,
+      undefined,
+      undefined,
+      currentNeck
+    ).map(w => w.moduleOrEngine);
+
     const queue =
       overrideQuestionList && overrideQuestionList.length > 0
         ? overrideQuestionList
@@ -594,7 +648,8 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
             intervalVariantMode,
             failedSignatures: failedSignaturesRef.current,
             encounteredSignatures: encounteredSignaturesRef.current,
-            excludedSightReadingHashes: retiredHashes
+            excludedSightReadingHashes: retiredHashes,
+            weakSpotModuleIds: activeWeakSpotModIds
           });
 
     const newEtudeHashes = queue.map(q => q.etudeHash).filter((h): h is string => Boolean(h));
@@ -643,7 +698,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       gripDifficulty,
       intervalVariantMode,
       failedSignatures: failedSignaturesRef.current,
-      encounteredSignatures: encounteredSignaturesRef.current
+      encounteredSignatures: encounteredSignaturesRef.current,
+      weakSpotModuleIds: getActiveWeakSpots(gamificationProfile, undefined, undefined, currentNeck).map(
+        w => w.moduleOrEngine
+      )
     });
     setQuestions(rebuiltQueue);
     setCurrentIdx(0);
@@ -795,7 +853,15 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       streakAfterAnswer: nextStreak,
       responseLatencySec: latencySec,
       targetFastSec: 2.4,
-      isWeakSpotRemediation: isWeakSpotAppliedSession
+      isWeakSpotRemediation: isWeakSpotAppliedSession,
+      moduleOrEngine: q.moduleId || q.module,
+      difficulty:
+        q.gripDifficulty ||
+        q.intervalDifficulty ||
+        q.chordInputDifficulty ||
+        gripDifficulty ||
+        level,
+      category: q.category === 'ear' ? 'ear' : 'applied'
     });
 
     setAppliedRoundXp(prev => prev + xpRes.totalXp);
@@ -871,9 +937,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         onAuditionNote(q.previewNote);
       } else if (q.strumNotesData) {
         if (q.bassMidi) {
-          soundEngine.playNote(new Note(q.bassMidi), { duration: 1.0 });
+          soundEngine.strumGripWithBass(q.strumNotesData, q.strumMask, q.bassMidi);
+        } else {
+          onStrumGrip(q.strumNotesData, q.strumMask);
         }
-        onStrumGrip(q.strumNotesData, q.strumMask);
       }
     }
 
@@ -888,7 +955,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           gripDifficulty,
           intervalVariantMode,
           failedSignatures: failedSignaturesRef.current,
-          encounteredSignatures: encounteredSignaturesRef.current
+          encounteredSignatures: encounteredSignaturesRef.current,
+          weakSpotModuleIds: getActiveWeakSpots(
+            gamificationProfile,
+            undefined,
+            undefined,
+            currentNeck
+          ).map(w => w.moduleOrEngine)
         });
         setQuestions(prev => [...prev, ...more]);
       }
@@ -1105,12 +1178,12 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         else setGripDifficulty(3);
       },
       resetModuleStats: (moduleId: string) => {
-        setModuleStats(prev => {
-          const next = { ...prev };
-          delete next[moduleId];
+        setModuleStatsByNeck(prev => {
+          const nextNeck = { ...(prev[currentNeck] || {}) };
+          delete nextNeck[moduleId];
+          const next = { ...prev, [currentNeck]: nextNeck };
           try {
-            localStorage.setItem('psg_trainer_module_stats_v2', JSON.stringify(next));
-            localStorage.setItem('pg_trainer_lifetime_v1', JSON.stringify(next));
+            localStorage.setItem('pg_trainer_lifetime_v2', JSON.stringify(next));
           } catch (e) {}
           return next;
         });
@@ -1913,7 +1986,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
       return;
     }
 
-    // 5B. NAME THAT INTERVAL (TWO-NODE DYAD & BAND CHORD CONTEXT)
+    // 5B. NAME THAT INTERVAL (TWO-NODE DYAD & CLEAN SINGLE-TARGET BAND CHORD CONTEXT)
     if (modId === 'name-that-interval' && currentQ.intervalNodeA && currentQ.intervalNodeB) {
       const nodeA = currentQ.intervalNodeA;
       const nodeB = currentQ.intervalNodeB;
@@ -1922,43 +1995,61 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         actMap[m] = true;
       });
 
-      const activeIndices = [nodeA.stringIdx, nodeB.stringIdx];
       const isBandContext = currentQ.intervalVariant === 'band_chord' && Boolean(currentQ.bandChordSymbol);
-      const centerFret = currentQ.targetFret ?? Math.round((nodeA.fret + nodeB.fret) / 2);
+      const isSingleTargetBand = isBandContext && nodeA.stringIdx < 0;
+      const activeIndices = isSingleTargetBand ? [nodeB.stringIdx] : [nodeA.stringIdx, nodeB.stringIdx];
+      const centerFret = isSingleTargetBand
+        ? nodeB.fret
+        : currentQ.targetFret ?? Math.round((nodeA.fret + nodeB.fret) / 2);
 
-      const badges: QuizFretboardCellBadge[] = [
-        {
-          stringIdx: nodeA.stringIdx,
-          fret: nodeA.fret,
-          label: answeredCurrent
-            ? `✓ ${nodeA.noteName}${isBandContext ? ' (Root)' : ''}`
-            : isBandContext
-            ? `${currentQ.bandChordRoot || 'ROOT'} (S${nodeA.stringIdx + 1})`
-            : `● NODE 1 (S${nodeA.stringIdx + 1})`,
-          variant: answeredCurrent
-            ? isCorrect
-              ? 'quiz-correct'
-              : 'quiz-grip'
-            : isBandContext
-            ? 'quiz-grip'
-            : 'quiz-target'
-        },
-        {
-          stringIdx: nodeB.stringIdx,
-          fret: nodeB.fret,
-          label: answeredCurrent
-            ? `✓ ${nodeB.noteName} (${currentQ.answer})`
-            : `? NODE 2 (S${nodeB.stringIdx + 1})`,
-          variant: answeredCurrent
-            ? isCorrect
-              ? 'quiz-correct'
-              : 'quiz-wrong'
-            : 'quiz-target'
-        }
-      ];
+      const badges: QuizFretboardCellBadge[] = isSingleTargetBand
+        ? [
+            {
+              stringIdx: nodeB.stringIdx,
+              fret: nodeB.fret,
+              label: answeredCurrent
+                ? `✓ ${nodeB.noteName} (${currentQ.answer})`
+                : `? S${nodeB.stringIdx + 1}`,
+              variant: answeredCurrent
+                ? isCorrect
+                  ? 'quiz-correct'
+                  : 'quiz-wrong'
+                : 'quiz-target'
+            }
+          ]
+        : [
+            {
+              stringIdx: nodeA.stringIdx,
+              fret: nodeA.fret,
+              label: answeredCurrent
+                ? `✓ ${nodeA.noteName}${isBandContext ? ' (Root)' : ''}`
+                : isBandContext
+                ? `${currentQ.bandChordRoot || 'ROOT'} (S${nodeA.stringIdx + 1})`
+                : `● NODE 1 (S${nodeA.stringIdx + 1})`,
+              variant: answeredCurrent
+                ? isCorrect
+                  ? 'quiz-correct'
+                  : 'quiz-grip'
+                : isBandContext
+                ? 'quiz-grip'
+                : 'quiz-target'
+            },
+            {
+              stringIdx: nodeB.stringIdx,
+              fret: nodeB.fret,
+              label: answeredCurrent
+                ? `✓ ${nodeB.noteName} (${currentQ.answer})`
+                : `? NODE 2 (S${nodeB.stringIdx + 1})`,
+              variant: answeredCurrent
+                ? isCorrect
+                  ? 'quiz-correct'
+                  : 'quiz-wrong'
+                : 'quiz-target'
+            }
+          ];
 
       const intervalContextLabel = isBandContext
-        ? `${currentQ.bandChordSymbol} (${nodeA.noteName} ↔ ${nodeB.noteName})`
+        ? `${currentQ.bandChordSymbol} (${nodeA.noteName} → ${nodeB.noteName})`
         : `${nodeA.noteName} ↔ ${nodeB.noteName} (${currentQ.answer})`;
 
       onSyncQuizNeckState({
@@ -1973,7 +2064,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           dimNonGripStrings: true,
           activeGripStringIndices: activeIndices,
           instructionBanner: answeredCurrent
-            ? `✓ Interval = ${currentQ.answer} (${nodeA.noteName} ↔ ${nodeB.noteName})`
+            ? `✓ Interval = ${currentQ.answer} (${nodeA.noteName} → ${nodeB.noteName})`
+            : isSingleTargetBand
+            ? `Band Playing [ ${currentQ.bandChordSymbol} ] — Role of S${nodeB.stringIdx + 1} @ Fret ${nodeB.fret}`
             : isBandContext
             ? `Band Playing [ ${currentQ.bandChordSymbol} ] — ID Interval: S${nodeA.stringIdx + 1}@Fr ${nodeA.fret} ↔ S${nodeB.stringIdx + 1}@Fr ${nodeB.fret}`
             : `Name That Interval: S${nodeA.stringIdx + 1}@Fr ${nodeA.fret} ↔ S${nodeB.stringIdx + 1}@Fr ${nodeB.fret}`,
@@ -2877,7 +2970,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           }}
           onClearWeakSpots={() => {
             setGamificationProfile(prev => {
-              const next = { ...prev, weakSpots: {}, confusionPairs: {} };
+              const next = clearTrackWeakSpots(prev, activeTrainerTrackId);
               saveGamificationProfile(next);
               return next;
             });
@@ -3569,16 +3662,24 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
             {mode === 'levels' && (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-sky-400 font-mono">
-                    Applied Steel Curriculum
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-sky-400 font-mono">
+                      Applied Steel Curriculum
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      Click pills to multi-select a custom batch, or press ▶ for instant 1-drill launch
+                    </span>
+                  </div>
                   <button
                     type="button"
                     data-testid="applied-category-all_applied"
                     data-module-id="all_applied"
                     data-module-title={`All ${APPLIED_STUDIES_MODULE_IDS.length} Applied Steel Drills Mix`}
                     data-module-accuracy={overallProficiencySummary.pct}
-                    onClick={() => setAppliedCategoryFilter('all_applied')}
+                    onClick={() => {
+                      setSelectedBatchMods([]);
+                      setAppliedCategoryFilter('all_applied');
+                    }}
                     className={`trainer-module-card drill-launch-card min-h-[42px] touch-manipulation px-2.5 py-1 rounded-lg text-[11px] font-mono font-extrabold cursor-pointer transition-colors ${
                       appliedCategoryFilter === 'all_applied'
                         ? 'bg-amber-500 text-slate-950 shadow'
@@ -3588,6 +3689,59 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                     All {APPLIED_STUDIES_MODULE_IDS.length} Applied Steel Drills Mix
                   </button>
                 </div>
+
+                {/* Contextual Multi-Pill Batch Launch Bar */}
+                {appliedCategoryFilter === 'custom_batch' && selectedBatchMods.length > 0 && (
+                  <div
+                    data-testid="applied-custom-batch-bar"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/50 bg-amber-950/25 px-3 py-2 shadow-sm"
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-mono font-extrabold text-amber-300 uppercase tracking-wider">
+                        {selectedBatchMods.length} {selectedBatchMods.length === 1 ? 'Drill' : 'Drills'} Selected:
+                      </span>
+                      {selectedBatchMods.map(modId => {
+                        const meta = TRAINER_MODULES_META.find(m => m.id === modId);
+                        return (
+                          <button
+                            key={modId}
+                            type="button"
+                            onClick={() => {
+                              const next = selectedBatchMods.filter(id => id !== modId);
+                              setSelectedBatchMods(next);
+                              if (next.length === 0) setAppliedCategoryFilter('tier');
+                            }}
+                            title="Remove from batch"
+                            className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 text-[10px] font-mono font-bold text-amber-100 hover:bg-rose-500/25 hover:border-rose-400/60 cursor-pointer"
+                          >
+                            {meta?.shortLabel || modId} ×
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="applied-custom-batch-start-btn"
+                        onClick={() => handleStartSession(undefined, selectedBatchMods, 'standard')}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-mono font-extrabold shadow cursor-pointer"
+                      >
+                        Start {questionCount} Q Batch
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="applied-custom-batch-clear-btn"
+                        onClick={() => {
+                          setSelectedBatchMods([]);
+                          setAppliedCategoryFilter('tier');
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-mono font-bold cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Unified 2x2 Grid of 4 Applied Steel Tier Cards with Nested Individual Drill Pills */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -3608,6 +3762,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                         data-tooltip={tier.desc}
                         title={tier.desc}
                         onClick={() => {
+                          setSelectedBatchMods([]);
                           setAppliedCategoryFilter('tier');
                           setLevel(tier.lvl);
                         }}
@@ -3634,7 +3789,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                         {/* Embedded Individual Drill Pills */}
                         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80">
                           {tierMods.map(modItem => {
-                            const isFocused = appliedCategoryFilter === modItem.id;
+                            const isFocused =
+                              appliedCategoryFilter === 'custom_batch'
+                                ? selectedBatchMods.includes(modItem.id)
+                                : appliedCategoryFilter === modItem.id;
                             const st = moduleStats[modItem.id];
                             const totalQs = st ? Number(st.total ?? st.attempts ?? 0) : 0;
                             const pctVal = totalQs > 0 ? Math.round((st.correct / totalQs) * 100) : null;
@@ -3666,11 +3824,26 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                                   data-module-id={modItem.id}
                                   data-module-title={modItem.label}
                                   data-module-accuracy={pctVal ?? 0}
+                                  data-selected={isFocused ? 'true' : 'false'}
                                   onClick={e => {
                                     e.stopPropagation();
-                                    setAppliedCategoryFilter(modItem.id);
+                                    const baseBatch =
+                                      appliedCategoryFilter === 'custom_batch'
+                                        ? selectedBatchMods
+                                        : APPLIED_STUDIES_MODULE_IDS.includes(appliedCategoryFilter)
+                                        ? [appliedCategoryFilter]
+                                        : [];
+                                    const nextBatch = baseBatch.includes(modItem.id)
+                                      ? baseBatch.filter(id => id !== modItem.id)
+                                      : [...baseBatch, modItem.id];
+                                    setSelectedBatchMods(nextBatch);
+                                    if (nextBatch.length > 0) {
+                                      setAppliedCategoryFilter('custom_batch');
+                                    } else {
+                                      setAppliedCategoryFilter('tier');
+                                    }
                                   }}
-                                  title={modItem.desc}
+                                  title={`${modItem.desc} (Click to toggle in custom batch)`}
                                   className="px-2.5 py-1 cursor-pointer flex items-center gap-1.5"
                                 >
                                   <span>{modItem.shortLabel}</span>
@@ -3686,6 +3859,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                                   data-testid={`quick-start-${modItem.id}`}
                                   onClick={e => {
                                     e.stopPropagation();
+                                    setSelectedBatchMods([modItem.id]);
                                     setAppliedCategoryFilter(modItem.id);
                                     handleStartSession(undefined, [modItem.id]);
                                   }}
@@ -4007,11 +4181,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                         data-testid="clear-current-track-records-btn"
                         onClick={() => {
                           if (mode === 'levels') {
-                            setModuleStats({});
-                            try {
-                              localStorage.removeItem('psg_trainer_module_stats_v2');
-                              localStorage.removeItem('pg_trainer_lifetime_v1');
-                            } catch (e) {}
+                            setModuleStatsByNeck(prev => {
+                              const next = { ...prev, [currentNeck]: {} };
+                              try {
+                                localStorage.setItem('pg_trainer_lifetime_v2', JSON.stringify(next));
+                              } catch (e) {}
+                              return next;
+                            });
                           } else {
                             try {
                               localStorage.removeItem('pedalgogue_ear_curriculum_progress_v1');
@@ -4026,7 +4202,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       >
                         Reset Current Track Only (
                         {mode === 'levels'
-                          ? 'Applied Steel'
+                          ? `${currentNeck.toUpperCase()} Applied Steel`
                           : mode === 'ear_classic'
                           ? 'Ear: Classic'
                           : mode === 'ear_easy'
@@ -4042,12 +4218,13 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                         type="button"
                         data-testid="clear-all-trainer-records-btn"
                         onClick={() => {
-                          setModuleStats({});
+                          setModuleStatsByNeck({ e9: {}, c6: {}, u12: {}, lap: {} });
                           setScoreboard([]);
                           setGamificationProfile(resetGamificationProfile());
                           try {
                             localStorage.removeItem('psg_trainer_module_stats_v2');
                             localStorage.removeItem('pg_trainer_lifetime_v1');
+                            localStorage.removeItem('pg_trainer_lifetime_v2');
                             localStorage.removeItem('psg_quiz_scoreboard_v1');
                             localStorage.removeItem('pedalgogue_ear_curriculum_progress_v1');
                             localStorage.removeItem('pedalgogue_ear_arcade_leaderboard_v1');

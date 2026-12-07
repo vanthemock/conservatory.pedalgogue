@@ -6,12 +6,14 @@ import {
   EAR_SCALES_28,
   CLASSIC_EAR_CHAPTERS,
   EASY_EAR_CHAPTERS,
+  CONSERVATORY_EAR_CHAPTERS,
   ARCADE_BLITZ_DRILLS,
   spellIntervalTarget,
   spellChordTones,
   spellScaleDegrees,
   formatPitchByNotationSystem,
   evaluateDrillAttemptStars,
+  computeEarPromptPlaybackSec,
   computeStreakMultiplier,
   encodeCustomProgramHash,
   decodeCustomProgramHash,
@@ -279,4 +281,77 @@ test('Conservatory Gamification Engine: ranks, 6-month curve, per-track quotas, 
   assert.equal(weak.length, 1);
   assert.equal(weak[0].key, 'ear:interval_id:m6');
   assert.ok(weak[0].masteryScore < 70);
+});
+
+test('Voice Memo Ear Overhaul: Complete Ear Trainer 3-star thresholds, post-audio prompt playback duration, and gliss removal', () => {
+  // 1. 75% accuracy earns 3★ within generous 5s response window (aligned with Complete Ear Trainer)
+  const threeStarRes = evaluateDrillAttemptStars({
+    correctCount: 9,
+    totalQuestions: 12,
+    avgLatencySec: 4.5,
+    targetFastSec: 2.5,
+    targetPassSec: 5.0
+  });
+  assert.equal(threeStarRes.accuracyPct, 75);
+  assert.equal(threeStarRes.stars, 3);
+
+  const fourStarRes = evaluateDrillAttemptStars({
+    correctCount: 11,
+    totalQuestions: 12,
+    avgLatencySec: 2.8,
+    targetFastSec: 2.5,
+    targetPassSec: 5.0
+  });
+  assert.equal(fourStarRes.stars, 4);
+
+  const fiveStarRes = evaluateDrillAttemptStars({
+    correctCount: 12,
+    totalQuestions: 12,
+    avgLatencySec: 2.2,
+    targetFastSec: 2.5,
+    targetPassSec: 5.0
+  });
+  assert.equal(fiveStarRes.stars, 5);
+
+  // 2. computeEarPromptPlaybackSec waits past audio steps + optional cadential priming
+  const unprimedSec = computeEarPromptPlaybackSec(
+    {
+      engine: 'interval_id',
+      playbackEvents: [
+        { delaySec: 0, midi: 60, durationSec: 0.7 },
+        { delaySec: 0.65, midi: 67, durationSec: 0.85 }
+      ]
+    },
+    false
+  );
+  const primedSec = computeEarPromptPlaybackSec(
+    {
+      engine: 'interval_id',
+      cadenceEvents: [{ delaySec: 0, midi: 60, durationSec: 0.5 }],
+      playbackEvents: [
+        { delaySec: 0, midi: 60, durationSec: 0.7 },
+        { delaySec: 0.65, midi: 67, durationSec: 0.85 }
+      ]
+    },
+    true
+  );
+  assert.ok(unprimedSec >= 1.5 && unprimedSec < 2.2, `Expected ~1.6s unprimed duration, got ${unprimedSec}`);
+  assert.ok(primedSec > unprimedSec + 1.0, 'Cadential priming must add lead-in wait time before timer starts');
+
+  // 3. Standard interval drills exclude pedal gliss while Drone & Steel keeps pedal_squeeze_id
+  for (const ch of [...CLASSIC_EAR_CHAPTERS, ...EASY_EAR_CHAPTERS]) {
+    for (const d of ch.drills) {
+      if (d.directions) {
+        assert.equal(
+          d.directions.includes('gliss'),
+          false,
+          `Standard interval drill ${d.id} must not include gliss variant`
+        );
+      }
+    }
+  }
+  const hasPedalSqueezeInConservatory = CONSERVATORY_EAR_CHAPTERS.some(ch =>
+    ch.drills.some(d => d.engine === 'pedal_squeeze_id')
+  );
+  assert.equal(hasPedalSqueezeInConservatory, true, 'Conservatory Drone & Steel keeps pedal_squeeze_id');
 });

@@ -51,8 +51,8 @@ export const TrainerMasteryBar: React.FC<TrainerMasteryBarProps> = ({
   const track = getTrackProgress(profile, activeTrackId);
   const trackMeta = TRAINER_TRACK_META[activeTrackId];
   const rank = getRankForXp(track.totalXp);
-  const weakSpots = getActiveWeakSpots(profile, activeTrackId === 'ear' ? 'ear' : 'applied');
-  const confusionPairs = getTopConfusionPairs(profile, 3);
+  const weakSpots = getActiveWeakSpots(profile, undefined, undefined, activeTrackId);
+  const confusionPairs = getTopConfusionPairs(profile, 3, activeTrackId);
   const dailyPct = Math.min(100, Math.round((track.dailyXpEarned / Math.max(1, track.dailyXpGoal)) * 100));
   const dailyComplete = track.dailyXpEarned >= track.dailyXpGoal;
   const approxMinutes = getApproxMinutesForDailyGoal(track.dailyXpGoal);
@@ -310,7 +310,7 @@ export const TrainerMasteryBar: React.FC<TrainerMasteryBarProps> = ({
             >
               <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
-                  Adaptive Review Queue
+                  {trackMeta.label} Review Queue
                 </span>
                 <button
                   type="button"

@@ -99,13 +99,21 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
   onSubmitIntervalAnswer,
   onAuditionDyad
 }) => {
+  const requiresCompound = React.useMemo(
+    () => difficulty >= 3 || acceptedIdentities.some(id => id.semitones > 12),
+    [difficulty, acceptedIdentities]
+  );
   const [selectedType, setSelectedType] = React.useState<TrainerIntervalTypeId | null>(null);
   const [selectedQuality, setSelectedQuality] = React.useState<TrainerIntervalQualityId | null>(null);
   const [textValue, setTextValue] = React.useState<string>('');
-  const [showCompoundWedges, setShowCompoundWedges] = React.useState<boolean>(false);
+  const [showCompoundWedges, setShowCompoundWedges] = React.useState<boolean>(() => requiresCompound);
   const [compactMatrixMode, setCompactMatrixMode] = React.useState<boolean>(
     () => typeof window !== 'undefined' && window.innerWidth < 440
   );
+
+  React.useEffect(() => {
+    setShowCompoundWedges(requiresCompound);
+  }, [requiresCompound, correctAnswerSymbol]);
 
   const useRootLabel = Boolean(isChordRoleContext || bandChordSymbol);
 
@@ -253,9 +261,15 @@ export const TrainerIntervalWheelsDeck: React.FC<TrainerIntervalWheelsDeckProps>
               data-testid="trainer-interval-nodes-badge"
               className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-sky-300 font-bold text-[11px]"
             >
-              S{nodeA.stringIdx + 1}@Fret {nodeA.fret}
-              {isAnswered ? ` (${nodeA.noteName})` : ''} ↔ S{nodeB.stringIdx + 1}@Fret {nodeB.fret}
-              {isAnswered ? ` (${nodeB.noteName})` : ''}
+              {nodeA.stringIdx < 0
+                ? `Band Root (${nodeA.noteName}) → S${nodeB.stringIdx + 1}@Fret ${nodeB.fret}${
+                    isAnswered ? ` (${nodeB.noteName})` : ''
+                  }`
+                : `S${nodeA.stringIdx + 1}@Fret ${nodeA.fret}${
+                    isAnswered ? ` (${nodeA.noteName})` : ''
+                  } ↔ S${nodeB.stringIdx + 1}@Fret ${nodeB.fret}${
+                    isAnswered ? ` (${nodeB.noteName})` : ''
+                  }`}
             </span>
           )}
 

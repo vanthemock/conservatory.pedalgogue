@@ -1477,6 +1477,85 @@ class SoundEngine {
     });
   }
 
+  /**
+   * Strums a steel grip layered over a warm synthesized bass root so upper-structure voicings
+   * (e.g. Cm7/Ab = AbMaj9, Rootless Band Voicings) are always heard against their true harmonic foundation.
+   */
+  public strumGripWithBass(
+    notesData: (NoteCellData | null)[],
+    stringMaskArray: (string | number | boolean)[] | null = null,
+    bassMidi?: number | null,
+    durationSec: number = 1.65,
+    mutedSet = new Set<number>()
+  ) {
+    if (!this.audioEnabled) return;
+    this.init();
+    const hasBass = typeof bassMidi === 'number' && Number.isFinite(bassMidi);
+    if (hasBass) {
+      const lowBassMidi = Math.max(28, Math.min(52, bassMidi! < 36 ? bassMidi! : 36 + (bassMidi! % 12)));
+      this.playWalkingBassNote(lowBassMidi, Math.min(1.45, durationSec * 0.92));
+    }
+
+    if (!notesData) return;
+    const playable: { idx: number; d: NoteCellData; midi: number; role: string | null }[] = [];
+    notesData.forEach((d, idx) => {
+      if (mutedSet.has(idx) || !d || !d.note) return;
+      if (stringMaskArray && !stringMaskArray[idx]) return;
+      const roleVal =
+        stringMaskArray && typeof stringMaskArray[idx] === 'string'
+          ? (stringMaskArray[idx] as string)
+          : null;
+      playable.push({ idx, d, midi: d.note.num, role: roleVal });
+    });
+
+    playable.sort((a, b) => a.midi - b.midi);
+    const capped = playable.slice(-6);
+    const steelOffset = hasBass ? 0.05 : 0;
+    capped.forEach((item, step) => {
+      this.playNote(item.d.note, {
+        startNote: item.d.openFretNote,
+        delay: steelOffset + step * 0.036,
+        duration: durationSec,
+        stringIdx: item.idx,
+        role: item.role
+      });
+    });
+  }
+
+  /**
+   * Plays a warm synthesized Band Chord backing (walking bass root + mid-register chord voicing)
+   * for Interval-Over-Band-Chord and upper-structure drills without leaking fake fret cells.
+   */
+  public playBandChordPad(rootName: string, qualityKey: string, durationSec: number = 1.4) {
+    if (!this.audioEnabled) return;
+    this.init();
+    const pc = Note.pitchClassFromName(rootName || 'C');
+    const bassMidi = 36 + pc;
+    this.playWalkingBassNote(bassMidi, Math.min(1.45, durationSec));
+
+    const intervalsByQual: Record<string, number[]> = {
+      M: [0, 4, 7],
+      Maj: [0, 4, 7],
+      m: [0, 3, 7],
+      dom7: [0, 4, 7, 10],
+      '7': [0, 4, 7, 10],
+      M7: [0, 4, 7, 11],
+      Maj7: [0, 4, 7, 11],
+      m7: [0, 3, 7, 10],
+      m7b5: [0, 3, 6, 10],
+      '9sus4': [0, 2, 5, 10],
+      '7sus4': [0, 5, 7, 10]
+    };
+    const ivs = intervalsByQual[qualityKey] || intervalsByQual.M;
+    const baseMidi = 48 + pc;
+    ivs.forEach((semi, idx) => {
+      this.playNote(new Note(baseMidi + semi), {
+        delay: 0.02 + idx * 0.024,
+        duration: durationSec * 0.9
+      });
+    });
+  }
+
   strumGripAtAudioTime(
     notesData: (NoteCellData | null)[],
     stringMaskArray: (string | number | boolean)[] | null = null,

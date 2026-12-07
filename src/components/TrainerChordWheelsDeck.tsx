@@ -208,6 +208,31 @@ export const TrainerChordWheelsDeck: React.FC<TrainerChordWheelsDeckProps> = ({
       data-board-type="grip-chord-wheels"
       className="space-y-3"
     >
+      {bassRootNote && (
+        <div
+          data-testid="trainer-bass-lock-banner"
+          className="px-3.5 py-2.5 rounded-xl border-2 border-amber-400/80 bg-amber-950/45 flex flex-wrap items-center justify-between gap-2 font-mono text-xs shadow-sm"
+        >
+          <div className="flex items-center gap-2">
+            <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-black uppercase text-[10px]">
+              Bass Lock Active
+            </span>
+            <span className="text-amber-100 font-bold">
+              Band Bass holds <strong className="text-amber-300 underline">[ {bassRootNote} ]</strong> — name the combined upper-structure chord.
+            </span>
+          </div>
+          {onStrumGrip && (
+            <button
+              type="button"
+              onClick={onStrumGrip}
+              className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/60 text-amber-200 hover:bg-amber-500/30 font-bold text-[11px] cursor-pointer"
+            >
+              Hear w/ {bassRootNote} Bass
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Top Bar: Direct Text Input + Bass Root Badge + Strum Grip + Submit Button */}
       <form
         onSubmit={handleSubmit}
