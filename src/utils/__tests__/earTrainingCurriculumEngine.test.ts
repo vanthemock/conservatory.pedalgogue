@@ -203,9 +203,11 @@ test('Uncorrelated procedural randomization across interval_id, interval_compare
   assert.equal(modalQ.audioSteps?.length, modalQ.expectedSlots?.length, 'Expected 1 audioStep per melody note');
 });
 
-test('Conservatory Gamification Engine: ranks, combo XP bonuses, daily streak + freeze shield, and weak-spot SRS', async () => {
+test('Conservatory Gamification Engine: ranks, 6-month curve, per-track quotas, combo XP bonuses, daily streak + freeze shield, and weak-spot SRS', async () => {
   const {
     createDefaultGamificationProfile,
+    getTrackProgress,
+    setTrackDailyXpGoal,
     getRankForXp,
     computeQuestionXpGain,
     computeRoundCompletionBonusXp,
@@ -215,8 +217,9 @@ test('Conservatory Gamification Engine: ranks, combo XP bonuses, daily streak + 
   } = await import('../trainerGamificationEngine');
 
   assert.equal(getRankForXp(0).level, 1);
-  assert.equal(getRankForXp(250).level, 2);
-  assert.equal(getRankForXp(25000).level, 12);
+  assert.equal(getRankForXp(3000).level, 2);
+  assert.equal(getRankForXp(270000).level, 12);
+  assert.equal(getRankForXp(270000).isMaxRank, true);
 
   const fastComboXp = computeQuestionXpGain({
     isCorrect: true,
@@ -231,14 +234,37 @@ test('Conservatory Gamification Engine: ranks, combo XP bonuses, daily streak + 
   assert.equal(computeRoundCompletionBonusXp(5, 10), 60);
 
   let prof = createDefaultGamificationProfile();
-  prof = recordPracticeActivityForDate(prof, 100, '2026-11-20');
-  assert.equal(prof.currentDayStreak, 1);
-  assert.equal(prof.streakFreezes, 2); // earned +1 shield for meeting 100 XP daily goal
+  assert.equal(getTrackProgress(prof, 'e9').dailyXpGoal, 1500);
+  assert.equal(getTrackProgress(prof, 'ear').dailyXpGoal, 1500);
 
-  // Miss 1 day (2026-11-21 skipped -> practice 2026-11-22): consumes 1 shield and preserves + increments streak!
-  prof = recordPracticeActivityForDate(prof, 40, '2026-11-22');
-  assert.equal(prof.currentDayStreak, 2);
-  assert.equal(prof.streakFreezes, 1);
+  // Meet 1,500 XP daily quota on E9 track -> earns +1 freeze shield (from 1 to 2) on E9 only
+  prof = recordPracticeActivityForDate(prof, 1500, '2026-11-20', 'e9');
+  assert.equal(getTrackProgress(prof, 'e9').currentDayStreak, 1);
+  assert.equal(getTrackProgress(prof, 'e9').streakFreezes, 2);
+  assert.equal(getTrackProgress(prof, 'e9').dailyXpEarned, 1500);
+  // C6 and Ear tracks remain completely independent
+  assert.equal(getTrackProgress(prof, 'c6').dailyXpEarned, 0);
+  assert.equal(getTrackProgress(prof, 'c6').currentDayStreak, 0);
+  assert.equal(getTrackProgress(prof, 'ear').dailyXpEarned, 0);
+  assert.equal(getTrackProgress(prof, 'ear').currentDayStreak, 0);
+
+  // Customize Ear quota independently
+  prof = setTrackDailyXpGoal(prof, 'ear', 750);
+  assert.equal(getTrackProgress(prof, 'ear').dailyXpGoal, 750);
+  assert.equal(getTrackProgress(prof, 'e9').dailyXpGoal, 1500);
+
+  // Practice on Ear track -> updates Ear independently
+  prof = recordPracticeActivityForDate(prof, 800, '2026-11-20', 'ear');
+  assert.equal(getTrackProgress(prof, 'ear').currentDayStreak, 1);
+  assert.equal(getTrackProgress(prof, 'ear').streakFreezes, 2);
+  assert.equal(getTrackProgress(prof, 'ear').totalXp, 800);
+
+  // Miss 1 day on E9 (2026-11-21 skipped -> practice 2026-11-22): consumes 1 shield and preserves + increments E9 streak!
+  prof = recordPracticeActivityForDate(prof, 400, '2026-11-22', 'e9');
+  assert.equal(getTrackProgress(prof, 'e9').currentDayStreak, 2);
+  assert.equal(getTrackProgress(prof, 'e9').streakFreezes, 1);
+  // Ear track streak is unaffected until practiced on Ear
+  assert.equal(getTrackProgress(prof, 'ear').currentDayStreak, 1);
 
   prof = recordConceptAttempt(prof, {
     key: 'ear:interval_id:m6',
@@ -246,7 +272,8 @@ test('Conservatory Gamification Engine: ranks, combo XP bonuses, daily streak + 
     moduleOrEngine: 'interval_id',
     label: 'Minor 6th',
     isCorrect: false,
-    latencyMs: 3100
+    latencyMs: 3100,
+    trackId: 'ear'
   });
   const weak = getActiveWeakSpots(prof, 'ear');
   assert.equal(weak.length, 1);

@@ -1,11 +1,12 @@
 import { GripCandidate, NeckType, NoteCellData } from '../types/pedalSteel';
 import {
   Chord,
-  CHROMATIC_FLAT,
   CHROMATIC_SHARP,
   CHROMATIC_SMART,
   Note,
-  PedalSteelGuitar
+  PedalSteelGuitar,
+  normalizeCanonicalRoot,
+  spellPitchClassForKey
 } from './musicTheory';
 
 export type TrainerGripDifficultyLevel = 1 | 2 | 3 | 4;
@@ -108,7 +109,7 @@ export const ALL_TRAINER_QUALITY_SPECS: Record<TrainerChordQualityId, TrainerQua
     wheelLabel: '6',
     chordTypeKey: '6',
     intervals: [0, 4, 7, 9],
-    requiredTones: [0, 4, 9],
+    requiredTones: [0, 4, 7, 9],
     displaySuffix: '6'
   },
   m6: {
@@ -116,7 +117,7 @@ export const ALL_TRAINER_QUALITY_SPECS: Record<TrainerChordQualityId, TrainerQua
     wheelLabel: 'm6',
     chordTypeKey: 'm6',
     intervals: [0, 3, 7, 9],
-    requiredTones: [0, 3, 9],
+    requiredTones: [0, 3, 7, 9],
     displaySuffix: 'm6'
   },
   '6/9': {
@@ -440,6 +441,29 @@ export interface GripChordIdentity {
  * Handles dual-identity chords like `C6 === Am7`, `Cm6 === Am7b5`, `dim7` (all 4 roots), and `aug` (all 3 roots)
  * when no external bass player root is locked.
  */
+const EXACT_TRIAD_PATTERNS: Array<{ intervals: [number, number, number]; quality: TrainerChordQualityId }> = [
+  { intervals: [0, 4, 7], quality: 'Maj' },
+  { intervals: [0, 3, 7], quality: 'm' },
+  { intervals: [0, 3, 6], quality: 'dim' },
+  { intervals: [0, 4, 8], quality: 'aug' },
+  { intervals: [0, 5, 7], quality: 'sus4' }
+];
+
+function findExactTriadMatches(pitchClasses: number[]): Array<{ rootPc: number; quality: TrainerChordQualityId }> {
+  const unique = Array.from(new Set(pitchClasses.map(pc => ((pc % 12) + 12) % 12)));
+  if (unique.length !== 3) return [];
+  const matches: Array<{ rootPc: number; quality: TrainerChordQualityId }> = [];
+  for (const candRoot of unique) {
+    const relSet = new Set(unique.map(pc => (((pc - candRoot) % 12) + 12) % 12));
+    for (const pat of EXACT_TRIAD_PATTERNS) {
+      if (pat.intervals.every(iv => relSet.has(iv))) {
+        matches.push({ rootPc: candRoot, quality: pat.quality });
+      }
+    }
+  }
+  return matches;
+}
+
 export function resolveAcceptedGripIdentities(params: {
   primaryRoot: string;
   primaryQuality: TrainerChordQualityId;
@@ -466,10 +490,11 @@ export function resolveAcceptedGripIdentities(params: {
   const addIdentity = (pc: number, qual: TrainerChordQualityId) => {
     const normPc = ((pc % 12) + 12) % 12;
     if (identities.some(id => id.rootPc === normPc && id.quality === qual)) return;
-    const rootName =
+    const rawRootName =
       CIRCLE_OF_FIFTHS_ROOTS.find(r => r.pitchClass === normPc)?.root ||
       CHROMATIC_SMART[normPc] ||
       CHROMATIC_SHARP[normPc];
+    const rootName = normalizeCanonicalRoot(rawRootName, qual);
     identities.push({
       root: rootName,
       rootPc: normPc,
@@ -478,30 +503,57 @@ export function resolveAcceptedGripIdentities(params: {
     });
   };
 
-  // 1. Maj6 <-> relative m7 equivalence (e.g. C6 {C,E,G,A} === Am7 {A,C,E,G})
-  if (primaryQuality === '6' && pcSet.has((primaryPc + 9) % 12)) {
+  // 1. Maj6 <-> relative m7 equivalence (requires all 4 tones: e.g. C6 {C,E,G,A} === Am7 {A,C,E,G})
+  if (
+    primaryQuality === '6' &&
+    pcSet.has((primaryPc + 4) % 12) &&
+    pcSet.has((primaryPc + 7) % 12) &&
+    pcSet.has((primaryPc + 9) % 12)
+  ) {
     addIdentity(primaryPc + 9, 'm7');
   }
-  if (primaryQuality === 'm7' && pcSet.has((primaryPc + 3) % 12) && pcSet.has((primaryPc + 7) % 12)) {
+  if (
+    primaryQuality === 'm7' &&
+    pcSet.has((primaryPc + 3) % 12) &&
+    pcSet.has((primaryPc + 7) % 12) &&
+    pcSet.has((primaryPc + 10) % 12)
+  ) {
     addIdentity(primaryPc + 3, '6');
   }
 
-  // 2. m6 <-> m7b5 equivalence (e.g. Cm6 {C,Eb,G,A} === Am7b5 {A,C,Eb,G})
-  if (primaryQuality === 'm6' && pcSet.has((primaryPc + 9) % 12)) {
+  // 2. m6 <-> m7b5 equivalence (requires all 4 tones: e.g. Cm6 {C,Eb,G,A} === Am7b5 {A,C,Eb,G})
+  if (
+    primaryQuality === 'm6' &&
+    pcSet.has((primaryPc + 3) % 12) &&
+    pcSet.has((primaryPc + 7) % 12) &&
+    pcSet.has((primaryPc + 9) % 12)
+  ) {
     addIdentity(primaryPc + 9, 'm7b5');
   }
-  if (primaryQuality === 'm7b5' && pcSet.has((primaryPc + 3) % 12) && pcSet.has((primaryPc + 6) % 12)) {
+  if (
+    primaryQuality === 'm7b5' &&
+    pcSet.has((primaryPc + 3) % 12) &&
+    pcSet.has((primaryPc + 6) % 12) &&
+    pcSet.has((primaryPc + 10) % 12)
+  ) {
     addIdentity(primaryPc + 3, 'm6');
   }
 
-  // 3. Symmetrical dim7 (every minor 3rd is a valid root)
+  // 3. Exact 3-note triad safety net: a pure 3-tone triad (Maj, m, dim, aug, sus4) must always be accepted
+  if (pcSet.size === 3) {
+    for (const tri of findExactTriadMatches(Array.from(pcSet))) {
+      addIdentity(tri.rootPc, tri.quality);
+    }
+  }
+
+  // 4. Symmetrical dim7 (every minor 3rd is a valid root)
   if (primaryQuality === 'dim7') {
     addIdentity(primaryPc + 3, 'dim7');
     addIdentity(primaryPc + 6, 'dim7');
     addIdentity(primaryPc + 9, 'dim7');
   }
 
-  // 4. Symmetrical aug triad (every major 3rd is a valid root)
+  // 5. Symmetrical aug triad (every major 3rd is a valid root)
   if (primaryQuality === 'aug') {
     addIdentity(primaryPc + 4, 'aug');
     addIdentity(primaryPc + 8, 'aug');
@@ -761,9 +813,18 @@ export function generateGripChordIdCandidates(params: {
         // Require at least 3 distinct pitch classes so the grip is harmonically unambiguous
         if (pitchClasses.length < 3) continue;
 
+        const exactTriadsFor3NoteGrip =
+          pitchClasses.length === 3 ? findExactTriadMatches(pitchClasses) : [];
+
         // 1. Direct On-Neck Grips (Levels 1, 2, 3, 4)
         for (const qualSpec of allowedQualities) {
+          // A 3-note grip that forms an exact complete triad (e.g. A-C-E = Am) should never be
+          // labeled as a 5th-less 4-note chord (e.g. C6 / Am7) when no external bass root is present.
+          if (exactTriadsFor3NoteGrip.length > 0 && qualSpec.intervals.length >= 4) {
+            continue;
+          }
           for (const rootEntry of CIRCLE_OF_FIFTHS_ROOTS) {
+            const canonicalRoot = normalizeCanonicalRoot(rootEntry.root, qualSpec.id);
             const rootPc = rootEntry.pitchClass;
             const relPcs = pitchClasses.map(pc => (((pc - rootPc) % 12) + 12) % 12);
 
@@ -775,7 +836,7 @@ export function generateGripChordIdCandidates(params: {
             // For 4-note qualities in Level 2/3, require 4 distinct pitch classes if the chord has 4 required tones
             if (qualSpec.intervals.length >= 4 && pitchClasses.length < 3) continue;
 
-            const sigKey = `grip-chord-id:${currentNeck}:direct:F${fret}:${mechLabel}:S${strSet.join('-')}:${rootEntry.root}:${qualSpec.id}`;
+            const sigKey = `grip-chord-id:${currentNeck}:direct:F${fret}:${mechLabel}:S${strSet.join('-')}:${canonicalRoot}:${qualSpec.id}`;
             if (seenSignatures.has(sigKey)) continue;
             seenSignatures.add(sigKey);
 
@@ -795,14 +856,14 @@ export function generateGripChordIdCandidates(params: {
             });
 
             const accepted = resolveAcceptedGripIdentities({
-              primaryRoot: rootEntry.root,
+              primaryRoot: canonicalRoot,
               primaryQuality: qualSpec.id,
               soundingPitchClasses: pitchClasses,
               bassRootNote: null
             });
 
-            const chordObj = new Chord(rootEntry.root, qualSpec.chordTypeKey, 'any');
-            chordObj.name = formatTrainerChordSymbol(rootEntry.root, qualSpec.id);
+            const chordObj = new Chord(canonicalRoot, qualSpec.chordTypeKey, 'any');
+            chordObj.name = formatTrainerChordSymbol(canonicalRoot, qualSpec.id);
 
             const grip: GripCandidate = {
               fret,
@@ -818,7 +879,14 @@ export function generateGripChordIdCandidates(params: {
 
             const strLabel = strSet.map(s => s + 1).join('·');
             const noteNamesSummary = cellEntries
-              .map(e => `${e.cell!.note!.getName()} (${stringsMask[e.sIdx]})`)
+              .map(
+                e =>
+                  `${spellPitchClassForKey(
+                    e.cell!.note!.getPitchClass(),
+                    canonicalRoot,
+                    qualSpec.id
+                  )} (${stringsMask[e.sIdx]})`
+              )
               .join(', ');
             const altNames =
               accepted.length > 1
@@ -835,9 +903,9 @@ export function generateGripChordIdCandidates(params: {
               mechList: combo,
               mechLabel,
               difficulty,
-              targetRoot: rootEntry.root,
+              targetRoot: canonicalRoot,
               targetQuality: qualSpec.id,
-              targetDisplaySymbol: formatTrainerChordSymbol(rootEntry.root, qualSpec.id),
+              targetDisplaySymbol: formatTrainerChordSymbol(canonicalRoot, qualSpec.id),
               bassRootNote: null,
               bassMidi: null,
               upperStructureName: null,
@@ -845,7 +913,7 @@ export function generateGripChordIdCandidates(params: {
               grip,
               prompt: `Name Grip: Fret ${fret} (${mechLabel}) · S${strLabel}`,
               explanation: `Strings ${strLabel} at Fret ${fret} (${mechLabel}) on ${currentNeck.toUpperCase()} voice ${noteNamesSummary} → ${formatTrainerChordSymbol(
-                rootEntry.root,
+                canonicalRoot,
                 qualSpec.id
               )}${altNames}.`
             });
@@ -912,7 +980,7 @@ export function generateGripChordIdCandidates(params: {
               const bassEntry =
                 CIRCLE_OF_FIFTHS_ROOTS.find(r => r.pitchClass === bassPc) ||
                 CIRCLE_OF_FIFTHS_ROOTS[0];
-              const bassRootNote = bassEntry.root;
+              const bassRootNote = normalizeCanonicalRoot(bassEntry.root, tmpl.impliedQuality);
               const bassMidi = 36 + bassPc; // Low bass register (C2..B2)
 
               const sigKey = `grip-chord-id:${currentNeck}:bass:F${fret}:${mechLabel}:S${strSet.join('-')}:Bass${bassRootNote}:${tmpl.impliedQuality}`;
@@ -928,7 +996,8 @@ export function generateGripChordIdCandidates(params: {
               });
 
               const targetSymbol = formatTrainerChordSymbol(bassRootNote, tmpl.impliedQuality);
-              const upperName = `${upperRootEntry.root}${tmpl.upperSuffix}`;
+              const upperRootClean = normalizeCanonicalRoot(upperRootEntry.root, tmpl.upperSuffix);
+              const upperName = `${upperRootClean}${tmpl.upperSuffix}`;
               const chordObj = new Chord(
                 bassRootNote,
                 ALL_TRAINER_QUALITY_SPECS[tmpl.impliedQuality].chordTypeKey,
@@ -950,7 +1019,14 @@ export function generateGripChordIdCandidates(params: {
 
               const strLabel = strSet.map(s => s + 1).join('·');
               const noteNamesSummary = cellEntries
-                .map(e => `${e.cell!.note!.getName()} (${stringsMask[e.sIdx]})`)
+                .map(
+                  e =>
+                    `${spellPitchClassForKey(
+                      e.cell!.note!.getPitchClass(),
+                      bassRootNote,
+                      tmpl.impliedQuality
+                    )} (${stringsMask[e.sIdx]})`
+                )
                 .join(', ');
 
               results.push({
@@ -2242,8 +2318,9 @@ export function generateChordInputCandidates(params: {
   for (const qualId of qualityPool) {
     const qualSpec = ALL_TRAINER_QUALITY_SPECS[qualId];
     for (const rootEntry of CIRCLE_OF_FIFTHS_ROOTS) {
+      const canonicalRoot = normalizeCanonicalRoot(rootEntry.root, qualId);
       const rootPc = rootEntry.pitchClass;
-      const displaySymbol = formatTrainerChordSymbol(rootEntry.root, qualId);
+      const displaySymbol = formatTrainerChordSymbol(canonicalRoot, qualId);
 
       // Collect up to 6 playable grips across varied frets & pedal combos so Chord Input spans the neck
       const playableMatches: Array<{
@@ -2315,7 +2392,7 @@ export function generateChordInputCandidates(params: {
               }
             });
 
-            const chordObj = new Chord(rootEntry.root, qualSpec.chordTypeKey, 'any');
+            const chordObj = new Chord(canonicalRoot, qualSpec.chordTypeKey, 'any');
             chordObj.name = displaySymbol;
 
             const grip: GripCandidate = {
@@ -2331,7 +2408,14 @@ export function generateChordInputCandidates(params: {
             };
 
             const noteNamesSummary = cellEntries
-              .map(e => `S${e.sIdx + 1}:${e.cell!.note!.getName()}(${stringsMask[e.sIdx]})`)
+              .map(
+                e =>
+                  `S${e.sIdx + 1}:${spellPitchClassForKey(
+                    e.cell!.note!.getPitchClass(),
+                    canonicalRoot,
+                    qualId
+                  )}(${stringsMask[e.sIdx]})`
+              )
               .join(' · ');
 
             playableMatches.push({
@@ -2364,7 +2448,7 @@ export function generateChordInputCandidates(params: {
 
       const targetStringIndices = enforceTargetStrings ? foundGrip.strSet : null;
       const strGroupLabel = foundGrip.strSet.map(s => s + 1).join(' · ');
-      const sigKey = `chord-input:${copedentFp}:lv${difficulty}:${rootEntry.root}:${qualId}:${
+      const sigKey = `chord-input:${copedentFp}:lv${difficulty}:${canonicalRoot}:${qualId}:${
         targetStringIndices ? `S${foundGrip.strSet.join('-')}` : 'any'
       }`;
       if (seenSignatures.has(sigKey)) continue;
@@ -2385,7 +2469,7 @@ export function generateChordInputCandidates(params: {
       results.push({
         signatureKey: sigKey,
         difficulty,
-        targetRoot: rootEntry.root,
+        targetRoot: canonicalRoot,
         targetQuality: qualId,
         targetDisplaySymbol: displaySymbol,
         targetStringIndices,

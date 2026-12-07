@@ -19,7 +19,8 @@ import {
   Chord,
   Note,
   PedalSteelGuitar,
-  findChordPositions
+  findChordPositions,
+  spellPitchClassForKey
 } from './musicTheory';
 
 import { detectPitchYin, YinPitchResult } from './pitchYin';
@@ -1022,7 +1023,7 @@ export function generateProceduralExercisePrompt(params: {
 
     const chordsSpec: AccompanimentSpec['chords'] = chunk.steps.map(st => {
       const cRootPc = (keyPc + st.relSemitones) % 12;
-      const cRootName = CHROMATIC_SHARP[cRootPc];
+      const cRootName = spellPitchClassForKey(cRootPc, keyCenter, 'M');
       const suffix =
         st.quality === 'm7'
           ? 'm7'
@@ -1255,14 +1256,14 @@ export function generateProceduralExercisePrompt(params: {
       chords: [
         {
           romanNns: '2m7',
-          concertSymbol: `${CHROMATIC_SHARP[(keyPc + 2) % 12]}m7`,
+          concertSymbol: `${spellPitchClassForKey((keyPc + 2) % 12, keyCenter, 'M')}m7`,
           durationBeats: 2,
           voicingMidi: [rootMidi + 2, rootMidi + 5, rootMidi + 9, rootMidi + 12],
           bassLineMidi: [bassRootMidi + 2, bassRootMidi + 9]
         },
         {
           romanNns: '57',
-          concertSymbol: `${CHROMATIC_SHARP[(keyPc + 7) % 12]}7`,
+          concertSymbol: `${spellPitchClassForKey((keyPc + 7) % 12, keyCenter, 'M')}7`,
           durationBeats: 2,
           voicingMidi: [rootMidi + 7, rootMidi + 11, rootMidi + 14, rootMidi + 17],
           bassLineMidi: [bassRootMidi + 7, bassRootMidi + 2]

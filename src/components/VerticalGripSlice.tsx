@@ -81,9 +81,19 @@ export const VerticalGripSlice: React.FC<VerticalGripSliceProps> = ({
   const fretCols: number[] = [];
   for (let f = minFret; f <= maxFret; f++) fretCols.push(f);
 
-  const fretBadgeText = isSlant && maxFret !== minFret ? `Fret ${minFret}–${maxFret}` : `Fret ${fret}`;
+  const fretBadgeText =
+    isSlant && maxFret !== minFret
+      ? label
+        ? `F${minFret}–${maxFret}`
+        : `Fret ${minFret}–${maxFret}`
+      : label
+      ? `F${fret}`
+      : `Fret ${fret}`;
   const suitInfo = SUIT_INLAY_MAP[fret];
-  const mechLabel = mechs.length > 0 ? mechs.join(' + ') : 'Open';
+  const mechLabel =
+    mechs.length > 0
+      ? mechs.map(m => m.replace(/_Half$/i, '½').replace(/_Full$/i, '')).join('+')
+      : 'Open';
 
   // Create a temporary PSG with the grip's actuated pedals/levers so note lookups & pulls are exact
   const tempPsg = React.useMemo(() => {
@@ -203,10 +213,10 @@ export const VerticalGripSlice: React.FC<VerticalGripSliceProps> = ({
                 )}
                 <span className={paperMode ? 'text-slate-500' : 'text-slate-600'}>·</span>
                 <span
-                  className={`text-[10px] font-bold truncate max-w-[68px] ${
+                  className={`text-[10px] font-bold truncate max-w-[78px] ${
                     paperMode ? 'text-amber-800' : 'text-amber-300'
                   }`}
-                  title={`Pedals / Knee Levers: ${mechLabel}`}
+                  title={`Pedals / Knee Levers: ${mechs.length > 0 ? mechs.join(' + ') : 'Open'}`}
                 >
                   {mechLabel}
                 </span>

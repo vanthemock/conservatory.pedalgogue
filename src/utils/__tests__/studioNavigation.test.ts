@@ -107,11 +107,11 @@ test('LUTHIER_FINISHES and NECK_CATALOG map all palettes and steel necks cleanly
   }
 });
 
-test('PG_VERSION_MANIFEST 4.4.0 is current and free of colored UI emojis', () => {
-  assert.equal(PG_VERSION_MANIFEST.version, '4.4.0');
+test('PG_VERSION_MANIFEST 4.5.0 is current and free of colored UI emojis', () => {
+  assert.equal(PG_VERSION_MANIFEST.version, '4.5.0');
   assert.equal(PG_VERSION_MANIFEST.releaseType, 'minor');
   const latest = PG_VERSION_MANIFEST.changelog[0];
-  assert.equal(latest.version, '4.4.0');
+  assert.equal(latest.version, '4.5.0');
   assert.equal(HAS_EMOJI_RE.test(latest.title), false);
   for (const item of latest.highlights) {
     assert.equal(HAS_EMOJI_RE.test(item), false);

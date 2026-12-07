@@ -16,6 +16,7 @@ import {
   TabStep,
   TabWriterState,
   ThemePalette,
+  VoiceLeadingProfileId,
   WorkstationMode
 } from './types/pedalSteel';
 import {
@@ -26,6 +27,7 @@ import {
   exportTabToMidiFile,
   applyAutoBarlines,
   computeProgressionVoiceLeading,
+  findChordPositions,
   isSmartFlatKey,
   normalizeSmartKeyRoot,
   getScaleDisplayName
@@ -61,6 +63,7 @@ import {
   gripCandidateToTabNotes,
   computeUpdatedProgressionSlot
 } from './utils/appWorkbenchHelpers';
+import { buildProgressionTabSteps } from './utils/voiceLeadingBridges';
 import {
   buildCompactStudioSharePayload,
   decodeStudioSharePayloadAsync,
@@ -390,15 +393,78 @@ export default function App() {
     { root: 'C', type: '6', bass: 'R' }
   ]);
   const [progAnchorZone, setProgAnchorZone] = React.useState<string>('any');
-  const [progGrabFilter, setProgGrabFilter] = React.useState<string>('all');
+  const [progLockedAnchorFret, setProgLockedAnchorFret] = React.useState<number>(3);
+  const [progGrabFilter, setProgGrabFilter] = React.useState<string>('4');
+  const [progSolverProfile, setProgSolverProfile] = React.useState<VoiceLeadingProfileId>('pedal_pocket');
+  const [progAllowRootless, setProgAllowRootless] = React.useState<boolean>(false);
+  const [progIncludeSlants, setProgIncludeSlants] = React.useState<boolean>(false);
   const [progExportTies, setProgExportTies] = React.useState<boolean>(true);
   const [progBpm, setProgBpm] = React.useState<number>(85);
   const [progLoop, setProgLoop] = React.useState<boolean>(false);
+  const [progLegatoGlide, setProgLegatoGlide] = React.useState<boolean>(true);
+  const [progBackingBand, setProgBackingBand] = React.useState<boolean>(false);
+  const [progCountIn, setProgCountIn] = React.useState<boolean>(false);
+  const [progLoopPairIdx, setProgLoopPairIdx] = React.useState<number | null>(null);
+  const [progSlideReharmonize, setProgSlideReharmonize] = React.useState<boolean>(false);
   const [progPlaying, setProgPlaying] = React.useState<boolean>(false);
   const [progActiveStepIdx, setProgActiveStepIdx] = React.useState<number>(-1);
   const [progSelectedSlotIdx, setProgSelectedSlotIdx] = React.useState<number>(0);
   const [progStepOverrides, setProgStepOverrides] = React.useState<Record<number, number>>({});
   const progAudibleSlotsRef = React.useRef<Set<number> | null>(null);
+
+  type ProgSnapshot = { slots: ChordSlot[]; stepOverrides: Record<number, number> };
+  const [progHistory, setProgHistory] = React.useState<{ past: ProgSnapshot[]; future: ProgSnapshot[] }>({
+    past: [],
+    future: []
+  });
+
+  const commitProgressionState = React.useCallback(
+    (
+      nextSlotsOrUpdater: ChordSlot[] | ((prev: ChordSlot[]) => ChordSlot[]),
+      nextOverrides?: Record<number, number>
+    ) => {
+      const resolvedSlots =
+        typeof nextSlotsOrUpdater === 'function'
+          ? nextSlotsOrUpdater(progressionSlots)
+          : nextSlotsOrUpdater;
+      setProgHistory(h => ({
+        past: [
+          ...h.past.slice(-39),
+          { slots: progressionSlots, stepOverrides: { ...progStepOverrides } }
+        ],
+        future: []
+      }));
+      setProgressionSlots(resolvedSlots);
+      if (nextOverrides !== undefined) {
+        setProgStepOverrides(nextOverrides);
+      }
+    },
+    [progressionSlots, progStepOverrides]
+  );
+
+  const handleProgUndo = React.useCallback(() => {
+    if (progHistory.past.length === 0) return;
+    const target = progHistory.past[progHistory.past.length - 1];
+    setProgHistory(h => ({
+      past: h.past.slice(0, -1),
+      future: [{ slots: progressionSlots, stepOverrides: { ...progStepOverrides } }, ...h.future.slice(0, 39)]
+    }));
+    setProgressionSlots(target.slots);
+    setProgStepOverrides(target.stepOverrides);
+    showToast('Undid last progression change');
+  }, [progHistory.past, progressionSlots, progStepOverrides]);
+
+  const handleProgRedo = React.useCallback(() => {
+    if (progHistory.future.length === 0) return;
+    const target = progHistory.future[0];
+    setProgHistory(h => ({
+      past: [...h.past.slice(-39), { slots: progressionSlots, stepOverrides: { ...progStepOverrides } }],
+      future: h.future.slice(1)
+    }));
+    setProgressionSlots(target.slots);
+    setProgStepOverrides(target.stepOverrides);
+    showToast('Redid progression change');
+  }, [progHistory.future, progressionSlots, progStepOverrides]);
 
   // Chart Writer Fretboard Sync State
   const chartCommandRef = React.useRef<ChartFretboardExternalCommands | null>(null);
@@ -1031,16 +1097,28 @@ export default function App() {
       basePsg,
       progAnchorZone,
       progGrabFilter,
-      progAnchorZone === 'locked' ? highlightedFret : 0,
-      progStepOverrides
+      progAnchorZone === 'locked' ? progLockedAnchorFret : 0,
+      progStepOverrides,
+      {
+        profile: progSolverProfile,
+        allowRootless: progAllowRootless,
+        includeSlants: progIncludeSlants,
+        maxFret: Math.max(15, fbMaxFret || 15),
+        loopTurnaround: progLoop
+      }
     );
   }, [
     progressionSlots,
     basePsg,
     progAnchorZone,
     progGrabFilter,
-    progAnchorZone === 'locked' ? highlightedFret : 0,
-    progStepOverrides
+    progLockedAnchorFret,
+    progStepOverrides,
+    progSolverProfile,
+    progAllowRootless,
+    progIncludeSlants,
+    fbMaxFret,
+    progLoop
   ]);
 
   const safeProgSlotIdx = Math.max(
@@ -1050,6 +1128,162 @@ export default function App() {
       progPlaying && progActiveStepIdx >= 0 ? progActiveStepIdx : progSelectedSlotIdx
     )
   );
+
+  const handleProgressionFretSelect = React.useCallback(
+    (targetFret: number, forceReharmonize = false) => {
+      if (progPlaying) setProgPlaying(false);
+      const currentSlot = progressionSlots[safeProgSlotIdx];
+      const currentGrip = activeGripOverride || computedProgressionPath[safeProgSlotIdx];
+      if (!currentSlot) return;
+
+      if ((forceReharmonize || progSlideReharmonize) && currentGrip) {
+        const synced = computeUpdatedProgressionSlot({
+          kind: 'slide',
+          targetFret,
+          currentGrip,
+          slot: currentSlot,
+          psg,
+          keyRoot: rootNote,
+          prevSlot: progressionSlots[safeProgSlotIdx - 1] || undefined,
+          nextSlot: progressionSlots[safeProgSlotIdx + 1] || undefined
+        });
+        const nextSlots = [...progressionSlots];
+        nextSlots[safeProgSlotIdx] = synced.nextSlot;
+        commitProgressionState(nextSlots);
+        setHighlightedFret(targetFret);
+        setActiveGripOverride(synced.nextGrip);
+        handleStrumActive(targetFret, synced.nextGrip);
+        showToast(
+          `Slide & Re-Harmonize: Step #${safeProgSlotIdx + 1} updated to ${synced.nextSlot.root}${synced.nextSlot.type === 'M' ? '' : synced.nextSlot.type} @ Fret ${targetFret}`
+        );
+        return;
+      }
+
+      // Non-destructive anchor or current-chord re-voicing
+      if (progAnchorZone === 'locked') {
+        setProgLockedAnchorFret(targetFret);
+        setHighlightedFret(targetFret);
+        showToast(`Anchored Voice-Leading Zone around Fret ${targetFret} (±2 frets)`);
+        return;
+      }
+
+      const stepPath = computedProgressionPath[safeProgSlotIdx];
+      const pathCands = stepPath?.allCandidates || [];
+      const chordObj = new Chord(currentSlot.root, currentSlot.type, currentSlot.bass);
+      const wideCands = findChordPositions(
+        chordObj,
+        basePsg,
+        false,
+        progGrabFilter,
+        progIncludeSlants,
+        2,
+        new Set<number>(),
+        {
+          allowRootless: progAllowRootless || progSolverProfile === 'guide_shells',
+          maxFret: Math.max(15, fbMaxFret || 15),
+          maxResults: 240
+        }
+      );
+      const pool = wideCands.length > 0 ? wideCands : pathCands;
+      if (pool.length === 0) {
+        setHighlightedFret(targetFret);
+        showToast(`No ${chordObj.name} voicing available near Fret ${targetFret}`);
+        return;
+      }
+
+      const sortedByFret = [...pool].sort(
+        (a, b) =>
+          Math.abs(a.fret - targetFret) - Math.abs(b.fret - targetFret) ||
+          (b.score || 0) - (a.score || 0)
+      );
+      const bestCand = sortedByFret[0];
+      const matchingPathIdx = pathCands.findIndex(
+        c =>
+          c.fret === bestCand.fret &&
+          c.mechLabel === bestCand.mechLabel &&
+          (c.strings || []).map(Boolean).join(',') === (bestCand.strings || []).map(Boolean).join(',')
+      );
+
+      if (matchingPathIdx >= 0) {
+        const nextSlots = [...progressionSlots];
+        if (nextSlots[safeProgSlotIdx]?.lockedGrip) {
+          const { lockedGrip: _drop, ...cleanSlot } = nextSlots[safeProgSlotIdx];
+          nextSlots[safeProgSlotIdx] = cleanSlot;
+        }
+        commitProgressionState(nextSlots, {
+          ...progStepOverrides,
+          [safeProgSlotIdx]: matchingPathIdx
+        });
+      } else {
+        const nextSlots = [...progressionSlots];
+        nextSlots[safeProgSlotIdx] = {
+          ...currentSlot,
+          lockedGrip: bestCand
+        };
+        const nextOv = { ...progStepOverrides };
+        delete nextOv[safeProgSlotIdx];
+        commitProgressionState(nextSlots, nextOv);
+      }
+
+      const act: Record<string, boolean> = {};
+      (bestCand.mechList || []).forEach(m => {
+        act[m] = true;
+      });
+      const nextPsg = commitActuatedState(act);
+      setHighlightedFret(bestCand.fret);
+      setActiveGripOverride(bestCand);
+      soundEngine.strumGrip(bestCand.notesData || nextPsg.getNotesAt(bestCand.fret), bestCand.strings);
+      showToast(
+        `Re-voiced ${chordObj.name} @ Fret ${bestCand.fret} (${bestCand.mechLabel || 'Open'}) · Alt+Click fret to transpose chord`
+      );
+    },
+    [
+      progPlaying,
+      progressionSlots,
+      safeProgSlotIdx,
+      activeGripOverride,
+      computedProgressionPath,
+      progSlideReharmonize,
+      psg,
+      basePsg,
+      rootNote,
+      progAnchorZone,
+      progGrabFilter,
+      progIncludeSlants,
+      progAllowRootless,
+      progSolverProfile,
+      fbMaxFret,
+      progStepOverrides,
+      commitProgressionState
+    ]
+  );
+
+  // Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z Undo/Redo shortcuts when in Voice-Leading Studio
+  React.useEffect(() => {
+    if (activeMode !== 'progression') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleProgRedo();
+        else handleProgUndo();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleProgRedo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeMode, handleProgUndo, handleProgRedo]);
 
   // Sync main fingerboard to the active progression slot when in Progression Lab (both paused and during playback)
   React.useEffect(() => {
@@ -1163,6 +1397,7 @@ export default function App() {
   // Progression Playback Loop via WebAudio Hardware-Clock Lookahead Scheduler + rAF Playhead Polling
   React.useEffect(() => {
     if (!progPlaying) {
+      soundEngine.clearScheduledTimeouts();
       soundEngine.stopSequenceScheduler();
       setProgActiveStepIdx(-1);
       return;
@@ -1170,54 +1405,143 @@ export default function App() {
 
     let isMounted = true;
     let rafId = 0;
-    const stepDurationSec = Math.max(0.2, (60 / Math.max(40, Math.min(220, progBpm))) * 2);
+    const clampedBpm = Math.max(40, Math.min(220, progBpm));
+    const beatSec = 60 / clampedBpm;
+
+    const isPairLoop =
+      progLoopPairIdx !== null &&
+      progLoopPairIdx >= 0 &&
+      progLoopPairIdx + 1 < computedProgressionPath.length;
+    const activeIndices = isPairLoop
+      ? [progLoopPairIdx!, progLoopPairIdx! + 1]
+      : computedProgressionPath.map((_, i) => i);
 
     soundEngine.ensureRunning().then(() => {
-      if (!isMounted) return;
-      const scheduledEvents = computedProgressionPath.map((stepGrip, idx) => ({
-        stepIndex: idx,
-        durationSec: stepDurationSec,
-        triggerAudio: (audioTime: number, dur: number) => {
-          const audibleSet = progAudibleSlotsRef.current;
-          if (audibleSet && !audibleSet.has(idx)) return;
-          const notesData = stepGrip.notesData || psg.getNotesAt(stepGrip.fret);
-          soundEngine.strumGripAtAudioTime(
-            notesData,
-            stepGrip.strings,
-            audioTime,
-            Math.max(0.5, dur * 0.92)
-          );
-        }
-      }));
+      if (!isMounted || activeIndices.length === 0) return;
 
-      soundEngine.startSequenceScheduler(scheduledEvents, progLoop, () => {
-        if (!isMounted) return;
-        setProgPlaying(false);
-        setProgActiveStepIdx(-1);
+      const scheduledEvents = activeIndices.map((idx, seqPos) => {
+        const stepGrip = computedProgressionPath[idx];
+        const prevIdx = seqPos > 0 ? activeIndices[seqPos - 1] : null;
+        const prevGrip = prevIdx !== null ? computedProgressionPath[prevIdx] : null;
+        const beats = progressionSlots[idx]?.beats ?? 2;
+        const durationSec = Math.max(0.25, beatSec * beats);
+        const nextIdx = activeIndices[(seqPos + 1) % activeIndices.length];
+        const nextBeats = progressionSlots[nextIdx]?.beats ?? 2;
+        const nextDurSec = beatSec * nextBeats;
+
+        return {
+          stepIndex: idx,
+          durationSec,
+          triggerAudio: (audioTime: number, dur: number) => {
+            const audibleSet = progAudibleSlotsRef.current;
+            if (audibleSet && !audibleSet.has(idx)) return;
+            const notesData = stepGrip.notesData || psg.getNotesAt(stepGrip.fret);
+
+            soundEngine.glideOrStrumProgressionStep({
+              notesData,
+              stringMaskArray: stepGrip.strings,
+              fret: stepGrip.fret,
+              prevFret: prevGrip ? prevGrip.fret : null,
+              legatoGlide: progLegatoGlide,
+              audioTime,
+              durationSec: Math.max(0.45, dur * 0.96),
+              sustainTailSec: progLegatoGlide ? Math.min(2.4, nextDurSec * 0.85) : 0
+            });
+
+            if (progBackingBand) {
+              const chordMidis = (stepGrip.strings || [])
+                .map((r, sIdx) => (r ? notesData?.[sIdx]?.note?.num : undefined))
+                .filter((m): m is number => typeof m === 'number')
+                .map(m => {
+                  let n = m;
+                  while (n < 48) n += 12;
+                  while (n > 72) n -= 12;
+                  return n;
+                });
+              if (chordMidis.length > 0) {
+                soundEngine.playRhodesPadVoicing(chordMidis.slice(0, 4), dur * 0.9, audioTime);
+              }
+              const rawBass = stepGrip.bassMidi ?? chordMidis[0] ?? 48;
+              let walkRoot = rawBass;
+              while (walkRoot < 36) walkRoot += 12;
+              while (walkRoot > 50) walkRoot -= 12;
+              const nextRootPc = Note.pitchClassFromName(progressionSlots[nextIdx]?.root || 'C');
+              const currRootPc = Note.pitchClassFromName(progressionSlots[idx]?.root || 'C');
+              const walkPattern = [
+                walkRoot,
+                walkRoot + 7,
+                walkRoot + (((currRootPc + 4) % 12) - currRootPc + 12) % 12,
+                36 + ((nextRootPc + 11) % 12)
+              ];
+              for (let b = 0; b < beats; b++) {
+                soundEngine.playWalkingBassNote(
+                  walkPattern[b % walkPattern.length],
+                  beatSec * 0.84,
+                  audioTime + b * beatSec
+                );
+                soundEngine.playMetronomeSubdivisionClick(
+                  b === 0 ? 'downbeat' : 'beat',
+                  audioTime + b * beatSec
+                );
+              }
+            }
+          }
+        };
       });
 
-      let lastPolledStep = -1;
-      const pollProgressionPlayhead = () => {
+      const launchSequence = () => {
         if (!isMounted) return;
-        const currStep = soundEngine.getSequencePlayheadStep();
-        if (currStep >= 0 && currStep !== lastPolledStep) {
-          lastPolledStep = currStep;
-          setProgActiveStepIdx(currStep);
-          setProgSelectedSlotIdx(currStep);
-        }
-        if (soundEngine.isSequenceRunning()) {
-          rafId = requestAnimationFrame(pollProgressionPlayhead);
-        }
+        soundEngine.startSequenceScheduler(scheduledEvents, progLoop || isPairLoop, () => {
+          if (!isMounted) return;
+          setProgPlaying(false);
+          setProgActiveStepIdx(-1);
+        });
+
+        let lastPolledStep = -1;
+        const pollProgressionPlayhead = () => {
+          if (!isMounted) return;
+          const currStep = soundEngine.getSequencePlayheadStep();
+          if (currStep >= 0 && currStep !== lastPolledStep) {
+            lastPolledStep = currStep;
+            setProgActiveStepIdx(currStep);
+            setProgSelectedSlotIdx(currStep);
+          }
+          if (soundEngine.isSequenceRunning()) {
+            rafId = requestAnimationFrame(pollProgressionPlayhead);
+          }
+        };
+        rafId = requestAnimationFrame(pollProgressionPlayhead);
       };
-      rafId = requestAnimationFrame(pollProgressionPlayhead);
+
+      if (progCountIn) {
+        const nowAudio = soundEngine.getCurrentAudioTime() + 0.03;
+        for (let b = 0; b < 4; b++) {
+          soundEngine.playMetronomeSubdivisionClick(b === 0 ? 'downbeat' : 'beat', nowAudio + b * beatSec);
+        }
+        soundEngine.scheduleTimeout(launchSequence, Math.round(beatSec * 4 * 1000));
+      } else {
+        launchSequence();
+      }
     });
 
     return () => {
       isMounted = false;
       if (rafId) cancelAnimationFrame(rafId);
+      soundEngine.clearScheduledTimeouts();
       soundEngine.stopSequenceScheduler();
     };
-  }, [progPlaying, progLoop, progBpm, computedProgressionPath]);
+  }, [
+    progPlaying,
+    progLoop,
+    progLoopPairIdx,
+    progBpm,
+    progLegatoGlide,
+    progBackingBand,
+    progCountIn,
+    progressionSlots,
+    computedProgressionPath,
+    psg
+  ]);
 
   // Tab Playback Loop via WebAudio Hardware-Clock Lookahead Scheduler
   React.useEffect(() => {
@@ -2212,38 +2536,14 @@ export default function App() {
               }
               setProgPlaying(prev => !prev);
             }}
-            onFretClick={f => {
+            onFretClick={(f, ev) => {
               if (activeMode === 'quiz') {
                 quizInteractionRef.current?.onFretClick?.(f);
                 return;
               }
               if (activeMode === 'progression') {
-                if (progPlaying) setProgPlaying(false);
-                const currentSlot = progressionSlots[safeProgSlotIdx];
-                const currentGrip = activeGripOverride || computedProgressionPath[safeProgSlotIdx];
-                if (currentSlot && currentGrip) {
-                  const synced = computeUpdatedProgressionSlot({
-                    kind: 'slide',
-                    targetFret: f,
-                    currentGrip,
-                    slot: currentSlot,
-                    psg,
-                    keyRoot: rootNote,
-                    prevSlot: progressionSlots[safeProgSlotIdx - 1] || undefined,
-                    nextSlot: progressionSlots[safeProgSlotIdx + 1] || undefined
-                  });
-                  setProgressionSlots(prev => {
-                    const next = [...prev];
-                    if (next[safeProgSlotIdx]) {
-                      next[safeProgSlotIdx] = synced.nextSlot;
-                    }
-                    return next;
-                  });
-                  setHighlightedFret(f);
-                  setActiveGripOverride(synced.nextGrip);
-                  handleStrumActive(f, synced.nextGrip);
-                  return;
-                }
+                handleProgressionFretSelect(f, Boolean(ev?.altKey));
+                return;
               } else if (activeMode === 'nnschart' && chartCommandRef.current) {
                 chartCommandRef.current.slideToFret(f);
                 return;
@@ -2665,17 +2965,55 @@ export default function App() {
                     setRootNote(nextKey);
                   }}
                   slots={progressionSlots}
-                  onSlotsChange={setProgressionSlots}
+                  onSlotsChange={nextSlots => commitProgressionState(nextSlots)}
+                  onCommitState={commitProgressionState}
                   anchorZone={progAnchorZone}
-                  onAnchorZoneChange={setProgAnchorZone}
+                  onAnchorZoneChange={zone => {
+                    setProgAnchorZone(zone);
+                    if (zone === 'locked') {
+                      setProgLockedAnchorFret(highlightedFret);
+                    }
+                  }}
                   grabFilter={progGrabFilter}
-                  onGrabFilterChange={setProgGrabFilter}
+                  onGrabFilterChange={nextGrab => {
+                    setProgGrabFilter(nextGrab);
+                    setProgStepOverrides({});
+                  }}
+                  solverProfile={progSolverProfile}
+                  onSolverProfileChange={nextProf => {
+                    setProgSolverProfile(nextProf);
+                    setProgStepOverrides({});
+                  }}
+                  allowRootless={progAllowRootless}
+                  onAllowRootlessChange={setProgAllowRootless}
+                  includeSlants={progIncludeSlants}
+                  onIncludeSlantsChange={setProgIncludeSlants}
                   exportTies={progExportTies}
                   onExportTiesChange={setProgExportTies}
                   bpm={progBpm}
                   onBpmChange={setProgBpm}
                   loop={progLoop}
                   onLoopChange={setProgLoop}
+                  legatoGlide={progLegatoGlide}
+                  onLegatoGlideChange={setProgLegatoGlide}
+                  backingBand={progBackingBand}
+                  onBackingBandChange={setProgBackingBand}
+                  countIn={progCountIn}
+                  onCountInChange={setProgCountIn}
+                  loopPairIdx={progLoopPairIdx}
+                  onLoopPairIdxChange={nextPairIdx => {
+                    setProgLoopPairIdx(nextPairIdx);
+                    if (nextPairIdx !== null) {
+                      setProgSelectedSlotIdx(nextPairIdx);
+                      setProgPlaying(true);
+                    }
+                  }}
+                  slideReharmonize={progSlideReharmonize}
+                  onSlideReharmonizeChange={setProgSlideReharmonize}
+                  canUndo={progHistory.past.length > 0}
+                  canRedo={progHistory.future.length > 0}
+                  onUndo={handleProgUndo}
+                  onRedo={handleProgRedo}
                   highlightedFret={highlightedFret}
                   activeStepIdx={progActiveStepIdx}
                   isPlaying={progPlaying}
@@ -2695,12 +3033,12 @@ export default function App() {
                   onStampGripToTab={handleStampGripToTab}
                   onStampGripToChart={handleStampGripToChart}
                   onExportToTab={path => {
-                    const nextSteps: TabStep[] = path.map((entry, idx) => ({
-                      type: 'note',
-                      duration: 'q',
-                      chordLabel: entry.chord?.name || `Step ${idx + 1}`,
-                      notes: gripCandidateToTabNotes(entry, psg)
-                    }));
+                    const nextSteps: TabStep[] = buildProgressionTabSteps(
+                      path,
+                      progressionSlots,
+                      psg,
+                      progExportTies
+                    );
                     const formatted = tabWriterState.autoBar
                       ? applyAutoBarlines(nextSteps, nextSteps.length - 1, tabWriterState.timeSig, true, Boolean(tabWriterState.rhythmEnabled))
                       : { steps: nextSteps, cursorIdx: nextSteps.length - 1 };
@@ -2711,7 +3049,11 @@ export default function App() {
                     };
                     setTabWriterState(nextState);
                     setActiveMode('tabwriter');
-                    showToast('Exported voice-led progression to Tab Writer!');
+                    showToast(
+                      progExportTies
+                        ? 'Exported voice-led progression with Auto-Tied common tones to Tab Studio!'
+                        : 'Exported voice-led progression to Tab & Staff Studio!'
+                    );
                   }}
                   onExportToChart={path => {
                     setChartStampModalPayload({
@@ -2755,7 +3097,8 @@ export default function App() {
                     showToast('Exported Nashville Chart to Tab & Staff Studio!');
                   }}
                   onSendToProgressionLab={(slots, keyRoot, bpm) => {
-                    setProgressionSlots(slots);
+                    commitProgressionState(slots, {});
+                    setProgLoopPairIdx(null);
                     setRootNote(keyRoot);
                     setProgBpm(bpm);
                     setActiveMode('progression');
@@ -3055,32 +3398,8 @@ export default function App() {
           onFretJump={next => {
             const clamped = Math.max(0, Math.min(24, next));
             if (activeMode === 'progression') {
-              if (progPlaying) setProgPlaying(false);
-              const currentSlot = progressionSlots[safeProgSlotIdx];
-              const currentGrip = activeGripOverride || computedProgressionPath[safeProgSlotIdx];
-              if (currentSlot && currentGrip) {
-                const synced = computeUpdatedProgressionSlot({
-                  kind: 'slide',
-                  targetFret: clamped,
-                  currentGrip,
-                  slot: currentSlot,
-                  psg,
-                  keyRoot: rootNote,
-                  prevSlot: progressionSlots[safeProgSlotIdx - 1] || undefined,
-                  nextSlot: progressionSlots[safeProgSlotIdx + 1] || undefined
-                });
-                setProgressionSlots(prev => {
-                  const arr = [...prev];
-                  if (arr[safeProgSlotIdx]) {
-                    arr[safeProgSlotIdx] = synced.nextSlot;
-                  }
-                  return arr;
-                });
-                setHighlightedFret(clamped);
-                setActiveGripOverride(synced.nextGrip);
-                handleStrumActive(clamped, synced.nextGrip);
-                return;
-              }
+              handleProgressionFretSelect(clamped, false);
+              return;
             } else if (activeMode === 'nnschart' && chartCommandRef.current) {
               chartCommandRef.current.slideToFret(clamped);
               return;
@@ -3093,32 +3412,8 @@ export default function App() {
           onFretNudge={delta => {
             const next = Math.max(0, Math.min(24, highlightedFret + delta));
             if (activeMode === 'progression') {
-              if (progPlaying) setProgPlaying(false);
-              const currentSlot = progressionSlots[safeProgSlotIdx];
-              const currentGrip = activeGripOverride || computedProgressionPath[safeProgSlotIdx];
-              if (currentSlot && currentGrip) {
-                const synced = computeUpdatedProgressionSlot({
-                  kind: 'slide',
-                  targetFret: next,
-                  currentGrip,
-                  slot: currentSlot,
-                  psg,
-                  keyRoot: rootNote,
-                  prevSlot: progressionSlots[safeProgSlotIdx - 1] || undefined,
-                  nextSlot: progressionSlots[safeProgSlotIdx + 1] || undefined
-                });
-                setProgressionSlots(prev => {
-                  const arr = [...prev];
-                  if (arr[safeProgSlotIdx]) {
-                    arr[safeProgSlotIdx] = synced.nextSlot;
-                  }
-                  return arr;
-                });
-                setHighlightedFret(next);
-                setActiveGripOverride(synced.nextGrip);
-                handleStrumActive(next, synced.nextGrip);
-                return;
-              }
+              handleProgressionFretSelect(next, false);
+              return;
             } else if (activeMode === 'nnschart' && chartCommandRef.current) {
               chartCommandRef.current.slideToFret(next);
               return;

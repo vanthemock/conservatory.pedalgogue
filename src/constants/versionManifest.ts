@@ -23,11 +23,23 @@ export interface PgChangeSpec {
 }
 
 export const PG_VERSION_MANIFEST: PgVersionManifest = {
-  version: '4.4.0',
-  updatedAt: '2026-11-27',
+  version: '4.5.0',
+  updatedAt: '2026-12-06',
   releaseType: 'minor',
-  releaseTitle: 'Bandstand Chart Writer Overhaul & Studio Ledger Ruled-Lane Tablature',
+  releaseTitle: 'Voice-Leading Studio Overhaul & Independent Ear/Neck Trainer Tracks',
   changelog: [
+    {
+      version: '4.5.0',
+      date: '2026-12-06',
+      type: 'minor',
+      title: 'Voice-Leading Studio Overhaul & Independent Ear/Neck Trainer Tracks',
+      highlights: [
+        'Overhauled Voice-Leading Studio into an un-nested DAW workspace with Voice-Leading Thread Ribbons, active-key chord transposition, pedal/lever continuity badges, and toggleable compact/expanded views',
+        'Separated Ear & Neck Trainer gamification into 5 independent tracks (E9th, C6th, U12, Lap Steel, and Ear Training), each with its own Level, XP, Daily Quota, Streak, and Freeze Shields',
+        'Calibrated Daily XP Quotas to ~20 min/day (1,500 XP standard, with 750 XP / 10m and 2,250 XP / 30m presets) and tuned the 12-level Conservatory curve to ~6 months (270,000 XP) for max rank',
+        'Fixed Grip Chord ID rejecting pure minor triads (requiring 5ths on standalone 6/m6 chords and adding a 3-tone triad acceptance safeguard) and added key-aware sharp/flat enharmonic spelling across trainer keys, cadences, chord wheels, and fretboard badges'
+      ]
+    },
     {
       version: '4.4.0',
       date: '2026-11-27',

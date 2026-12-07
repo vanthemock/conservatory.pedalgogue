@@ -168,10 +168,32 @@ export interface HarmonizedScaleTrack {
   alternatives: any[];
 }
 
+export type VoiceLeadingProfileId = 'pedal_pocket' | 'singing_top' | 'bar_glides' | 'guide_shells';
+
+export interface VoiceLeadingMotionEdge {
+  prevStringIdx: number;
+  currStringIdx: number;
+  prevMidi: number;
+  currMidi: number;
+  semitoneDelta: number;
+  kind: 'tie' | 'pedal_bend' | 'slide' | 'voice_step';
+  mechDeltaLabel?: string;
+  isGuideToneResolution?: boolean;
+}
+
+export interface ProgressionSolverOptions {
+  profile?: VoiceLeadingProfileId;
+  allowRootless?: boolean;
+  includeSlants?: boolean;
+  maxFret?: number;
+  loopTurnaround?: boolean;
+}
+
 export interface ChordSlot {
   root: string;
   type: string;
   bass: string;
+  beats?: 1 | 2 | 3 | 4;
   lockedGrip?: GripCandidate;
   customChordLabel?: string;
 }
@@ -181,8 +203,14 @@ export interface VoiceLeadingTransition {
   absFretDelta: number;
   commonTones: number;
   sameStringTones: number;
+  pedalBendTones?: number;
+  sharedPickedStrings?: number;
+  topMidiDelta?: number;
+  guideToneResolutions?: number;
+  mechTransitionPenalty?: number;
   bassDelta: number;
   cost: number;
+  voiceMotions?: VoiceLeadingMotionEdge[];
 }
 
 export interface ProgressionPathStep extends GripCandidate {
@@ -377,6 +405,7 @@ export interface QuizQuestion {
   signatureKey?: string;
   boardType?: AnswerBoardType;
   category?: 'ear' | 'copedent' | 'harmony' | 'notation' | 'fretboard';
+  preferFlats?: boolean;
   type:
     | 'mc'
     | 'grip-diagram'

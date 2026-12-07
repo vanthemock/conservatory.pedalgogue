@@ -83,7 +83,10 @@ export const SendActionMenu: React.FC<SendActionMenuProps> = ({
     actions.push({
       id: 'nnschart',
       title: STUDIO_MODE_META.nnschart.name,
-      detail: 'Stamp grip onto a Nashville chart bar',
+      detail:
+        activeMode === 'progression'
+          ? 'Export full progression into a Nashville chart'
+          : 'Stamp grip onto a Nashville chart bar',
       testId: 'send-action-nnschart',
       onClick: onSendToCharts
     });
@@ -92,7 +95,10 @@ export const SendActionMenu: React.FC<SendActionMenuProps> = ({
     actions.push({
       id: 'tabwriter',
       title: STUDIO_MODE_META.tabwriter.name,
-      detail: 'Add beat directly to staff and tab score',
+      detail:
+        activeMode === 'progression'
+          ? 'Export full progression into staff & tab score'
+          : 'Add beat directly to staff and tab score',
       badge: tabStepCount,
       testId: 'send-action-tabwriter',
       onClick: onSendToTab
@@ -141,7 +147,7 @@ export const SendActionMenu: React.FC<SendActionMenuProps> = ({
             className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider"
             style={{ color: 'var(--pg-text-muted)' }}
           >
-            Send Selection To
+            {activeMode === 'progression' ? 'Export Full Progression' : 'Send Selection To'}
           </div>
           {actions.map(act => (
             <button

@@ -3574,14 +3574,25 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
     updateDoc({ ...doc, rows: updatedRows });
   };
 
-  // Export entire NNS Chart to Progression Lab
+  // Export entire NNS Chart to Progression Lab (preserving per-chord beat durations)
   const handleExportToProgressionLab = () => {
     if (!onSendToProgressionLab) return;
+    const beatsPerBar = getBeatsPerMeasure(doc.timeSig || '4/4');
     const slots: ChordSlot[] = [];
     doc.rows.forEach(r => {
       r.measures.forEach(m => {
+        if (!m.chords || m.chords.length === 0) return;
+        const perChordBeats = Math.max(
+          1,
+          Math.min(4, Math.round(beatsPerBar / Math.max(1, m.chords.length)))
+        ) as 1 | 2 | 3 | 4;
         m.chords.forEach(ch => {
-          slots.push(nnsChordItemToChordSlot(ch, doc.keyRoot));
+          const baseSlot = nnsChordItemToChordSlot(ch, doc.keyRoot);
+          const rawBeats = (ch as any).beats;
+          const clampedBeats = (
+            rawBeats && rawBeats >= 1 && rawBeats <= 4 ? rawBeats : perChordBeats
+          ) as 1 | 2 | 3 | 4;
+          slots.push({ ...baseSlot, beats: clampedBeats });
         });
       });
     });
@@ -4475,6 +4486,20 @@ export const NnsChartWriterView: React.FC<NnsChartWriterViewProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Direct Send to Voice-Leading Studio */}
+            {onSendToProgressionLab && (
+              <button
+                type="button"
+                data-testid="chart-voice-lead-toolbar-btn"
+                onClick={handleExportToProgressionLab}
+                className="luthier-btn px-2.5 py-1.5 text-xs border-cyan-500/40 text-cyan-300"
+                title="Send this Nashville Chart to Voice-Leading Studio"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Voice-Lead</span>
+              </button>
+            )}
 
             {/* Print Button */}
             <button

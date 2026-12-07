@@ -63,13 +63,16 @@ import { TrainerMasteryBar } from '../TrainerMasteryBar';
 import { TrainerSessionSummaryCard } from '../trainer/TrainerSessionSummaryCard';
 import {
   TrainerGamificationProfile,
+  TrainerTrackId,
   loadGamificationProfile,
   saveGamificationProfile,
   resetGamificationProfile,
   computeQuestionXpGain,
   computeRoundCompletionBonusXp,
   recordPracticeActivityForDate,
-  recordConceptAttempt
+  recordConceptAttempt,
+  setTrackDailyXpGoal,
+  recordTrackStats
 } from '../../utils/trainerGamificationEngine';
 import { useTrainerMidiInput } from '../../utils/trainerMidiController';
 import {
@@ -744,14 +747,19 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         targetPassSec: 4.5
       });
       const bonusXp = computeRoundCompletionBonusXp(evalStars.stars, finalAttempted);
+      const sessionTrackId: TrainerTrackId =
+        mode === 'ear_academy' ||
+        (questions.length > 0 && questions.every(item => item.category === 'ear'))
+          ? 'ear'
+          : currentNeck;
       if (bonusXp > 0) {
         setAppliedRoundXp(prev => prev + bonusXp);
         setGamificationProfile(prev => {
-          const nextProf = recordPracticeActivityForDate(prev, bonusXp);
-          if (finalScore === finalAttempted && finalAttempted >= 5) {
-            nextProf.flawlessRoundsCount = (nextProf.flawlessRoundsCount || 0) + 1;
-          }
-          nextProf.bestComboStreak = Math.max(nextProf.bestComboStreak || 0, finalBestStreak);
+          let nextProf = recordPracticeActivityForDate(prev, bonusXp, undefined, sessionTrackId);
+          nextProf = recordTrackStats(nextProf, sessionTrackId, {
+            comboStreak: finalBestStreak,
+            flawlessRound: finalScore === finalAttempted && finalAttempted >= 5
+          });
           saveGamificationProfile(nextProf);
           return nextProf;
         });
@@ -800,6 +808,7 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     });
 
     setGamificationProfile(prev => {
+      const answerTrackId: TrainerTrackId = q.category === 'ear' ? 'ear' : currentNeck;
       const conceptKey = `applied:${q.moduleId || q.module}:${q.challengeSpecs?.heroToken || q.answer}`;
       const withAttempt = recordConceptAttempt(prev, {
         key: conceptKey,
@@ -808,10 +817,11 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         label: `${q.module}: ${q.answer}`,
         isCorrect,
         latencyMs: latencySec * 1000,
-        chosenWrongAnswer: isCorrect ? undefined : userChoice
+        chosenWrongAnswer: isCorrect ? undefined : userChoice,
+        trackId: answerTrackId
       });
-      const updated = recordPracticeActivityForDate(withAttempt, xpRes.totalXp);
-      updated.bestComboStreak = Math.max(updated.bestComboStreak || 0, nextStreak);
+      let updated = recordPracticeActivityForDate(withAttempt, xpRes.totalXp, undefined, answerTrackId);
+      updated = recordTrackStats(updated, answerTrackId, { comboStreak: nextStreak });
       saveGamificationProfile(updated);
       return updated;
     });
@@ -1297,7 +1307,11 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           const tempPsg = psg.getCopy();
           tempPsg.applyActuatedState(currentQ.mechKey ? { [currentQ.mechKey]: true } : {});
           const cell = tempPsg.getNoteAt(targetS, f);
-          const isAns = cell.note?.getName() === currentQ.targetNoteName;
+          const isAns = Boolean(
+            cell.note &&
+              currentQ.targetNoteName &&
+              cell.note.getPitchClass() === Note.pitchClassFromName(currentQ.targetNoteName)
+          );
           setUserClickedCell({ stringIdx: targetS, fret: f });
           handleAnswer(isAns, `Fret ${f}`, currentQ);
           return;
@@ -1332,7 +1346,12 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
           const tempPsg = psg.getCopy();
           tempPsg.applyActuatedState(currentQ.mechKey ? { [currentQ.mechKey]: true } : {});
           const cell = tempPsg.getNoteAt(targetS, f);
-          const isAns = s === targetS && cell.note?.getName() === currentQ.targetNoteName;
+          const isAns = Boolean(
+            s === targetS &&
+              cell.note &&
+              currentQ.targetNoteName &&
+              cell.note.getPitchClass() === Note.pitchClassFromName(currentQ.targetNoteName)
+          );
           setUserClickedCell({ stringIdx: s, fret: f });
           handleAnswer(isAns, `Fret ${f}`, currentQ);
           return;
@@ -1470,6 +1489,9 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
 
     const modId = currentQ.moduleId || '';
     const isCorrect = Boolean(lastFeedback?.isCorrect);
+    if (typeof currentQ.preferFlats === 'boolean') {
+      Note.setGlobalPreferFlats(currentQ.preferFlats);
+    }
 
     // 1. FRETBOARD NOTE RADAR & FRETBOARD MATH CHAINS
     if (modId === 'note-radar' || modId === 'fretboard-math') {
@@ -1741,7 +1763,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         if (!role) return;
         activeGripIndices.push(sIdx);
         const sFret = g.stringFrets && g.stringFrets[sIdx] !== null ? g.stringFrets[sIdx]! : g.fret;
-        const noteName = g.notesData?.[sIdx]?.note?.getName() || '';
+        const noteName =
+          g.notesData?.[sIdx]?.note?.getName(
+            typeof currentQ.preferFlats === 'boolean' ? currentQ.preferFlats : Note.globalPreferFlats
+          ) || '';
         badges.push({
           stringIdx: sIdx,
           fret: sFret,
@@ -1813,7 +1838,10 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
         g.strings.forEach((role, sIdx) => {
           if (!role) return;
           const sFret = g.stringFrets && g.stringFrets[sIdx] !== null ? g.stringFrets[sIdx]! : g.fret;
-          const noteName = g.notesData?.[sIdx]?.note?.getName() || '';
+          const noteName =
+          g.notesData?.[sIdx]?.note?.getName(
+            typeof currentQ.preferFlats === 'boolean' ? currentQ.preferFlats : Note.globalPreferFlats
+          ) || '';
           badges.push({
             stringIdx: sIdx,
             fret: sFret,
@@ -2819,19 +2847,30 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
     }
   ];
 
+  const activeTrainerTrackId: TrainerTrackId =
+    mode === 'ear_classic' ||
+    mode === 'ear_easy' ||
+    mode === 'ear_conservatory' ||
+    mode === 'ear_academy' ||
+    earDrillActive ||
+    (sessionActive && questions[currentIdx]?.category === 'ear')
+      ? 'ear'
+      : currentNeck;
+
   return (
     <div className="space-y-3" data-testid="ear-neck-trainer-view">
       <div className="luthier-surface p-2.5 sm:p-4 space-y-2.5 sm:space-y-3.5">
         {/* Conservatory XP, Daily Goal Ring, Practice Streak & Weak-Spot SRS Bar */}
         <TrainerMasteryBar
           profile={gamificationProfile}
+          activeTrackId={activeTrainerTrackId}
           compactActiveMode={Boolean(sessionActive || earDrillActive)}
           liveStreak={earDrillActive ? earLiveStreak : streak}
           liveMultiplier={earDrillActive ? earLiveMultiplier : computeStreakMultiplier(streak)}
           recentXpToast={recentXpToast}
           onChangeDailyGoal={goal => {
             setGamificationProfile(prev => {
-              const next = { ...prev, dailyXpGoal: goal };
+              const next = setTrackDailyXpGoal(prev, activeTrainerTrackId, goal);
               saveGamificationProfile(next);
               return next;
             });
@@ -3714,21 +3753,20 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                       label: info.label,
                       isCorrect: info.isCorrect,
                       latencyMs: info.latencySec * 1000,
-                      chosenWrongAnswer: info.chosenWrongAnswer
+                      chosenWrongAnswer: info.chosenWrongAnswer,
+                      trackId: 'ear'
                     });
-                    const updated = recordPracticeActivityForDate(withAttempt, info.xpEarned);
-                    updated.bestComboStreak = Math.max(updated.bestComboStreak || 0, info.streakAfterAnswer);
+                    let updated = recordPracticeActivityForDate(withAttempt, info.xpEarned, undefined, 'ear');
+                    updated = recordTrackStats(updated, 'ear', { comboStreak: info.streakAfterAnswer });
                     saveGamificationProfile(updated);
                     return updated;
                   });
                 }}
                 onRoundCompleted={info => {
-                  if (info.bonusXp > 0) {
+                  if (info.bonusXp > 0 || info.stars === 5) {
                     setGamificationProfile(prev => {
-                      const nextProf = recordPracticeActivityForDate(prev, info.bonusXp);
-                      if (info.stars === 5) {
-                        nextProf.flawlessRoundsCount = (nextProf.flawlessRoundsCount || 0) + 1;
-                      }
+                      let nextProf = recordPracticeActivityForDate(prev, info.bonusXp, undefined, 'ear');
+                      nextProf = recordTrackStats(nextProf, 'ear', { flawlessRound: info.stars === 5 });
                       saveGamificationProfile(nextProf);
                       return nextProf;
                     });
@@ -3783,21 +3821,20 @@ export const TrainerQuizView: React.FC<TrainerQuizViewProps> = ({
                         label: info.label,
                         isCorrect: info.isCorrect,
                         latencyMs: info.latencySec * 1000,
-                        chosenWrongAnswer: info.chosenWrongAnswer
+                        chosenWrongAnswer: info.chosenWrongAnswer,
+                        trackId: 'ear'
                       });
-                      const updated = recordPracticeActivityForDate(withAttempt, info.xpEarned);
-                      updated.bestComboStreak = Math.max(updated.bestComboStreak || 0, info.streakAfterAnswer);
+                      let updated = recordPracticeActivityForDate(withAttempt, info.xpEarned, undefined, 'ear');
+                      updated = recordTrackStats(updated, 'ear', { comboStreak: info.streakAfterAnswer });
                       saveGamificationProfile(updated);
                       return updated;
                     });
                   }}
                   onRoundCompleted={info => {
-                    if (info.bonusXp > 0) {
+                    if (info.bonusXp > 0 || info.stars === 5) {
                       setGamificationProfile(prev => {
-                        const nextProf = recordPracticeActivityForDate(prev, info.bonusXp);
-                        if (info.stars === 5) {
-                          nextProf.flawlessRoundsCount = (nextProf.flawlessRoundsCount || 0) + 1;
-                        }
+                        let nextProf = recordPracticeActivityForDate(prev, info.bonusXp, undefined, 'ear');
+                        nextProf = recordTrackStats(nextProf, 'ear', { flawlessRound: info.stars === 5 });
                         saveGamificationProfile(nextProf);
                         return nextProf;
                       });

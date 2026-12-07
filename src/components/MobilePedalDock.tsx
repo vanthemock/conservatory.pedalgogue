@@ -284,7 +284,7 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
                 chord: 'Chords',
                 scale: 'Scales',
                 gripanalyzer: 'Identifier',
-                progression: 'Voice-Lead',
+                progression: 'Voice Lead',
                 nnschart: 'Charts',
                 tabwriter: 'Tab & Staff',
                 quiz: 'Trainer',
@@ -301,7 +301,7 @@ export const MobilePedalDock: React.FC<MobilePedalDockProps> = ({
                     triggerHaptic();
                     onModeChange(modeId);
                   }}
-                  className="flex-1 min-w-0 min-h-[30px] px-2 py-0.5 rounded-md font-ui text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap"
+                  className="flex-1 min-w-0 min-h-[30px] px-1.5 py-0.5 rounded-md font-ui text-[10.5px] font-semibold transition-all cursor-pointer whitespace-nowrap"
                   style={
                     isSubActive
                       ? {

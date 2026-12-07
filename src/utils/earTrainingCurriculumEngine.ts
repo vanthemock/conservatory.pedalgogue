@@ -3,7 +3,15 @@ import {
   QuizFretboardCellBadge,
   QuizFretboardConfig
 } from '../types/pedalSteel';
-import { Chord, Note, PedalSteelGuitar, findChordPositions } from './musicTheory';
+import {
+  Chord,
+  Note,
+  PedalSteelGuitar,
+  findChordPositions,
+  isSmartFlatKey,
+  normalizeCanonicalRoot,
+  spellPitchClassForKey
+} from './musicTheory';
 import {
   createChordRevealMusicalObject,
   createIntervalRevealMusicalObject,
@@ -1186,9 +1194,7 @@ export function resolveClickedFretPitchForQuestion(params: {
   }
 
   const normalizedRoot = normalizeNoteSpellingToken(question.rootSpelling || 'C');
-  const preferFlats =
-    FLAT_SIGNATURE_ROOTS.has(normalizedRoot) || normalizedRoot.includes('b');
-  const rawName = (preferFlats ? FLAT_PC_NAMES[pc] : SHARP_PC_NAMES[pc]) || 'C';
+  const rawName = spellPitchClassForKey(pc, normalizedRoot, question.correctAnswer) || 'C';
   const expectedMidi = question.playbackEvents?.[activeSlotIdx]?.midi ?? midi;
 
   return {
@@ -1555,7 +1561,9 @@ export function generateEarDrillQuestion(params: {
   const registerHash = deriveUncorrelatedHash(seedIndex, 0x2c1b3c6d, entropySalt);
 
   const normalizedFixedRoot =
-    fixedRoot && fixedRoot !== 'random' ? normalizeNoteSpellingToken(fixedRoot) : null;
+    fixedRoot && fixedRoot !== 'random'
+      ? normalizeCanonicalRoot(normalizeNoteSpellingToken(fixedRoot))
+      : null;
   const rootSpelling =
     normalizedFixedRoot && SPELLING_ROOTS_POOL.some(r => normalizeNoteSpellingToken(r) === normalizedFixedRoot)
       ? normalizedFixedRoot

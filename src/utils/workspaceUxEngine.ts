@@ -1,5 +1,5 @@
 import { ChordSlot, GripCandidate, NeckType, TabStep, WorkstationMode } from '../types/pedalSteel';
-import { Chord, CHROMATIC_SHARP, Note, PedalSteelGuitar, chordSlotToNnsItem, getChromaticScaleForKey, normalizeSmartKeyRoot, parseChordSymbolToken } from './musicTheory';
+import { Chord, CHROMATIC_SHARP, Note, PedalSteelGuitar, PROGRESSION_CHORD_QUALITIES, chordSlotToNnsItem, getChromaticScaleForKey, normalizeSmartKeyRoot, parseChordSymbolToken } from './musicTheory';
 import { getChromaticDegreeMeta } from './chartStudioEngine';
 import { COPEDENT_PRESETS } from '../constants/copedents';
 
@@ -803,11 +803,7 @@ export interface GripChordMatchOption {
   contextSummary?: string;
 }
 
-const GRIP_MATCH_QUALITIES = [
-  'M', 'm', '6', 'm6', '6/9', 'm6/9', 'aug', 'dim', 'dom7', 'M7', 'm7',
-  'm7b5', 'dim7', 'm(maj7)', '7sus4', 'dom9', 'maj9', 'm9', 'm11', 'dom13',
-  'maj13', 'm13', '13sus4', 'maj7s11', 'maj7s5', '7b5', '7s5', '7b9', '7s9', '7s11', '7alt'
-];
+const GRIP_MATCH_QUALITIES = PROGRESSION_CHORD_QUALITIES;
 
 const DIATONIC_DEGREE_QUALITIES: Record<string, string[]> = {
   '1': ['M', 'M7', '6', '6/9', 'maj9', 'maj13'],

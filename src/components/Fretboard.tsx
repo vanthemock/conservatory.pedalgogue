@@ -92,7 +92,7 @@ interface FretboardProps {
   isMobileMode: boolean;
   mobileFretboardMode: MobileFretboardMode;
   markerStyle?: MarkerStyle;
-  onFretClick: (fret: number) => void;
+  onFretClick: (fret: number, ev?: { altKey?: boolean; shiftKey?: boolean }) => void;
   onCellClick: (stringIdx: number, fret: number, cellData: NoteCellData) => void;
   onToggleStringMute: (stringIdx: number) => void;
   onFbViewChange: (view: FretboardView) => void;
@@ -1103,7 +1103,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
     }, 620);
   };
 
-  const handleSafeFretClick = (f: number) => {
+  const handleSafeFretClick = (f: number, ev?: { altKey?: boolean; shiftKey?: boolean }) => {
     if (touchSlopExceededRef.current) {
       touchSlopExceededRef.current = false;
       return;
@@ -1117,7 +1117,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
       dispatchProgrammaticContextMenu(fretEl);
       return;
     }
-    onFretClick(f);
+    onFretClick(f, ev);
   };
 
   const handleSafeStringHeaderClick = (s: number) => {
@@ -1700,6 +1700,50 @@ export const Fretboard: React.FC<FretboardProps> = ({
       mutedStrings
     });
   }, [isScaleMode, musicalObject, showScaleGhostPulls, highlightedPocketFrets, psg, mutedStrings]);
+
+  const { nextProgActiveVectorMap, nextProgDestGhostMap } = React.useMemo(() => {
+    const activeVec = new Map<string, { badge: string; title: string }>();
+    const destGhost = new Map<string, { badge: string; title: string }>();
+    if (
+      activeMode !== 'progression' ||
+      !progressionSteps ||
+      selectedProgressionIdx < 0 ||
+      selectedProgressionIdx >= progressionSteps.length - 1
+    ) {
+      return { nextProgActiveVectorMap: activeVec, nextProgDestGhostMap: destGhost };
+    }
+    const currStep = progressionSteps[selectedProgressionIdx];
+    const nextStep = progressionSteps[selectedProgressionIdx + 1];
+    if (!currStep || !nextStep) {
+      return { nextProgActiveVectorMap: activeVec, nextProgDestGhostMap: destGhost };
+    }
+    const nextLabel = nextStep.chord?.name || `Step #${selectedProgressionIdx + 2}`;
+    const motions = nextStep.transition?.voiceMotions || [];
+    motions.forEach(m => {
+      const currFret = currStep.stringFrets?.[m.prevStringIdx] ?? currStep.fret;
+      const nextFret = nextStep.stringFrets?.[m.currStringIdx] ?? nextStep.fret;
+      if (m.kind === 'pedal_bend') {
+        const arrow = m.semitoneDelta > 0 ? '↗' : '↘';
+        const tag = `${arrow}${m.mechDeltaLabel || `${Math.abs(m.semitoneDelta)}st`}`;
+        activeVec.set(`${m.prevStringIdx}:${currFret}`, {
+          badge: tag,
+          title: `Next chord (${nextLabel}): ${tag} on S${m.prevStringIdx + 1}`
+        });
+      } else if (m.kind === 'slide' && nextFret !== currFret) {
+        const arrow = nextFret > currFret ? '→' : '←';
+        activeVec.set(`${m.prevStringIdx}:${currFret}`, {
+          badge: `${arrow}F${nextFret}`,
+          title: `Next chord (${nextLabel}): slide bar ${arrow} Fret ${nextFret}`
+        });
+        const nextNoteName = nextStep.notesData?.[m.currStringIdx]?.note?.getName() || '';
+        destGhost.set(`${m.currStringIdx}:${nextFret}`, {
+          badge: `${nextNoteName || 'Next'} ${arrow}`,
+          title: `Next step target (${nextLabel} @ Fr ${nextFret})`
+        });
+      }
+    });
+    return { nextProgActiveVectorMap: activeVec, nextProgDestGhostMap: destGhost };
+  }, [activeMode, progressionSteps, selectedProgressionIdx]);
 
   const resolveCellRoleAndBass = (s: number, f: number, cellD: NoteCellData) => {
     let role: string | number = 0;
@@ -4063,7 +4107,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   <tr key={f} className={`${rowBorder} ${isHi ? 'fret-col-highlight' : ''}`}>
                     <th
                       data-testid={`vertical-fret-header-f${f}`}
-                      onClick={() => handleSafeFretClick(f)}
+                      onClick={e => handleSafeFretClick(f, { altKey: e.altKey, shiftKey: e.shiftKey })}
                       className={`py-2 px-1 text-center font-mono font-bold cursor-pointer border-r border-slate-800 tabular-nums ${
                         isHi ? 'fret-header-highlight' : 'bg-slate-900 text-slate-300'
                       }`}
@@ -4107,6 +4151,15 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           : 'bg-sky-500 text-slate-950 ring-1 ring-sky-200 font-extrabold'
                         : '';
 
+                      const nextProgVec =
+                        nextProgActiveVectorMap.size > 0
+                          ? nextProgActiveVectorMap.get(`${s}:${f}`)
+                          : undefined;
+                      const nextProgDest =
+                        !role && nextProgDestGhostMap.size > 0
+                          ? nextProgDestGhostMap.get(`${s}:${f}`)
+                          : undefined;
+
                       return (
                         <td
                           key={s}
@@ -4144,10 +4197,18 @@ export const Fretboard: React.FC<FretboardProps> = ({
                               className={`note-pill inline-block px-1.5 py-0.5 rounded font-bold text-[10px] leading-tight transition-all ${
                                 isPluckedNow ? 'ring-2 ring-white scale-105 shadow-[0_0_10px_rgba(56,189,248,0.85)] ' : ''
                               }${
-                                role ? `${roleCss} ${isBassAnchor ? 'bass-anchor-ring' : ''}` : 'text-slate-500'
+                                role ? `${roleCss} ${isBassAnchor ? 'bass-anchor-ring' : ''}` : nextProgDest ? 'border border-dashed border-sky-400/70 bg-sky-950/50 text-sky-200' : 'text-slate-500'
                               }`}
                             >
-                              {role ? labelText : nName}
+                              {role ? labelText : nextProgDest ? nextProgDest.badge : nName}
+                              {nextProgVec && !isDimmedByGripSpotlight && (
+                                <span
+                                  title={nextProgVec.title}
+                                  className="ml-0.5 px-0.5 rounded bg-amber-400/20 border border-amber-400/60 text-[8px] font-extrabold text-amber-200"
+                                >
+                                  {nextProgVec.badge}
+                                </span>
+                              )}
                             </span>
                           )}
                         </td>
@@ -4225,7 +4286,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                   return (
                     <th
                       key={f}
-                      onClick={() => {
+                      onClick={e => {
                         if (hasFretSteps && onSelectGrip) {
                           const currIdxInFret = fretSteps.findIndex(
                             fs => fs.stepIdx === selectedScalePathStepIdx
@@ -4236,7 +4297,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           onSelectGrip(nextItem.stepGrip);
                           return;
                         }
-                        handleSafeFretClick(f);
+                        handleSafeFretClick(f, { altKey: e.altKey, shiftKey: e.shiftKey });
                       }}
                       data-testid={`fret-header-f${f}`}
                       className={`py-1 px-0.5 text-center font-mono font-bold cursor-pointer transition-colors tabular-nums snap-center ${wireClass} ${
@@ -4511,6 +4572,15 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           Boolean(quizConfig?.revealMusicalObject) ||
                           (!isQuizMode && Boolean(musicalObject)));
 
+                      const nextProgVec =
+                        nextProgActiveVectorMap.size > 0
+                          ? nextProgActiveVectorMap.get(`${s}:${f}`)
+                          : undefined;
+                      const nextProgDest =
+                        !role && nextProgDestGhostMap.size > 0
+                          ? nextProgDestGhostMap.get(`${s}:${f}`)
+                          : undefined;
+
                       return (
                         <td
                           key={f}
@@ -4660,6 +4730,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                     }`
                                   : primaryGhost
                                   ? 'scale-ghost-pull-pill font-extrabold'
+                                  : nextProgDest
+                                  ? 'border border-dashed border-sky-400/70 bg-sky-950/60 text-sky-200 font-semibold'
                                   : isPluckedNow
                                   ? 'bg-emerald-500 text-slate-950 font-extrabold'
                                   : isPulled
@@ -4671,7 +4743,18 @@ export const Fretboard: React.FC<FretboardProps> = ({
                                 ? labelText
                                 : primaryGhost
                                 ? primaryGhost.shortBadge
+                                : nextProgDest
+                                ? nextProgDest.badge
                                 : `${nName}${pullArrow}`}
+                              {nextProgVec && !isDimmedByGripSpotlight && (
+                                <span
+                                  data-testid={`next-vector-s${s + 1}-f${f}`}
+                                  title={nextProgVec.title}
+                                  className="ml-1 px-1 py-0.2 rounded bg-amber-400/20 border border-amber-400/60 text-[8.5px] font-extrabold text-amber-200"
+                                >
+                                  {nextProgVec.badge}
+                                </span>
+                              )}
                             </span>
                           )}
                         </td>

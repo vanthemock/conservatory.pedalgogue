@@ -10,10 +10,13 @@ import {
 } from '../types/quizEngineV2';
 import {
   Chord,
+  CHROMATIC_FLAT,
   CHROMATIC_SHARP,
+  CHROMATIC_SMART,
   FUNCTION_NAMES,
   Note,
-  PedalSteelGuitar
+  PedalSteelGuitar,
+  normalizeCanonicalRoot
 } from './musicTheory';
 import {
   DEFAULT_C6_COPEDENT,
@@ -177,28 +180,31 @@ export const QUIZ_CATEGORIES_V2_META: QuizCategoryMetaV2[] = [
 ];
 
 export const ROOT_MOTION_SEQUENCES: Record<Exclude<RootMotionCycle, 'random'>, string[]> = {
-  cycle_of_5ths: ['C', 'F', 'A#', 'D#', 'G#', 'C#', 'F#', 'B', 'E', 'A', 'D', 'G'],
-  chromatic: ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'],
-  whole_step: ['C', 'D', 'E', 'F#', 'G#', 'A#', 'C#', 'D#', 'F', 'G', 'A', 'B'],
-  minor_3rds: ['C', 'D#', 'F#', 'A', 'C#', 'E', 'G', 'A#', 'D', 'F', 'G#', 'B']
+  cycle_of_5ths: ['C', 'F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'B', 'E', 'A', 'D', 'G'],
+  chromatic: ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'],
+  whole_step: ['C', 'D', 'E', 'F#', 'Ab', 'Bb', 'Db', 'Eb', 'F', 'G', 'A', 'B'],
+  minor_3rds: ['C', 'Eb', 'F#', 'A', 'Db', 'E', 'G', 'Bb', 'D', 'F', 'Ab', 'B']
 };
 
 const MASTERY_LEDGER_STORAGE_KEY = 'psg_quiz_engine_v2_mastery_ledger';
 
 /**
- * Returns the next key center in the chosen RootMotionCycle.
+ * Returns the next key center in the chosen RootMotionCycle using canonical musical key roots.
  */
 export function getNextRootInCycle(
   startingKey: string,
   cycle: RootMotionCycle,
   stepIndex: number
 ): string {
-  const normStart = FLAT_TO_SHARP_MAP[startingKey] || startingKey || 'C';
+  const normStart = normalizeCanonicalRoot(startingKey || 'C');
   if (cycle === 'random') {
-    return CHROMATIC_SHARP[(stepIndex * 5 + Math.floor(Math.random() * 12)) % 12];
+    return CHROMATIC_SMART[(stepIndex * 5 + Math.floor(Math.random() * 12)) % 12];
   }
   const seq = ROOT_MOTION_SEQUENCES[cycle] || ROOT_MOTION_SEQUENCES.cycle_of_5ths;
-  const startIdx = Math.max(0, seq.indexOf(normStart));
+  const startIdx = Math.max(
+    0,
+    seq.findIndex(k => Note.pitchClassFromName(k) === Note.pitchClassFromName(normStart))
+  );
   return seq[(startIdx + stepIndex) % seq.length];
 }
 
@@ -292,7 +298,8 @@ export function getNoteDistractorsV2(
   }
 
   if (distractors.size < 3) {
-    const available = shuffle(CHROMATIC_SHARP.filter(n => n !== correctName));
+    const fallbackPool = Note.globalPreferFlats ? CHROMATIC_FLAT : CHROMATIC_SHARP;
+    const available = shuffle(fallbackPool.filter(n => n !== correctName));
     for (const n of available) {
       if (distractors.size >= 3) break;
       distractors.add(n);

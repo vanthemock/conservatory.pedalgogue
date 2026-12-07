@@ -11,10 +11,13 @@ import {
   NoteCellData,
   NoteLike,
   ProgressionPathStep,
+  ProgressionSolverOptions,
   RightHandExercise,
   ScalePocket,
   TabStep,
   VoicingTypeId,
+  VoiceLeadingMotionEdge,
+  VoiceLeadingProfileId,
   VoiceLeadingTransition
 } from '../types/pedalSteel';
 
@@ -55,35 +58,91 @@ export const SMART_KEY_SIGNATURES: Record<string, SmartKeySignatureMeta> = {
   B:  { root: 'B',  preferFlats: false, accidentalsCount: 5, accidentalSymbol: '#',   signatureBadge: '5#',   description: 'Key of B (5 Sharps: F#, C#, G#, D#, A#)' }
 };
 
-export function normalizeSmartKeyRoot(rawRoot: string): string {
+export const CANONICAL_KEY_ROOTS = CHROMATIC_SMART;
+export const CANONICAL_MINOR_ROOTS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
+
+const MINOR_QUALITIES_AND_MODES = new Set([
+  'm', 'min', 'minor', 'm6', 'm7', 'm9', 'm11', 'm13', 'm6/9', 'm(maj7)', 'm(add9)',
+  'dorian', 'aeolian', 'minorPentatonic', 'minor_pentatonic', 'blues', 'phrygian', 'locrian',
+  'harmonicMinor', 'harmonic_minor', 'melodicMinor', 'melodic_minor', 'bhMinor6Dim',
+  'natural_minor', 'dim', 'dim7', 'm7b5'
+]);
+
+const SHARP_MINOR_ROOTS = new Set(['E', 'B', 'F#', 'C#', 'G#', 'D#']);
+const FLAT_BEARING_DEFAULT_QUALITIES = new Set([
+  'dim', 'dim7', 'm7b5', '7b5', '7b9', '7b13', '7alt',
+  'dom7', '7', 'dom9', '9', 'dom13', '13', '7sus4', '9sus4', '13sus4', 'mixolydian',
+  'phrygian', 'locrian', 'blues'
+]);
+
+export function normalizeCanonicalRoot(rawRoot: string, qualityOrScale?: string): string {
   const clean = String(rawRoot || 'C').trim().replace(/♭/g, 'b').replace(/♯/g, '#');
-  const map: Record<string, string> = {
+  const q = (qualityOrScale || '').trim();
+  const isMinorCtx = MINOR_QUALITIES_AND_MODES.has(q);
+
+  if (isMinorCtx) {
+    const minorMap: Record<string, string> = {
+      'A#': 'Bb',
+      'D#': 'Eb',
+      Db: 'C#',
+      Gb: 'F#'
+    };
+    return minorMap[clean] || clean || 'C';
+  }
+
+  const majorMap: Record<string, string> = {
     'C#': 'Db',
     'D#': 'Eb',
     'G#': 'Ab',
     'A#': 'Bb'
   };
-  return map[clean] || clean || 'C';
+  return majorMap[clean] || clean || 'C';
+}
+
+export function normalizeSmartKeyRoot(rawRoot: string): string {
+  return normalizeCanonicalRoot(rawRoot);
 }
 
 export function isSmartFlatKey(root: string, qualityOrScale?: string): boolean {
   const clean = String(root || 'C').trim().replace(/♭/g, 'b').replace(/♯/g, '#');
-  if (['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'A#', 'D#', 'G#', 'C#'].includes(clean)) {
-    return true;
-  }
-  if (qualityOrScale) {
-    const q = qualityOrScale.trim();
-    const isMinorOrFlatMode =
-      ['m', 'm7', 'm6', 'm9', 'm11', 'm13', 'm7b5', 'dim', 'dim7', 'm(maj7)', 'dorian', 'aeolian', 'minorPentatonic', 'blues', 'phrygian', 'locrian', 'harmonicMinor', 'melodicMinor', 'bhMinor6Dim', 'bhMajor6Dim'].includes(q);
-    if (isMinorOrFlatMode && ['C', 'D', 'G'].includes(clean)) {
+  const q = (qualityOrScale || '').trim();
+  const rootHasMinorSuffix = /^[A-G][#b]?m$/.test(clean);
+  const baseRoot = rootHasMinorSuffix ? clean.slice(0, -1) : clean;
+  const isMinor = rootHasMinorSuffix || MINOR_QUALITIES_AND_MODES.has(q);
+
+  if (isMinor) {
+    if (SHARP_MINOR_ROOTS.has(baseRoot)) {
+      return false;
+    }
+    if (['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Cb', 'C', 'D', 'G', 'A#'].includes(baseRoot)) {
       return true;
     }
+    if (baseRoot === 'A') {
+      return FLAT_BEARING_DEFAULT_QUALITIES.has(q);
+    }
+    return false;
   }
+
+  // Always prefer flats for standard flat major keys and unnatural sharp major keys (A#, D#, G#, C#)
+  if (['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Cb', 'A#', 'D#', 'G#', 'C#'].includes(baseRoot)) {
+    return true;
+  }
+
+  // On natural C, dominant/mixolydian/diminished/flat-mode contexts spell with flats (Bb, Eb, Ab)
+  if (baseRoot === 'C' && FLAT_BEARING_DEFAULT_QUALITIES.has(q)) {
+    return true;
+  }
+
+  // On G, D, A, E, B, F#, phrygian/locrian/dim contexts carry flats except standard major/dom
+  if (['dim', 'dim7', 'm7b5', 'phrygian', 'locrian', '7alt', '7b5', '7b9', '7b13'].includes(q) && baseRoot === 'G') {
+    return true;
+  }
+
   return false;
 }
 
 export function getSmartKeySignatureMeta(root: string, qualityOrScale?: string): SmartKeySignatureMeta {
-  const norm = normalizeSmartKeyRoot(root);
+  const norm = normalizeCanonicalRoot(root, qualityOrScale);
   const base = SMART_KEY_SIGNATURES[root] || SMART_KEY_SIGNATURES[norm] || SMART_KEY_SIGNATURES.C;
   const preferFlats = isSmartFlatKey(root, qualityOrScale);
   if (preferFlats && !base.preferFlats) {
@@ -96,6 +155,26 @@ export function getSmartKeySignatureMeta(root: string, qualityOrScale?: string):
     };
   }
   return base;
+}
+
+export function getNoteSpellingArrayForKey(keyRoot: string, qualityOrScale?: string): string[] {
+  return isSmartFlatKey(keyRoot, qualityOrScale) ? CHROMATIC_FLAT : CHROMATIC_SHARP;
+}
+
+export function spellPitchClassForKey(pc: number, keyRoot: string, qualityOrScale?: string): string {
+  const normPc = ((pc % 12) + 12) % 12;
+  return getNoteSpellingArrayForKey(keyRoot, qualityOrScale)[normPc];
+}
+
+export function spellMidiForKey(
+  midi: number,
+  keyRoot: string,
+  qualityOrScale?: string,
+  includeOctave = false
+): string {
+  const name = spellPitchClassForKey(midi, keyRoot, qualityOrScale);
+  if (!includeOctave) return name;
+  return `${name}${Math.floor(midi / 12) - 1}`;
 }
 
 export function getChromaticScaleForKey(keyRoot?: string, qualityOrScale?: string): string[] {
@@ -181,6 +260,8 @@ export const CHORD_TYPES: Record<string, { name: string; symbol: string }> = {
   sus2: { name: 'Suspended 2nd', symbol: 'sus2' },
   '9sus4': { name: 'Dominant 9sus4', symbol: '9sus4' }
 };
+
+export const PROGRESSION_CHORD_QUALITIES: string[] = Object.keys(CHORD_TYPES);
 
 export const CHORD_FORMULAS: Record<string, { formula: string; intervals: string[] }> = {
   M: { formula: '1 – 3 – 5', intervals: ['1', '3', '5'] },
@@ -2524,15 +2605,58 @@ const NNS_DEGREE_SEMITONES: Record<string, number> = {
   '#6': 10, 'bb7': 9, 'b7': 10, '7': 11
 };
 
-export function parseChordSymbolToken(rawToken: string, activeRoot = 'C'): { root: string; type: string; bass: string } | null {
-  // Strip NNS diamonds <...>, ♦...♦, brackets [...], push/cutoff prefixes ^, >, ▲, •
-  const clean = String(rawToken || '')
+const CHORD_TOKEN_QUAL_MAP: Record<string, string> = {
+  '': 'M', 'M': 'M', 'maj': 'M', 'Maj': 'M',
+  'm': 'm', 'min': 'm', '-': 'm',
+  '6': '6', 'M6': '6', 'maj6': '6',
+  'm6': 'm6', 'min6': 'm6', '-6': 'm6',
+  '6/9': '6/9', '69': '6/9', 'm6/9': 'm6/9', '-6/9': 'm6/9',
+  'add9': 'add9', 'add2': 'add9', '2': 'add9',
+  'm(add9)': 'm(add9)', 'madd9': 'm(add9)', 'min(add9)': 'm(add9)', '-add9': 'm(add9)',
+  'aug': 'aug', '+': 'aug',
+  'dim': 'dim', '°': 'dim', 'o': 'dim', '0': 'dim',
+  '7': 'dom7', 'dom7': 'dom7',
+  'maj7': 'M7', 'Maj7': 'M7', 'M7': 'M7', 'Δ7': 'M7', 'Δ': 'M7', '^': 'M7', '^7': 'M7',
+  'm7': 'm7', 'min7': 'm7', '-7': 'm7',
+  'm7b5': 'm7b5', '-7b5': 'm7b5', 'ø': 'm7b5', 'ø7': 'm7b5',
+  'dim7': 'dim7', '°7': 'dim7', 'o7': 'dim7', '07': 'dim7',
+  'm(maj7)': 'm(maj7)', 'mMaj7': 'm(maj7)', 'mM7': 'm(maj7)', 'mΔ7': 'm(maj7)', '-Δ7': 'm(maj7)', '-Δ': 'm(maj7)',
+  'sus4': 'sus4', 'sus': 'sus4',
+  'sus2': 'sus2',
+  '7sus4': '7sus4', '7sus': '7sus4',
+  '9sus4': '9sus4', '9sus': '9sus4',
+  '9': 'dom9', 'dom9': 'dom9',
+  'maj9': 'maj9', 'Maj9': 'maj9', 'M9': 'maj9', 'Δ9': 'maj9', '^9': 'maj9',
+  'm9': 'm9', 'min9': 'm9', '-9': 'm9',
+  'm11': 'm11', 'min11': 'm11', '-11': 'm11',
+  '13': 'dom13', 'dom13': 'dom13',
+  'maj13': 'maj13', 'Maj13': 'maj13', 'M13': 'maj13', 'Δ13': 'maj13',
+  'm13': 'm13', 'min13': 'm13',
+  '13sus4': '13sus4', '13sus': '13sus4',
+  'maj7#11': 'maj7s11', 'Maj7#11': 'maj7s11', 'maj7s11': 'maj7s11', 'Δ7#11': 'maj7s11',
+  'maj7#5': 'maj7s5', 'Maj7#5': 'maj7s5', 'maj7s5': 'maj7s5',
+  '7b5': '7b5', '7#5': '7s5', '7s5': '7s5', '+7': '7s5', 'aug7': '7s5',
+  '7b9': '7b9', '7#9': '7s9', '7s9': '7s9',
+  '7#11': '7s11', '7s11': '7s11',
+  '7b13': '7b13', '7♭13': '7b13',
+  '7alt': '7alt', 'alt': '7alt'
+};
+
+export function parseChordSymbolTokenDetailed(
+  rawToken: string,
+  activeRoot = 'C'
+): { slot: { root: string; type: string; bass: string } | null; warning?: string } {
+  // Strip NNS diamonds <...>, ♦...♦, brackets [...], push/cutoff prefixes ^, >, ▲, • (preserve internal parens like m(add9) & m(maj7))
+  let clean = String(rawToken || '')
     .trim()
-    .replace(/^[<>♦▲•^[\]()]+|[<>♦[\]()↗↘]+$/g, '')
+    .replace(/^[<>♦▲•^[\](]+|[<>♦[\]↗↘]+$/g, '')
     .replace(/♭/g, 'b')
     .replace(/♯/g, '#')
     .trim();
-  if (!clean || clean === '|' || clean === '•') return null;
+  if (clean.endsWith(')') && !clean.includes('(')) {
+    clean = clean.slice(0, -1).trim();
+  }
+  if (!clean || clean === '|' || clean === '•') return { slot: null };
 
   // Handle 6/9 before splitting on slash
   const has69 = clean.includes('6/9');
@@ -2579,7 +2703,7 @@ export function parseChordSymbolToken(rawToken: string, activeRoot = 'C'): { roo
     } else {
       // 3. Standard Letter Chord token: e.g. C, F#m7, Bbmaj7, G7sus4
       const rootMatch = mainPart.match(/^([A-Ga-g][#b]?)(.*)$/);
-      if (!rootMatch) return null;
+      if (!rootMatch) return { slot: null };
       const explicitRoot = rootMatch[1];
       const explicitPreferFlat = explicitRoot.includes('b') || scaleArr === CHROMATIC_FLAT;
       rootName = (explicitPreferFlat ? CHROMATIC_FLAT : CHROMATIC_SMART)[Note.pitchClassFromName(explicitRoot)];
@@ -2587,42 +2711,29 @@ export function parseChordSymbolToken(rawToken: string, activeRoot = 'C'): { roo
     }
   }
 
-  const qualMap: Record<string, string> = {
-    '': 'M', 'M': 'M', 'maj': 'M', 'Maj': 'M',
-    'm': 'm', 'min': 'm', '-': 'm',
-    '6': '6', 'M6': '6', 'maj6': '6',
-    'm6': 'm6', 'min6': 'm6', '-6': 'm6',
-    '6/9': '6/9', '69': '6/9', 'add9': '6/9', '2': '6/9', 'm6/9': 'm6/9',
-    'aug': 'aug', '+': 'aug',
-    'dim': 'dim', '°': 'dim', 'o': 'dim', '0': 'dim',
-    '7': 'dom7', 'dom7': 'dom7',
-    'maj7': 'M7', 'Maj7': 'M7', 'M7': 'M7', 'Δ7': 'M7', 'Δ': 'M7', '^': 'M7', '^7': 'M7',
-    'm7': 'm7', 'min7': 'm7', '-7': 'm7',
-    'm7b5': 'm7b5', '-7b5': 'm7b5', 'ø': 'm7b5', 'ø7': 'm7b5',
-    'dim7': 'dim7', '°7': 'dim7', 'o7': 'dim7', '07': 'dim7',
-    'm(maj7)': 'm(maj7)', 'mMaj7': 'm(maj7)', 'mM7': 'm(maj7)', 'mΔ7': 'm(maj7)', '-Δ7': 'm(maj7)', '-Δ': 'm(maj7)',
-    '7sus4': '7sus4', '7sus': '7sus4', 'sus4': '7sus4', 'sus': '7sus4',
-    '9': 'dom9', 'dom9': 'dom9',
-    'maj9': 'maj9', 'Maj9': 'maj9', 'M9': 'maj9', 'Δ9': 'maj9', '^9': 'maj9',
-    'm9': 'm9', 'min9': 'm9', '-9': 'm9',
-    'm11': 'm11', 'min11': 'm11', '-11': 'm11',
-    '13': 'dom13', 'dom13': 'dom13',
-    'maj13': 'maj13', 'Maj13': 'maj13', 'M13': 'maj13', 'Δ13': 'maj13',
-    'm13': 'm13', 'min13': 'm13',
-    '13sus4': '13sus4', '13sus': '13sus4',
-    'maj7#11': 'maj7s11', 'Maj7#11': 'maj7s11', 'maj7s11': 'maj7s11', 'Δ7#11': 'maj7s11',
-    'maj7#5': 'maj7s5', 'Maj7#5': 'maj7s5', 'maj7s5': 'maj7s5',
-    '7b5': '7b5', '7#5': '7s5', '7s5': '7s5', '+7': '7s5', 'aug7': '7s5',
-    '7b9': '7b9', '7#9': '7s9', '7s9': '7s9',
-    '7#11': '7s11', '7s11': '7s11',
-    '7alt': '7alt', 'alt': '7alt'
-  };
+  const matchedType = CHORD_TOKEN_QUAL_MAP[qualRaw] || CHORD_TOKEN_QUAL_MAP[qualRaw.toLowerCase()];
+  if (!matchedType) {
+    return {
+      slot: {
+        root: rootName,
+        type: 'M',
+        bass: slashBassSpec
+      },
+      warning: qualRaw ? `Unsupported suffix "${qualRaw}" on ${rawToken} → defaulted to Major triad` : undefined
+    };
+  }
 
   return {
-    root: rootName,
-    type: qualMap[qualRaw] || qualMap[qualRaw.toLowerCase()] || 'M',
-    bass: slashBassSpec
+    slot: {
+      root: rootName,
+      type: matchedType,
+      bass: slashBassSpec
+    }
   };
+}
+
+export function parseChordSymbolToken(rawToken: string, activeRoot = 'C'): { root: string; type: string; bass: string } | null {
+  return parseChordSymbolTokenDetailed(rawToken, activeRoot).slot;
 }
 
 export function chordSlotToNashvilleNumber(
@@ -2718,37 +2829,416 @@ export function nnsChordItemToChordSlot(
   return parseChordSymbolToken(token, activeRoot) || { root: activeRoot || 'C', type: 'M', bass: 'any' };
 }
 
+interface ExtractedGripVoice {
+  sIdx: number;
+  midi: number;
+  pc: number;
+  role: string;
+  fret: number;
+}
+
+function extractGripActiveVoices(grip: GripCandidate): ExtractedGripVoice[] {
+  const active: ExtractedGripVoice[] = [];
+  (grip.strings || []).forEach((role, sIdx) => {
+    const nd = grip.notesData?.[sIdx];
+    if (!role || !nd?.note) return;
+    const f = grip.stringFrets?.[sIdx] ?? grip.fret;
+    active.push({
+      sIdx,
+      midi: nd.note.num,
+      pc: nd.note.getPitchClass(),
+      role: String(role),
+      fret: f
+    });
+  });
+  active.sort((a, b) => a.midi - b.midi || b.sIdx - a.sIdx);
+  return active;
+}
+
+function isGuideSeventhRole(role: string): boolean {
+  return role === 'm7' || role === 'M7' || role === 'd7' || role === 'M6' || role === 'P4';
+}
+
+function isGuideThirdRole(role: string): boolean {
+  return role === 'M3' || role === 'm3';
+}
+
+function computeMechTransitionStats(
+  prevMechs: string[],
+  currMechs: string[],
+  psg: PedalSteelGuitar
+): { sharedMechs: number; exclusiveConflicts: number; mechChanges: number; mechDeltaLabel: string; penalty: number } {
+  const prevSet = new Set(prevMechs);
+  const currSet = new Set(currMechs);
+  let sharedMechs = 0;
+  let added: string[] = [];
+  let removed: string[] = [];
+
+  currMechs.forEach(m => {
+    if (prevSet.has(m)) sharedMechs++;
+    else added.push(m);
+  });
+  prevMechs.forEach(m => {
+    if (!currSet.has(m)) removed.push(m);
+  });
+
+  // Only penalize rapid same-knee/mutually-exclusive lever reversals declared in copedent exclusivityRules
+  // (never penalize valid non-adjacent floor pedals like C6 P5+P7 / P5+P8).
+  let exclusiveConflicts = 0;
+  for (const pm of removed) {
+    for (const cm of added) {
+      if (psg.exclusivityRules?.[pm]?.includes(cm) || psg.exclusivityRules?.[cm]?.includes(pm)) {
+        exclusiveConflicts++;
+      }
+    }
+  }
+
+  const mechChanges = added.length + removed.length;
+  const labelParts = [
+    ...added.map(m => `+${m.replace('_Full', '').replace('_Half', '½')}`),
+    ...removed.map(m => `-${m.replace('_Full', '').replace('_Half', '½')}`)
+  ];
+  const mechDeltaLabel = labelParts.slice(0, 2).join(' ');
+  const penalty = exclusiveConflicts * 4.5 + mechChanges * 0.45 - sharedMechs * 0.65;
+  return { sharedMechs, exclusiveConflicts, mechChanges, mechDeltaLabel, penalty };
+}
+
+export function analyzeVoiceLeadingTransition(
+  prevGrip: GripCandidate,
+  currGrip: GripCandidate,
+  psg: PedalSteelGuitar,
+  profile: VoiceLeadingProfileId = 'pedal_pocket',
+  currFitScoreAdjustment = 0
+): VoiceLeadingTransition {
+  const fretDelta = currGrip.fret - prevGrip.fret;
+  const absFretDelta = Math.abs(fretDelta);
+
+  const prevVoices = extractGripActiveVoices(prevGrip);
+  const currVoices = extractGripActiveVoices(currGrip);
+  const prevByStr = new Map<number, ExtractedGripVoice>();
+  const prevMidis = new Set<number>();
+  prevVoices.forEach(v => {
+    prevByStr.set(v.sIdx, v);
+    prevMidis.add(v.midi);
+  });
+
+  let commonTones = 0;
+  let sameStringTones = 0;
+  let pedalBendTones = 0;
+  let sharedPickedStrings = 0;
+  let guideToneResolutions = 0;
+  const voiceMotions: VoiceLeadingMotionEdge[] = [];
+  const matchedPrevStrings = new Set<number>();
+  const unmatchedCurr: ExtractedGripVoice[] = [];
+
+  const mechStats = computeMechTransitionStats(prevGrip.mechList || [], currGrip.mechList || [], psg);
+
+  currVoices.forEach(cv => {
+    if (prevMidis.has(cv.midi)) commonTones++;
+    const pv = prevByStr.get(cv.sIdx);
+    if (pv) {
+      sharedPickedStrings++;
+      matchedPrevStrings.add(pv.sIdx);
+      const semi = cv.midi - pv.midi;
+      const absSemi = Math.abs(semi);
+      const isGuideRes =
+        absSemi >= 1 &&
+        absSemi <= 2 &&
+        ((isGuideSeventhRole(pv.role) && isGuideThirdRole(cv.role)) ||
+          (isGuideThirdRole(pv.role) && isGuideSeventhRole(cv.role)));
+      if (isGuideRes) guideToneResolutions++;
+
+      if (semi === 0) {
+        sameStringTones++;
+        voiceMotions.push({
+          prevStringIdx: pv.sIdx,
+          currStringIdx: cv.sIdx,
+          prevMidi: pv.midi,
+          currMidi: cv.midi,
+          semitoneDelta: 0,
+          kind: 'tie',
+          isGuideToneResolution: isGuideRes
+        });
+      } else if (absFretDelta === 0 && absSemi >= 1 && absSemi <= 3) {
+        pedalBendTones++;
+        voiceMotions.push({
+          prevStringIdx: pv.sIdx,
+          currStringIdx: cv.sIdx,
+          prevMidi: pv.midi,
+          currMidi: cv.midi,
+          semitoneDelta: semi,
+          kind: 'pedal_bend',
+          mechDeltaLabel: mechStats.mechDeltaLabel || (semi > 0 ? `+${semi}st` : `${semi}st`),
+          isGuideToneResolution: isGuideRes
+        });
+      } else {
+        voiceMotions.push({
+          prevStringIdx: pv.sIdx,
+          currStringIdx: cv.sIdx,
+          prevMidi: pv.midi,
+          currMidi: cv.midi,
+          semitoneDelta: semi,
+          kind: absFretDelta > 0 ? 'slide' : 'voice_step',
+          mechDeltaLabel: mechStats.mechDeltaLabel || undefined,
+          isGuideToneResolution: isGuideRes
+        });
+      }
+    } else {
+      unmatchedCurr.push(cv);
+    }
+  });
+
+  // Pair remaining unmatched voices smoothly so Thread Ribbon can depict voice crossing / string handoffs
+  const unmatchedPrev = prevVoices.filter(pv => !matchedPrevStrings.has(pv.sIdx));
+  const usedPrevIdx = new Set<number>();
+  unmatchedCurr.forEach(cv => {
+    let bestIdx = -1;
+    let bestDist = Infinity;
+    unmatchedPrev.forEach((pv, pIdx) => {
+      if (usedPrevIdx.has(pIdx)) return;
+      const d = Math.abs(cv.midi - pv.midi);
+      if (d <= 5 && d < bestDist) {
+        bestDist = d;
+        bestIdx = pIdx;
+      }
+    });
+    if (bestIdx >= 0) {
+      usedPrevIdx.add(bestIdx);
+      const pv = unmatchedPrev[bestIdx];
+      const semi = cv.midi - pv.midi;
+      const absSemi = Math.abs(semi);
+      const isGuideRes =
+        absSemi >= 1 &&
+        absSemi <= 2 &&
+        ((isGuideSeventhRole(pv.role) && isGuideThirdRole(cv.role)) ||
+          (isGuideThirdRole(pv.role) && isGuideSeventhRole(cv.role)));
+      if (isGuideRes) guideToneResolutions++;
+      voiceMotions.push({
+        prevStringIdx: pv.sIdx,
+        currStringIdx: cv.sIdx,
+        prevMidi: pv.midi,
+        currMidi: cv.midi,
+        semitoneDelta: semi,
+        kind: 'voice_step',
+        isGuideToneResolution: isGuideRes
+      });
+    }
+  });
+
+  const prevBassMidi = prevVoices[0]?.midi ?? prevGrip.bassMidi;
+  const currBassMidi = currVoices[0]?.midi ?? currGrip.bassMidi;
+  const bassDelta =
+    currBassMidi !== undefined && prevBassMidi !== undefined ? Math.abs(currBassMidi - prevBassMidi) : 0;
+
+  const prevTopMidi = prevVoices[prevVoices.length - 1]?.midi ?? prevGrip.topMidi;
+  const currTopMidi = currVoices[currVoices.length - 1]?.midi ?? currGrip.topMidi;
+  const topMidiDelta =
+    currTopMidi !== undefined && prevTopMidi !== undefined ? Math.abs(currTopMidi - prevTopMidi) : 0;
+
+  const voiceCountDelta = Math.abs(currVoices.length - prevVoices.length);
+  const currMechCount = currGrip.mechList?.length || 0;
+
+  let cost = 0;
+  if (profile === 'singing_top') {
+    const leapPenalty = topMidiDelta > 4 ? (topMidiDelta - 4) * 2.2 : 0;
+    cost =
+      topMidiDelta * 2.4 +
+      leapPenalty +
+      absFretDelta * 2.6 -
+      sameStringTones * 2.1 -
+      pedalBendTones * 1.9 -
+      sharedPickedStrings * 0.8 -
+      commonTones * 1.1 -
+      guideToneResolutions * 1.4 +
+      bassDelta * 0.25 +
+      voiceCountDelta * 1.1 +
+      mechStats.penalty * 0.75 +
+      currMechCount * 0.4 -
+      currFitScoreAdjustment;
+  } else if (profile === 'bar_glides') {
+    const largeJumpPenalty = absFretDelta > 4 ? (absFretDelta - 4) * 2.5 : 0;
+    cost =
+      absFretDelta * 1.9 +
+      largeJumpPenalty -
+      sharedPickedStrings * 1.6 -
+      sameStringTones * 2.2 -
+      commonTones * 1.1 +
+      topMidiDelta * 0.9 +
+      bassDelta * 0.35 +
+      voiceCountDelta * 1.1 +
+      currMechCount * 1.8 +
+      mechStats.penalty -
+      (currGrip.isSlant ? 1.6 : 0) -
+      currFitScoreAdjustment;
+  } else if (profile === 'guide_shells') {
+    cost =
+      absFretDelta * 3.8 -
+      guideToneResolutions * 3.6 -
+      pedalBendTones * 2.6 -
+      sameStringTones * 2.8 -
+      sharedPickedStrings * 1.0 -
+      commonTones * 1.2 +
+      topMidiDelta * 0.75 +
+      bassDelta * 0.25 +
+      voiceCountDelta * 1.0 +
+      mechStats.penalty +
+      currMechCount * 0.45 -
+      currFitScoreAdjustment;
+  } else {
+    // 'pedal_pocket' (Default)
+    cost =
+      absFretDelta * 4.8 -
+      sameStringTones * 3.4 -
+      pedalBendTones * 2.8 -
+      sharedPickedStrings * 1.1 -
+      commonTones * 1.3 -
+      guideToneResolutions * 1.8 +
+      topMidiDelta * 0.55 +
+      bassDelta * 0.3 +
+      voiceCountDelta * 1.4 +
+      mechStats.penalty +
+      currMechCount * 0.55 -
+      currFitScoreAdjustment;
+  }
+
+  return {
+    fretDelta,
+    absFretDelta,
+    commonTones,
+    sameStringTones,
+    pedalBendTones,
+    sharedPickedStrings,
+    topMidiDelta,
+    guideToneResolutions,
+    mechTransitionPenalty: mechStats.penalty,
+    bassDelta,
+    cost,
+    voiceMotions
+  };
+}
+
 export function computeProgressionVoiceLeading(
-  slots: { root: string; type: string; bass: string; lockedGrip?: GripCandidate }[],
+  slots: { root: string; type: string; bass: string; lockedGrip?: GripCandidate; beats?: number }[],
   psg: PedalSteelGuitar,
   anchorZone = 'any',
-  grabFilter = 'all',
+  grabFilter = '4',
   highlightedFret = 3,
-  stepOverrides: Record<number, number> = {}
+  stepOverrides: Record<number, number> = {},
+  options: ProgressionSolverOptions = {}
 ): ProgressionPathStep[] {
-  let minFret = 0, maxFret = 11;
+  const profile: VoiceLeadingProfileId = options?.profile ?? 'pedal_pocket';
+  const solverMaxFret = Math.min(24, Math.max(11, options?.maxFret ?? 15));
+  const allowRootlessOpt = Boolean(options?.allowRootless || profile === 'guide_shells');
+  const includeSlantsOpt = Boolean(options?.includeSlants || profile === 'bar_glides');
+  const loopTurnaround = Boolean(options?.loopTurnaround);
+
+  let minFret = 0;
+  let maxFret = solverMaxFret;
   if (anchorZone === '0-4') { minFret = 0; maxFret = 4; }
   else if (anchorZone === '3-7') { minFret = 3; maxFret = 7; }
   else if (anchorZone === '5-9') { minFret = 5; maxFret = 9; }
   else if (anchorZone === '7-11') { minFret = 7; maxFret = 11; }
   else if (anchorZone === 'locked') {
-    const center = Math.max(0, Math.min(11, highlightedFret || 3));
+    const safeHighlight = highlightedFret !== undefined && highlightedFret !== null ? highlightedFret : 3;
+    const center = Math.max(0, Math.min(solverMaxFret, safeHighlight));
     minFret = Math.max(0, center - 2);
-    maxFret = Math.min(11, center + 2);
+    maxFret = Math.min(solverMaxFret, center + 2);
   }
+
+  const candidateFitBonus = (cand: GripCandidate, targetChord: Chord): number => {
+    const active = extractGripActiveVoices(cand);
+    const presentRoles = new Set(active.map(v => v.role));
+    const hasThird =
+      presentRoles.has('M3') || presentRoles.has('m3') || presentRoles.has('P4') || presentRoles.has('M2');
+    const hasSeventhOrExt =
+      presentRoles.has('m7') ||
+      presentRoles.has('M7') ||
+      presentRoles.has('d7') ||
+      presentRoles.has('M6') ||
+      presentRoles.has('M9') ||
+      presentRoles.has('s11');
+    const needsSeventh = targetChord.tones.some(t =>
+      ['m7', 'M7', 'd7'].includes(t.type)
+    );
+    const bassMidi = active[0]?.midi;
+    const exactBassMatch =
+      !targetChord.targetBassNote ||
+      (bassMidi !== undefined && new Note(bassMidi).equalIgnoreOctave(targetChord.targetBassNote));
+
+    let bonus = 0;
+    if (needsSeventh && hasThird && hasSeventhOrExt) bonus += 2.5;
+    else if (needsSeventh && (!hasThird || !hasSeventhOrExt)) bonus -= 4.5;
+    if (targetChord.targetBassNote && !exactBassMatch) bonus -= 5.0;
+    if (!allowRootlessOpt && !cand.isRootless && presentRoles.has('R')) bonus += 0.8;
+    if (cand.fret >= minFret && cand.fret <= maxFret) bonus += 1.5;
+    return bonus;
+  };
 
   const stepCandidates = slots.map(slot => {
     const c = new Chord(slot.root, slot.type, slot.bass);
     if ((slot as any).customChordLabel) {
       c.name = (slot as any).customChordLabel;
     }
-    let allGrips = findChordPositions(c, psg, false, grabFilter);
-    if (!allGrips.length) {
-      allGrips = findChordPositions(new Chord(slot.root, slot.type, 'any'), psg, false, grabFilter);
+    const posOpts = { allowRootless: allowRootlessOpt, maxFret: solverMaxFret, maxResults: 240 };
+
+    // Graceful ladder: requested grabFilter -> rootless fallback -> bass='any' fallback -> 3-str / 'all' fallback
+    let allGrips = findChordPositions(c, psg, false, grabFilter, includeSlantsOpt, 2, new Set(), posOpts);
+    if (!allGrips.length && !allowRootlessOpt) {
+      allGrips = findChordPositions(c, psg, false, grabFilter, includeSlantsOpt, 2, new Set(), {
+        ...posOpts,
+        allowRootless: true
+      });
     }
+    if (!allGrips.length && slot.bass !== 'any') {
+      const noBassChord = new Chord(slot.root, slot.type, 'any');
+      allGrips = findChordPositions(noBassChord, psg, false, grabFilter, includeSlantsOpt, 2, new Set(), posOpts);
+      if (!allGrips.length) {
+        allGrips = findChordPositions(noBassChord, psg, false, grabFilter, includeSlantsOpt, 2, new Set(), {
+          ...posOpts,
+          allowRootless: true
+        });
+      }
+    }
+    if (!allGrips.length && grabFilter !== '3' && grabFilter !== 'all') {
+      if (grabFilter !== '4') {
+        allGrips = findChordPositions(c, psg, false, '4', includeSlantsOpt, 2, new Set(), {
+          ...posOpts,
+          allowRootless: true
+        });
+      }
+      if (!allGrips.length) {
+        allGrips = findChordPositions(c, psg, false, '3', includeSlantsOpt, 2, new Set(), {
+          ...posOpts,
+          allowRootless: true
+        });
+      }
+    }
+    if (!allGrips.length && grabFilter !== 'all') {
+      allGrips = findChordPositions(new Chord(slot.root, slot.type, 'any'), psg, false, 'all', includeSlantsOpt, 2, new Set(), {
+        ...posOpts,
+        allowRootless: true
+      });
+    }
+
+    // Ensure every candidate carries topMidi & bassMidi consistently
+    allGrips = allGrips.map(g => {
+      const voices = extractGripActiveVoices(g);
+      const bass = voices[0];
+      const top = voices[voices.length - 1];
+      return {
+        ...g,
+        bassStringIdx: bass?.sIdx ?? g.bassStringIdx,
+        bassMidi: bass?.midi ?? g.bassMidi,
+        bassToneType: bass?.role ?? g.bassToneType,
+        topStringIdx: top?.sIdx ?? g.topStringIdx,
+        topMidi: top?.midi ?? g.topMidi,
+        topToneType: top?.role ?? g.topToneType
+      };
+    });
+
     let filtered = allGrips.filter(g => g.fret >= minFret && g.fret <= maxFret);
     if (!filtered.length) filtered = allGrips;
-    let candidates = filtered.slice(0, 18);
+    let candidates = filtered.slice(0, 24);
 
     if (slot.lockedGrip && Array.isArray(slot.lockedGrip.strings) && slot.lockedGrip.strings.some(Boolean)) {
       const tempPsg = psg.getCopy();
@@ -2760,24 +3250,19 @@ export function computeProgressionVoiceLeading(
         const f = slot.lockedGrip!.stringFrets?.[sIdx] ?? slot.lockedGrip!.fret;
         return tempPsg.getNoteAt(sIdx, f);
       });
-      let bassStringIdx = slot.lockedGrip.bassStringIdx ?? 0;
-      let lowestMidi = Infinity;
-      slot.lockedGrip.strings.forEach((role, sIdx) => {
-        const nd = ensuredNotesData[sIdx];
-        if (role && nd?.note && nd.note.num < lowestMidi) {
-          lowestMidi = nd.note.num;
-          bassStringIdx = sIdx;
-        }
-      });
-      const bassMidi = ensuredNotesData[bassStringIdx]?.note?.num;
-      const pinnedCandidate: GripCandidate = {
+      const pinnedRaw: GripCandidate = {
         ...slot.lockedGrip,
         notesData: ensuredNotesData,
-        bassStringIdx,
-        bassMidi,
         chord: c
       };
-      // Deduplicate if an identical fret+mechList+strings candidate already exists
+      const pinnedVoices = extractGripActiveVoices(pinnedRaw);
+      const pinnedCandidate: GripCandidate = {
+        ...pinnedRaw,
+        bassStringIdx: pinnedVoices[0]?.sIdx ?? slot.lockedGrip.bassStringIdx ?? 0,
+        bassMidi: pinnedVoices[0]?.midi,
+        topStringIdx: pinnedVoices[pinnedVoices.length - 1]?.sIdx,
+        topMidi: pinnedVoices[pinnedVoices.length - 1]?.midi
+      };
       const rest = candidates.filter(
         cand =>
           !(
@@ -2786,12 +3271,15 @@ export function computeProgressionVoiceLeading(
             cand.strings.map(Boolean).join(',') === pinnedCandidate.strings.map(Boolean).join(',')
           )
       );
-      candidates = [pinnedCandidate, ...rest].slice(0, 18);
+      candidates = [pinnedCandidate, ...rest].slice(0, 24);
     }
+
+    const fitBonuses = candidates.map(cand => candidateFitBonus(cand, c));
 
     return {
       chord: c,
       candidates,
+      fitBonuses,
       hasLockedGrip: Boolean(slot.lockedGrip && slot.lockedGrip.strings?.some(Boolean))
     };
   });
@@ -2799,106 +3287,108 @@ export function computeProgressionVoiceLeading(
   const nSteps = stepCandidates.length;
   if (!nSteps) return [];
 
-  const dp = stepCandidates.map(sc => sc.candidates.map(() => ({ cost: Infinity, prevIdx: -1, transition: null as VoiceLeadingTransition | null })));
-  const preferredStartFret = anchorZone === 'locked' ? (highlightedFret || 3) : 3;
+  const preferredStartFret = anchorZone === 'locked' ? (highlightedFret ?? 3) : 3;
+  const step0ForcedIdx =
+    stepOverrides[0] !== undefined
+      ? stepOverrides[0]
+      : stepCandidates[0].hasLockedGrip
+        ? 0
+        : undefined;
 
-  stepCandidates[0].candidates.forEach((cand, cIdx) => {
-    const overrideIdx =
-      stepOverrides[0] !== undefined
-        ? stepOverrides[0]
-        : stepCandidates[0].hasLockedGrip
-          ? 0
-          : undefined;
-    if (overrideIdx !== undefined && overrideIdx !== cIdx) {
-      dp[0][cIdx].cost = 99999;
-    } else {
-      dp[0][cIdx].cost = Math.abs(cand.fret - preferredStartFret) * 1.5 + (cand.mechList?.length || 0) * 1.2 - (cand.score || 50) * 0.08;
-    }
-  });
+  const solveFromStartIndices = (forcedStartIdx?: number) => {
+    const dp = stepCandidates.map(sc =>
+      sc.candidates.map(() => ({
+        cost: Infinity,
+        prevIdx: -1,
+        transition: null as VoiceLeadingTransition | null
+      }))
+    );
 
-  const analyzeTransition = (prevGrip: GripCandidate, currGrip: GripCandidate): VoiceLeadingTransition => {
-    const fretDelta = currGrip.fret - prevGrip.fret;
-    const absFretDelta = Math.abs(fretDelta);
-    let commonTones = 0;
-    let sameStringTones = 0;
-    const prevMidis = new Set<number>();
-
-    prevGrip.strings.forEach((r, sIdx) => {
-      if (r && prevGrip.notesData?.[sIdx]?.note) {
-        prevMidis.add(prevGrip.notesData[sIdx]!.note!.num);
+    stepCandidates[0].candidates.forEach((cand, cIdx) => {
+      const effectiveForced = forcedStartIdx !== undefined ? forcedStartIdx : step0ForcedIdx;
+      if (effectiveForced !== undefined && effectiveForced !== cIdx) {
+        dp[0][cIdx].cost = 99999;
+      } else {
+        dp[0][cIdx].cost =
+          Math.abs(cand.fret - preferredStartFret) * 1.4 +
+          (cand.mechList?.length || 0) * 1.0 -
+          (cand.score || 50) * 0.08 -
+          stepCandidates[0].fitBonuses[cIdx];
       }
     });
 
-    currGrip.strings.forEach((r, sIdx) => {
-      if (r && currGrip.notesData?.[sIdx]?.note) {
-        const m = currGrip.notesData[sIdx]!.note!.num;
-        if (prevMidis.has(m)) commonTones++;
-        if (prevGrip.strings[sIdx] && prevGrip.notesData?.[sIdx]?.note?.num === m) {
-          sameStringTones++;
+    for (let step = 1; step < nSteps; step++) {
+      const currList = stepCandidates[step].candidates;
+      const prevList = stepCandidates[step - 1].candidates;
+      const forcedIdx =
+        stepOverrides[step] !== undefined
+          ? stepOverrides[step]
+          : stepCandidates[step].hasLockedGrip
+            ? 0
+            : undefined;
+
+      currList.forEach((currGrip, cIdx) => {
+        if (forcedIdx !== undefined && forcedIdx !== cIdx) {
+          dp[step][cIdx].cost = 999999;
+          return;
         }
-      }
-    });
+        const fitBonus = stepCandidates[step].fitBonuses[cIdx] || 0;
+        prevList.forEach((prevGrip, pIdx) => {
+          const trans = analyzeVoiceLeadingTransition(prevGrip, currGrip, psg, profile, fitBonus);
+          const totalCost = dp[step - 1][pIdx].cost + trans.cost;
+          if (totalCost < dp[step][cIdx].cost) {
+            dp[step][cIdx] = {
+              cost: totalCost,
+              prevIdx: pIdx,
+              transition: trans
+            };
+          }
+        });
+      });
+    }
 
-    const bassDelta = (currGrip.bassMidi !== undefined && prevGrip.bassMidi !== undefined)
-      ? Math.abs(currGrip.bassMidi - prevGrip.bassMidi)
-      : 0;
-
-    const cost = (absFretDelta * 5.0)
-      - (sameStringTones * 3.2)
-      - (commonTones * 1.5)
-      + (bassDelta * 0.35)
-      + ((currGrip.mechList?.length || 0) * 0.8);
-
-    return {
-      fretDelta,
-      absFretDelta,
-      commonTones,
-      sameStringTones,
-      bassDelta,
-      cost
-    };
+    return dp;
   };
 
-  for (let step = 1; step < nSteps; step++) {
-    const currList = stepCandidates[step].candidates;
-    const prevList = stepCandidates[step - 1].candidates;
-    const forcedIdx =
-      stepOverrides[step] !== undefined
-        ? stepOverrides[step]
-        : stepCandidates[step].hasLockedGrip
-          ? 0
-          : undefined;
+  let bestDp = solveFromStartIndices();
+  let bestLastIdx = 0;
+  let bestLastCost = Infinity;
 
-    currList.forEach((currGrip, cIdx) => {
-      if (forcedIdx !== undefined && forcedIdx !== cIdx) {
-        dp[step][cIdx].cost = 999999;
-        return;
-      }
-      prevList.forEach((prevGrip, pIdx) => {
-        const trans = analyzeTransition(prevGrip, currGrip);
-        const totalCost = dp[step - 1][pIdx].cost + trans.cost;
-        if (totalCost < dp[step][cIdx].cost) {
-          dp[step][cIdx] = {
-            cost: totalCost,
-            prevIdx: pIdx,
-            transition: trans
-          };
+  if (loopTurnaround && nSteps >= 2 && stepCandidates[0].candidates.length > 0) {
+    const startCandidates =
+      step0ForcedIdx !== undefined
+        ? [step0ForcedIdx]
+        : stepCandidates[0].candidates.map((_, idx) => idx);
+
+    for (const s0 of startCandidates) {
+      if (s0 < 0 || s0 >= stepCandidates[0].candidates.length) continue;
+      const candidateDp = solveFromStartIndices(s0);
+      const startGrip = stepCandidates[0].candidates[s0];
+      const startFit = stepCandidates[0].fitBonuses[s0] || 0;
+      const lastArr = candidateDp[nSteps - 1] || [];
+      lastArr.forEach((cell, lastIdx) => {
+        const endGrip = stepCandidates[nSteps - 1].candidates[lastIdx];
+        if (!endGrip || cell.cost >= 900000) return;
+        const wrapTrans = analyzeVoiceLeadingTransition(endGrip, startGrip, psg, profile, startFit);
+        const cyclicCost = cell.cost + wrapTrans.cost;
+        if (cyclicCost < bestLastCost) {
+          bestLastCost = cyclicCost;
+          bestLastIdx = lastIdx;
+          bestDp = candidateDp;
         }
       });
+    }
+  } else {
+    const lastStepArr = bestDp[nSteps - 1] || [];
+    lastStepArr.forEach((cell, idx) => {
+      if (cell.cost < bestLastCost) {
+        bestLastCost = cell.cost;
+        bestLastIdx = idx;
+      }
     });
   }
 
   const resultPath: ProgressionPathStep[] = new Array(nSteps);
-  let bestLastIdx = 0;
-  let bestLastCost = Infinity;
-  const lastStepArr = dp[nSteps - 1] || [];
-  lastStepArr.forEach((cell, idx) => {
-    if (cell.cost < bestLastCost) {
-      bestLastCost = cell.cost;
-      bestLastIdx = idx;
-    }
-  });
-
   let curIdx = bestLastIdx;
   for (let step = nSteps - 1; step >= 0; step--) {
     const sc = stepCandidates[step];
@@ -2909,10 +3399,10 @@ export function computeProgressionVoiceLeading(
         chord: sc.chord,
         candidateIdx: curIdx,
         allCandidates: sc.candidates,
-        transition: dp[step][curIdx]?.transition || null
+        transition: bestDp[step][curIdx]?.transition || null
       };
     }
-    curIdx = dp[step][curIdx]?.prevIdx ?? 0;
+    curIdx = bestDp[step][curIdx]?.prevIdx ?? 0;
     if (curIdx < 0) curIdx = 0;
   }
 

@@ -631,11 +631,15 @@ class SoundEngine {
   public glideActiveVoicesToPsg(
     psg: { getNoteAt: (sIdx: number, fret: number) => NoteCellData },
     fret: number,
-    glideSec = 0.12
+    glideSec = 0.12,
+    audioTime?: number
   ): number {
     if (!this.ctx || !this.audioEnabled) return 0;
     this.pruneExpiredVoices();
-    const now = this.ctx.currentTime;
+    const now =
+      typeof audioTime === 'number'
+        ? Math.max(this.ctx.currentTime + 0.002, audioTime)
+        : this.ctx.currentTime;
     const dur = Math.max(0.04, Math.min(0.45, glideSec));
     let glided = 0;
 
@@ -649,7 +653,6 @@ class SoundEngine {
           const curHz = Math.max(30, Math.min(8000, item.osc.frequency.value || nextHz * item.mult));
           const targetHz = Math.max(30, Math.min(8000, nextHz * item.mult));
           if (Math.abs(curHz - targetHz) > 0.25) {
-            item.osc.frequency.cancelScheduledValues(now);
             item.osc.frequency.setValueAtTime(curHz, now);
             item.osc.frequency.exponentialRampToValueAtTime(targetHz, now + dur);
           }
@@ -659,6 +662,119 @@ class SoundEngine {
       glided++;
     }
     return glided;
+  }
+
+  /**
+   * Plays a voice-leading progression step with optional authentic Legato Pedal-Glide articulation:
+   * keeps stationary common-tone strings ringing uninterrupted, glides same-string pedal/lever
+   * bends and <=2-fret slides smoothly at `audioTime`, and gently plucks newly entered voices.
+   */
+  public glideOrStrumProgressionStep(params: {
+    notesData: (NoteCellData | null)[];
+    stringMaskArray: (string | number | boolean)[] | null;
+    fret: number;
+    prevFret?: number | null;
+    legatoGlide: boolean;
+    audioTime?: number;
+    durationSec?: number;
+    sustainTailSec?: number;
+    glideSec?: number;
+    mutedSet?: Set<number>;
+  }): void {
+    const {
+      notesData,
+      stringMaskArray,
+      fret,
+      prevFret = null,
+      legatoGlide,
+      audioTime,
+      durationSec = 1.4,
+      sustainTailSec = 0,
+      glideSec = 0.11,
+      mutedSet = new Set<number>()
+    } = params;
+    if (!this.audioEnabled || !notesData) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const baseAudioTime =
+      typeof audioTime === 'number'
+        ? Math.max(this.ctx.currentTime + 0.002, audioTime)
+        : this.getCurrentAudioTime() + 0.005;
+    const totalDur = Math.max(0.45, Math.min(5.8, durationSec + sustainTailSec));
+    const canLegato =
+      legatoGlide &&
+      prevFret !== null &&
+      prevFret !== undefined &&
+      Math.abs(fret - prevFret) <= 2;
+
+    if (!canLegato) {
+      this.strumGripAtAudioTime(notesData, stringMaskArray, baseAudioTime, totalDur, mutedSet);
+      return;
+    }
+
+    this.pruneExpiredVoices();
+
+    const activeByString = new Map<number, ActiveSynthVoice>();
+    for (const v of this.activeVoices) {
+      if (v.stringIdx !== null && v.stopTime > baseAudioTime + durationSec * 0.65 && v.pitchedOscs.length > 0) {
+        activeByString.set(v.stringIdx, v);
+      }
+    }
+
+    if (activeByString.size === 0) {
+      this.strumGripAtAudioTime(notesData, stringMaskArray, baseAudioTime, totalDur, mutedSet);
+      return;
+    }
+
+    const rampDur = Math.max(0.05, Math.min(0.28, glideSec));
+    const newPlucks: { idx: number; d: NoteCellData; midi: number; role: string | null }[] = [];
+    const targetStrings = new Set<number>();
+
+    notesData.forEach((d, idx) => {
+      if (mutedSet.has(idx) || !d || !d.note) return;
+      if (stringMaskArray && !stringMaskArray[idx]) return;
+      targetStrings.add(idx);
+      const roleVal =
+        stringMaskArray && typeof stringMaskArray[idx] === 'string'
+          ? (stringMaskArray[idx] as string)
+          : null;
+
+      const existing = activeByString.get(idx);
+      if (existing) {
+        const nextHz = this.resolveNoteFrequency(d.note, 0);
+        for (const item of existing.pitchedOscs) {
+          try {
+            const targetHz = Math.max(30, Math.min(8000, nextHz * item.mult));
+            item.osc.frequency.setTargetAtTime(targetHz, baseAudioTime, rampDur * 0.35);
+          } catch {}
+        }
+        existing.fret = fret;
+      } else {
+        newPlucks.push({ idx, d, midi: d.note.num, role: roleVal });
+      }
+    });
+
+    // Softly dampen previously ringing voices on strings not present in the new chord
+    for (const [sIdx, v] of activeByString.entries()) {
+      if (!targetStrings.has(sIdx)) {
+        try {
+          v.ampEnv.gain.setTargetAtTime(0.0004, baseAudioTime, 0.045);
+        } catch {}
+      }
+    }
+
+    // Softly finger-pick newly entered voices into the sustained chord
+    newPlucks.sort((a, b) => a.midi - b.midi);
+    newPlucks.slice(-6).forEach((item, step) => {
+      this.playNote(item.d.note, {
+        startNote: item.d.openFretNote,
+        audioTime: baseAudioTime + step * 0.024,
+        duration: totalDur,
+        stringIdx: item.idx,
+        role: item.role
+      });
+    });
   }
 
   private pruneExpiredVoices(): void {

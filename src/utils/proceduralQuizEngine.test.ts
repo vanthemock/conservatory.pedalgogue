@@ -27,21 +27,21 @@ import {
 } from './StaffAndMidiBridge';
 
 test('RootMotionCycle steps deterministically across all 4 harmonic cycles', () => {
-  // Cycle of 5ths: C -> F -> A# -> D#
+  // Cycle of 5ths: C -> F -> Bb -> Eb
   assert.equal(getNextRootInCycle('C', 'cycle_of_5ths', 1), 'F');
-  assert.equal(getNextRootInCycle('C', 'cycle_of_5ths', 2), 'A#');
-  assert.equal(getNextRootInCycle('C', 'cycle_of_5ths', 3), 'D#');
+  assert.equal(getNextRootInCycle('C', 'cycle_of_5ths', 2), 'Bb');
+  assert.equal(getNextRootInCycle('C', 'cycle_of_5ths', 3), 'Eb');
 
-  // Chromatic: C -> C# -> D
-  assert.equal(getNextRootInCycle('C', 'chromatic', 1), 'C#');
+  // Chromatic: C -> Db -> D
+  assert.equal(getNextRootInCycle('C', 'chromatic', 1), 'Db');
   assert.equal(getNextRootInCycle('C', 'chromatic', 2), 'D');
 
-  // Whole-step hexatonic tracks: C -> D -> E -> F# -> G# -> A# -> C#
+  // Whole-step hexatonic tracks: C -> D -> E -> F# -> Ab -> Bb -> Db
   assert.equal(getNextRootInCycle('C', 'whole_step', 1), 'D');
   assert.equal(getNextRootInCycle('C', 'whole_step', 2), 'E');
 
-  // Minor 3rds diminished axes: C -> D# -> F# -> A
-  assert.equal(getNextRootInCycle('C', 'minor_3rds', 1), 'D#');
+  // Minor 3rds diminished axes: C -> Eb -> F# -> A
+  assert.equal(getNextRootInCycle('C', 'minor_3rds', 1), 'Eb');
   assert.equal(getNextRootInCycle('C', 'minor_3rds', 2), 'F#');
   assert.equal(getNextRootInCycle('C', 'minor_3rds', 3), 'A');
 });

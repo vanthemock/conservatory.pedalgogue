@@ -9,6 +9,47 @@ export const STORAGE_KEY_GAMIFICATION = 'pedalgogue_trainer_gamification_v1';
 
 export type WeakSpotCategory = 'applied' | 'ear';
 
+export type TrainerTrackId = 'e9' | 'c6' | 'u12' | 'lap' | 'ear';
+
+export const TRAINER_TRACK_IDS: TrainerTrackId[] = ['e9', 'c6', 'u12', 'lap', 'ear'];
+
+export const TRAINER_TRACK_META: Record<
+  TrainerTrackId,
+  { id: TrainerTrackId; label: string; shortLabel: string; description: string }
+> = {
+  e9: { id: 'e9', label: 'E9th Neck', shortLabel: 'E9', description: 'E9th Pedal Steel Mastery' },
+  c6: { id: 'c6', label: 'C6th Neck', shortLabel: 'C6', description: 'C6th Pedal Steel Mastery' },
+  u12: { id: 'u12', label: 'U12 Universal', shortLabel: 'U12', description: 'U12 Universal Neck Mastery' },
+  lap: { id: 'lap', label: 'Lap Steel', shortLabel: 'LAP', description: 'Lap Steel Mastery' },
+  ear: { id: 'ear', label: 'Ear Training', shortLabel: 'EAR', description: 'Ear Training Conservatory Track' }
+};
+
+export type DailyXpGoalPreset = 750 | 1500 | 2250;
+
+export const DEFAULT_DAILY_XP_GOAL: DailyXpGoalPreset = 1500;
+
+export const DAILY_XP_GOAL_PRESETS: Array<{
+  xp: DailyXpGoalPreset;
+  approxMinutes: number;
+  label: string;
+}> = [
+  { xp: 750, approxMinutes: 10, label: '10m · Light' },
+  { xp: 1500, approxMinutes: 20, label: '20m · Standard' },
+  { xp: 2250, approxMinutes: 30, label: '30m · Intensive' }
+];
+
+export function normalizeDailyXpGoal(raw: unknown): DailyXpGoalPreset {
+  if (raw === 750 || raw === 50) return 750;
+  if (raw === 2250 || raw === 150) return 2250;
+  if (raw === 1500 || raw === 100) return 1500;
+  return DEFAULT_DAILY_XP_GOAL;
+}
+
+export function getApproxMinutesForDailyGoal(goal: DailyXpGoalPreset): number {
+  const match = DAILY_XP_GOAL_PRESETS.find(p => p.xp === goal);
+  return match ? match.approxMinutes : 20;
+}
+
 export interface ConfusionPairRecord {
   pairKey: string;
   category: WeakSpotCategory;
@@ -36,10 +77,10 @@ export interface WeakSpotRecord {
   confusedWith?: Record<string, number>;
 }
 
-export interface TrainerGamificationProfile {
+export interface TrainerTrackProgress {
   totalXp: number;
   dailyXpEarned: number;
-  dailyXpGoal: 50 | 100 | 150;
+  dailyXpGoal: DailyXpGoalPreset;
   lastPracticeDateISO: string | null;
   currentDayStreak: number;
   bestDayStreak: number;
@@ -48,6 +89,22 @@ export interface TrainerGamificationProfile {
   totalCorrect: number;
   bestComboStreak: number;
   flawlessRoundsCount: number;
+}
+
+export interface TrainerGamificationProfile {
+  schemaVersion?: number;
+  totalXp: number;
+  dailyXpEarned: number;
+  dailyXpGoal: DailyXpGoalPreset;
+  lastPracticeDateISO: string | null;
+  currentDayStreak: number;
+  bestDayStreak: number;
+  streakFreezes: number; // max 2
+  totalQuestionsAnswered: number;
+  totalCorrect: number;
+  bestComboStreak: number;
+  flawlessRoundsCount: number;
+  tracks: Record<TrainerTrackId, TrainerTrackProgress>;
   weakSpots: Record<string, WeakSpotRecord>;
   confusionPairs?: Record<string, ConfusionPairRecord>;
 }
@@ -58,19 +115,22 @@ export interface ConservatoryRankSpec {
   minXp: number;
 }
 
+/**
+ * Calibrated for a ~6-month (~180-day) progression path at the Standard ~20 min/day quota (1,500 XP/day = 270,000 XP).
+ */
 export const CONSERVATORY_RANKS: ConservatoryRankSpec[] = [
   { level: 1, title: 'Bench Apprentice', minXp: 0 },
-  { level: 2, title: 'Bar Initiate', minXp: 250 },
-  { level: 3, title: 'Fretboard Scout', minXp: 600 },
-  { level: 4, title: 'Pocket Navigator', minXp: 1200 },
-  { level: 5, title: 'Copedent Mechanic', minXp: 2000 },
-  { level: 6, title: 'Voice-Leading Artisan', minXp: 3200 },
-  { level: 7, title: 'Harmonic Ear Adept', minXp: 4800 },
-  { level: 8, title: 'Nashville Sideman', minXp: 7000 },
-  { level: 9, title: 'A-Team First Call', minXp: 10000 },
-  { level: 10, title: 'Universal Virtuoso', minXp: 14000 },
-  { level: 11, title: 'Hall of Fame Steelman', minXp: 19000 },
-  { level: 12, title: 'Grand Luthier Laureate', minXp: 25000 }
+  { level: 2, title: 'Bar Initiate', minXp: 3000 },
+  { level: 3, title: 'Fretboard Scout', minXp: 9000 },
+  { level: 4, title: 'Pocket Navigator', minXp: 20000 },
+  { level: 5, title: 'Copedent Mechanic', minXp: 36000 },
+  { level: 6, title: 'Voice-Leading Artisan', minXp: 57000 },
+  { level: 7, title: 'Harmonic Ear Adept', minXp: 84000 },
+  { level: 8, title: 'Nashville Sideman', minXp: 115000 },
+  { level: 9, title: 'A-Team First Call', minXp: 150000 },
+  { level: 10, title: 'Universal Virtuoso', minXp: 188000 },
+  { level: 11, title: 'Hall of Fame Steelman', minXp: 228000 },
+  { level: 12, title: 'Grand Luthier Laureate', minXp: 270000 }
 ];
 
 export interface ConservatoryRankStatus {
@@ -82,11 +142,40 @@ export interface ConservatoryRankStatus {
   isMaxRank: boolean;
 }
 
-export function createDefaultGamificationProfile(): TrainerGamificationProfile {
+export function createDefaultTrackProgress(
+  dailyXpGoal: DailyXpGoalPreset = DEFAULT_DAILY_XP_GOAL
+): TrainerTrackProgress {
   return {
     totalXp: 0,
     dailyXpEarned: 0,
-    dailyXpGoal: 100,
+    dailyXpGoal,
+    lastPracticeDateISO: null,
+    currentDayStreak: 0,
+    bestDayStreak: 0,
+    streakFreezes: 1,
+    totalQuestionsAnswered: 0,
+    totalCorrect: 0,
+    bestComboStreak: 0,
+    flawlessRoundsCount: 0
+  };
+}
+
+export function createDefaultTracksRecord(): Record<TrainerTrackId, TrainerTrackProgress> {
+  return {
+    e9: createDefaultTrackProgress(),
+    c6: createDefaultTrackProgress(),
+    u12: createDefaultTrackProgress(),
+    lap: createDefaultTrackProgress(),
+    ear: createDefaultTrackProgress()
+  };
+}
+
+export function createDefaultGamificationProfile(): TrainerGamificationProfile {
+  return {
+    schemaVersion: 2,
+    totalXp: 0,
+    dailyXpEarned: 0,
+    dailyXpGoal: DEFAULT_DAILY_XP_GOAL,
     lastPracticeDateISO: null,
     currentDayStreak: 0,
     bestDayStreak: 0,
@@ -95,8 +184,22 @@ export function createDefaultGamificationProfile(): TrainerGamificationProfile {
     totalCorrect: 0,
     bestComboStreak: 0,
     flawlessRoundsCount: 0,
+    tracks: createDefaultTracksRecord(),
     weakSpots: {},
     confusionPairs: {}
+  };
+}
+
+export function getTrackProgress(
+  profile: TrainerGamificationProfile,
+  trackId: TrainerTrackId
+): TrainerTrackProgress {
+  const existing = profile.tracks?.[trackId];
+  if (!existing) return createDefaultTrackProgress(normalizeDailyXpGoal(profile.dailyXpGoal));
+  return {
+    ...createDefaultTrackProgress(),
+    ...existing,
+    dailyXpGoal: normalizeDailyXpGoal(existing.dailyXpGoal)
   };
 }
 
@@ -239,53 +342,184 @@ function calendarDaysBetween(earlierDayISO: string, laterDayISO: string): number
   return Math.round((t2 - t1) / 86400000);
 }
 
-export function recordPracticeActivityForDate(
-  profile: TrainerGamificationProfile,
+function computeSingleTrackActivityUpdate(
+  track: TrainerTrackProgress,
   xpGained: number,
-  nowISO: string = new Date().toISOString()
-): TrainerGamificationProfile {
-  const todayISO = toDayString(nowISO);
-  const prevDayISO = profile.lastPracticeDateISO ? toDayString(profile.lastPracticeDateISO) : null;
+  todayISO: string
+): TrainerTrackProgress {
+  const prevDayISO = track.lastPracticeDateISO ? toDayString(track.lastPracticeDateISO) : null;
   const safeXp = Math.max(0, Math.round(xpGained || 0));
 
-  let nextDailyXp = profile.dailyXpEarned;
-  let nextStreak = profile.currentDayStreak;
-  let nextFreezes = profile.streakFreezes;
-  const prevDailyXp = prevDayISO === todayISO ? profile.dailyXpEarned : 0;
+  let nextDailyXp = track.dailyXpEarned;
+  let nextStreak = track.currentDayStreak;
+  let nextFreezes = track.streakFreezes;
+  const prevDailyXp = prevDayISO === todayISO ? track.dailyXpEarned : 0;
 
   if (!prevDayISO) {
     nextDailyXp = safeXp;
-    nextStreak = safeXp > 0 ? 1 : profile.currentDayStreak;
+    nextStreak = safeXp > 0 ? 1 : track.currentDayStreak;
   } else if (prevDayISO === todayISO) {
-    nextDailyXp = profile.dailyXpEarned + safeXp;
+    nextDailyXp = track.dailyXpEarned + safeXp;
     if (nextStreak === 0 && safeXp > 0) nextStreak = 1;
   } else {
     const gapDays = calendarDaysBetween(prevDayISO, todayISO);
     nextDailyXp = safeXp;
     if (gapDays === 1) {
-      nextStreak = Math.max(1, profile.currentDayStreak + 1);
-    } else if (gapDays === 2 && profile.currentDayStreak > 0 && nextFreezes >= 1) {
+      nextStreak = Math.max(1, track.currentDayStreak + 1);
+    } else if (gapDays === 2 && track.currentDayStreak > 0 && nextFreezes >= 1) {
       // Automatically spend 1 streak freeze to protect a 1-day gap
       nextFreezes = nextFreezes - 1;
-      nextStreak = profile.currentDayStreak + 1;
+      nextStreak = track.currentDayStreak + 1;
     } else if (gapDays > 0) {
       nextStreak = safeXp > 0 ? 1 : 0;
     }
   }
 
-  // Award +1 streak freeze (up to max 2) when crossing the Daily XP Goal today
-  if (prevDailyXp < profile.dailyXpGoal && nextDailyXp >= profile.dailyXpGoal) {
+  // Award +1 streak freeze (up to max 2) when crossing this track's Daily XP Goal today
+  if (prevDailyXp < track.dailyXpGoal && nextDailyXp >= track.dailyXpGoal) {
     nextFreezes = Math.min(2, nextFreezes + 1);
   }
 
   return {
-    ...profile,
-    totalXp: profile.totalXp + safeXp,
+    ...track,
+    totalXp: track.totalXp + safeXp,
     dailyXpEarned: nextDailyXp,
     lastPracticeDateISO: todayISO,
     currentDayStreak: nextStreak,
-    bestDayStreak: Math.max(profile.bestDayStreak, nextStreak),
+    bestDayStreak: Math.max(track.bestDayStreak, nextStreak),
     streakFreezes: nextFreezes
+  };
+}
+
+function summarizeTracksIntoProfile(
+  profile: TrainerGamificationProfile,
+  tracks: Record<TrainerTrackId, TrainerTrackProgress>,
+  primaryTrack?: TrainerTrackProgress
+): TrainerGamificationProfile {
+  const totalXpSum = TRAINER_TRACK_IDS.reduce((sum, id) => sum + (tracks[id]?.totalXp || 0), 0);
+  const totalAnsweredSum = TRAINER_TRACK_IDS.reduce(
+    (sum, id) => sum + (tracks[id]?.totalQuestionsAnswered || 0),
+    0
+  );
+  const totalCorrectSum = TRAINER_TRACK_IDS.reduce(
+    (sum, id) => sum + (tracks[id]?.totalCorrect || 0),
+    0
+  );
+  const flawlessSum = TRAINER_TRACK_IDS.reduce(
+    (sum, id) => sum + (tracks[id]?.flawlessRoundsCount || 0),
+    0
+  );
+  const bestComboMax = TRAINER_TRACK_IDS.reduce(
+    (mx, id) => Math.max(mx, tracks[id]?.bestComboStreak || 0),
+    profile.bestComboStreak || 0
+  );
+
+  return {
+    ...profile,
+    schemaVersion: 2,
+    totalXp: totalXpSum,
+    dailyXpEarned: primaryTrack ? primaryTrack.dailyXpEarned : profile.dailyXpEarned,
+    dailyXpGoal: primaryTrack ? primaryTrack.dailyXpGoal : profile.dailyXpGoal,
+    lastPracticeDateISO: primaryTrack ? primaryTrack.lastPracticeDateISO : profile.lastPracticeDateISO,
+    currentDayStreak: primaryTrack ? primaryTrack.currentDayStreak : profile.currentDayStreak,
+    bestDayStreak: primaryTrack ? primaryTrack.bestDayStreak : profile.bestDayStreak,
+    streakFreezes: primaryTrack ? primaryTrack.streakFreezes : profile.streakFreezes,
+    totalQuestionsAnswered: Math.max(profile.totalQuestionsAnswered || 0, totalAnsweredSum),
+    totalCorrect: Math.max(profile.totalCorrect || 0, totalCorrectSum),
+    bestComboStreak: bestComboMax,
+    flawlessRoundsCount: Math.max(profile.flawlessRoundsCount || 0, flawlessSum),
+    tracks
+  };
+}
+
+export function recordPracticeActivityForDate(
+  profile: TrainerGamificationProfile,
+  xpGained: number,
+  nowISO: string = new Date().toISOString(),
+  trackId: TrainerTrackId = 'e9'
+): TrainerGamificationProfile {
+  const todayISO = toDayString(nowISO);
+  const baseTracks = profile.tracks || createDefaultTracksRecord();
+  const prevTrack = getTrackProgress(profile, trackId);
+  const nextTrack = computeSingleTrackActivityUpdate(prevTrack, xpGained, todayISO);
+  const nextTracks: Record<TrainerTrackId, TrainerTrackProgress> = {
+    ...baseTracks,
+    [trackId]: nextTrack
+  };
+
+  return summarizeTracksIntoProfile(profile, nextTracks, nextTrack);
+}
+
+export function setTrackDailyXpGoal(
+  profile: TrainerGamificationProfile,
+  trackId: TrainerTrackId,
+  goal: DailyXpGoalPreset
+): TrainerGamificationProfile {
+  const normalizedGoal = normalizeDailyXpGoal(goal);
+  const baseTracks = profile.tracks || createDefaultTracksRecord();
+  const prevTrack = getTrackProgress(profile, trackId);
+  const nextTrack: TrainerTrackProgress = {
+    ...prevTrack,
+    dailyXpGoal: normalizedGoal
+  };
+  return summarizeTracksIntoProfile(
+    profile,
+    { ...baseTracks, [trackId]: nextTrack },
+    nextTrack
+  );
+}
+
+export function recordTrackStats(
+  profile: TrainerGamificationProfile,
+  trackId: TrainerTrackId,
+  delta: {
+    answered?: number;
+    correct?: number;
+    comboStreak?: number;
+    flawlessRound?: boolean;
+  }
+): TrainerGamificationProfile {
+  const baseTracks = profile.tracks || createDefaultTracksRecord();
+  const prevTrack = getTrackProgress(profile, trackId);
+  const nextTrack: TrainerTrackProgress = {
+    ...prevTrack,
+    totalQuestionsAnswered: prevTrack.totalQuestionsAnswered + Math.max(0, delta.answered || 0),
+    totalCorrect: prevTrack.totalCorrect + Math.max(0, delta.correct || 0),
+    bestComboStreak: Math.max(prevTrack.bestComboStreak, delta.comboStreak || 0),
+    flawlessRoundsCount: prevTrack.flawlessRoundsCount + (delta.flawlessRound ? 1 : 0)
+  };
+  return summarizeTracksIntoProfile(
+    profile,
+    { ...baseTracks, [trackId]: nextTrack },
+    nextTrack
+  );
+}
+
+export function syncDailyProgressForToday(
+  profile: TrainerGamificationProfile,
+  todayISO: string = new Date().toISOString().slice(0, 10)
+): TrainerGamificationProfile {
+  const baseTracks = profile.tracks || createDefaultTracksRecord();
+  const nextTracks: Record<TrainerTrackId, TrainerTrackProgress> = { ...baseTracks };
+  let changed = false;
+
+  for (const id of TRAINER_TRACK_IDS) {
+    const tr = getTrackProgress(profile, id);
+    if (tr.lastPracticeDateISO && tr.lastPracticeDateISO !== todayISO && tr.dailyXpEarned !== 0) {
+      nextTracks[id] = { ...tr, dailyXpEarned: 0 };
+      changed = true;
+    } else {
+      nextTracks[id] = tr;
+    }
+  }
+
+  const nextDaily =
+    profile.lastPracticeDateISO && profile.lastPracticeDateISO !== todayISO ? 0 : profile.dailyXpEarned;
+  if (!changed && nextDaily === profile.dailyXpEarned) return profile;
+  return {
+    ...profile,
+    dailyXpEarned: nextDaily,
+    tracks: nextTracks
   };
 }
 
@@ -300,6 +534,7 @@ export function recordConceptAttempt(
     latencyMs: number;
     nowMs?: number;
     chosenWrongAnswer?: string;
+    trackId?: TrainerTrackId;
   }
 ): TrainerGamificationProfile {
   const {
@@ -310,7 +545,8 @@ export function recordConceptAttempt(
     isCorrect,
     latencyMs,
     nowMs = Date.now(),
-    chosenWrongAnswer
+    chosenWrongAnswer,
+    trackId
   } = params;
 
   const cleanKey = (key || '').trim();
@@ -365,10 +601,24 @@ export function recordConceptAttempt(
     };
   }
 
+  let nextTracks = profile.tracks || createDefaultTracksRecord();
+  if (trackId) {
+    const prevTrack = getTrackProgress(profile, trackId);
+    nextTracks = {
+      ...nextTracks,
+      [trackId]: {
+        ...prevTrack,
+        totalQuestionsAnswered: prevTrack.totalQuestionsAnswered + 1,
+        totalCorrect: prevTrack.totalCorrect + (isCorrect ? 1 : 0)
+      }
+    };
+  }
+
   return {
     ...profile,
     totalQuestionsAnswered: profile.totalQuestionsAnswered + 1,
     totalCorrect: profile.totalCorrect + (isCorrect ? 1 : 0),
+    tracks: nextTracks,
     weakSpots: {
       ...profile.weakSpots,
       [cleanKey]: {
@@ -434,20 +684,59 @@ export function loadGamificationProfile(): TrainerGamificationProfile {
     if (!raw) return createDefaultGamificationProfile();
     const parsed = JSON.parse(raw);
     const base = createDefaultGamificationProfile();
+    const normalizedGoal = normalizeDailyXpGoal(parsed?.dailyXpGoal);
+
+    let tracks: Record<TrainerTrackId, TrainerTrackProgress>;
+    if (parsed?.tracks && typeof parsed.tracks === 'object') {
+      tracks = createDefaultTracksRecord();
+      for (const id of TRAINER_TRACK_IDS) {
+        const rawTr = parsed.tracks[id];
+        if (rawTr && typeof rawTr === 'object') {
+          tracks[id] = {
+            ...createDefaultTrackProgress(normalizedGoal),
+            ...rawTr,
+            dailyXpGoal: normalizeDailyXpGoal(rawTr.dailyXpGoal ?? normalizedGoal)
+          };
+        } else {
+          tracks[id] = createDefaultTrackProgress(normalizedGoal);
+        }
+      }
+    } else {
+      // Migrate legacy v1 global profile safely into tracks.e9
+      tracks = createDefaultTracksRecord();
+      for (const id of TRAINER_TRACK_IDS) {
+        tracks[id].dailyXpGoal = normalizedGoal;
+      }
+      if ((parsed?.totalXp || 0) > 0 || (parsed?.currentDayStreak || 0) > 0) {
+        tracks.e9 = {
+          totalXp: Math.max(0, Number(parsed.totalXp || 0)),
+          dailyXpEarned: Math.max(0, Number(parsed.dailyXpEarned || 0)),
+          dailyXpGoal: normalizedGoal,
+          lastPracticeDateISO: parsed.lastPracticeDateISO || null,
+          currentDayStreak: Math.max(0, Number(parsed.currentDayStreak || 0)),
+          bestDayStreak: Math.max(0, Number(parsed.bestDayStreak || 0)),
+          streakFreezes: Math.min(2, Math.max(0, Number(parsed.streakFreezes ?? 1))),
+          totalQuestionsAnswered: Math.max(0, Number(parsed.totalQuestionsAnswered || 0)),
+          totalCorrect: Math.max(0, Number(parsed.totalCorrect || 0)),
+          bestComboStreak: Math.max(0, Number(parsed.bestComboStreak || 0)),
+          flawlessRoundsCount: Math.max(0, Number(parsed.flawlessRoundsCount || 0))
+        };
+      }
+    }
+
     const merged: TrainerGamificationProfile = {
       ...base,
       ...parsed,
-      dailyXpGoal: parsed?.dailyXpGoal === 50 || parsed?.dailyXpGoal === 150 ? parsed.dailyXpGoal : 100,
+      schemaVersion: 2,
+      dailyXpGoal: normalizedGoal,
+      tracks,
       weakSpots: parsed?.weakSpots && typeof parsed.weakSpots === 'object' ? parsed.weakSpots : {},
       confusionPairs:
         parsed?.confusionPairs && typeof parsed.confusionPairs === 'object' ? parsed.confusionPairs : {}
     };
-    // Reset daily counter visually if lastPracticeDateISO is not today
+
     const todayISO = new Date().toISOString().slice(0, 10);
-    if (merged.lastPracticeDateISO && merged.lastPracticeDateISO !== todayISO) {
-      merged.dailyXpEarned = 0;
-    }
-    return merged;
+    return syncDailyProgressForToday(merged, todayISO);
   } catch {
     return createDefaultGamificationProfile();
   }

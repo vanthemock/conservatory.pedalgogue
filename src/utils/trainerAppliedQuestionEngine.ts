@@ -13,8 +13,13 @@ import {
   Note,
   findChordPositions,
   PedalSteelGuitar,
-  CHROMATIC_SHARP,
-  FUNCTION_NAMES
+  CHROMATIC_FLAT,
+  CHROMATIC_SMART,
+  FUNCTION_NAMES,
+  isSmartFlatKey,
+  normalizeCanonicalRoot,
+  spellPitchClassForKey,
+  spellMidiForKey
 } from './musicTheory';
 import {
   TrainerGripDifficultyLevel,
@@ -927,10 +932,12 @@ export function buildSessionQuestionQueue(
     .map(m => m.replace('_Half', ' ½').replace('_Full', ' Full'));
   const rawActiveMechs = psg.allMechanisms.filter(m => psg.pedals[m]?.some(v => v !== 0));
 
-  const rovingKeys = shuffleArray([...CHROMATIC_SHARP]);
+  const rovingKeys = shuffleArray([...CHROMATIC_SMART]);
+  const normalizedTonic =
+    earTonicKey && earTonicKey !== 'random' ? normalizeCanonicalRoot(earTonicKey, 'M') : null;
   const orderedKeysForPool =
-    earTonicKey && earTonicKey !== 'random'
-      ? [earTonicKey, ...rovingKeys.filter(k => k !== earTonicKey)]
+    normalizedTonic
+      ? [normalizedTonic, ...rovingKeys.filter(k => k !== normalizedTonic)]
       : rovingKeys;
   const pickKeyForItem = (idx: number): string =>
     orderedKeysForPool[idx % orderedKeysForPool.length];
@@ -944,7 +951,8 @@ export function buildSessionQuestionQueue(
         const octShift = (Math.floor(Math.random() * 2) - 0) * 12;
         const tMidi = 60 + kPc;
         const targetMidi = tMidi + picked.semitones + (octShift > 0 && picked.semitones < 5 ? 12 : 0);
-        const targetNote = new Note(targetMidi);
+        const targetNameWithOct = spellMidiForKey(targetMidi, kName, 'M', true);
+        const useFlats = isSmartFlatKey(kName, 'M');
 
         allCandidates.push({
           module: 'Ear: Functional Scale Degree ID (Cadence-Primed)',
@@ -952,11 +960,12 @@ export function buildSessionQuestionQueue(
           signatureKey: `ear-scale-degree:${picked.degree}:${kName}`,
           boardType: 'scale-degree',
           category: 'ear',
+          preferFlats: useFlats,
           type: 'ear',
           prompt: `Identify the Scale Degree in Key of ${kName}`,
           answer: picked.label,
           options: FUNCTIONAL_SCALE_DEGREES.map(d => d.label),
-          explanation: `In the Key of ${kName}, the target pitch was ${targetNote.getNameWithOctave()}, which functions as ${picked.label}.`,
+          explanation: `In the Key of ${kName}, the target pitch was ${targetNameWithOct}, which functions as ${picked.label}.`,
           tonicMidi: tMidi,
           targetMidi,
           tonicLabel: `Tonic (${kName})`,
@@ -997,6 +1006,7 @@ export function buildSessionQuestionQueue(
           signatureKey: `ear-nns-function:${mov.id}:${kName}`,
           boardType: 'nns-progression',
           category: 'ear',
+          preferFlats: isSmartFlatKey(kName, 'M'),
           type: 'ear',
           prompt: `Identify the ${mov.chords.length}-Chord NNS Progression in Key of ${kName}`,
           answer: mov.label,
@@ -1049,6 +1059,7 @@ export function buildSessionQuestionQueue(
           signatureKey: `ear-melody-over-chord:${target.id}:${kName}`,
           boardType: 'interval-wheels',
           category: 'ear',
+          preferFlats: isSmartFlatKey(kName, 'M'),
           type: 'ear',
           prompt: `Identify Upper Melody Interval Over [ ${kName} ]`,
           answer: primaryInterval?.displayName || target.label,
@@ -1090,19 +1101,21 @@ export function buildSessionQuestionQueue(
         });
 
         const qual = picked.id.startsWith('min') ? 'm' : 'M';
-        const grips = findChordPositions(new Chord(kName, qual, 'any'), psg, false);
+        const triadKeyRoot = normalizeCanonicalRoot(kName, qual);
+        const grips = findChordPositions(new Chord(triadKeyRoot, qual, 'any'), psg, false);
 
         allCandidates.push({
           module: 'Ear: Triad Inversions & Pocket Grip Quality',
           moduleId: 'ear-triad-inversion',
-          signatureKey: `ear-triad-inversion:${picked.id}:${kName}`,
+          signatureKey: `ear-triad-inversion:${picked.id}:${triadKeyRoot}`,
           boardType: 'triad-inversion',
           category: 'ear',
+          preferFlats: isSmartFlatKey(triadKeyRoot, qual),
           type: 'ear',
-          prompt: `Identify 3-String Triad Quality & Inversion in ${kName}`,
+          prompt: `Identify 3-String Triad Quality & Inversion in ${triadKeyRoot}`,
           answer: picked.label,
           options: TRIAD_INVERSION_CATALOG.map(t => t.label),
-          explanation: `That 3-string pocket voicing in ${kName} was ${picked.label}.`,
+          explanation: `That 3-string pocket voicing in ${triadKeyRoot} was ${picked.label}.`,
           tonicMidi: baseRoot,
           grip: grips[0],
           tonicLabel: 'Triad Root Reference',
@@ -1119,7 +1132,7 @@ export function buildSessionQuestionQueue(
       });
     } else if (mod === 'ear-interval') {
       const styles = ['Ascending Gliss', 'Descending', 'Harmonic Dyad'] as const;
-      const intervalAnchorRoots = shuffleArray([...CHROMATIC_SHARP]);
+      const intervalAnchorRoots = shuffleArray([...CHROMATIC_SMART]);
       INTERVAL_CATALOG.forEach((picked, pIdx) => {
         const styleIdx = Math.floor(Math.random() * styles.length);
         const styleLabel = styles[styleIdx];
@@ -1129,8 +1142,9 @@ export function buildSessionQuestionQueue(
         const anchorPc = Note.pitchClassFromName(anchorRootName);
         const baseMidi = 53 + anchorPc;
         const secondMidi = isDescending ? baseMidi - picked.semitones : baseMidi + picked.semitones;
-        const baseNote = new Note(baseMidi);
-        const secondNote = new Note(secondMidi);
+        const useFlats = isSmartFlatKey(anchorRootName, 'M');
+        const baseNameWithOct = spellMidiForKey(baseMidi, anchorRootName, 'M', true);
+        const secondNameWithOct = spellMidiForKey(secondMidi, anchorRootName, 'M', true);
 
         const earSequenceNotes = isHarmonic
           ? [
@@ -1149,7 +1163,7 @@ export function buildSessionQuestionQueue(
 
         const acceptedInt = resolveAcceptedIntervalIdentities(picked.semitones);
         const primaryInt = acceptedInt[0];
-        const anchorName = baseNote.getName();
+        const anchorName = spellMidiForKey(baseMidi, anchorRootName, 'M', false);
 
         allCandidates.push({
           module: 'Ear: Melodic, Harmonic & Bend Intervals',
@@ -1157,11 +1171,12 @@ export function buildSessionQuestionQueue(
           signatureKey: `ear-interval:${picked.semitones}:${styleIdx}:${baseMidi}`,
           boardType: 'interval-wheels',
           category: 'ear',
+          preferFlats: useFlats,
           type: 'ear',
           prompt: `Identify ${styleLabel} Interval (Anchor: ${anchorName})`,
           answer: primaryInt?.displayName || picked.name,
           options: INTERVAL_CATALOG.map(i => i.name),
-          explanation: `${baseNote.getNameWithOctave()} → ${secondNote.getNameWithOctave()} is a ${primaryInt?.displayName || picked.name} (${picked.semitones} semitones).`,
+          explanation: `${baseNameWithOct} → ${secondNameWithOct} is a ${primaryInt?.displayName || picked.name} (${picked.semitones} semitones).`,
           tonicMidi: baseMidi,
           targetMidi: secondMidi,
           tonicLabel: 'Reference Tone',
@@ -1183,15 +1198,16 @@ export function buildSessionQuestionQueue(
       const qualKeyToWheelMap: Record<string, TrainerChordQualityId> = {
         M: 'Maj', m: 'm', dom7: '7', M7: 'Maj7', m7: 'm7', '6': '6', m7b5: 'm7b5', dim7: 'dim7', aug: 'aug'
       };
-      const dictRoots = shuffleArray([...CHROMATIC_SHARP]);
+      const dictRoots = shuffleArray([...CHROMATIC_SMART]);
       CHORD_QUALITY_BOARD_OPTIONS.forEach((qSpec, qIdx) => {
-        const root = dictRoots[qIdx % dictRoots.length];
+        const wheelQualId = qualKeyToWheelMap[qSpec.key] || 'Maj';
+        const root = normalizeCanonicalRoot(dictRoots[qIdx % dictRoots.length], wheelQualId);
+        const useFlats = isSmartFlatKey(root, wheelQualId);
         const chord = new Chord(root, qSpec.key, 'any');
         const grips = findChordPositions(chord, psg, false);
         if (grips.length > 0) {
           const g = grips[Math.floor(Math.random() * Math.min(5, grips.length))];
           const rootMidi = 60 + Note.pitchClassFromName(root);
-          const wheelQualId = qualKeyToWheelMap[qSpec.key] || 'Maj';
           const soundingPcs = (g.notesData || [])
             .map((nd: NoteCellData | null) => (nd?.note ? nd.note.getPitchClass() : -1))
             .filter((pc: number) => pc >= 0);
@@ -1208,6 +1224,7 @@ export function buildSessionQuestionQueue(
             signatureKey: `ear-dictation:${qSpec.key}:${root}:F${g.fret}`,
             boardType: 'grip-chord-wheels',
             category: 'ear',
+            preferFlats: useFlats,
             type: 'ear',
             prompt: `Identify ${currentNeck.toUpperCase()} Chord Quality (${root} Root)`,
             answer: primarySymbol,
@@ -1258,6 +1275,7 @@ export function buildSessionQuestionQueue(
           signatureKey: `ear-scale-melody:${pattern.label}:${kName}`,
           boardType: 'melodic-contour',
           category: 'ear',
+          preferFlats: isSmartFlatKey(kName, 'M'),
           type: 'ear',
           prompt: `Identify 4-Note Melodic Contour in Key of ${kName}`,
           answer: pattern.label,
@@ -1283,11 +1301,12 @@ export function buildSessionQuestionQueue(
         const kName = pickKeyForItem(cIdx);
         const kPc = Note.pitchClassFromName(kName);
         const tMidi = 60 + kPc;
+        const useFlats = isSmartFlatKey(kName, 'M');
         const earProgressionChords: { label: string; notesData: any[]; mask?: any; delaySec: number }[] = [];
 
         let firstGrip: GripCandidate | undefined;
         cad.chords.forEach((cSpec, idx) => {
-          const cRootName = CHROMATIC_SHARP[(kPc + cSpec.rel) % 12];
+          const cRootName = spellPitchClassForKey((kPc + cSpec.rel) % 12, kName, 'M');
           const chordObj = new Chord(cRootName, cSpec.qual, 'any');
           const grips = findChordPositions(chordObj, psg, false);
           const chosenGrip = grips[0];
@@ -1305,7 +1324,7 @@ export function buildSessionQuestionQueue(
         const chordNamesList = cad.chords
           .map(
             cSpec =>
-              `${cSpec.deg} (${CHROMATIC_SHARP[(kPc + cSpec.rel) % 12]}${
+              `${cSpec.deg} (${spellPitchClassForKey((kPc + cSpec.rel) % 12, kName, 'M')}${
                 cSpec.qual === 'm' ? 'm' : cSpec.qual === 'dom7' ? '7' : ''
               })`
           )
@@ -1317,6 +1336,7 @@ export function buildSessionQuestionQueue(
           signatureKey: `ear-cadence:${cad.label}:${kName}`,
           boardType: 'cadence',
           category: 'ear',
+          preferFlats: useFlats,
           type: 'ear',
           prompt: `Identify 4-Chord NNS Turnaround in Key of ${kName}`,
           answer: cad.label,
@@ -1338,6 +1358,8 @@ export function buildSessionQuestionQueue(
       });
     } else if (mod === 'note-radar') {
       const fretsToSample = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15].filter(f => f <= maxFret);
+      const useFlats = Note.globalPreferFlats;
+      const chromaticBoard = useFlats ? [...CHROMATIC_FLAT] : [...CHROMATIC_SMART];
       for (let sIdx = 0; sIdx < psg.notes.length; sIdx++) {
         const stringPullMechs = rawActiveMechs.filter(m => (psg.pedals[m]?.[sIdx] || 0) !== 0);
         for (const f of fretsToSample) {
@@ -1348,7 +1370,9 @@ export function buildSessionQuestionQueue(
           const tempPsg = psg.getCopy();
           tempPsg.applyActuatedState(chosenMech ? { [chosenMech]: true } : {});
           const cellD = tempPsg.getNoteAt(sIdx, f);
-          const ansNote = cellD.note!.getName();
+          const pc = cellD.note!.getPitchClass();
+          const ansNote = chromaticBoard[pc];
+          const ansOctave = Math.floor(cellD.note!.num / 12) - 1;
           const mechShort = chosenMech
             ? `+${chosenMech.replace('_Half', ' ½').replace('_Full', ' Full')}`
             : 'Open';
@@ -1359,6 +1383,7 @@ export function buildSessionQuestionQueue(
             signatureKey: `note-radar:${copedentFp}:S${sIdx + 1}:F${f}:${chosenMech || 'open'}`,
             boardType: 'chromatic',
             category: 'fretboard',
+            preferFlats: useFlats,
             type: 'chromatic-pad',
             prompt: `Name Sounding Pitch on String ${sIdx + 1} · Fret ${f} (${mechShort})`,
             targetStringIdx: sIdx,
@@ -1366,8 +1391,8 @@ export function buildSessionQuestionQueue(
             mechKey: chosenMech,
             requiredMechs: chosenMech ? [chosenMech] : [],
             answer: ansNote,
-            options: [...CHROMATIC_SHARP],
-            explanation: `On ${currentNeck.toUpperCase()}, String ${sIdx + 1} at Fret ${f} (${mechShort}) sounds ${cellD.note!.getNameWithOctave()}.`,
+            options: chromaticBoard,
+            explanation: `On ${currentNeck.toUpperCase()}, String ${sIdx + 1} at Fret ${f} (${mechShort}) sounds ${ansNote}${ansOctave}.`,
             previewNote: cellD.note!,
             previewStartNote: cellD.openFretNote!,
             challengeSpecs: {
@@ -1532,10 +1557,12 @@ export function buildSessionQuestionQueue(
         });
       });
     } else if (mod === 'grip-anatomy') {
-      const roots = shuffleArray([...CHROMATIC_SHARP]);
+      const roots = shuffleArray([...CHROMATIC_SMART]);
       const quals = ['M', 'm', 'dom7', 'M7', 'm7', '6'];
-      roots.forEach((root, rIdx) => {
+      roots.forEach((rawRoot, rIdx) => {
         const qual = quals[(rIdx + Math.floor(Math.random() * quals.length)) % quals.length];
+        const root = normalizeCanonicalRoot(rawRoot, qual);
+        const useFlats = isSmartFlatKey(root, qual);
         const chord = new Chord(root, qual, 'any');
         const grips = findChordPositions(chord, psg, false);
         if (grips.length > 0) {
@@ -1549,12 +1576,16 @@ export function buildSessionQuestionQueue(
             const rootS = activeStrings.find(s => String(g.strings[s]) === 'R') ?? activeStrings[0];
             const targetNoteObj = g.notesData?.[targetS]?.note;
             const rootNoteObj = g.notesData?.[rootS]?.note;
+            const targetNoteSpelled = targetNoteObj
+              ? spellMidiForKey(targetNoteObj.num, root, qual, true)
+              : '';
             allCandidates.push({
               module: 'Grip Voicing Anatomy',
               moduleId: 'grip-anatomy',
               signatureKey: `grip-anatomy:${copedentFp}:${chord.name}:F${g.fret}:S${targetS + 1}`,
               boardType: 'interval-wheels',
               category: 'harmony',
+              preferFlats: useFlats,
               type: 'grip-diagram',
               prompt: `Role of String ${targetS + 1} in [ ${chord.name} ] @ Fret ${g.fret}`,
               grip: g,
@@ -1563,9 +1594,7 @@ export function buildSessionQuestionQueue(
               requiredMechs: g.mechList || [],
               answer: primaryRoleInterval?.displayName || ansName,
               options: HARMONY_ROLE_BOARD_OPTIONS,
-              explanation: `On ${currentNeck.toUpperCase()} at Fret ${g.fret} (${g.mechLabel}), String ${targetS + 1} sounds ${
-                targetNoteObj?.getNameWithOctave() || ''
-              }, which is the ${primaryRoleInterval?.displayName || ansName} (${roleCode}) of ${chord.name}.`,
+              explanation: `On ${currentNeck.toUpperCase()} at Fret ${g.fret} (${g.mechLabel}), String ${targetS + 1} sounds ${targetNoteSpelled}, which is the ${primaryRoleInterval?.displayName || ansName} (${roleCode}) of ${chord.name}.`,
               bandChordSymbol: chord.name,
               bandChordRoot: root,
               bandChordQuality: qual,
@@ -1576,8 +1605,8 @@ export function buildSessionQuestionQueue(
                     stringIdx: rootS,
                     fret: g.stringFrets?.[rootS] ?? g.fret,
                     midi: rootNoteObj.num,
-                    noteName: rootNoteObj.getName(),
-                    noteNameWithOctave: rootNoteObj.getNameWithOctave()
+                    noteName: spellPitchClassForKey(rootNoteObj.getPitchClass(), root, qual),
+                    noteNameWithOctave: spellMidiForKey(rootNoteObj.num, root, qual, true)
                   }
                 : undefined,
               intervalNodeB: targetNoteObj
@@ -1585,8 +1614,8 @@ export function buildSessionQuestionQueue(
                     stringIdx: targetS,
                     fret: g.stringFrets?.[targetS] ?? g.fret,
                     midi: targetNoteObj.num,
-                    noteName: targetNoteObj.getName(),
-                    noteNameWithOctave: targetNoteObj.getNameWithOctave()
+                    noteName: spellPitchClassForKey(targetNoteObj.getPitchClass(), root, qual),
+                    noteNameWithOctave: spellMidiForKey(targetNoteObj.num, root, qual, true)
                   }
                 : undefined,
               strumNotesData: g.notesData,
@@ -1621,6 +1650,7 @@ export function buildSessionQuestionQueue(
           signatureKey: cand.signatureKey,
           boardType: 'grip-chord-wheels',
           category: 'harmony',
+          preferFlats: isSmartFlatKey(cand.targetRoot, cand.targetQuality),
           type: 'grip-chord-id',
           prompt: cand.prompt,
           targetFret: cand.fret,
@@ -1668,6 +1698,7 @@ export function buildSessionQuestionQueue(
           signatureKey: cand.signatureKey,
           boardType: 'chord-input',
           category: 'harmony',
+          preferFlats: isSmartFlatKey(cand.targetRoot, cand.targetQuality),
           type: 'chord-input',
           prompt: cand.prompt,
           targetFret: cand.canonicalGrip.fret,
@@ -1823,6 +1854,12 @@ export function buildSessionQuestionQueue(
           const cleanMech = mech.replace('_Half', ' ½').replace('_Full', ' Full');
           const pullLabel = isHalfStop ? `${cleanMech} (Half-Stop)` : `${cleanMech} (Full)`;
           const slideText = deltaFret >= 0 ? `slide +${deltaFret}` : `slide ${deltaFret}`;
+          const useFlats = Note.globalPreferFlats;
+          const chromaticBoard = useFlats ? [...CHROMATIC_FLAT] : [...CHROMATIC_SMART];
+          const openStartName = chromaticBoard[openStart.getPitchClass()];
+          const destOpenName = chromaticBoard[destOpen.getPitchClass()];
+          const finalName = chromaticBoard[finalNote.getPitchClass()];
+          const finalOctave = Math.floor(finalNote.num / 12) - 1;
 
           allCandidates.push({
             module: 'Fretboard Math & Bar Transformation Chains',
@@ -1830,6 +1867,7 @@ export function buildSessionQuestionQueue(
             signatureKey: `fretboard-math:${copedentFp}:S${sIdx + 1}:F${baseFret}:${deltaFret}:${mech}:${isHalfStop ? 'h' : 'f'}`,
             boardType: 'chromatic',
             category: 'copedent',
+            preferFlats: useFlats,
             type: 'chromatic-pad',
             targetStringIdx: sIdx,
             targetFret: destFret,
@@ -1837,9 +1875,9 @@ export function buildSessionQuestionQueue(
             requiredMechs: isHalfStop ? [] : [mech],
             targetMidi: finalNote.num,
             prompt: `Chain Math: S${sIdx + 1} @ Fret ${baseFret} → ${slideText} frets → engage ${pullLabel}`,
-            answer: finalNote.getName(),
-            options: [...CHROMATIC_SHARP],
-            explanation: `Start S${sIdx + 1} Open @ Fr ${baseFret} (${openStart.getName()}) → Fret ${destFret} Open (${destOpen.getName()}) → apply ${pullLabel} (${pullSemis > 0 ? '+' : ''}${pullSemis} st) = ${finalNote.getNameWithOctave()}.`,
+            answer: finalName,
+            options: chromaticBoard,
+            explanation: `Start S${sIdx + 1} Open @ Fr ${baseFret} (${openStartName}) → Fret ${destFret} Open (${destOpenName}) → apply ${pullLabel} (${pullSemis > 0 ? '+' : ''}${pullSemis} st) = ${finalName}${finalOctave}.`,
             previewNote: finalNote,
             previewStartNote: openStart,
             challengeSpecs: {
