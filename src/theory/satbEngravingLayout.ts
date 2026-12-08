@@ -50,6 +50,8 @@ export interface SatbEngravedNote {
   accidentalXOffset: number;
   tieToNext: boolean;
   tieFromPrev: boolean;
+  slurStart: boolean;
+  slurEnd: boolean;
   x: number;
   y: number;
   measureIndex: number;
@@ -178,6 +180,7 @@ export function computeSatbEngravingLayout(
     leftMarginX?: number;
     stepSpacing?: number;
     useModelSolution?: boolean;
+    gridTicks?: number;
   } = {}
 ): SatbEngravingLayout {
   const stepSpacing = opts.stepSpacing ?? 4.6;
@@ -229,42 +232,48 @@ export function computeSatbEngravingLayout(
     annByTick.set(ann.tick, ann);
   }
 
-  // Ensure at least 1 empty measure grid if score has no events yet
+  const totalEventCount = SATB_VOICE_ORDER.reduce(
+    (sum, v) => sum + (effectiveScore.voices[v] || []).length,
+    0
+  );
+
+  // Ensure at least 2 measures on blank scores, or explicit measureCount / maxEventTick
   const maxEventTick = Math.max(
-    measureTicks,
+    measureTicks * (totalEventCount === 0 ? 2 : 1),
+    (effectiveScore.measureCount ?? 1) * measureTicks,
     ...SATB_VOICE_ORDER.flatMap(v =>
       (effectiveScore.voices[v] || []).map(ev => ev.startTick + ev.durationTicks)
     )
   );
   const numMeasures = Math.max(1, Math.ceil(maxEventTick / measureTicks));
 
-  // Collect ticks including measure boundaries so grid columns map smoothly
+  // Collect ticks including measure boundaries and rhythmic grid subdivisions
   const tickSet = new Set<number>(slices.map(s => s.tick));
   for (let m = 0; m < numMeasures; m++) {
     const mStart = m * measureTicks;
     if (!tickSet.has(mStart)) tickSet.add(mStart);
   }
-  const allTicks = Array.from(tickSet).sort((a, b) => a - b);
-
-  // Assign X coordinates proportional to quarter-note tick distance with a clean minimum gap
-  const tickToX = new Map<number, number>();
-  let curX = leftMarginX;
-  for (let i = 0; i < allTicks.length; i++) {
-    const t = allTicks[i];
-    if (i > 0) {
-      const dtQuarters = (t - allTicks[i - 1]) / TICKS_PER_QUARTER;
-      const isNewMeasure = Math.floor(t / measureTicks) > Math.floor(allTicks[i - 1] / measureTicks);
-      const dx = Math.max(38, dtQuarters * beatSpacing) + (isNewMeasure ? 16 : 0);
-      curX += dx;
+  const autoGridStep =
+    opts.gridTicks ??
+    (effectiveScore.ruleProfile === 'species_2' || effectiveScore.ruleProfile === 'species_4'
+      ? Math.max(120, Math.round(measureTicks / 2))
+      : totalEventCount === 0 ||
+        effectiveScore.ruleProfile === 'species_3' ||
+        effectiveScore.ruleProfile === 'species_free'
+      ? TICKS_PER_QUARTER
+      : 0);
+  if (autoGridStep > 0) {
+    const totalScoreTicks = numMeasures * measureTicks;
+    for (let t = 0; t < totalScoreTicks; t += autoGridStep) {
+      tickSet.add(t);
     }
-    tickToX.set(t, curX);
   }
+  const allTicks = Array.from(tickSet).sort((a, b) => a - b);
 
   const sliceByTick = new Map(slices.map(s => [s.tick, s]));
 
-  // Build Beat Columns + Analytical Lanes
-  const columns: SatbBeatColumn[] = allTicks.map(tick => {
-    const x = tickToX.get(tick) ?? leftMarginX;
+  // Precompute column analytical metadata so X spacing adapts cleanly to prevent label collisions
+  const preCols = allTicks.map(tick => {
     const measureIndex = Math.floor(tick / measureTicks);
     const beatTicks = (TICKS_PER_QUARTER * 4) / Math.max(1, effectiveScore.timeSignature.denominator);
     const beatInMeasure = (tick - measureIndex * measureTicks) / beatTicks + 1;
@@ -292,20 +301,65 @@ export function computeSatbEngravingLayout(
             .map(n => ({ number: parseInt(n, 10) }))
         : []);
 
+    const romanNumeral =
+      editorial?.romanNumeral ||
+      (liveAnalysis && liveAnalysis.romanNumeral !== '—' ? liveAnalysis.romanNumeral : '');
+    const modernSymbol =
+      editorial?.modernSymbol ||
+      (liveAnalysis && liveAnalysis.modernSymbol !== '?' ? liveAnalysis.modernSymbol : '');
+    const nnsSymbol =
+      editorial?.nnsSymbol ||
+      (liveAnalysis && liveAnalysis.nnsSymbol !== '—' ? liveAnalysis.nnsSymbol : '');
+
+    const chordCombo = [modernSymbol, nnsSymbol].filter(Boolean).join(' · ');
+    const maxChars = Math.max(romanNumeral.length, chordCombo.length);
+    const neededWidth = Math.max(40, maxChars * 6.8 + 18);
+
     return {
       tick,
-      x,
       measureIndex,
       beatInMeasure,
       figuredBassRows,
-      romanNumeral: editorial?.romanNumeral || (liveAnalysis && liveAnalysis.romanNumeral !== '—' ? liveAnalysis.romanNumeral : ''),
-      modernSymbol: editorial?.modernSymbol || (liveAnalysis && liveAnalysis.modernSymbol !== '?' ? liveAnalysis.modernSymbol : ''),
-      nnsSymbol: editorial?.nnsSymbol || (liveAnalysis && liveAnalysis.nnsSymbol !== '—' ? liveAnalysis.nnsSymbol : ''),
+      romanNumeral,
+      modernSymbol,
+      nnsSymbol,
       cadenceLabel: editorial?.cadenceLabel,
       structuralWeight: editorial?.structuralWeight,
-      phraseLabel: editorial?.phraseLabel
+      phraseLabel: editorial?.phraseLabel,
+      neededWidth
     };
   });
+
+  // Assign X coordinates respecting both rhythmic proportion and analytical label widths
+  const tickToX = new Map<number, number>();
+  let curX = leftMarginX;
+  for (let i = 0; i < preCols.length; i++) {
+    const col = preCols[i];
+    if (i > 0) {
+      const prev = preCols[i - 1];
+      const dtQuarters = (col.tick - prev.tick) / TICKS_PER_QUARTER;
+      const isNewMeasure = col.measureIndex > prev.measureIndex;
+      const labelMinDx = (prev.neededWidth + col.neededWidth) / 2;
+      const dx =
+        Math.max(38, dtQuarters * beatSpacing, labelMinDx) + (isNewMeasure ? 16 : 0);
+      curX += dx;
+    }
+    tickToX.set(col.tick, curX);
+  }
+
+  const columns: SatbBeatColumn[] = preCols.map(c => ({
+    tick: c.tick,
+    x: tickToX.get(c.tick) ?? leftMarginX,
+    measureIndex: c.measureIndex,
+    beatInMeasure: c.beatInMeasure,
+    figuredBassRows: c.figuredBassRows,
+    romanNumeral: c.romanNumeral,
+    modernSymbol: c.modernSymbol,
+    nnsSymbol: c.nnsSymbol,
+    cadenceLabel: c.cadenceLabel,
+    structuralWeight: c.structuralWeight,
+    phraseLabel: c.phraseLabel
+  }));
 
   // Measure barlines placed just before each measure > 0 and at end of score
   const measureBarXs: number[] = [];
@@ -365,6 +419,8 @@ export function computeSatbEngravingLayout(
         accidentalXOffset: 0,
         tieToNext: false,
         tieFromPrev: false,
+        slurStart: false,
+        slurEnd: false,
         x,
         y: bottomY - defaultRestOffset * stepSpacing,
         measureIndex,
@@ -410,6 +466,8 @@ export function computeSatbEngravingLayout(
       accidentalXOffset: -14,
       tieToNext: Boolean(ev.tieToNext),
       tieFromPrev: Boolean(ev.tieFromPrev),
+      slurStart: Boolean(ev.slurStart),
+      slurEnd: Boolean(ev.slurEnd),
       x,
       y,
       measureIndex,

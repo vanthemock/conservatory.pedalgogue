@@ -142,12 +142,17 @@ export function generateTensionAccumulatorPrompt(
   keyCenter: string,
   modeId: ModalVampPreset['id'],
   maxUnlockedCount = 4,
-  seed = 0
+  seed = 0,
+  weakDegrees: TensionDegreeKey[] = []
 ): TensionAccumulatorPrompt {
   const preset = MODAL_VAMP_PRESETS.find(m => m.id === modeId) || MODAL_VAMP_PRESETS[0];
   const clampedCount = Math.max(2, Math.min(TENSION_ORDER.length, maxUnlockedCount));
   const unlockedDegrees = TENSION_ORDER.slice(0, clampedCount);
-  const targetDegree = unlockedDegrees[((seed % unlockedDegrees.length) + unlockedDegrees.length) % unlockedDegrees.length];
+  const weakPool = weakDegrees.filter(d => unlockedDegrees.includes(d));
+  const targetDegree =
+    weakPool.length > 0 && seed % 2 === 1
+      ? weakPool[((seed % weakPool.length) + weakPool.length) % weakPool.length]
+      : unlockedDegrees[((seed % unlockedDegrees.length) + unlockedDegrees.length) % unlockedDegrees.length];
   const spec = preset.degreeSemitones[targetDegree];
 
   const ks = getKeySignature(keyCenter, 'major');
@@ -401,42 +406,64 @@ export interface EphemeralSightReadingEtude {
 }
 
 const MAJOR_DEGREES_SEMI = [0, 2, 4, 5, 7, 9, 11] as const;
+const MINOR_DEGREES_SEMI = [0, 2, 3, 5, 7, 8, 10] as const;
 
 export function generateEphemeralSightReadingPassage(
   keyCenter: string,
-  seed: number
+  seed: number,
+  opts: { meter?: '2/4' | '3/4' | '4/4'; mode?: 'major' | 'minor' } = {}
 ): EphemeralSightReadingEtude {
-  const ks = getKeySignature(keyCenter, 'major');
+  const mode = opts.mode || (seed % 3 === 2 ? 'minor' : 'major');
+  const meter = opts.meter || (seed % 4 === 1 ? '3/4' : seed % 4 === 3 ? '4/4' : '2/4');
+  const beatsPerBar = meter === '3/4' ? 3 : meter === '4/4' ? 4 : 2;
+  const barTicks = TICKS_PER_QUARTER * beatsPerBar;
+  const semiMap = mode === 'minor' ? MINOR_DEGREES_SEMI : MAJOR_DEGREES_SEMI;
+
+  const ks = getKeySignature(keyCenter, mode);
   const rootBass = parseSpelledPitch(`${keyCenter}3`);
 
-  const degPool = [0, 1, 2, 3, 4, 5, 6, 7];
   const sopEvents: VoiceEvent[] = [];
   const bassEvents: VoiceEvent[] = [];
 
+  // Stepwise tonal melody phrases (arch contours + cadential approach)
   const bassDegs = [0, 3, 4, 0];
+  let curDeg = seed % 2 === 0 ? 7 : 9; // start on tonic 8 or mediant 10
+
   for (let bar = 0; bar < 4; bar++) {
     const bDeg = bassDegs[bar];
     bassEvents.push({
       id: `esr_b_${seed}_${bar}`,
-      startTick: bar * TICKS_PER_QUARTER * 2,
-      durationTicks: TICKS_PER_QUARTER * 2,
-      pitch: transposeSpelledPitch(rootBass, bDeg, MAJOR_DEGREES_SEMI[bDeg % 7])
+      startTick: bar * barTicks,
+      durationTicks: barTicks,
+      pitch: transposeSpelledPitch(rootBass, bDeg, semiMap[bDeg % 7])
     });
 
-    // Two quarter notes per 2/4 bar in Soprano, derived deterministically from seed
-    for (let q = 0; q < 2; q++) {
-      const pickIdx = (seed * 3 + bar * 5 + q * 2) % degPool.length;
-      const deg = bar === 3 && q === 1 ? 7 : degPool[pickIdx];
-      const oct = Math.floor(deg / 7);
-      const simple = deg % 7;
+    for (let q = 0; q < beatsPerBar; q++) {
+      let stepDelta = 0;
+      if (bar === 3 && q === beatsPerBar - 1) {
+        curDeg = 7; // Final tonic arrival
+      } else if (bar === 3 && q === beatsPerBar - 2) {
+        curDeg = 6; // Raised/stepwise leading tone -> tonic
+      } else {
+        const contourChoice = (seed * 7 + bar * 5 + q * 3) % 5;
+        stepDelta = contourChoice === 0 ? 1 : contourChoice === 1 ? -1 : contourChoice === 2 ? 2 : contourChoice === 3 ? -2 : 1;
+        if (curDeg >= 11) stepDelta = -Math.abs(stepDelta);
+        if (curDeg <= 5) stepDelta = Math.abs(stepDelta);
+        curDeg = Math.max(4, Math.min(12, curDeg + stepDelta));
+      }
+
+      const raiseLt = mode === 'minor' && bar === 3 && q === beatsPerBar - 2 && curDeg === 6;
+      const oct = Math.floor(curDeg / 7);
+      const simple = curDeg % 7;
+      const semi = oct * 12 + semiMap[simple] + (raiseLt ? 1 : 0);
       const sopPitch = transposeSpelledPitch(
         { ...rootBass, octave: rootBass.octave + 1 },
-        deg,
-        oct * 12 + MAJOR_DEGREES_SEMI[simple]
+        curDeg,
+        semi
       );
       sopEvents.push({
         id: `esr_s_${seed}_${bar}_${q}`,
-        startTick: bar * TICKS_PER_QUARTER * 2 + q * TICKS_PER_QUARTER,
+        startTick: bar * barTicks + q * TICKS_PER_QUARTER,
         durationTicks: TICKS_PER_QUARTER,
         pitch: sopPitch
       });
@@ -444,10 +471,10 @@ export function generateEphemeralSightReadingPassage(
   }
 
   const score = createEmptySatbScore({
-    id: `ephemeral_sr_${keyCenter}_${seed}`,
-    title: `Ephemeral Sight-Reading #${seed + 1} (${ks.label})`,
+    id: `ephemeral_sr_${keyCenter}_${seed}_${meter}_${mode}`,
+    title: `Ephemeral Sight-Reading #${seed + 1} (${ks.label} · ${meter})`,
     keySignature: ks,
-    timeSignature: { numerator: 2, denominator: 4 },
+    timeSignature: { numerator: beatsPerBar, denominator: 4 },
     tempoBpm: 76,
     mode: 'two_voice_counterpoint',
     ruleProfile: 'species_2',
@@ -460,13 +487,13 @@ export function generateEphemeralSightReadingPassage(
   });
 
   return {
-    id: `esr_${keyCenter}_${seed}`,
+    id: `esr_${keyCenter}_${seed}_${meter}_${mode}`,
     keyCenter,
     score,
     preScanChecklist: [
       `1. Key Signature & Tonic Anchor: ${ks.label} (${Math.abs(ks.fifths)} ${ks.fifths >= 0 ? '♯' : '♭'})`,
-      '2. Rhythm & Meter Scan: 2/4 time — Bass holds half-note anchors while Soprano moves in quarter notes',
-      '3. Cadence Target: Spot the final Tonic resolution in bar 4 before playing',
+      `2. Rhythm & Meter Scan: ${meter} time — Bass holds bar anchors while Soprano traces stepwise melody`,
+      '3. 10-Second Audiation: Pre-hear the entire 4-bar contour silently before Take 1 begins',
       '4. Pedal Steel Route: Locate the primary Fret-0 pocket for bar 1 before touching the bar'
     ],
     maxTakes: 2

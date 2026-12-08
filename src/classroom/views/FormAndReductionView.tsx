@@ -3,7 +3,7 @@
 // Salzer/Schenker "Sheet Music Conversion" + Caplin & Jazz/Country Forms
 // ============================================================================
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Layers, Play, Sparkles, Volume2, XCircle } from 'lucide-react';
 import { CurriculumTierId } from '../masteryLedger';
 import {
@@ -12,13 +12,37 @@ import {
   FORM_ANALYSIS_STUDIES,
   ReductionStudyId
 } from '../../theory/curriculumEnginesTiers4to5';
-import { SatbVoiceId } from '../../theory/satbScoreModel';
+import { SatbScore, SatbVoiceId } from '../../theory/satbScoreModel';
 import { getKeySignature, SpelledPitch, spellMidiInKey } from '../../theory/spelledPitch';
+import { FormLabSubMode } from '../classroomRouter';
 import { soundEngine } from '../../services/soundEngine';
 import { Note } from '../../utils/musicTheory';
 
+const Tier2ChromaticFormAndJazzLab = React.lazy(() =>
+  import('../components/Tier2ChromaticFormAndJazzLab').then(m => ({
+    default: m.Tier2ChromaticFormAndJazzLab
+  }))
+);
+const Tier3PostTonalSerialLab = React.lazy(() =>
+  import('../components/Tier3PostTonalSerialLab').then(m => ({
+    default: m.Tier3PostTonalSerialLab
+  }))
+);
+const Tier3BSchenkerOrchestrationLab = React.lazy(() =>
+  import('../components/Tier3BSchenkerOrchestrationLab').then(m => ({
+    default: m.Tier3BSchenkerOrchestrationLab
+  }))
+);
+const Tier4GraduateTonnetzGlobalLab = React.lazy(() =>
+  import('../components/Tier4GraduateTonnetzGlobalLab').then(m => ({
+    default: m.Tier4GraduateTonnetzGlobalLab
+  }))
+);
+
 interface FormAndReductionViewProps {
   activeKey: string;
+  initialSubMode?: FormLabSubMode;
+  onOpenScoreInSatbStudio?: (score: SatbScore) => void;
   onRecordAttempt: (params: {
     conceptId: string;
     tier: CurriculumTierId;
@@ -30,10 +54,18 @@ interface FormAndReductionViewProps {
 
 export const FormAndReductionView: React.FC<FormAndReductionViewProps> = ({
   activeKey,
+  initialSubMode,
+  onOpenScoreInSatbStudio,
   onRecordAttempt,
   onDemonstrateVoicesOnSteel
 }) => {
-  const [subMode, setSubMode] = useState<'reduction' | 'form'>('reduction');
+  const [subMode, setSubMode] = useState<FormLabSubMode>(initialSubMode || 'reduction');
+
+  useEffect(() => {
+    if (initialSubMode) {
+      setSubMode(initialSubMode);
+    }
+  }, [initialSubMode]);
 
   // Harmonic Reduction State
   const [studyId, setStudyId] = useState<ReductionStudyId>('classical_prolongation');
@@ -58,6 +90,23 @@ export const FormAndReductionView: React.FC<FormAndReductionViewProps> = ({
   const [formIdx, setFormIdx] = useState(0);
   const activeForm = FORM_ANALYSIS_STUDIES[formIdx] || FORM_ANALYSIS_STUDIES[0];
   const [pickedQuiz, setPickedQuiz] = useState<string | null>(null);
+  const [recordedPromptIds, setRecordedPromptIds] = useState<Record<string, boolean>>({});
+
+  const shuffledQuizOptions = useMemo(() => {
+    const opts = [...activeForm.quizOptions];
+    // Deterministic non-first permutation based on form id & activeKey
+    const seed =
+      activeForm.id.split('').reduce((acc, ch, i) => acc + ch.charCodeAt(0) * (i + 1), 0) +
+      activeKey.charCodeAt(0);
+    for (let i = opts.length - 1; i > 0; i--) {
+      const j = (seed + i * 7) % (i + 1);
+      [opts[i], opts[j]] = [opts[j], opts[i]];
+    }
+    if (opts[0] === activeForm.expectedQuizAnswer && opts.length > 1) {
+      [opts[0], opts[1]] = [opts[1], opts[0]];
+    }
+    return opts;
+  }, [activeForm, activeKey]);
 
   const playChordSequence = (chordMidiArrays: number[][], stepSec = 0.72) => {
     soundEngine.stopAllVoices();
@@ -88,13 +137,13 @@ export const FormAndReductionView: React.FC<FormAndReductionViewProps> = ({
           <Layers className="w-4 h-4 text-[var(--pg-accent-amber)]" />
           <h1 className="text-sm font-bold">Tier 5 · Structural Harmonic Reduction & Form Architecture</h1>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setSubMode('reduction')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
               subMode === 'reduction'
-                ? 'bg-[var(--pg-accent-amber)] text-slate-950 border-transparent'
+                ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent'
                 : 'bg-[var(--pg-bg-recessed)] border-[var(--pg-border)] text-[var(--pg-text-main)]'
             }`}
           >
@@ -105,16 +154,123 @@ export const FormAndReductionView: React.FC<FormAndReductionViewProps> = ({
             onClick={() => setSubMode('form')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
               subMode === 'form'
-                ? 'bg-[var(--pg-accent-amber)] text-slate-950 border-transparent'
+                ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent'
                 : 'bg-[var(--pg-bg-recessed)] border-[var(--pg-border)] text-[var(--pg-text-main)]'
             }`}
           >
             Phrase & Song Form
           </button>
+          <button
+            type="button"
+            onClick={() => setSubMode('tier2_chromatic_jazz')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+              subMode === 'tier2_chromatic_jazz'
+                ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent'
+                : 'bg-[var(--pg-bg-recessed)] border-[var(--pg-border)] text-[var(--pg-text-main)]'
+            }`}
+          >
+            Chromatic, Regions &amp; Dobbins
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubMode('tier3_post_tonal')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+              subMode === 'tier3_post_tonal'
+                ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent'
+                : 'bg-[var(--pg-bg-recessed)] border-[var(--pg-border)] text-[var(--pg-text-main)]'
+            }`}
+          >
+            Post-Tonal &amp; Serial
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubMode('tier3b_schenker_orch')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+              subMode === 'tier3b_schenker_orch'
+                ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent'
+                : 'bg-[var(--pg-bg-recessed)] border-[var(--pg-border)] text-[var(--pg-text-main)]'
+            }`}
+          >
+            Schenker &amp; Orch.
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubMode('tier4_graduate')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+              subMode === 'tier4_graduate'
+                ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent'
+                : 'bg-[var(--pg-bg-recessed)] border-[var(--pg-border)] text-[var(--pg-text-main)]'
+            }`}
+          >
+            M.M. Tonnetz &amp; Global
+          </button>
         </div>
       </div>
 
-      {subMode === 'reduction' ? (
+      {subMode === 'tier4_graduate' && (
+        <Suspense
+          fallback={
+            <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 text-xs text-[var(--pg-text-muted)]">
+              Loading M.M. Tonnetz, Spectral &amp; Global Systems studio…
+            </div>
+          }
+        >
+          <Tier4GraduateTonnetzGlobalLab
+            activeKey={activeKey}
+            onDemonstrateVoicesOnSteel={onDemonstrateVoicesOnSteel}
+          />
+        </Suspense>
+      )}
+
+      {subMode === 'tier3b_schenker_orch' && (
+        <Suspense
+          fallback={
+            <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 text-xs text-[var(--pg-text-muted)]">
+              Loading Schenkerian Graph, Adler Orchestration &amp; C-Clef studio…
+            </div>
+          }
+        >
+          <Tier3BSchenkerOrchestrationLab
+            activeKey={activeKey}
+            onRecordAttempt={onRecordAttempt}
+          />
+        </Suspense>
+      )}
+
+      {subMode === 'tier3_post_tonal' && (
+        <Suspense
+          fallback={
+            <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 text-xs text-[var(--pg-text-muted)]">
+              Loading Post-Tonal Clock, 12×12 Matrix &amp; Messiaen Lab…
+            </div>
+          }
+        >
+          <Tier3PostTonalSerialLab
+            activeKey={activeKey}
+            onDemonstrateVoicesOnSteel={onDemonstrateVoicesOnSteel}
+            onRecordAttempt={onRecordAttempt}
+          />
+        </Suspense>
+      )}
+
+      {subMode === 'tier2_chromatic_jazz' && (
+        <Suspense
+          fallback={
+            <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 text-xs text-[var(--pg-text-muted)]">
+              Loading Chromatic, Regions, Dobbins &amp; Drop-In studio…
+            </div>
+          }
+        >
+          <Tier2ChromaticFormAndJazzLab
+            activeKey={activeKey}
+            onOpenScoreInSatbStudio={onOpenScoreInSatbStudio}
+            onDemonstrateVoicesOnSteel={onDemonstrateVoicesOnSteel}
+            onRecordAttempt={onRecordAttempt}
+          />
+        </Suspense>
+      )}
+
+      {subMode === 'reduction' && (
         <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -233,12 +389,16 @@ export const FormAndReductionView: React.FC<FormAndReductionViewProps> = ({
               type="button"
               onClick={() => {
                 setReductionChecked(true);
-                onRecordAttempt({
-                  conceptId: `tier_5_reduction_${studyId}`,
-                  tier: 5,
-                  keyCenter: activeKey,
-                  isCorrect: reductionEval.accuracyPct >= 80
-                });
+                const attemptKey = `red_${studyId}_${activeKey}`;
+                if (!recordedPromptIds[attemptKey]) {
+                  setRecordedPromptIds(prev => ({ ...prev, [attemptKey]: true }));
+                  onRecordAttempt({
+                    conceptId: `tier_5_reduction_${studyId}`,
+                    tier: 5,
+                    keyCenter: activeKey,
+                    isCorrect: reductionEval.accuracyPct >= 80
+                  });
+                }
               }}
               className="luthier-btn-primary px-4 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5"
             >
@@ -267,7 +427,9 @@ export const FormAndReductionView: React.FC<FormAndReductionViewProps> = ({
             </div>
           )}
         </div>
-      ) : (
+      )}
+
+      {subMode === 'form' && (
         <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -329,7 +491,7 @@ export const FormAndReductionView: React.FC<FormAndReductionViewProps> = ({
           <div className="border-t border-[var(--pg-border)] pt-3 space-y-2">
             <div className="text-xs font-bold">{activeForm.quizQuestion}</div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              {activeForm.quizOptions.map(opt => {
+              {shuffledQuizOptions.map(opt => {
                 const isExpected = opt === activeForm.expectedQuizAnswer;
                 const isPicked = pickedQuiz === opt;
                 let cls = 'border-[var(--pg-border)] bg-[var(--pg-bg-recessed)]';
@@ -343,12 +505,16 @@ export const FormAndReductionView: React.FC<FormAndReductionViewProps> = ({
                     type="button"
                     onClick={() => {
                       setPickedQuiz(opt);
-                      onRecordAttempt({
-                        conceptId: `tier_5_form_${activeForm.id}`,
-                        tier: 5,
-                        keyCenter: activeForm.keyCenter,
-                        isCorrect: isExpected
-                      });
+                      const attemptKey = `form_${activeForm.id}`;
+                      if (!recordedPromptIds[attemptKey]) {
+                        setRecordedPromptIds(prev => ({ ...prev, [attemptKey]: true }));
+                        onRecordAttempt({
+                          conceptId: `tier_5_form_${activeForm.id}`,
+                          tier: 5,
+                          keyCenter: activeForm.keyCenter,
+                          isCorrect: isExpected
+                        });
+                      }
                     }}
                     className={`rounded-lg border p-2.5 text-xs text-left transition ${cls}`}
                   >

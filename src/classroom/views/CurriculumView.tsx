@@ -3,7 +3,7 @@
 // Grounded in THEORY REFERENCE with live audio, engraving & steel bridge
 // ============================================================================
 
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Circle,
@@ -12,7 +12,10 @@ import {
   BookMarked,
   Music,
   Sliders,
-  ArrowRight
+  ArrowRight,
+  Gauge,
+  Play,
+  Square
 } from 'lucide-react';
 import { CONSERVATORY_LESSONS, ConservatoryLessonSpec } from '../curriculumCatalog';
 import {
@@ -25,7 +28,13 @@ import { SatbScore, SatbVoiceId } from '../../theory/satbScoreModel';
 import {
   formatSpelledPitch,
   getHarmonicSeriesPartials,
-  SpelledPitch
+  getKeySignature,
+  getParallelKey,
+  getRelativeKey,
+  NATURAL_PC,
+  spellChordStrict,
+  SpelledPitch,
+  spelledPitchToMidi
 } from '../../theory/spelledPitch';
 import {
   buildChromaticFunctionDemo,
@@ -38,6 +47,19 @@ import {
 } from '../../theory/curriculumEnginesTiers1to3';
 import { soundEngine } from '../../services/soundEngine';
 import { Note } from '../../utils/musicTheory';
+import {
+  analyzeGestaltPulseGrouping,
+  computeMetricModulationBpm,
+  evaluateTapAccuracy,
+  getSubdivisionIntervalMs,
+  METER_SIGNATURES_CATALOG
+} from '../../theory/rhythmMeterModulationEngine';
+
+const Tier1PolyphonyAndHarrisLab = React.lazy(() =>
+  import('../components/Tier1PolyphonyAndHarrisLab').then(m => ({
+    default: m.Tier1PolyphonyAndHarrisLab
+  }))
+);
 
 interface CurriculumViewProps {
   activeKey: string;
@@ -52,6 +74,7 @@ interface CurriculumViewProps {
   onOpenScoreInSatbStudio: (score: SatbScore) => void;
   onDemonstrateVoicesOnSteel: (voices: Partial<Record<SatbVoiceId, SpelledPitch | null>>) => void;
   onNavigateTab: (tab: ClassroomTabId) => void;
+  onOpenSweetenedTuner?: () => void;
 }
 
 const FUNDAMENTALS = [
@@ -68,7 +91,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   onRecordAttempt,
   onOpenScoreInSatbStudio,
   onDemonstrateVoicesOnSteel,
-  onNavigateTab
+  onNavigateTab,
+  onOpenSweetenedTuner
 }) => {
   const [selectedTier, setSelectedTier] = useState<CurriculumTierId>(1);
   const tierLessons = useMemo(
@@ -87,6 +111,56 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   const [ivRoot, setIvRoot] = useState('C4');
   const [ivTarget, setIvTarget] = useState('E4');
 
+  // Tier 0/1 Rhythm, Meter & Gestalt Lab State
+  const [meterId, setMeterId] = useState<string>('7_8_223');
+  const [meterBpm, setMeterBpm] = useState<number>(100);
+  const [meterPlaying, setMeterPlaying] = useState<boolean>(false);
+  const [activeBeatIdx, setActiveBeatIdx] = useState<number>(0);
+  const [tapTimestamps, setTapTimestamps] = useState<number[]>([]);
+  const [modOldUnits, setModOldUnits] = useState<number>(3);
+  const [modNewUnits, setModNewUnits] = useState<number>(4);
+
+  const selectedMeter = useMemo(
+    () => METER_SIGNATURES_CATALOG.find(m => m.id === meterId) || METER_SIGNATURES_CATALOG[0],
+    [meterId]
+  );
+
+  const subdivisionMs = useMemo(
+    () => getSubdivisionIntervalMs(meterBpm, selectedMeter),
+    [meterBpm, selectedMeter]
+  );
+
+  const gestaltAnalysis = useMemo(() => {
+    const accentedIndices: number[] = [];
+    let cursor = 0;
+    selectedMeter.beatGroupings.forEach(g => {
+      accentedIndices.push(cursor);
+      cursor += g;
+    });
+    return analyzeGestaltPulseGrouping(accentedIndices, selectedMeter.numerator);
+  }, [selectedMeter]);
+
+  const tapReport = useMemo(() => {
+    if (tapTimestamps.length < 3) return null;
+    const expected = Array.from({ length: tapTimestamps.length }, (_, i) => i * subdivisionMs);
+    return evaluateTapAccuracy(expected, tapTimestamps);
+  }, [tapTimestamps, subdivisionMs]);
+
+  useEffect(() => {
+    if (!meterPlaying) return;
+    let step = 0;
+    soundEngine.init();
+    setActiveBeatIdx(0);
+    soundEngine.playMetronomeClick(true);
+    const id = window.setInterval(() => {
+      step = (step + 1) % selectedMeter.numerator;
+      setActiveBeatIdx(step);
+      const isAccent = selectedMeter.accentPattern[step] === 'strong';
+      soundEngine.playMetronomeClick(isAccent);
+    }, subdivisionMs);
+    return () => window.clearInterval(id);
+  }, [meterPlaying, selectedMeter, subdivisionMs]);
+
   // Tier 2 Lab State
   const [scenarioIdx, setScenarioIdx] = useState(0);
   const [pivotRoot, setPivotRoot] = useState('E');
@@ -96,6 +170,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   const [cfMode, setCfMode] = useState<'major' | 'minor'>('major');
   const [cfSpecies, setCfSpecies] = useState<'species_1' | 'species_2' | 'species_3' | 'species_4' | 'species_free'>('species_1');
   const [cfSeed, setCfSeed] = useState(0);
+  const labsAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const partials = useMemo(() => getHarmonicSeriesPartials(fundMidi, 16, 440), [fundMidi]);
 
@@ -116,7 +191,30 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
     [ivRoot, ivTarget]
   );
 
-  const activeScenario = CHORD_SCALE_AB_SCENARIOS[scenarioIdx] || CHORD_SCALE_AB_SCENARIOS[0];
+  const baseScenario = CHORD_SCALE_AB_SCENARIOS[scenarioIdx] || CHORD_SCALE_AB_SCENARIOS[0];
+  const transposedScenario = useMemo(() => {
+    const ks = getKeySignature(activeKey, 'major');
+    const tonicPc = ((NATURAL_PC[ks.tonic.letter] + ks.tonic.alter) % 12 + 12) % 12;
+    const baseRootPc = baseScenario.id === 'dom7_color' ? 7 : baseScenario.id === 'min7_color' ? 2 : 0;
+    let delta = tonicPc - baseRootPc;
+    if (delta > 6) delta -= 12;
+    if (delta < -6) delta += 12;
+    const spelled = spellChordStrict(activeKey, baseScenario.chordQuality === '7' ? '7' : baseScenario.chordQuality === 'm7' ? 'm7' : 'Maj7', 3);
+    const rootLabel = formatSpelledPitch(spelled[0], 'unicode', false);
+    return {
+      ...baseScenario,
+      title: `${baseScenario.title.replace(/\s*\([^)]+\)/, '')} (${rootLabel}${baseScenario.chordQuality})`,
+      chordRoot: rootLabel,
+      chordMidis: baseScenario.chordMidis.map(m => m + delta)
+    };
+  }, [baseScenario, activeKey]);
+
+  const relParKeys = useMemo(() => {
+    const maj = getKeySignature(activeKey, 'major');
+    const rel = getRelativeKey(maj);
+    const par = getParallelKey(maj);
+    return { maj, rel, par };
+  }, [activeKey]);
   const pivotRows = useMemo(
     () => computeTriadPivotMatrix(pivotRoot, pivotQuality),
     [pivotRoot, pivotQuality]
@@ -158,8 +256,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto space-y-4">
-      {/* 6-Tier Progression Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+      {/* 6-Tier Progression Strip (3x2 grid on tablet/desktop so titles never truncate) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
         {([1, 2, 3, 4, 5, 6] as const).map(t => {
           const meta = TIER_METADATA[t];
           const isAct = selectedTier === t;
@@ -186,7 +284,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                   {tierDone}/{tierTotal}
                 </span>
               </div>
-              <div className="text-xs font-bold mt-1 line-clamp-2 text-[var(--pg-text-main)]">
+              <div className="text-xs font-bold mt-1 leading-snug text-[var(--pg-text-main)]">
                 {meta.title}
               </div>
             </button>
@@ -273,26 +371,40 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px] text-[var(--pg-text-muted)]">
-            <BookMarked className="w-3.5 h-3.5" />
-            <span className="font-semibold">Theory Reference Sources:</span>
-            {activeLesson.sourceCitations.map(cite => (
-              <span
-                key={cite}
-                className="px-2 py-0.5 rounded bg-[var(--pg-bg-recessed)] border border-[var(--pg-border)]"
-              >
-                {cite}
-              </span>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--pg-text-muted)]">
+              <BookMarked className="w-3.5 h-3.5" />
+              <span className="font-semibold">Theory Reference Sources:</span>
+              {activeLesson.sourceCitations.map(cite => (
+                <span
+                  key={cite}
+                  className="px-2 py-0.5 rounded bg-[var(--pg-bg-recessed)] border border-[var(--pg-border)]"
+                >
+                  {cite}
+                </span>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => labsAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-bold border border-[var(--pg-border-accent)] bg-[var(--pg-accent-wash)] text-[var(--pg-accent-amber)] hover:brightness-110 shrink-0"
+            >
+              Jump to Interactive Lab ↓
+            </button>
           </div>
         </div>
       </div>
 
       {/* Tier-Specific Interactive Laboratories */}
+      <div ref={labsAnchorRef} className="scroll-mt-20">
       {selectedTier === 1 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Tier 1A: Harmonic Series & Sweetened Acoustics */}
-          <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 space-y-3">
+          <div className={`luthier-surface rounded-xl border p-4 space-y-3 ${
+            activeLesson.interactiveLabId === 'tier1_acoustics'
+              ? 'border-[var(--pg-border-accent)] ring-1 ring-[var(--pg-accent-amber)]'
+              : 'border-[var(--pg-border)]'
+          }`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold">Harmonic Series & Sweetened Acoustics Lab</h3>
@@ -324,10 +436,19 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                 >
                   {temperament === 'pure' ? 'Pure JI Ratios' : '12-TET Equal'}
                 </button>
+                {onOpenSweetenedTuner && (
+                  <button
+                    type="button"
+                    onClick={onOpenSweetenedTuner}
+                    className="px-2.5 py-1 rounded text-xs font-bold border border-amber-400/50 bg-amber-500/15 text-amber-200 inline-flex items-center gap-1"
+                  >
+                    <Gauge className="w-3.5 h-3.5" /> Live JI Tuner
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-[270px] overflow-y-auto">
+            <div className="conservatory-scroll grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-[270px] overflow-y-auto pr-1">
               {partials.map(p => (
                 <button
                   key={p.partialNumber}
@@ -350,8 +471,12 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             </div>
           </div>
 
-          {/* Tier 1B: Strict Enharmonic Spelling & Interval Inversion */}
-          <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 space-y-4">
+          {/* Tier 1B: Strict Enharmonic Spelling, Relative/Parallel & Interval Inversion */}
+          <div className={`luthier-surface rounded-xl border p-4 space-y-4 ${
+            activeLesson.interactiveLabId === 'tier1_enharmonics'
+              ? 'border-[var(--pg-border-accent)] ring-1 ring-[var(--pg-accent-amber)]'
+              : 'border-[var(--pg-border)]'
+          }`}>
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold">Strict Enharmonic Spelling Drill ({activeKey})</h3>
@@ -382,13 +507,16 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                       key={idx}
                       type="button"
                       onClick={() => {
+                        const alreadyPicked = enhSelectedAnswer !== null;
                         setEnhSelectedAnswer(joined);
-                        onRecordAttempt({
-                          conceptId: 'tier_1_enharmonics',
-                          tier: 1,
-                          keyCenter: activeKey,
-                          isCorrect: isExpected
-                        });
+                        if (!alreadyPicked) {
+                          onRecordAttempt({
+                            conceptId: 'tier_1_enharmonics',
+                            tier: 1,
+                            keyCenter: activeKey,
+                            isCorrect: isExpected
+                          });
+                        }
                       }}
                       className={`rounded-lg border p-2.5 text-xs font-mono font-bold text-left transition ${cls}`}
                     >
@@ -425,6 +553,181 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                 </span>
               </div>
             </div>
+
+            <div className="border-t border-[var(--pg-border)] pt-3 space-y-2">
+              <div className="text-xs font-bold">Relative vs. Parallel Keys Comparator ({activeKey})</div>
+              <div className="grid grid-cols-3 gap-2 text-[11px]">
+                {[
+                  { tag: 'Tonic Major', label: relParKeys.maj.label, fifths: relParKeys.maj.fifths, root: relParKeys.maj.tonic, qual: 'M' },
+                  { tag: 'Relative Minor', label: relParKeys.rel.label, fifths: relParKeys.rel.fifths, root: relParKeys.rel.tonic, qual: 'm' },
+                  { tag: 'Parallel Minor', label: relParKeys.par.label, fifths: relParKeys.par.fifths, root: relParKeys.par.tonic, qual: 'm' }
+                ].map(item => (
+                  <button
+                    key={item.tag}
+                    type="button"
+                    onClick={() => {
+                      const chord = spellChordStrict(
+                        formatSpelledPitch({ ...item.root, octave: 4 }, 'ascii', false),
+                        item.qual,
+                        4
+                      );
+                      chord.forEach((p, idx) =>
+                        soundEngine.playNote(new Note(spelledPitchToMidi(p)), {
+                          delay: idx * 0.04,
+                          duration: 0.95,
+                          timbreOverride: 'grand_piano'
+                        })
+                      );
+                    }}
+                    className="rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:bg-[var(--pg-bg-elevated)] p-2 text-left"
+                  >
+                    <div className="text-[10px] text-[var(--pg-text-muted)]">{item.tag}</div>
+                    <div className="font-bold text-[var(--pg-accent-amber)]">{item.label}</div>
+                    <div className="text-[10px] font-mono text-[var(--pg-text-muted)]">
+                      {Math.abs(item.fifths)} {item.fifths >= 0 ? '♯' : '♭'} · Click to hear
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Tier 1C: Rhythm, Meter & Gestalt Pulse Lab (THEO 101 Unit 2) */}
+          <div className="lg:col-span-2 luthier-surface rounded-xl border border-[var(--pg-border)] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold">Rhythm, Meter &amp; Gestalt Grouping Lab (THEO 101 · Unit 2)</h3>
+                <p className="text-[11px] text-[var(--pg-text-muted)]">
+                  Explore simple, compound &amp; asymmetric additive meters, tap-test your rhythmic pocket, and compute metric modulations.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Meter Profile"
+                  value={meterId}
+                  onChange={e => {
+                    setMeterId(e.target.value);
+                    setTapTimestamps([]);
+                    setActiveBeatIdx(0);
+                  }}
+                  className="text-xs px-2.5 py-1.5 rounded-lg bg-[var(--pg-bg-recessed)] border border-[var(--pg-border)]"
+                >
+                  {METER_SIGNATURES_CATALOG.map(m => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+                <label className="text-xs flex items-center gap-1.5 font-mono">
+                  <span>{meterBpm} BPM</span>
+                  <input
+                    type="range"
+                    min={60}
+                    max={160}
+                    value={meterBpm}
+                    onChange={e => setMeterBpm(Number(e.target.value))}
+                    className="w-24 accent-[var(--pg-accent-amber)]"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setMeterPlaying(p => !p)}
+                  className="luthier-btn-primary px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1"
+                >
+                  {meterPlaying ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                  {meterPlaying ? 'Stop Pulse' : 'Play Meter'}
+                </button>
+              </div>
+            </div>
+
+            {/* Visual Beat LED Strip */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {selectedMeter.accentPattern.map((accent, idx) => {
+                const isNow = meterPlaying && activeBeatIdx === idx;
+                return (
+                  <div
+                    key={idx}
+                    className={`min-w-[34px] px-2 py-2 rounded-lg border text-center font-mono text-xs font-bold transition ${
+                      isNow
+                        ? 'border-[var(--pg-border-accent)] bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] scale-105'
+                        : accent === 'strong'
+                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+                        : accent === 'medium'
+                        ? 'border-sky-500/30 bg-sky-500/10 text-sky-200'
+                        : 'border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] text-[var(--pg-text-muted)]'
+                    }`}
+                  >
+                    {idx + 1}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div className="rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] p-3 space-y-1">
+                <div className="font-bold text-[var(--pg-accent-amber)]">Gestalt Grouping Analysis</div>
+                <div>{gestaltAnalysis.summary}</div>
+                <div className="text-[11px] text-[var(--pg-text-muted)]">{selectedMeter.pedalSteelTip}</div>
+              </div>
+
+              <div className="rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold">Pocket Tap Check</span>
+                  {tapTimestamps.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setTapTimestamps([])}
+                      className="text-[11px] text-[var(--pg-accent-amber)] hover:underline"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTapTimestamps(prev => [...prev.slice(-15), performance.now()])}
+                  className="w-full min-h-[40px] rounded-lg border border-[var(--pg-border-accent)] bg-[var(--pg-accent-wash)] font-bold text-xs"
+                >
+                  Tap on Every Subdivision ({tapTimestamps.length} taps)
+                </button>
+                {tapReport && (
+                  <div className="text-[11px] font-mono">
+                    Pocket: <strong>{tapReport.accuracyPct}%</strong> ({tapReport.tendency.replace('_', ' ')},{' '}
+                    {tapReport.meanErrorMs >= 0 ? `+${tapReport.meanErrorMs}` : tapReport.meanErrorMs}ms)
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] p-3 space-y-1.5">
+                <div className="font-bold">Carter Metric Modulation Bridge</div>
+                <div className="flex items-center gap-1.5 text-[11px]">
+                  <select
+                    aria-label="Old Beat Subdivisions"
+                    value={modOldUnits}
+                    onChange={e => setModOldUnits(Number(e.target.value))}
+                    className="px-2 py-1 rounded bg-[var(--pg-bg-card)] border border-[var(--pg-border)]"
+                  >
+                    <option value={2}>Duplet (2)</option>
+                    <option value={3}>Triplet / Dotted (3)</option>
+                    <option value={4}>Sixteenth (4)</option>
+                  </select>
+                  <span>→</span>
+                  <select
+                    aria-label="New Beat Subdivisions"
+                    value={modNewUnits}
+                    onChange={e => setModNewUnits(Number(e.target.value))}
+                    className="px-2 py-1 rounded bg-[var(--pg-bg-card)] border border-[var(--pg-border)]"
+                  >
+                    <option value={2}>New Half (2)</option>
+                    <option value={3}>New Triplet (3)</option>
+                    <option value={4}>New Quarter (4)</option>
+                  </select>
+                </div>
+                <div className="font-mono text-xs text-emerald-300 font-bold">
+                  {meterBpm} BPM → {computeMetricModulationBpm(meterBpm, modOldUnits, modNewUnits)} BPM
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -432,9 +735,13 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       {selectedTier === 2 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Tier 2A: A/B Chord-Scale Color Lab */}
-          <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 space-y-3">
+          <div className={`luthier-surface rounded-xl border p-4 space-y-3 ${
+            activeLesson.interactiveLabId === 'tier2_chord_scale'
+              ? 'border-[var(--pg-border-accent)] ring-1 ring-[var(--pg-accent-amber)]'
+              : 'border-[var(--pg-border)]'
+          }`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold">A/B Chord-Scale Color Lab</h3>
+              <h3 className="text-sm font-bold">A/B Chord-Scale Color Lab ({transposedScenario.chordRoot}{transposedScenario.chordQuality})</h3>
               <select
                 aria-label="Chord Scale Scenario"
                 value={scenarioIdx}
@@ -449,17 +756,19 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               </select>
             </div>
             <div className="space-y-2">
-              {activeScenario.options.map(opt => (
+              {transposedScenario.options.map(opt => (
                 <div
                   key={opt.id}
                   className="rounded-xl border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] p-3 space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[var(--pg-accent-amber)]">{opt.name}</span>
+                    <span className="text-xs font-bold text-[var(--pg-accent-amber)]">
+                      {transposedScenario.chordRoot} {opt.name.replace(/^[A-G][#b♯♭]?\s+/, '')}
+                    </span>
                     <button
                       type="button"
-                      onClick={() => auditionScaleOverChord(opt.intervals, activeScenario.chordMidis)}
-                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[var(--pg-accent-amber)] text-slate-950 inline-flex items-center gap-1"
+                      onClick={() => auditionScaleOverChord(opt.intervals, transposedScenario.chordMidis)}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] inline-flex items-center gap-1"
                     >
                       <Volume2 className="w-3 h-3" /> Hear A/B
                     </button>
@@ -480,7 +789,11 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
           </div>
 
           {/* Tier 2B: Modulatory Pivot Matrix & Chromatic Demos */}
-          <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 space-y-3">
+          <div className={`luthier-surface rounded-xl border p-4 space-y-3 ${
+            activeLesson.interactiveLabId === 'tier2_pivots'
+              ? 'border-[var(--pg-border-accent)] ring-1 ring-[var(--pg-accent-amber)]'
+              : 'border-[var(--pg-border)]'
+          }`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold">Modulatory Pivot Ambiguity Matrix</h3>
@@ -557,7 +870,11 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
       {selectedTier === 3 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Tier 3A: Procedural Species Counterpoint Studio Launcher */}
-          <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 space-y-3">
+          <div className={`luthier-surface rounded-xl border p-4 space-y-3 ${
+            activeLesson.interactiveLabId === 'tier3_species'
+              ? 'border-[var(--pg-border-accent)] ring-1 ring-[var(--pg-accent-amber)]'
+              : 'border-[var(--pg-border)]'
+          }`}>
             <h3 className="text-sm font-bold flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-amber-400" />
               GTTM Species Counterpoint Workshop ({activeKey})
@@ -602,7 +919,11 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
           </div>
 
           {/* Tier 3B: Guide-Tone Pathfinding & Pedal Steel Pivot */}
-          <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 space-y-3">
+          <div className={`luthier-surface rounded-xl border p-4 space-y-3 ${
+            activeLesson.interactiveLabId === 'tier3_guide_tones'
+              ? 'border-[var(--pg-border-accent)] ring-1 ring-[var(--pg-accent-amber)]'
+              : 'border-[var(--pg-border)]'
+          }`}>
             <h3 className="text-sm font-bold">Guide-Tone (3rd ↔ 7th) Pathfinding ({activeKey})</h3>
             <p className="text-xs text-[var(--pg-text-muted)] leading-relaxed">
               Trace smooth 3rd↔7th linear threads through harmonic cycles on the engraved staff or map them directly to stationary-bar E9/C6 pedal pivots.
@@ -643,6 +964,23 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         </div>
       )}
 
+      {(selectedTier === 3 || selectedTier === 4) && (
+        <Suspense
+          fallback={
+            <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 text-xs text-[var(--pg-text-muted)]">
+              Loading Barry Harris, Partimento &amp; Fugue workbench…
+            </div>
+          }
+        >
+          <Tier1PolyphonyAndHarrisLab
+            activeKey={activeKey}
+            onOpenScoreInSatbStudio={onOpenScoreInSatbStudio}
+            onDemonstrateVoicesOnSteel={onDemonstrateVoicesOnSteel}
+            onRecordAttempt={onRecordAttempt}
+          />
+        </Suspense>
+      )}
+
       {selectedTier >= 4 && (
         <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -665,6 +1003,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
           </button>
         </div>
       )}
+      </div>
     </div>
   );
 };

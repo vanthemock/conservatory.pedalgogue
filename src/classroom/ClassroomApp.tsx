@@ -18,7 +18,13 @@ import {
   Sparkles,
   CheckCircle2,
   Play,
-  Sliders
+  Sliders,
+  Save,
+  X,
+  Upload,
+  Clock,
+  Lock,
+  GraduationCap
 } from 'lucide-react';
 import { CopedentData, NeckType, ThemePalette } from '../types/pedalSteel';
 import { RootMotionCycle } from '../types/quizEngineV2';
@@ -39,12 +45,15 @@ import { useViewportClass } from '../hooks/useViewportClass';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { soundEngine } from '../services/soundEngine';
 import {
+  addMeasureToSatbScore,
   createEmptySatbScore,
   deleteVoiceEvent,
   getVerticalSlices,
+  removeLastMeasureFromSatbScore,
   SatbScore,
   SatbVoiceId,
   TICKS_PER_QUARTER,
+  transposeSatbScoreToKey,
   upsertVoiceEvent,
   VoiceEvent,
   VoiceLeadingRuleProfile
@@ -55,37 +64,127 @@ import {
   MINOR_KEY_SIGNATURES,
   NATURAL_PC,
   parseSpelledPitch,
-  SpelledPitch
+  SpelledPitch,
+  spelledPitchToMidi,
+  spellMidiInKey,
+  transposeSpelledPitch
 } from '../theory/spelledPitch';
+import { ROOT_MOTION_SEQUENCES } from '../utils/ProceduralQuizEngine';
+import {
+  buildStudioBackupBundle,
+  mirrorStudioStorageToIdb,
+  restoreStudioBackupBundle
+} from '../utils/studioBackupAndIdb';
+import { parseStandardMidiFileBytes } from '../utils/midiFileParser';
+import { useScreenWakeLock } from '../hooks/useScreenWakeLock';
+import { Note, PedalSteelGuitar } from '../utils/musicTheory';
 import { parseFiguredBassString } from '../theory/figuredBassEngine';
 import { exportSatbScoreToMidiBytes } from '../theory/satbEngravingLayout';
 import { evaluateSatbScore, VoiceLeadingDiagnostic } from '../theory/voiceLeadingDiagnostics';
 import { SatbGrandStaffEngraver } from '../components/notation/SatbGrandStaffEngraver';
-import { PedalSteelBridgeDrawer } from './components/PedalSteelBridgeDrawer';
-import { CurriculumView } from './views/CurriculumView';
-import { FormAndReductionView } from './views/FormAndReductionView';
-import { EarLabView } from './views/EarLabView';
 import {
   generateScaffoldedSatbExercise,
   SatbWorkshopStage
 } from '../theory/curriculumEnginesTiers4to5';
 import {
   ALL_12_CONSERVATORY_KEYS,
+  awardConservatoryXp,
   buildConservatoryDailySession,
   ClassroomTabId,
   ConservatoryMasteryState,
   generateConservatoryDiaryMarkdown,
+  getConservatoryRankStatus,
+  getCurrentFrontierTier,
   getNextKeyForCycle,
   loadMasteryState,
   recordConceptKeyAttempt,
   saveMasteryState
 } from './masteryLedger';
+import {
+  computeDegreeProgress,
+  MmCourseId,
+  TOTAL_MM_CREDITS
+} from '../theory/mmDegreeCurriculumGraph';
+import {
+  CourseSandboxRoute,
+  EarLabSubTab,
+  FormLabSubMode,
+  getCourseDemoVoices,
+  resolveCourseSandboxRoute
+} from './classroomRouter';
 
+const DegreeConstellationView = React.lazy(() =>
+  import('./views/DegreeConstellationView').then(m => ({
+    default: m.DegreeConstellationView
+  }))
+);
+
+const PedalSteelBridgeDrawer = React.lazy(() =>
+  import('./components/PedalSteelBridgeDrawer').then(m => ({
+    default: m.PedalSteelBridgeDrawer
+  }))
+);
+const DriveLibraryDrawer = React.lazy(() =>
+  import('./components/DriveLibraryDrawer').then(m => ({
+    default: m.DriveLibraryDrawer
+  }))
+);
+const CourseClassroomView = React.lazy(() =>
+  import('./views/CourseClassroomView').then(m => ({
+    default: m.CourseClassroomView
+  }))
+);
+const FormAndReductionView = React.lazy(() =>
+  import('./views/FormAndReductionView').then(m => ({
+    default: m.FormAndReductionView
+  }))
+);
+const EarLabView = React.lazy(() =>
+  import('./views/EarLabView').then(m => ({
+    default: m.EarLabView
+  }))
+);
 const CopedentStudioModal = React.lazy(() =>
   import('../components/modals/CopedentStudioModal').then(m => ({
     default: m.CopedentStudioModal
   }))
 );
+const SweetenedTunerModal = React.lazy(() =>
+  import('../components/modals/SweetenedTunerModal').then(m => ({
+    default: m.SweetenedTunerModal
+  }))
+);
+
+class ClassroomErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || 'Unexpected classroom error' };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="luthier-surface rounded-xl border border-rose-500/40 p-6 max-w-lg mx-auto my-8 space-y-3 text-center">
+          <div className="text-sm font-bold text-rose-300">Workspace Recovery</div>
+          <p className="text-xs text-[var(--pg-text-muted)]">{this.state.message}</p>
+          <button
+            type="button"
+            onClick={() => this.setState({ hasError: false, message: '' })}
+            className="luthier-btn-primary px-4 py-2 rounded-lg text-xs font-bold"
+          >
+            Reload Active View
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 function makeEv(
   id: string,
@@ -103,7 +202,7 @@ function makeEv(
   };
 }
 
-function buildStarterScores(): Record<string, SatbScore> {
+export function buildStarterScores(): Record<string, SatbScore> {
   const cMaj = getKeySignature('C', 'major');
   const gMaj = getKeySignature('G', 'major');
   const dMin = getKeySignature('D', 'minor');
@@ -119,8 +218,8 @@ function buildStarterScores(): Record<string, SatbScore> {
       ruleProfile: 'strict_chorale',
       voices: {
         S: [makeEv('s1', 0, 1, 'E5'), makeEv('s2', 1, 1, 'F5'), makeEv('s3', 2, 1, 'E5'), makeEv('s4', 3, 1, 'D5'), makeEv('s5', 4, 2, 'C5')],
-        A: [makeEv('a1', 0, 1, 'G4'), makeEv('a2', 1, 1, 'A4'), makeEv('a3', 2, 1, 'G4'), makeEv('a4', 3, 1, 'G4'), makeEv('a5', 4, 2, 'E4')],
-        T: [makeEv('t1', 0, 1, 'C4'), makeEv('t2', 1, 1, 'C4'), makeEv('t3', 2, 1, 'C4'), makeEv('t4', 3, 1, 'F4'), makeEv('t5', 4, 2, 'C4')],
+        A: [makeEv('a1', 0, 1, 'G4'), makeEv('a2', 1, 1, 'A4'), makeEv('a3', 2, 1, 'G4'), makeEv('a4', 3, 1, 'G4'), makeEv('a5', 4, 2, 'G4')],
+        T: [makeEv('t1', 0, 1, 'C4'), makeEv('t2', 1, 1, 'C4'), makeEv('t3', 2, 1, 'C4'), makeEv('t4', 3, 1, 'F4'), makeEv('t5', 4, 2, 'E4')],
         B: [makeEv('b1', 0, 1, 'C3'), makeEv('b2', 1, 1, 'C3'), makeEv('b3', 2, 1, 'C3'), makeEv('b4', 3, 1, 'B2'), makeEv('b5', 4, 2, 'C3')]
       }
     }),
@@ -140,23 +239,23 @@ function buildStarterScores(): Record<string, SatbScore> {
       voices: {
         S: [makeEv('s1', 0, 1, 'B4'), makeEv('s2', 1, 1, 'C5'), makeEv('s3', 2, 1, 'D5'), makeEv('s4', 3, 1, 'D5'), makeEv('s5', 4, 2, 'B4')],
         A: [makeEv('a1', 0, 1, 'G4'), makeEv('a2', 1, 1, 'G4', { tieToNext: true }), makeEv('a3', 2, 1, 'G4', { tieFromPrev: true, nctTag: 'SUS' }), makeEv('a4', 3, 1, 'F#4'), makeEv('a5', 4, 2, 'G4')],
-        T: [makeEv('t1', 0, 1, 'D4'), makeEv('t2', 1, 1, 'C4'), makeEv('t3', 2, 2, 'A3'), makeEv('t5', 4, 2, 'D4')],
-        B: [makeEv('b1', 0, 1, 'G3'), makeEv('b2', 1, 1, 'E3'), makeEv('b3', 2, 2, 'D3'), makeEv('b5', 4, 2, 'G3')]
+        T: [makeEv('t1', 0, 1, 'D4'), makeEv('t2', 1, 1, 'C4'), makeEv('t3', 2, 2, 'A3'), makeEv('t5', 4, 2, 'B3')],
+        B: [makeEv('b1', 0, 1, 'G3'), makeEv('b2', 1, 1, 'E3'), makeEv('b3', 2, 2, 'D3'), makeEv('b5', 4, 2, 'G2')]
       }
     }),
     species_1_dorian: createEmptySatbScore({
       id: 'species_1_dorian',
-      title: 'First Species Counterpoint (D Dorian Cantus)',
+      title: 'First Species Counterpoint (D Minor Cantus)',
       keySignature: dMin,
       timeSignature: { numerator: 4, denominator: 4 },
       tempoBpm: 84,
       mode: 'two_voice_counterpoint',
       ruleProfile: 'species_1',
       voices: {
-        S: [makeEv('s1', 0, 2, 'A4'), makeEv('s2', 2, 2, 'G4'), makeEv('s3', 4, 2, 'C#5'), makeEv('s4', 6, 2, 'D5')],
+        S: [makeEv('s1', 0, 2, 'A4'), makeEv('s2', 2, 2, 'A4'), makeEv('s3', 4, 2, 'C#5'), makeEv('s4', 6, 2, 'D5')],
         A: [],
         T: [],
-        B: [makeEv('b1', 0, 2, 'D3'), makeEv('b2', 2, 2, 'E3'), makeEv('b3', 4, 2, 'E3'), makeEv('b4', 6, 2, 'D3')]
+        B: [makeEv('b1', 0, 2, 'D3'), makeEv('b2', 2, 2, 'F3'), makeEv('b3', 4, 2, 'E3'), makeEv('b4', 6, 2, 'D3')]
       }
     }),
     jazz_drop2_bb: createEmptySatbScore({
@@ -178,7 +277,8 @@ function buildStarterScores(): Record<string, SatbScore> {
 
 const NAV_ITEMS: Array<{ id: ClassroomTabId; label: string; shortLabel: string; icon: React.FC<{ className?: string }> }> = [
   { id: 'today', label: 'Daily Studio', shortLabel: 'Today', icon: CalendarCheck },
-  { id: 'curriculum', label: '6-Tier Syllabus', shortLabel: 'Syllabus', icon: BookOpen },
+  { id: 'degree', label: 'M.M. Degree', shortLabel: 'Degree', icon: GraduationCap },
+  { id: 'course_classroom', label: 'Course Classroom', shortLabel: 'Class', icon: BookOpen },
   { id: 'satb_studio', label: '4-Part SATB Studio', shortLabel: '4-Part', icon: Music },
   { id: 'form_lab', label: 'Reduction & Form', shortLabel: 'Form', icon: Layers },
   { id: 'ear_lab', label: 'Book-Closed Ear', shortLabel: 'Ear', icon: Headphones }
@@ -206,12 +306,30 @@ export const ClassroomApp: React.FC = () => {
 
   const [themeMode, setThemeMode] = usePersistedState<StudioThemeMode>('pg_theme_mode', 'dark');
   const [palette, setPalette] = usePersistedState<ThemePalette>('pg_theme_palette', 'pool');
-  const [activeTab, setActiveTab] = usePersistedState<ClassroomTabId>('pg_conservatory_tab', 'satb_studio');
+  const [activeTab, setActiveTab] = usePersistedState<ClassroomTabId>('pg_conservatory_tab', 'course_classroom');
+  const [activeCourseId, setActiveCourseId] = usePersistedState<MmCourseId>('pg_conservatory_course', 'THEO_101');
+  const [formSubMode, setFormSubMode] = useState<FormLabSubMode>('reduction');
+  const [earSubTab, setEarSubTab] = useState<EarLabSubTab>('tier0_foundations');
+  const [focusCapstoneToken, setFocusCapstoneToken] = useState(0);
+
+  // Migrate any legacy persisted 'curriculum' tab cleanly to 'course_classroom'
+  useEffect(() => {
+    if ((activeTab as string) === 'curriculum') {
+      setActiveTab('course_classroom');
+    }
+  }, [activeTab, setActiveTab]);
 
   const [masteryState, setMasteryState] = useState<ConservatoryMasteryState>(() => loadMasteryState());
   const updateMastery = (next: ConservatoryMasteryState) => {
     setMasteryState(next);
     saveMasteryState(next);
+  };
+  const updateMasteryFunctional = (updater: (prev: ConservatoryMasteryState) => ConservatoryMasteryState) => {
+    setMasteryState(prev => {
+      const next = updater(prev);
+      saveMasteryState(next);
+      return next;
+    });
   };
 
   // Pedal Steel Bridge State (persisted copedents across E9, C6, U12, Lap)
@@ -229,11 +347,74 @@ export const ClassroomApp: React.FC = () => {
   const [isSteelBridgeOpen, setIsSteelBridgeOpen] = useState(false);
   const [steelBridgeVoicesOverride, setSteelBridgeVoicesOverride] = useState<Partial<Record<SatbVoiceId, SpelledPitch | null>> | null>(null);
   const [isCopedentModalOpen, setIsCopedentModalOpen] = useState(false);
+  const [isSweetenedTunerOpen, setIsSweetenedTunerOpen] = useState(false);
+  const [isDriveLibraryOpen, setIsDriveLibraryOpen] = useState(false);
 
-  // 4-Part SATB Studio State
+  const tunerPsgInstance = useMemo(() => {
+    if (!isSweetenedTunerOpen) return null;
+    return new PedalSteelGuitar(copedentMap[activeNeck]);
+  }, [isSweetenedTunerOpen, copedentMap, activeNeck]);
+
+  const handleOpenCourse = (courseId: MmCourseId) => {
+    setActiveCourseId(courseId);
+    setActiveTab('course_classroom');
+  };
+
+  const handleLaunchCourseRoute = (route: CourseSandboxRoute) => {
+    setActiveCourseId(route.courseId);
+    if (route.formSubMode) setFormSubMode(route.formSubMode);
+    if (route.earSubTab) setEarSubTab(route.earSubTab);
+    if (route.scrollToCapstone) setFocusCapstoneToken(t => t + 1);
+    setActiveTab(route.sandboxView);
+  };
+
+  const handleOpenSteelForCourse = (courseId: MmCourseId) => {
+    setSteelBridgeVoicesOverride(getCourseDemoVoices(courseId, activeKey));
+    setIsSteelBridgeOpen(true);
+  };
+
+  // 4-Part SATB Studio State (persisted auto-draft + 50-step Undo/Redo + named drafts)
   const starterScores = useMemo(() => buildStarterScores(), []);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('bach_cadence_c');
-  const [satbScore, setSatbScore] = useState<SatbScore>(() => starterScores.bach_cadence_c);
+  const [satbScore, setSatbScore] = useState<SatbScore>(() => {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('pg_conservatory_active_satb_v1') : null;
+      if (raw) {
+        const parsed = JSON.parse(raw) as SatbScore;
+        if (parsed && parsed.voices && parsed.keySignature) return parsed;
+      }
+    } catch {}
+    return starterScores.bach_cadence_c;
+  });
+  const [savedDrafts, setSavedDrafts] = useState<SatbScore[]>(() => {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('pg_conservatory_satb_drafts_v1') : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+  const [undoStack, setUndoStack] = useState<SatbScore[]>([]);
+  const [redoStack, setRedoStack] = useState<SatbScore[]>([]);
+  const [transposeOnKeyChange, setTransposeOnKeyChange] = useState(false);
+  const [gridTicks, setGridTicks] = useState<number>(TICKS_PER_QUARTER);
+  const [isMobileSettingsOpen, setIsMobileSettingsOpen] = useState(false);
+  const [wakeLockEnabled, setWakeLockEnabled] = useState(false);
+  const { isSupported: wakeSupported, isLocked: wakeLocked } = useScreenWakeLock(wakeLockEnabled);
+  const [sessionRunning, setSessionRunning] = useState(false);
+  const [sessionSeconds, setSessionSeconds] = useState(0);
+  const [satbSubmittedKeys, setSatbSubmittedKeys] = useState<Record<string, boolean>>({});
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const midiInputRef = React.useRef<HTMLInputElement | null>(null);
+  const backupInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!sessionRunning) return;
+    const t = window.setInterval(() => setSessionSeconds(s => s + 1), 1000);
+    return () => window.clearInterval(t);
+  }, [sessionRunning]);
   const [activeVoice, setActiveVoice] = useState<SatbVoiceId>('S');
   const [selectedTick, setSelectedTick] = useState<number>(0);
   const [accidentalInput, setAccidentalInput] = useState<'key' | -2 | -1 | 0 | 1 | 2>('key');
@@ -243,6 +424,69 @@ export const ClassroomApp: React.FC = () => {
   const [showModernNns, setShowModernNns] = useState(true);
   const [showVoiceThreads, setShowVoiceThreads] = useState(true);
   const [showModelGhost, setShowModelGhost] = useState(false);
+
+  // Auto-persist active SATB workspace
+  useEffect(() => {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('pg_conservatory_active_satb_v1', JSON.stringify(satbScore));
+        void mirrorStudioStorageToIdb();
+      }
+    } catch {}
+  }, [satbScore]);
+
+  useEffect(() => {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('pg_conservatory_satb_drafts_v1', JSON.stringify(savedDrafts));
+        void mirrorStudioStorageToIdb();
+      }
+    } catch {}
+  }, [savedDrafts]);
+
+  const applySatbChange = (updater: SatbScore | ((prev: SatbScore) => SatbScore)) => {
+    setSatbScore(prev => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      if (next === prev) return prev;
+      setUndoStack(stack => [...stack.slice(-49), prev]);
+      setRedoStack([]);
+      return next;
+    });
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const prevScore = undoStack[undoStack.length - 1];
+    setUndoStack(stack => stack.slice(0, -1));
+    setRedoStack(stack => [...stack.slice(-49), satbScore]);
+    setSatbScore(prevScore);
+  };
+
+  const handleRedo = () => {
+    if (redoStack.length === 0) return;
+    const nextScore = redoStack[redoStack.length - 1];
+    setRedoStack(stack => stack.slice(0, -1));
+    setUndoStack(stack => [...stack.slice(-49), satbScore]);
+    setSatbScore(nextScore);
+  };
+
+  const loadScoreWithReset = (nextScore: SatbScore, templateId = 'custom_stage') => {
+    setSelectedTemplateId(templateId);
+    setUndoStack([]);
+    setRedoStack([]);
+    setSatbScore(nextScore);
+    setSelectedTick(0);
+  };
+
+  const handleSaveDraftSnapshot = () => {
+    const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const draftCopy: SatbScore = {
+      ...JSON.parse(JSON.stringify(satbScore)),
+      id: `draft_${Date.now()}`,
+      title: `${satbScore.title.replace(/\s*\(Draft.*\)$/i, '')} (Draft ${stamp})`
+    };
+    setSavedDrafts(prev => [draftCopy, ...prev.slice(0, 11)]);
+  };
 
   // Apply palette + light/dark classes onto <html>
   useEffect(() => {
@@ -260,6 +504,15 @@ export const ClassroomApp: React.FC = () => {
   const diagnosticReport = useMemo(() => evaluateSatbScore(satbScore), [satbScore]);
   const dailySession = useMemo(() => buildConservatoryDailySession(masteryState), [masteryState]);
   const activeKey = getNextKeyForCycle(masteryState.activeCycle, masteryState.activeKeyIndex);
+  const rankStatus = useMemo(() => getConservatoryRankStatus(masteryState.totalXp || 0), [masteryState.totalXp]);
+  const degreeProgress = useMemo(
+    () =>
+      computeDegreeProgress(
+        masteryState.completedCourseIds || [],
+        masteryState.testedOutTiers || []
+      ),
+    [masteryState.completedCourseIds, masteryState.testedOutTiers]
+  );
 
   const selectedSliceVoices = useMemo(() => {
     const slices = getVerticalSlices(satbScore);
@@ -281,7 +534,7 @@ export const ClassroomApp: React.FC = () => {
   }, [satbScore, selectedTick]);
 
   const handlePlaceNote = (voice: SatbVoiceId, tick: number, pitch: SpelledPitch | null) => {
-    setSatbScore(prev =>
+    applySatbChange(prev =>
       upsertVoiceEvent(prev, voice, {
         id: `${voice}_${tick}`,
         startTick: tick,
@@ -292,7 +545,25 @@ export const ClassroomApp: React.FC = () => {
   };
 
   const handleDeleteNote = (voice: SatbVoiceId, eventId: string) => {
-    setSatbScore(prev => deleteVoiceEvent(prev, voice, eventId));
+    applySatbChange(prev => deleteVoiceEvent(prev, voice, eventId));
+  };
+
+  const handleInsertRest = (voice: SatbVoiceId, tick: number) => {
+    handlePlaceNote(voice, tick, null);
+  };
+
+  const handleToggleTie = (voice: SatbVoiceId, tick: number) => {
+    applySatbChange(prev => {
+      const list = [...(prev.voices[voice] || [])];
+      const idx = list.findIndex(ev => ev.startTick === tick);
+      if (idx < 0 || list[idx].locked || !list[idx].pitch) return prev;
+      const nextTie = !list[idx].tieToNext;
+      list[idx] = { ...list[idx], tieToNext: nextTie };
+      if (idx + 1 < list.length && !list[idx + 1].locked) {
+        list[idx + 1] = { ...list[idx + 1], tieFromPrev: nextTie };
+      }
+      return { ...prev, voices: { ...prev.voices, [voice]: list } };
+    });
   };
 
   const handleExportMidi = () => {
@@ -304,6 +575,109 @@ export const ClassroomApp: React.FC = () => {
     a.download = `${satbScore.title.replace(/[^a-z0-9]+/gi, '_').toLowerCase()}.mid`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleImportMidiFile = async (file: File) => {
+    try {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const parsed = parseStandardMidiFileBytes(buf, file.name.replace(/\.midi?$/i, ''));
+      const scale = TICKS_PER_QUARTER / Math.max(1, parsed.ticksPerQuarter);
+      const ks = getKeySignature(parsed.keySignature || 'C', 'major');
+      const [numStr, denStr] = (parsed.timeSig || '4/4').split('/');
+      const voicesMap: Record<SatbVoiceId, VoiceEvent[]> = { S: [], A: [], T: [], B: [] };
+
+      // Group MIDI events by quantized startTick and map vertically S -> A -> T -> B
+      const byTick = new Map<number, typeof parsed.notes>();
+      for (const n of parsed.notes) {
+        const qTick = Math.round((n.startTick * scale) / 120) * 120;
+        const arr = byTick.get(qTick) || [];
+        arr.push(n);
+        byTick.set(qTick, arr);
+      }
+      for (const [tick, group] of Array.from(byTick.entries()).sort((a, b) => a[0] - b[0])) {
+        const sortedDesc = [...group].sort((a, b) => b.midi - a.midi);
+        const lanes: SatbVoiceId[] =
+          sortedDesc.length === 2 ? ['S', 'B'] : ['S', 'A', 'T', 'B'];
+        sortedDesc.slice(0, 4).forEach((noteEv, i) => {
+          const v = lanes[i];
+          const durTicks = Math.max(120, Math.round((noteEv.durationTicks * scale) / 120) * 120);
+          voicesMap[v].push({
+            id: `imp_${v}_${tick}`,
+            startTick: tick,
+            durationTicks: durTicks,
+            pitch: spellMidiInKey(noteEv.midi, ks)
+          });
+        });
+      }
+
+      loadScoreWithReset(
+        createEmptySatbScore({
+          id: `midi_${Date.now()}`,
+          title: parsed.title || 'Imported MIDI Study',
+          keySignature: ks,
+          timeSignature: {
+            numerator: Math.max(2, parseInt(numStr, 10) || 4),
+            denominator: Math.max(2, parseInt(denStr, 10) || 4)
+          },
+          tempoBpm: Math.round(parsed.bpm || 80),
+          mode: parsed.tracks.filter(t => !t.isDrum && t.noteCount > 0).length <= 2 &&
+            Object.values(voicesMap).filter(l => l.length > 0).length <= 2
+            ? 'two_voice_counterpoint'
+            : 'satb',
+          voices: voicesMap
+        }),
+        'custom_stage'
+      );
+      setStatusNotice(`Imported MIDI "${parsed.title}" (${parsed.notes.length} notes).`);
+    } catch (err) {
+      setStatusNotice(err instanceof Error ? err.message : 'Unable to parse MIDI file.');
+    }
+  };
+
+  const handleExportFullBackup = () => {
+    const bundle = buildStudioBackupBundle();
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pedalgogue_conservatory_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFullBackup = async (file: File) => {
+    const raw = await file.text();
+    const res = restoreStudioBackupBundle(raw);
+    if (res.ok) {
+      await mirrorStudioStorageToIdb();
+      setMasteryState(loadMasteryState());
+      setStatusNotice(`Restored ${res.restoredKeys} studio storage entries.`);
+    } else {
+      setStatusNotice(res.error || 'Backup restore failed.');
+    }
+  };
+
+  const handleLogStudySprint = () => {
+    const mins = Math.max(1, Math.round(sessionSeconds / 60));
+    const frontier = getCurrentFrontierTier(masteryState);
+    const dateISO = new Date().toISOString().slice(0, 10);
+    updateMastery({
+      ...masteryState,
+      totalMinutesStudied: (masteryState.totalMinutesStudied || 0) + mins,
+      lastStudyDateISO: dateISO,
+      sessionLog: [
+        ...(masteryState.sessionLog || []),
+        {
+          dateISO,
+          durationMinutes: mins,
+          tier: frontier,
+          summary: `${mins}m deliberate sprint in ${activeKey}`
+        }
+      ].slice(-50)
+    });
+    setSessionRunning(false);
+    setSessionSeconds(0);
+    setStatusNotice(`Logged ${mins} min study sprint to diary.`);
   };
 
   const handleSelectPresetKey = (neck: NeckType, presetKey: string) => {
@@ -338,21 +712,78 @@ export const ClassroomApp: React.FC = () => {
     if (diag.voices[0]) setActiveVoice(diag.voices[0]);
   };
 
-  // Desktop keyboard shortcuts for 4-part studio note navigation
+  // Hardware keyboard shortcuts for Desktop & iPad keyboards in 4-Part SATB Studio
   useEffect(() => {
-    if (!isDesktop || activeTab !== 'satb_studio') return;
+    if (activeTab !== 'satb_studio') return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLSelectElement ||
+        e.target instanceof HTMLTextAreaElement
+      ) {
         return;
       }
-      if (e.key === '1') setActiveVoice('S');
-      else if (e.key === '2') setActiveVoice('A');
-      else if (e.key === '3') setActiveVoice('T');
-      else if (e.key === '4') setActiveVoice('B');
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+        return;
+      }
+      if (e.key === '1') {
+        setActiveVoice('S');
+      } else if (e.key === '2') {
+        setActiveVoice('A');
+      } else if (e.key === '3') {
+        setActiveVoice('T');
+      } else if (e.key === '4') {
+        setActiveVoice('B');
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        const step = gridTicks || TICKS_PER_QUARTER;
+        setSelectedTick(prev => Math.max(0, prev + (e.key === 'ArrowRight' ? step : -step)));
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const delta = e.key === 'ArrowUp' ? 1 : -1;
+        const existing = (satbScore.voices[activeVoice] || []).find(ev => ev.startTick === selectedTick);
+        if (existing?.locked) return;
+        const basePitch =
+          existing?.pitch ||
+          parseSpelledPitch(
+            activeVoice === 'S' ? 'E5' : activeVoice === 'A' ? 'G4' : activeVoice === 'T' ? 'C4' : 'C3'
+          );
+        const nextPitch = e.shiftKey
+          ? spellMidiInKey(spelledPitchToMidi(basePitch) + delta, satbScore.keySignature, delta > 0 ? 'up' : 'down')
+          : transposeSpelledPitch(basePitch, delta, delta === 1 ? (satbScore.keySignature.accidentals[transposeSpelledPitch(basePitch, 1, 0).letter] - basePitch.alter) : 0);
+        // Key-signature aligned diatonic step
+        const finalPitch: SpelledPitch = e.shiftKey
+          ? nextPitch
+          : (() => {
+              const raw = transposeSpelledPitch(basePitch, delta, 0);
+              const alt = accidentalInput === 'key' ? satbScore.keySignature.accidentals[raw.letter] : accidentalInput;
+              return { letter: raw.letter, alter: alt, octave: raw.octave };
+            })();
+        handlePlaceNote(activeVoice, selectedTick, finalPitch);
+        soundEngine.playNote(new Note(spelledPitchToMidi(finalPitch)), {
+          duration: 0.4,
+          voicePart: activeVoice
+        });
+      } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        const existing = (satbScore.voices[activeVoice] || []).find(ev => ev.startTick === selectedTick);
+        if (existing && !existing.locked) {
+          e.preventDefault();
+          handleDeleteNote(activeVoice, existing.id);
+        }
+      } else if (e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        handleInsertRest(activeVoice, selectedTick);
+      } else if (e.key.toLowerCase() === 't') {
+        e.preventDefault();
+        handleToggleTie(activeVoice, selectedTick);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isDesktop, activeTab]);
+  }, [activeTab, activeVoice, selectedTick, satbScore, gridTicks, accidentalInput, undoStack, redoStack]);
 
   return (
     <ThemeContext.Provider value={themeMode}>
@@ -367,7 +798,18 @@ export const ClassroomApp: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Active Key & 12-Key Cycle Chip */}
+            {/* Mobile Compact Key & Settings Pill (<640px) */}
+            <button
+              type="button"
+              onClick={() => setIsMobileSettingsOpen(true)}
+              className="sm:hidden px-2.5 py-1.5 min-h-[38px] rounded-lg text-xs font-bold border border-[var(--pg-border)] bg-[var(--pg-bg-card)] text-[var(--pg-text-main)] inline-flex items-center gap-1"
+            >
+              <span>Key:</span>
+              <strong className="text-[var(--pg-accent-amber)] font-mono">{activeKey}</strong>
+              <span className="text-[10px] text-[var(--pg-text-muted)]">▾</span>
+            </button>
+
+            {/* Active Key & 12-Key Cycle Chip (sm+) */}
             <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-card)] text-xs">
               <span className="text-[var(--pg-text-muted)]">Key:</span>
               <strong className="text-[var(--pg-accent-amber)] font-mono">{activeKey}</strong>
@@ -402,6 +844,17 @@ export const ClassroomApp: React.FC = () => {
               </button>
             </div>
 
+            {/* Global 70-Source Google Drive Library Drawer */}
+            <button
+              type="button"
+              onClick={() => setIsDriveLibraryOpen(true)}
+              className="px-3 py-1.5 rounded-lg text-xs font-bold border border-[var(--pg-border)] bg-[var(--pg-bg-card)] text-[var(--pg-text-main)] hover:border-[var(--pg-border-accent)] inline-flex items-center gap-1.5"
+              title="Open Appendix A: 70-Source Google Drive Theory Library"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[var(--pg-accent-amber)]" />
+              <span>Drive Library (70)</span>
+            </button>
+
             {/* On-Demand Pedal Steel Bridge Trigger */}
             <button
               type="button"
@@ -417,7 +870,7 @@ export const ClassroomApp: React.FC = () => {
               aria-label="Luthier Finish"
               value={palette}
               onChange={e => setPalette(e.target.value as ThemePalette)}
-              className="hidden md:block text-xs px-2 py-1.5 rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-card)] text-[var(--pg-text-main)]"
+              className="hidden md:block whitespace-nowrap min-w-[148px] text-xs px-2.5 py-1.5 rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-card)] text-[var(--pg-text-main)]"
             >
               {PALETTES.map(p => (
                 <option key={p.id} value={p.id}>
@@ -425,6 +878,22 @@ export const ClassroomApp: React.FC = () => {
                 </option>
               ))}
             </select>
+
+            {wakeSupported && (
+              <button
+                type="button"
+                onClick={() => setWakeLockEnabled(v => !v)}
+                className={`hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border ${
+                  wakeLockEnabled && wakeLocked
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                    : 'border-[var(--pg-border)] bg-[var(--pg-bg-card)] text-[var(--pg-text-muted)]'
+                }`}
+                title="Keep tablet/screen awake in music-stand mode"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>{wakeLockEnabled && wakeLocked ? 'Stand Awake' : 'Stand Lock'}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -461,7 +930,7 @@ export const ClassroomApp: React.FC = () => {
                         isDesktop ? 'justify-start px-3 gap-3' : 'justify-center px-0'
                       } py-2.5 rounded-xl text-xs font-semibold transition ${
                         isActive
-                          ? 'bg-[var(--pg-accent-amber)] text-slate-950 font-bold shadow'
+                          ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
                           : 'text-[var(--pg-text-muted)] hover:bg-[var(--pg-bg-elevated)] hover:text-[var(--pg-text-main)]'
                       }`}
                     >
@@ -473,12 +942,18 @@ export const ClassroomApp: React.FC = () => {
               </nav>
 
               {isDesktop && (
-                <div className="rounded-xl border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] p-3 text-[11px] space-y-1">
-                  <div className="font-bold text-[var(--pg-text-main)]">
-                    Daily Goal: {masteryState.dailyDurationMinutes}m
+                <div className="rounded-xl border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] p-3 text-[11px] space-y-1.5">
+                  <div className="font-bold text-[var(--pg-accent-amber)] truncate">
+                    Rank {rankStatus.level}: {rankStatus.title}
+                  </div>
+                  <div className="text-[var(--pg-text-main)] font-mono font-semibold">
+                    Credits: {degreeProgress.earnedCredits} / {TOTAL_MM_CREDITS} cr
                   </div>
                   <div className="text-[var(--pg-text-muted)]">
-                    Streak: {masteryState.streakDays} day{masteryState.streakDays === 1 ? '' : 's'}
+                    Sandbox: {(masteryState.openSandboxMode ?? true) ? 'ON (All 5 Tiers)' : 'Strict DAG'}
+                  </div>
+                  <div className="text-[var(--pg-text-muted)]">
+                    Goal: {masteryState.dailyDurationMinutes}m · Streak: {masteryState.streakDays}d
                   </div>
                   <div className="text-[var(--pg-text-muted)]">
                     Shortcuts: <span className="font-mono">1–4</span> Voice S/A/T/B
@@ -490,6 +965,26 @@ export const ClassroomApp: React.FC = () => {
 
           {/* Main Content Stage */}
           <main className={`flex-1 min-w-0 p-3 sm:p-5 overflow-y-auto ${isMobile ? 'pb-24' : ''}`}>
+            {statusNotice && (
+              <div className="max-w-7xl mx-auto mb-3 rounded-lg border border-[var(--pg-border-accent)] bg-[var(--pg-accent-wash)] px-3 py-2 text-xs flex items-center justify-between gap-2">
+                <span>{statusNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setStatusNotice(null)}
+                  className="text-[11px] font-bold opacity-80 hover:opacity-100"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+            <ClassroomErrorBoundary>
+            <React.Suspense
+              fallback={
+                <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-8 text-center text-xs text-[var(--pg-text-muted)]">
+                  Loading conservatory module…
+                </div>
+              }
+            >
             {activeTab === 'satb_studio' && (
               <div className="max-w-7xl mx-auto space-y-4">
                 {/* Score & Rule Controls */}
@@ -500,13 +995,21 @@ export const ClassroomApp: React.FC = () => {
                       value={selectedTemplateId}
                       onChange={e => {
                         const id = e.target.value;
-                        setSelectedTemplateId(id);
                         if (id === 'blank_satb') {
-                          setSatbScore(createEmptySatbScore({ title: 'Blank 4-Part Study', keySignature: getKeySignature(activeKey, 'major') }));
+                          loadScoreWithReset(
+                            createEmptySatbScore({
+                              title: 'Blank 4-Part Study',
+                              keySignature: getKeySignature(activeKey, 'major'),
+                              measureCount: 2
+                            }),
+                            'blank_satb'
+                          );
                         } else if (starterScores[id]) {
-                          setSatbScore(starterScores[id]);
+                          loadScoreWithReset(starterScores[id], id);
+                        } else if (id.startsWith('draft_')) {
+                          const found = savedDrafts.find(d => d.id === id);
+                          if (found) loadScoreWithReset(found, id);
                         }
-                        setSelectedTick(0);
                       }}
                       className="text-xs px-2.5 py-1.5 rounded-lg bg-[var(--pg-bg-recessed)] border border-[var(--pg-border)] text-[var(--pg-text-main)] font-semibold"
                     >
@@ -515,6 +1018,18 @@ export const ClassroomApp: React.FC = () => {
                       <option value="species_1_dorian">1st Species Counterpoint (D Minor)</option>
                       <option value="jazz_drop2_bb">Jazz Drop-2 ii–V–I (Bb Maj)</option>
                       <option value="blank_satb">Blank 4-Part Score</option>
+                      {savedDrafts.length > 0 && (
+                        <optgroup label="Saved Drafts">
+                          {savedDrafts.map(d => (
+                            <option key={d.id} value={d.id}>
+                              {d.title}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {selectedTemplateId === 'custom_stage' && (
+                        <option value="custom_stage">Workshop / Custom Score</option>
+                      )}
                     </select>
 
                     <select
@@ -525,7 +1040,11 @@ export const ClassroomApp: React.FC = () => {
                           ks => ks.label === e.target.value
                         );
                         if (match) {
-                          setSatbScore(prev => ({ ...prev, keySignature: match }));
+                          applySatbChange(prev =>
+                            transposeOnKeyChange
+                              ? transposeSatbScoreToKey(prev, match)
+                              : { ...prev, keySignature: match }
+                          );
                         }
                       }}
                       className="text-xs px-2.5 py-1.5 rounded-lg bg-[var(--pg-bg-recessed)] border border-[var(--pg-border)] text-[var(--pg-text-main)]"
@@ -545,6 +1064,35 @@ export const ClassroomApp: React.FC = () => {
                         ))}
                       </optgroup>
                     </select>
+
+                    <button
+                      type="button"
+                      onClick={() => setTransposeOnKeyChange(v => !v)}
+                      title="When enabled, changing Key Signature transposes all written pitches automatically"
+                      className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border ${
+                        transposeOnKeyChange
+                          ? 'bg-[var(--pg-accent-wash)] border-[var(--pg-border-accent)] text-[var(--pg-accent-amber)]'
+                          : 'bg-[var(--pg-bg-recessed)] border-[var(--pg-border)] text-[var(--pg-text-muted)]'
+                      }`}
+                    >
+                      {transposeOnKeyChange ? 'Transpose Notes: On' : 'Key Sig Only'}
+                    </button>
+
+                    <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--pg-bg-recessed)] border border-[var(--pg-border)] text-[11px] text-[var(--pg-text-muted)]">
+                      <span>BPM</span>
+                      <input
+                        aria-label="Tempo BPM"
+                        type="number"
+                        min={40}
+                        max={200}
+                        value={satbScore.tempoBpm}
+                        onChange={e => {
+                          const bpm = Math.max(40, Math.min(200, Number(e.target.value) || 76));
+                          setSatbScore(prev => ({ ...prev, tempoBpm: bpm }));
+                        }}
+                        className="w-11 bg-transparent text-xs font-mono font-bold text-[var(--pg-text-main)] focus:outline-none text-right"
+                      />
+                    </label>
 
                     <select
                       aria-label="Voice-Leading Rule Profile"
@@ -580,12 +1128,14 @@ export const ClassroomApp: React.FC = () => {
                         key={w.stage}
                         type="button"
                         onClick={() => {
-                          setSatbScore(generateScaffoldedSatbExercise(activeKey, w.stage as SatbWorkshopStage));
+                          loadScoreWithReset(
+                            generateScaffoldedSatbExercise(activeKey, w.stage as SatbWorkshopStage),
+                            'custom_stage'
+                          );
                           setActiveVoice(w.voice);
-                          setSelectedTick(0);
                           setShowModelGhost(false);
                         }}
-                        className="px-2 py-1 rounded-md text-[11px] font-semibold border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:bg-[var(--pg-bg-elevated)]"
+                        className="px-2.5 py-1.5 min-h-[44px] md:min-h-0 md:py-1 rounded-md text-[11px] font-semibold border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:bg-[var(--pg-bg-elevated)]"
                       >
                         {w.label}
                       </button>
@@ -632,8 +1182,35 @@ export const ClassroomApp: React.FC = () => {
                     </button>
                     <button
                       type="button"
+                      onClick={handleSaveDraftSnapshot}
+                      className="px-2.5 py-1.5 min-h-[44px] md:min-h-0 md:py-1 rounded-md text-[11px] font-semibold border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] inline-flex items-center gap-1"
+                      title="Save a named snapshot of this SATB draft locally"
+                    >
+                      <Save className="w-3 h-3" /> Save Draft
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => midiInputRef.current?.click()}
+                      className="px-2.5 py-1.5 min-h-[44px] md:min-h-0 md:py-1 rounded-md text-[11px] font-semibold border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] inline-flex items-center gap-1"
+                      title="Import Standard MIDI (.mid) onto the Grand Staff"
+                    >
+                      <Upload className="w-3 h-3" /> Import .mid
+                    </button>
+                    <input
+                      ref={midiInputRef}
+                      type="file"
+                      accept=".mid,.midi"
+                      className="hidden"
+                      onChange={e => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleImportMidiFile(f);
+                        e.target.value = '';
+                      }}
+                    />
+                    <button
+                      type="button"
                       onClick={handleExportMidi}
-                      className="px-2.5 py-1 rounded-md text-[11px] font-semibold border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] inline-flex items-center gap-1"
+                      className="px-2.5 py-1.5 min-h-[44px] md:min-h-0 md:py-1 rounded-md text-[11px] font-semibold border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] inline-flex items-center gap-1"
                     >
                       <Download className="w-3 h-3" /> SATB .mid
                     </button>
@@ -664,6 +1241,16 @@ export const ClassroomApp: React.FC = () => {
                       viewportClass={viewportClass}
                       onPlaceNote={handlePlaceNote}
                       onDeleteNote={handleDeleteNote}
+                      onInsertRest={handleInsertRest}
+                      onToggleTie={handleToggleTie}
+                      onAddMeasure={() => applySatbChange(addMeasureToSatbScore)}
+                      onRemoveMeasure={() => applySatbChange(removeLastMeasureFromSatbScore)}
+                      onUndo={handleUndo}
+                      onRedo={handleRedo}
+                      canUndo={undoStack.length > 0}
+                      canRedo={redoStack.length > 0}
+                      gridTicks={gridTicks}
+                      onGridTicksChange={setGridTicks}
                       onSelectDiagnostic={handleSelectDiagnostic}
                       onDemonstrateOnSteel={tick => {
                         setSelectedTick(tick);
@@ -693,16 +1280,45 @@ export const ClassroomApp: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="space-y-2 max-h-[360px] overflow-y-auto pr-1">
+                    <div className="conservatory-scroll space-y-2 max-h-[360px] overflow-y-auto pr-1">
                       {diagnosticReport.diagnostics.length === 0 ? (
-                        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200 flex items-start gap-2">
-                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
-                          <div>
-                            <div className="font-bold">Clean Conservatory Voice Leading</div>
-                            <p className="text-[11px] opacity-85 mt-0.5">
-                              Zero parallel 5ths/8ves, proper spacing, and clean tendency-tone resolutions under this rule profile.
-                            </p>
+                        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200 space-y-2.5">
+                          <div className="flex items-start gap-2">
+                            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+                            <div>
+                              <div className="font-bold">Clean Conservatory Voice Leading</div>
+                              <p className="text-[11px] opacity-85 mt-0.5">
+                                Zero parallel 5ths/8ves, proper spacing, and clean tendency-tone resolutions under this rule profile.
+                              </p>
+                            </div>
                           </div>
+                          {(() => {
+                            const submitKey = `${satbScore.id}_${satbScore.keySignature.label}`;
+                            const alreadySubmitted = Boolean(satbSubmittedKeys[submitKey]);
+                            return (
+                              <button
+                                type="button"
+                                disabled={alreadySubmitted}
+                                onClick={() => {
+                                  if (alreadySubmitted) return;
+                                  setSatbSubmittedKeys(prev => ({ ...prev, [submitKey]: true }));
+                                  const tier: 3 | 4 = satbScore.ruleProfile?.startsWith('species_') ? 3 : 4;
+                                  updateMastery(
+                                    recordConceptKeyAttempt(masteryState, {
+                                      conceptId: `tier_${tier}_core`,
+                                      tier,
+                                      keyCenter: activeKey,
+                                      isCorrect: true
+                                    })
+                                  );
+                                  setStatusNotice(`Logged clean realization mastery in ${activeKey}!`);
+                                }}
+                                className="luthier-btn-primary w-full py-1.5 rounded-lg text-[11px] font-bold disabled:opacity-50"
+                              >
+                                {alreadySubmitted ? 'Logged to Mastery Ledger ✓' : 'Submit Clean Realization to Mastery'}
+                              </button>
+                            );
+                          })()}
                         </div>
                       ) : (
                         diagnosticReport.diagnostics.map(d => {
@@ -754,21 +1370,46 @@ export const ClassroomApp: React.FC = () => {
                       {dailySession.fatigueGuardrailNote}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    {([30, 45, 60] as const).map(mins => (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] text-xs font-mono">
+                      <Clock className="w-3.5 h-3.5 text-[var(--pg-accent-amber)]" />
+                      <span>
+                        {String(Math.floor(sessionSeconds / 60)).padStart(2, '0')}:
+                        {String(sessionSeconds % 60).padStart(2, '0')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSessionRunning(r => !r)}
+                        className="px-1.5 py-0.5 rounded bg-[var(--pg-bg-elevated)] font-sans text-[11px] font-bold"
+                      >
+                        {sessionRunning ? 'Pause' : 'Start'}
+                      </button>
+                      {sessionSeconds > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleLogStudySprint}
+                          className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-sans text-[11px] font-bold"
+                        >
+                          Log
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {([30, 45, 60] as const).map(mins => (
                       <button
                         key={mins}
                         type="button"
                         onClick={() => updateMastery({ ...masteryState, dailyDurationMinutes: mins })}
                         className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
                           masteryState.dailyDurationMinutes === mins
-                            ? 'bg-[var(--pg-accent-amber)] text-slate-950 border-transparent'
+                            ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent'
                             : 'bg-[var(--pg-bg-recessed)] border-[var(--pg-border)] text-[var(--pg-text-main)]'
                         }`}
                       >
                         {mins} min
                       </button>
                     ))}
+                    </div>
                   </div>
                 </div>
 
@@ -803,6 +1444,29 @@ export const ClassroomApp: React.FC = () => {
                   ))}
                 </div>
 
+                {/* M.M. Degree & Rank Summary Strip */}
+                <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <span className="px-2.5 py-1 rounded-lg bg-[var(--pg-accent-wash)] border border-[var(--pg-border-accent)] font-bold text-[var(--pg-accent-amber)]">
+                      Rank {rankStatus.level}: {rankStatus.title}
+                    </span>
+                    <span className="font-mono font-bold">
+                      {degreeProgress.earnedCredits} / {TOTAL_MM_CREDITS} M.M. Credits
+                    </span>
+                    <span className="text-[var(--pg-text-muted)]">
+                      Open Sandbox: {(masteryState.openSandboxMode ?? true) ? 'ON' : 'OFF'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('degree')}
+                    className="luthier-btn-primary px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    <span>M.M. Degree &amp; Tier Test-Out →</span>
+                  </button>
+                </div>
+
                 {/* 12-Key Fluency Grid */}
                 <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -827,22 +1491,75 @@ export const ClassroomApp: React.FC = () => {
                       >
                         <Download className="w-3 h-3" /> Export Diary (.md)
                       </button>
+                      <button
+                        type="button"
+                        onClick={handleExportFullBackup}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] inline-flex items-center gap-1"
+                      >
+                        <Download className="w-3 h-3" /> Backup (.json)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => backupInputRef.current?.click()}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] inline-flex items-center gap-1"
+                      >
+                        <Upload className="w-3 h-3" /> Restore
+                      </button>
+                      <input
+                        ref={backupInputRef}
+                        type="file"
+                        accept=".json,application/json"
+                        className="hidden"
+                        onChange={e => {
+                          const f = e.target.files?.[0];
+                          if (f) void handleImportFullBackup(f);
+                          e.target.value = '';
+                        }}
+                      />
                     </div>
                   </div>
                   <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-12 gap-2">
                     {ALL_12_CONSERVATORY_KEYS.map(k => {
                       const isCurrent = k === activeKey;
+                      const keyNodes = Object.values(masteryState.nodes).filter(n => n.keyCenter === k);
+                      const masteredCount = keyNodes.filter(n => n.status === 'phased_out_mastered').length;
                       return (
-                        <div
+                        <button
                           key={k}
-                          className={`rounded-lg border p-2 text-center font-mono text-xs font-bold ${
+                          type="button"
+                          onClick={() => {
+                            const seq =
+                              masteryState.activeCycle === 'random'
+                                ? ALL_12_CONSERVATORY_KEYS
+                                : ROOT_MOTION_SEQUENCES[masteryState.activeCycle] || ALL_12_CONSERVATORY_KEYS;
+                            const idx = seq.indexOf(k);
+                            if (idx >= 0) {
+                              updateMastery({ ...masteryState, activeKeyIndex: idx });
+                            } else {
+                              const fIdx = ALL_12_CONSERVATORY_KEYS.indexOf(k);
+                              updateMastery({
+                                ...masteryState,
+                                activeCycle: 'cycle_of_5ths',
+                                activeKeyIndex: fIdx >= 0 ? fIdx : 0
+                              });
+                            }
+                          }}
+                          className={`rounded-lg border p-2 min-h-[44px] text-center font-mono text-xs font-bold transition hover:border-[var(--pg-border-accent)] ${
                             isCurrent
                               ? 'border-[var(--pg-border-accent)] bg-[var(--pg-accent-wash)] text-[var(--pg-accent-amber)]'
+                              : masteredCount > 0
+                              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
                               : 'border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] text-[var(--pg-text-main)]'
                           }`}
+                          title={`Switch active key to ${k}${keyNodes.length > 0 ? ` (${keyNodes.length} practiced)` : ''}`}
                         >
-                          {k}
-                        </div>
+                          <div>{k}</div>
+                          {keyNodes.length > 0 && (
+                            <div className="text-[9px] font-normal opacity-80">
+                              {masteredCount}/{keyNodes.length}
+                            </div>
+                          )}
+                        </button>
                       );
                     })}
                   </div>
@@ -850,21 +1567,26 @@ export const ClassroomApp: React.FC = () => {
               </div>
             )}
 
-            {activeTab === 'curriculum' && (
-              <CurriculumView
-                activeKey={activeKey}
+            {activeTab === 'degree' && (
+              <DegreeConstellationView
                 masteryState={masteryState}
-                onToggleLessonComplete={lessonId => {
-                  const exists = masteryState.completedLessonIds.includes(lessonId);
-                  const nextIds = exists
-                    ? masteryState.completedLessonIds.filter(id => id !== lessonId)
-                    : [...masteryState.completedLessonIds, lessonId];
-                  updateMastery({ ...masteryState, completedLessonIds: nextIds });
-                }}
-                onRecordAttempt={params => {
-                  updateMastery(recordConceptKeyAttempt(masteryState, params));
-                }}
+                onUpdateMastery={updateMasteryFunctional}
+                onOpenCourse={handleOpenCourse}
+                onOpenCourseSandbox={courseId => handleLaunchCourseRoute(resolveCourseSandboxRoute(courseId))}
+                onOpenSteelForCourse={handleOpenSteelForCourse}
+                focusCapstoneToken={focusCapstoneToken}
+                activeNeck={activeNeck}
+              />
+            )}
+
+            {activeTab === 'course_classroom' && (
+              <CourseClassroomView
+                activeKey={activeKey}
+                activeCourseId={activeCourseId}
+                onSelectCourse={setActiveCourseId}
+                onLaunchCourseSandbox={handleLaunchCourseRoute}
                 onOpenScoreInSatbStudio={score => {
+                  setSelectedTemplateId('custom_stage');
                   setSatbScore(score);
                   setSelectedTick(0);
                   setActiveTab('satb_studio');
@@ -873,13 +1595,32 @@ export const ClassroomApp: React.FC = () => {
                   setSteelBridgeVoicesOverride(voices);
                   setIsSteelBridgeOpen(true);
                 }}
-                onNavigateTab={setActiveTab}
+                masteryState={masteryState}
+                onUpdateMastery={updateMasteryFunctional}
+                onRecordAttempt={params => {
+                  updateMastery(recordConceptKeyAttempt(masteryState, params));
+                }}
+                activeNeck={activeNeck}
+                onNeckChange={setActiveNeck}
+                copedentMap={copedentMap}
+                activePresetKeys={activePresetKeys}
+                onSelectPresetKey={handleSelectPresetKey}
+                onOpenCopedentModal={() => setIsCopedentModalOpen(true)}
+                onOpenSweetenedTuner={() => setIsSweetenedTunerOpen(true)}
+                onOpenDriveLibrary={() => setIsDriveLibraryOpen(true)}
               />
             )}
 
             {activeTab === 'form_lab' && (
               <FormAndReductionView
                 activeKey={activeKey}
+                initialSubMode={formSubMode}
+                onOpenScoreInSatbStudio={score => {
+                  setSelectedTemplateId('custom_stage');
+                  setSatbScore(score);
+                  setSelectedTick(0);
+                  setActiveTab('satb_studio');
+                }}
                 onRecordAttempt={params => {
                   updateMastery(recordConceptKeyAttempt(masteryState, params));
                 }}
@@ -894,6 +1635,9 @@ export const ClassroomApp: React.FC = () => {
               <EarLabView
                 activeKey={activeKey}
                 viewportClass={viewportClass}
+                activeNeck={activeNeck}
+                initialTab={earSubTab}
+                onAwardXp={xp => updateMasteryFunctional(prev => awardConservatoryXp(prev, xp))}
                 onRecordAttempt={params => {
                   updateMastery(recordConceptKeyAttempt(masteryState, params));
                 }}
@@ -903,6 +1647,8 @@ export const ClassroomApp: React.FC = () => {
                 }}
               />
             )}
+            </React.Suspense>
+            </ClassroomErrorBoundary>
           </main>
         </div>
 
@@ -910,7 +1656,7 @@ export const ClassroomApp: React.FC = () => {
         {isMobile && (
           <nav
             aria-label="Mobile Conservatory Navigation"
-            className="fixed bottom-0 inset-x-0 z-30 border-t border-[var(--pg-border)] bg-[var(--pg-header-bg)] backdrop-blur-md grid grid-cols-5 px-1 pt-1.5"
+            className="fixed bottom-0 inset-x-0 z-30 border-t border-[var(--pg-border)] bg-[var(--pg-header-bg)] backdrop-blur-md grid grid-cols-6 px-0.5 pt-1"
             style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
           >
             {NAV_ITEMS.map(item => {
@@ -921,34 +1667,116 @@ export const ClassroomApp: React.FC = () => {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex flex-col items-center justify-center py-1 rounded-lg text-[10px] font-semibold ${
+                  className={`flex flex-col items-center justify-center min-h-[44px] py-1 rounded-lg text-[10px] font-semibold leading-tight ${
                     isActive ? 'text-[var(--pg-accent-amber)]' : 'text-[var(--pg-text-muted)]'
                   }`}
                 >
                   <Icon className="w-4 h-4 mb-0.5" />
-                  <span>{item.shortLabel}</span>
+                  <span className="truncate max-w-full">{item.shortLabel}</span>
                 </button>
               );
             })}
           </nav>
         )}
 
+        {/* Mobile Key, Cycle & Finish Bottom Sheet */}
+        {isMobileSettingsOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Key, 12-Key Cycle and Luthier Finish"
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end justify-center sm:hidden"
+            onClick={() => setIsMobileSettingsOpen(false)}
+          >
+            <div
+              className="luthier-surface w-full rounded-t-2xl border-t border-[var(--pg-border)] p-4 space-y-4 shadow-2xl"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold">Key Center & Studio Finish</h3>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileSettingsOpen(false)}
+                  aria-label="Close Studio Settings"
+                  className="p-2 rounded-lg border border-[var(--pg-border)]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-[var(--pg-text-muted)]">12-Key Cycle & Tonic</div>
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label="Mobile 12-Key Cycle"
+                    value={masteryState.activeCycle}
+                    onChange={e =>
+                      updateMastery({ ...masteryState, activeCycle: e.target.value as RootMotionCycle })
+                    }
+                    className="flex-1 text-xs px-3 py-2.5 rounded-lg bg-[var(--pg-bg-recessed)] border border-[var(--pg-border)]"
+                  >
+                    <option value="cycle_of_5ths">Cycle of 5ths</option>
+                    <option value="chromatic">Chromatic</option>
+                    <option value="whole_step">Whole-Steps</option>
+                    <option value="minor_3rds">Minor 3rds</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateMastery({
+                        ...masteryState,
+                        activeKeyIndex: (masteryState.activeKeyIndex + 1) % 12
+                      })
+                    }
+                    className="luthier-btn-primary px-3.5 py-2.5 rounded-lg text-xs font-bold"
+                  >
+                    Next ({activeKey}) →
+                  </button>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-[var(--pg-text-muted)]">Luthier Room Finish</div>
+                <div className="grid grid-cols-2 gap-2">
+                  {PALETTES.map(p => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setPalette(p.id)}
+                      className={`px-3 py-2.5 rounded-lg text-xs font-bold border text-left ${
+                        palette === p.id
+                          ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent'
+                          : 'bg-[var(--pg-bg-recessed)] border-[var(--pg-border)]'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* On-Demand Pedal Steel Cognitive Bridge */}
-        <PedalSteelBridgeDrawer
-          isOpen={isSteelBridgeOpen}
-          onClose={() => {
-            setIsSteelBridgeOpen(false);
-            setSteelBridgeVoicesOverride(null);
-          }}
-          voices={steelBridgeVoicesOverride || selectedSliceVoices}
-          activeNeck={activeNeck}
-          onNeckChange={setActiveNeck}
-          copedentMap={copedentMap}
-          activePresetKeys={activePresetKeys}
-          onSelectPresetKey={handleSelectPresetKey}
-          onOpenCopedentModal={() => setIsCopedentModalOpen(true)}
-          viewportClass={viewportClass}
-        />
+        <React.Suspense fallback={null}>
+          {isSteelBridgeOpen && (
+            <PedalSteelBridgeDrawer
+              isOpen={isSteelBridgeOpen}
+              onClose={() => {
+                setIsSteelBridgeOpen(false);
+                setSteelBridgeVoicesOverride(null);
+              }}
+              voices={steelBridgeVoicesOverride || selectedSliceVoices}
+              score={satbScore}
+              activeNeck={activeNeck}
+              onNeckChange={setActiveNeck}
+              copedentMap={copedentMap}
+              activePresetKeys={activePresetKeys}
+              onSelectPresetKey={handleSelectPresetKey}
+              onOpenCopedentModal={() => setIsCopedentModalOpen(true)}
+              viewportClass={viewportClass}
+            />
+          )}
+        </React.Suspense>
 
         {/* Custom Copedent Studio Modal (supports any custom copedent & tuning) */}
         <React.Suspense fallback={null}>
@@ -961,6 +1789,32 @@ export const ClassroomApp: React.FC = () => {
               copedentMap={copedentMap}
               onSaveCopedent={handleSaveCopedent}
               onResetCopedent={handleResetCopedent}
+            />
+          )}
+        </React.Suspense>
+
+        {/* Live Sweetened JI Acoustics Tuner (THEO 101 Unit 1 Bridge) */}
+        <React.Suspense fallback={null}>
+          {isSweetenedTunerOpen && tunerPsgInstance && (
+            <SweetenedTunerModal
+              isOpen={isSweetenedTunerOpen}
+              onClose={() => setIsSweetenedTunerOpen(false)}
+              psg={tunerPsgInstance}
+              rootNote={activeKey}
+            />
+          )}
+        </React.Suspense>
+
+        {/* Appendix A: 70-Source Google Drive Theory Library Drawer */}
+        <React.Suspense fallback={null}>
+          {isDriveLibraryOpen && (
+            <DriveLibraryDrawer
+              isOpen={isDriveLibraryOpen}
+              onClose={() => setIsDriveLibraryOpen(false)}
+              onJumpToCourse={courseId => {
+                setActiveCourseId(courseId);
+                setActiveTab('course_classroom');
+              }}
             />
           )}
         </React.Suspense>

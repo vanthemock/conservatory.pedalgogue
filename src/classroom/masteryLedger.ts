@@ -7,11 +7,13 @@
 import { RootMotionCycle } from '../types/quizEngineV2';
 import { getNextRootInCycle, ROOT_MOTION_SEQUENCES } from '../utils/ProceduralQuizEngine';
 import { hydrateStudioStorageFromIdb, mirrorStudioStorageToIdb } from '../utils/studioBackupAndIdb';
+import { CONSERVATORY_RANKS, ConservatoryRankStatus } from '../utils/trainerGamificationEngine';
+import { shouldArchiveToCokerVault } from '../theory/pedagogicalOsKernel';
 
 export const STORAGE_KEY_CONSERVATORY_MASTERY = 'pg_conservatory_mastery_v1';
 
 export type CurriculumTierId = 1 | 2 | 3 | 4 | 5 | 6;
-export type ClassroomTabId = 'today' | 'curriculum' | 'satb_studio' | 'form_lab' | 'ear_lab';
+export type ClassroomTabId = 'today' | 'degree' | 'course_classroom' | 'satb_studio' | 'form_lab' | 'ear_lab';
 
 export interface ConceptKeyMastery {
   conceptId: string;
@@ -46,6 +48,16 @@ export interface ConservatoryMasteryState {
   nodes: Record<string, ConceptKeyMastery>;
   completedLessonIds: string[];
   sessionLog: ConservatorySessionLogEntry[];
+  // Phase A Unified M.M. Degree & POS Kernel Extensions
+  openSandboxMode: boolean;
+  completedCourseIds: string[];
+  completedModuleIds: string[];
+  testedOutTiers: number[];
+  totalXp: number;
+  dailyXpEarned: number;
+  dailyXpDateISO: string | null;
+  streakFreezes: number;
+  cokerVaultConceptIds: string[];
 }
 
 export interface DailySessionBlock {
@@ -115,7 +127,16 @@ export function createDefaultMasteryState(): ConservatoryMasteryState {
     totalMinutesStudied: 0,
     nodes: {},
     completedLessonIds: [],
-    sessionLog: []
+    sessionLog: [],
+    openSandboxMode: true,
+    completedCourseIds: [],
+    completedModuleIds: [],
+    testedOutTiers: [],
+    totalXp: 0,
+    dailyXpEarned: 0,
+    dailyXpDateISO: null,
+    streakFreezes: 1,
+    cokerVaultConceptIds: []
   };
 }
 
@@ -131,7 +152,18 @@ export function loadMasteryState(): ConservatoryMasteryState {
             ...parsed,
             nodes: parsed.nodes || {},
             completedLessonIds: Array.isArray(parsed.completedLessonIds) ? parsed.completedLessonIds : [],
-            sessionLog: Array.isArray(parsed.sessionLog) ? parsed.sessionLog : []
+            sessionLog: Array.isArray(parsed.sessionLog) ? parsed.sessionLog : [],
+            openSandboxMode: typeof parsed.openSandboxMode === 'boolean' ? parsed.openSandboxMode : true,
+            completedCourseIds: Array.isArray(parsed.completedCourseIds) ? parsed.completedCourseIds : [],
+            completedModuleIds: Array.isArray(parsed.completedModuleIds) ? parsed.completedModuleIds : [],
+            testedOutTiers: Array.isArray(parsed.testedOutTiers) ? parsed.testedOutTiers : [],
+            totalXp: typeof parsed.totalXp === 'number' ? parsed.totalXp : 0,
+            dailyXpEarned: typeof parsed.dailyXpEarned === 'number' ? parsed.dailyXpEarned : 0,
+            dailyXpDateISO: typeof parsed.dailyXpDateISO === 'string' ? parsed.dailyXpDateISO : null,
+            streakFreezes: typeof parsed.streakFreezes === 'number' ? parsed.streakFreezes : 1,
+            cokerVaultConceptIds: Array.isArray(parsed.cokerVaultConceptIds)
+              ? parsed.cokerVaultConceptIds
+              : []
           };
         }
       }
@@ -140,6 +172,126 @@ export function loadMasteryState(): ConservatoryMasteryState {
     // Fallback to clean default
   }
   return createDefaultMasteryState();
+}
+
+export function getConservatoryRankStatus(totalXp: number): ConservatoryRankStatus {
+  const safeXp = Math.max(0, Math.round(totalXp));
+  let idx = 0;
+  for (let i = 0; i < CONSERVATORY_RANKS.length; i++) {
+    if (safeXp >= CONSERVATORY_RANKS[i].minXp) {
+      idx = i;
+    }
+  }
+  const current = CONSERVATORY_RANKS[idx];
+  const next = CONSERVATORY_RANKS[idx + 1];
+  if (!next) {
+    return {
+      level: current.level,
+      title: current.title,
+      currentFloorXp: current.minXp,
+      nextCeilingXp: current.minXp,
+      progressPct: 100,
+      isMaxRank: true
+    };
+  }
+  const span = Math.max(1, next.minXp - current.minXp);
+  const progressPct = Math.min(100, Math.max(0, Math.round(((safeXp - current.minXp) / span) * 100)));
+  return {
+    level: current.level,
+    title: current.title,
+    currentFloorXp: current.minXp,
+    nextCeilingXp: next.minXp,
+    progressPct,
+    isMaxRank: false
+  };
+}
+
+export function awardConservatoryXp(
+  state: ConservatoryMasteryState,
+  xp: number,
+  nowMs: number = Date.now()
+): ConservatoryMasteryState {
+  const gain = Math.max(0, Math.round(xp));
+  const todayISO = new Date(nowMs).toISOString().slice(0, 10);
+  const priorDaily = state.dailyXpDateISO === todayISO ? state.dailyXpEarned || 0 : 0;
+  return {
+    ...state,
+    totalXp: (state.totalXp || 0) + gain,
+    dailyXpEarned: priorDaily + gain,
+    dailyXpDateISO: todayISO
+  };
+}
+
+export function toggleOpenSandboxMode(state: ConservatoryMasteryState): ConservatoryMasteryState {
+  return {
+    ...state,
+    openSandboxMode: !state.openSandboxMode
+  };
+}
+
+export function markCourseCompleted(
+  state: ConservatoryMasteryState,
+  courseId: string,
+  xpBonus: number = 300,
+  nowMs: number = Date.now()
+): ConservatoryMasteryState {
+  const existing = state.completedCourseIds || [];
+  if (existing.includes(courseId)) return state;
+  const withCourse: ConservatoryMasteryState = {
+    ...state,
+    completedCourseIds: [...existing, courseId]
+  };
+  return awardConservatoryXp(withCourse, xpBonus, nowMs);
+}
+
+/**
+ * Records earned verification of a course module (e.g. completing all Guided Coach checks).
+ * Awards +120 XP once per module and automatically awards official Course Credit (+300 XP)
+ * once all required modules in the course have been verified.
+ */
+export function recordCourseModuleCompleted(
+  state: ConservatoryMasteryState,
+  moduleId: string,
+  courseId: string,
+  courseModuleIds: string[],
+  nowMs: number = Date.now()
+): ConservatoryMasteryState {
+  const prevModules = state.completedModuleIds || [];
+  const alreadyVerified = prevModules.includes(moduleId);
+  const completedModuleIds = alreadyVerified ? prevModules : [...prevModules, moduleId];
+  let nextState: ConservatoryMasteryState = {
+    ...state,
+    completedModuleIds
+  };
+  if (!alreadyVerified) {
+    nextState = awardConservatoryXp(nextState, 120, nowMs);
+  }
+
+  const modSet = new Set(completedModuleIds);
+  const allModulesVerified =
+    courseModuleIds.length > 0 && courseModuleIds.every(id => modSet.has(id));
+  if (allModulesVerified) {
+    nextState = markCourseCompleted(nextState, courseId, 300, nowMs);
+  }
+  return nextState;
+}
+
+export function recordTierTestOutPass(
+  state: ConservatoryMasteryState,
+  tierId: number,
+  tierCourseIds: string[],
+  nowMs: number = Date.now()
+): ConservatoryMasteryState {
+  const existingTiers = state.testedOutTiers || [];
+  const alreadyTestedOut = existingTiers.includes(tierId);
+  const testedOutTiers = alreadyTestedOut ? existingTiers : [...existingTiers, tierId];
+  const mergedCourses = Array.from(new Set([...(state.completedCourseIds || []), ...tierCourseIds]));
+  const updated: ConservatoryMasteryState = {
+    ...state,
+    testedOutTiers,
+    completedCourseIds: mergedCourses
+  };
+  return alreadyTestedOut ? updated : awardConservatoryXp(updated, 1200, nowMs);
 }
 
 export function saveMasteryState(state: ConservatoryMasteryState): void {
@@ -226,35 +378,51 @@ export function recordConceptKeyAttempt(
   }
 
   const todayISO = new Date(nowMs).toISOString().slice(0, 10);
-  const streakDays =
-    state.lastStudyDateISO === todayISO
-      ? Math.max(1, state.streakDays)
-      : state.lastStudyDateISO
-      ? state.streakDays + 1
-      : 1;
+  let streakDays = 1;
+  if (state.lastStudyDateISO) {
+    if (state.lastStudyDateISO === todayISO) {
+      streakDays = Math.max(1, state.streakDays);
+    } else {
+      const prevMs = Date.parse(`${state.lastStudyDateISO}T00:00:00Z`);
+      const curMs = Date.parse(`${todayISO}T00:00:00Z`);
+      const dayDiff = Math.round((curMs - prevMs) / 86_400_000);
+      streakDays = dayDiff === 1 ? Math.max(1, state.streakDays) + 1 : 1;
+    }
+  }
 
-  return {
+  const nextNode: ConceptKeyMastery = {
+    conceptId: params.conceptId,
+    tier: params.tier,
+    keyCenter: params.keyCenter,
+    attempts: prevAttempts + 1,
+    correct: prevCorrect + (params.isCorrect ? 1 : 0),
+    ewmaAccuracy: Math.round(ewmaAccuracy * 1000) / 1000,
+    ewmaLatencyMs: Math.round(ewmaLatencyMs),
+    cleanSessions,
+    stabilityHours,
+    nextDueAtMs,
+    status,
+    lastPracticedAt: nowMs
+  };
+
+  const existingVault = state.cokerVaultConceptIds || [];
+  const cokerVaultConceptIds =
+    shouldArchiveToCokerVault(nextNode) && !existingVault.includes(nodeKey)
+      ? [...existingVault, nodeKey]
+      : existingVault;
+
+  const updatedState: ConservatoryMasteryState = {
     ...state,
     streakDays,
     lastStudyDateISO: todayISO,
+    cokerVaultConceptIds,
     nodes: {
       ...state.nodes,
-      [nodeKey]: {
-        conceptId: params.conceptId,
-        tier: params.tier,
-        keyCenter: params.keyCenter,
-        attempts: prevAttempts + 1,
-        correct: prevCorrect + (params.isCorrect ? 1 : 0),
-        ewmaAccuracy: Math.round(ewmaAccuracy * 1000) / 1000,
-        ewmaLatencyMs: Math.round(ewmaLatencyMs),
-        cleanSessions,
-        stabilityHours,
-        nextDueAtMs,
-        status,
-        lastPracticedAt: nowMs
-      }
+      [nodeKey]: nextNode
     }
   };
+
+  return awardConservatoryXp(updatedState, params.isCorrect ? 50 : 15, nowMs);
 }
 
 /**
@@ -297,12 +465,17 @@ export function selectWeakestKeyForConcept(
  */
 export function getCurrentFrontierTier(state: ConservatoryMasteryState): CurriculumTierId {
   const completedCount = state.completedLessonIds.length;
-  if (completedCount >= 18) return 6;
-  if (completedCount >= 14) return 5;
-  if (completedCount >= 10) return 4;
-  if (completedCount >= 6) return 3;
-  if (completedCount >= 3) return 2;
+  if (completedCount >= 12) return 6;
+  if (completedCount >= 10) return 5;
+  if (completedCount >= 7) return 4;
+  if (completedCount >= 5) return 3;
+  if (completedCount >= 2) return 2;
   return 1;
+}
+
+function articleForKey(keyCenter: string): 'a' | 'an' {
+  const first = (keyCenter || '').trim().charAt(0).toUpperCase();
+  return first === 'A' || first === 'E' || first === 'F' ? 'an' : 'a';
 }
 
 /**
@@ -336,7 +509,7 @@ export function buildConservatoryDailySession(state: ConservatoryMasteryState): 
       targetTier: 6,
       targetKey,
       targetCycle: state.activeCycle,
-      description: `Pre-hear against a ${targetKey} modal drone using the Tension-Tone Accumulator (1→5→3→7→11→9→13) and strict voice-led cadential priming.`,
+      description: `Pre-hear against ${articleForKey(targetKey)} ${targetKey} modal drone using the Tension-Tone Accumulator (1→5→3→7→11→9→13) and strict voice-led cadential priming.`,
       destinationTab: 'ear_lab'
     },
     {
@@ -347,7 +520,7 @@ export function buildConservatoryDailySession(state: ConservatoryMasteryState): 
       targetKey: weakestKey,
       targetCycle: state.activeCycle,
       description: `Deliberate composition & diagnostic work in ${weakestKey} (${state.activeCycle.replace(/_/g, ' ')}): ${TIER_METADATA[frontierTier].focus}.`,
-      destinationTab: frontierTier === 5 ? 'form_lab' : frontierTier >= 3 ? 'satb_studio' : 'curriculum',
+      destinationTab: frontierTier === 5 ? 'form_lab' : frontierTier >= 3 ? 'satb_studio' : 'course_classroom',
       fatigueWarning: total >= 45 ? 'Stop & rest briefly if accuracy drops after ~40 min.' : undefined
     },
     {

@@ -5,7 +5,11 @@
 // Piston, and Berklee / Dobbins)
 // ============================================================================
 
-import { analyzeVerticalHarmony, VerticalHarmonyAnalysis } from './figuredBassEngine';
+import {
+  analyzeVerticalHarmony,
+  realizeFiguredBass,
+  VerticalHarmonyAnalysis
+} from './figuredBassEngine';
 import {
   getVoiceTessituraRange,
   getVerticalSlices,
@@ -115,6 +119,8 @@ export function evaluateSatbScore(
     analysis: analyzeVerticalHarmony(getSliceVoicePitchMap(slice), score.keySignature)
   }));
 
+  const annByTick = new Map((score.annotations || []).map(a => [a.tick, a]));
+
   // -------------------------------------------------------------------------
   // 1. Vertical checks per slice (Crossing, Spacing, Range, Doubling, Species)
   // -------------------------------------------------------------------------
@@ -191,6 +197,101 @@ export function evaluateSatbScore(
             explanation: `${formatSpelledPitch(vs.pitch)} lies outside standard choral ${range.label} tessitura (${range.minLabel}–${range.maxLabel}).`,
             sourceCitation: 'Piston, Harmony, Ch. 2',
             voices: [v],
+            fromTick: slice.tick
+          });
+        }
+      }
+    }
+
+    // 1d-bis. Figured Bass validation & incomplete scaffold voicing check
+    if (isStrictChorale) {
+      const ann = annByTick.get(slice.tick);
+      const soundingCount = activeVoices.filter(v => slice.voices[v].pitch !== null).length;
+
+      if (soundingCount > 0 && soundingCount < 4 && (ann || score.modelSolution)) {
+        pushDiag({
+          code: 'INCOMPLETE_VOICING',
+          severity: 'warning',
+          title: `Incomplete SATB Realization (${soundingCount}/4 voices)`,
+          explanation: `Only ${soundingCount} of 4 voices sound at this beat. Enter all remaining S, A, T, B parts to complete the chorale texture.`,
+          sourceCitation: 'Aldwell & Schachter, Ch. 5',
+          voices: activeVoices.filter(v => slice.voices[v].pitch === null),
+          fromTick: slice.tick
+        });
+      }
+
+      if (ann?.figuredBass && ann.figuredBass.length > 0 && slice.voices.B.pitch && soundingCount >= 3) {
+        const fbRealization = realizeFiguredBass(
+          slice.voices.B.pitch,
+          ann.figuredBass,
+          score.keySignature
+        );
+        const upperPcs = new Set(
+          (['S', 'A', 'T'] as SatbVoiceId[])
+            .map(v => slice.voices[v].pitch)
+            .filter((p): p is SpelledPitch => Boolean(p))
+            .map(spelledPitchToPitchClass)
+        );
+        const bassPc = spelledPitchToPitchClass(slice.voices.B.pitch);
+        const missingTones = fbRealization.expectedPitchClasses.filter((expPitch, idx) => {
+          if (idx === 0) return false; // Bass is the anchor
+          const expPc = spelledPitchToPitchClass(expPitch);
+          if (expPc === bassPc) return false;
+          // Allow omitted 5th only on plain root-position triads (5/3)
+          if (fbRealization.inferredInversion === '5/3' && idx === 2) return false;
+          return !upperPcs.has(expPc);
+        });
+        if (missingTones.length > 0) {
+          pushDiag({
+            code: 'FIGURED_BASS_MISMATCH',
+            severity: 'error',
+            title: `Figured Bass Realization Mismatch (${fbRealization.inferredInversion})`,
+            explanation: `The realized upper voices are missing required figured-bass pitch(es): ${missingTones.map(p => formatSpelledPitch(p, 'unicode', false)).join(', ')} above bass ${formatSpelledPitch(slice.voices.B.pitch, 'unicode', false)}.`,
+            sourceCitation: 'Aldwell & Schachter, Ch. 7, 13 & 19',
+            voices: ['S', 'A', 'T', 'B'],
+            fromTick: slice.tick,
+            suggestion: `Include ${missingTones.map(p => formatSpelledPitch(p, 'unicode', false)).join(', ')} to satisfy the figure.`
+          });
+        }
+      }
+
+      // Missing chordal 3rd check on complete 4-voice slices
+      if (soundingCount === 4 && analysis.quality === 'unknown') {
+        const bassP = slice.voices.B.pitch;
+        if (bassP) {
+          const bPc = spelledPitchToPitchClass(bassP);
+          const upperRels = activeVoices
+            .map(v => slice.voices[v].pitch)
+            .filter((p): p is SpelledPitch => Boolean(p))
+            .map(p => ((spelledPitchToPitchClass(p) - bPc) % 12 + 12) % 12);
+          if (!upperRels.includes(3) && !upperRels.includes(4) && upperRels.includes(7)) {
+            pushDiag({
+              code: 'MISSING_CHORDAL_THIRD',
+              severity: 'warning',
+              title: 'Open Fifth / Missing Chordal Third',
+              explanation: 'A 4-part triad lacks its 3rd above the root, leaving an ambiguous open-fifth sonority.',
+              sourceCitation: 'Piston, Harmony, Ch. 2',
+              voices: ['S', 'A', 'T', 'B'],
+              fromTick: slice.tick
+            });
+          }
+        }
+      }
+
+      // Doubled chordal 7th check
+      if (analysis.seventhPc !== null) {
+        const voicesOn7th = activeVoices.filter(v => {
+          const p = slice.voices[v].pitch;
+          return p && spelledPitchToPitchClass(p) === analysis.seventhPc;
+        });
+        if (voicesOn7th.length >= 2) {
+          pushDiag({
+            code: 'DOUBLED_SEVENTH',
+            severity: 'error',
+            title: 'Doubled Chordal Seventh',
+            explanation: `The chordal 7th is doubled across ${voicesOn7th.map(v => VOICE_LABEL[v]).join(' & ')}. Because the 7th resolves downward by step, doubling it forces parallel octaves/unisons or an unresolved dissonance.`,
+            sourceCitation: 'Aldwell & Schachter, Ch. 22',
+            voices: voicesOn7th,
             fromTick: slice.tick
           });
         }
@@ -335,6 +436,29 @@ export function evaluateSatbScore(
               voices: [upperV, lowerV],
               fromTick: slice.tick
             });
+          } else if (i > 0 && i < slices.length - 1) {
+            const prevUp = slices[i - 1].voices[upperV].pitch;
+            const nextUp = slices[i + 1].voices[upperV].pitch;
+            if (prevUp && nextUp) {
+              const inStep = Math.abs(spelledPitchToMidi(up) - spelledPitchToMidi(prevUp));
+              const outStep = Math.abs(spelledPitchToMidi(nextUp) - spelledPitchToMidi(up));
+              const isCambiata =
+                profile === 'species_3' &&
+                inStep <= 2 &&
+                outStep >= 3 &&
+                outStep <= 4;
+              if ((inStep > 2 || outStep > 2) && !isCambiata) {
+                pushDiag({
+                  code: 'SPECIES_ILLEGAL_DISSONANCE_LEAP',
+                  severity: 'error',
+                  title: `Dissonance Approached or Left by Leap (${iv.shortName})`,
+                  explanation: `Weak-beat dissonances in ${profile === 'species_2' ? '2nd' : '3rd'} species must be passing or neighbor tones approached and left strictly by step.`,
+                  sourceCitation: 'Kennan, Counterpoint, Ch. 3–4; Fux, Gradus ad Parnassum',
+                  voices: [upperV, lowerV],
+                  fromTick: slice.tick
+                });
+              }
+            }
           }
         } else if (profile === 'species_4' && !consonant) {
           if (slice.isStrongBeat) {
@@ -343,7 +467,13 @@ export function evaluateSatbScore(
             const lowerHeld = slice.voices[lowerV].isHeld || slice.voices[lowerV].event?.tieFromPrev;
             const suspendedVoice = upperHeld ? upperV : lowerHeld ? lowerV : null;
 
-            if (!suspendedVoice) {
+            const prevSlice = i > 0 ? slices[i - 1] : null;
+            const prevUp = prevSlice?.voices[upperV].pitch;
+            const prevLo = prevSlice?.voices[lowerV].pitch;
+            const wasPrepConsonant =
+              prevUp && prevLo ? isTwoVoiceConsonant(intervalBetween(prevLo, prevUp)) : false;
+
+            if (!suspendedVoice || !wasPrepConsonant) {
               pushDiag({
                 code: 'SPECIES4_UNPREPARED_DISSONANCE',
                 severity: 'error',
@@ -446,40 +576,41 @@ export function evaluateSatbScore(
           continue;
         }
 
-        // Parallel Octaves
+        // Parallel vs. Contrary Octaves
+        const isSameDir = move1 * move2 > 0;
         if (diffA > 0 && diffB > 0 && diffA % 12 === 0 && diffB % 12 === 0) {
           const isOuter = v1 === activeVoices[0] && v2 === activeVoices[activeVoices.length - 1];
           if (!isModernJazz || isOuter) {
             pushDiag({
-              code: 'PARALLEL_OCTAVE',
-              severity: isModernJazz ? 'warning' : 'error',
-              title: `Parallel Octaves (${VOICE_LABEL[v1]} & ${VOICE_LABEL[v2]})`,
-              explanation: `${VOICE_LABEL[v1]} (${formatSpelledPitch(p1a)}→${formatSpelledPitch(p1b)}) and ${VOICE_LABEL[v2]} (${formatSpelledPitch(p2a)}→${formatSpelledPitch(p2b)}) move in parallel octaves, erasing contrapuntal independence.`,
+              code: isSameDir ? 'PARALLEL_OCTAVE' : 'CONTRARY_OCTAVE',
+              severity: isSameDir && !isModernJazz ? 'error' : 'warning',
+              title: `${isSameDir ? 'Parallel' : 'Contrary'} Octaves (${VOICE_LABEL[v1]} & ${VOICE_LABEL[v2]})`,
+              explanation: `${VOICE_LABEL[v1]} (${formatSpelledPitch(p1a)}→${formatSpelledPitch(p1b)}) and ${VOICE_LABEL[v2]} (${formatSpelledPitch(p2a)}→${formatSpelledPitch(p2b)}) move in ${isSameDir ? 'parallel' : 'contrary'} octaves, weakening contrapuntal independence.`,
               sourceCitation: 'Aldwell & Schachter, Ch. 5; Piston, Ch. 2',
               voices: [v1, v2],
               fromTick: s1.tick,
               toTick: s2.tick,
-              suggestion: 'Counter-move one voice in contrary or oblique motion.'
+              suggestion: 'Counter-move one voice into an imperfect consonance (3rd or 6th).'
             });
           }
           continue;
         }
 
-        // Parallel Perfect Fifths
+        // Parallel vs. Contrary Perfect Fifths
         const isP5a = ivA.simpleNumber === 5 && ivA.quality === 'P';
         const isP5b = ivB.simpleNumber === 5 && ivB.quality === 'P';
         if (isP5a && isP5b) {
           if (!isModernJazz) {
             pushDiag({
-              code: 'PARALLEL_FIFTH',
-              severity: 'error',
-              title: `Parallel Fifths (${VOICE_LABEL[v1]} & ${VOICE_LABEL[v2]})`,
-              explanation: `${VOICE_LABEL[v1]} (${formatSpelledPitch(p1a)}→${formatSpelledPitch(p1b)}) and ${VOICE_LABEL[v2]} (${formatSpelledPitch(p2a)}→${formatSpelledPitch(p2b)}) move in parallel perfect fifths, fusing into a single acoustic timbre rather than two independent voices.`,
+              code: isSameDir ? 'PARALLEL_FIFTH' : 'CONTRARY_FIFTH',
+              severity: isSameDir ? 'error' : 'warning',
+              title: `${isSameDir ? 'Parallel' : 'Contrary'} Fifths (${VOICE_LABEL[v1]} & ${VOICE_LABEL[v2]})`,
+              explanation: `${VOICE_LABEL[v1]} (${formatSpelledPitch(p1a)}→${formatSpelledPitch(p1b)}) and ${VOICE_LABEL[v2]} (${formatSpelledPitch(p2a)}→${formatSpelledPitch(p2b)}) move in ${isSameDir ? 'parallel' : 'contrary'} perfect fifths.`,
               sourceCitation: 'Aldwell & Schachter, Ch. 5; Kennan, Ch. 2',
               voices: [v1, v2],
               fromTick: s1.tick,
               toTick: s2.tick,
-              suggestion: 'Keep a common tone or move one voice in contrary motion.'
+              suggestion: 'Keep a common tone or alter one voice to a 3rd or 6th.'
             });
           }
           continue;
@@ -571,25 +702,23 @@ export function evaluateSatbScore(
         h2.romanNumeral.startsWith('vi') ||
         h2.romanNumeral.startsWith('VI');
       if (h1IsDom && h2IsTonicOrSubmed) {
-        const sPitch1 = s1.voices.S.pitch;
-        const sPitch2 = s2.voices.S.pitch;
-        if (
-          sPitch1 &&
-          sPitch2 &&
-          spelledPitchToPitchClass(sPitch1) === h1.leadingTonePc
-        ) {
-          const delta = spelledPitchToMidi(sPitch2) - spelledPitchToMidi(sPitch1);
-          if (delta !== 1) {
-            pushDiag({
-              code: 'UNRESOLVED_LEADING_TONE',
-              severity: 'error',
-              title: 'Unresolved Outer-Voice Leading Tone',
-              explanation: `Soprano carries the leading tone (${formatSpelledPitch(sPitch1)}) into a tonic/submediant resolution, which demands an upward half-step resolution to tonic.`,
-              sourceCitation: 'Aldwell & Schachter, Ch. 5 & 9',
-              voices: ['S'],
-              fromTick: s1.tick,
-              toTick: s2.tick
-            });
+        for (const outerV of ['S', 'B'] as const) {
+          const p1 = s1.voices[outerV].pitch;
+          const p2 = s2.voices[outerV].pitch;
+          if (p1 && p2 && spelledPitchToPitchClass(p1) === h1.leadingTonePc) {
+            const delta = spelledPitchToMidi(p2) - spelledPitchToMidi(p1);
+            if (delta !== 1) {
+              pushDiag({
+                code: 'UNRESOLVED_LEADING_TONE',
+                severity: 'error',
+                title: `Unresolved Outer-Voice Leading Tone (${VOICE_LABEL[outerV]})`,
+                explanation: `${VOICE_LABEL[outerV]} carries the leading tone (${formatSpelledPitch(p1)}) into a tonic/submediant resolution, which demands an upward half-step resolution to tonic.`,
+                sourceCitation: 'Aldwell & Schachter, Ch. 5 & 9',
+                voices: [outerV],
+                fromTick: s1.tick,
+                toTick: s2.tick
+              });
+            }
           }
         }
 
@@ -657,6 +786,45 @@ export function evaluateSatbScore(
             });
           }
         }
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 2d. >3 consecutive parallel 3rds or 6ths in 2-voice counterpoint
+  // -------------------------------------------------------------------------
+  if (isSpecies && activeVoices.length === 2 && slices.length >= 4) {
+    const [upperV, lowerV] = activeVoices;
+    let streak = 0;
+    let streakStartTick = 0;
+    let prevSimple = -1;
+    for (const s of slices) {
+      const up = s.voices[upperV].pitch;
+      const lo = s.voices[lowerV].pitch;
+      if (!up || !lo) {
+        streak = 0;
+        prevSimple = -1;
+        continue;
+      }
+      const iv = intervalBetween(lo, up);
+      if ((iv.simpleNumber === 3 || iv.simpleNumber === 6) && iv.simpleNumber === prevSimple) {
+        streak += 1;
+        if (streak === 4) {
+          pushDiag({
+            code: 'EXCESSIVE_PARALLEL_IMPERFECT',
+            severity: 'warning',
+            title: `More Than Three Consecutive ${iv.simpleNumber === 3 ? '3rds' : '6ths'}`,
+            explanation: `Four or more parallel ${iv.simpleNumber === 3 ? 'thirds' : 'sixths'} in a row reduce contrapuntal independence; break the chain with contrary motion or a 5th/octave.`,
+            sourceCitation: 'Kennan, Counterpoint, Ch. 2',
+            voices: [upperV, lowerV],
+            fromTick: streakStartTick,
+            toTick: s.tick
+          });
+        }
+      } else {
+        streak = 1;
+        prevSimple = iv.simpleNumber;
+        streakStartTick = s.tick;
       }
     }
   }

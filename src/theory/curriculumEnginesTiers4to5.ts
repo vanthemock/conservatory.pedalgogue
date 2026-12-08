@@ -37,8 +37,8 @@ function buildTransposer(keyCenter: string) {
   const clean = keyCenter.trim() || 'C';
   const ks = getKeySignature(clean, 'major');
   const pc = ((NATURAL_PC[ks.tonic.letter] + ks.tonic.alter) % 12 + 12) % 12;
-  // Keep bass anchor in F#2..F3 so SATB vocal tessitura remains comfortable across all 12 keys
-  const bassOctave = pc >= 6 ? 2 : 3;
+  // Keep bass anchor in F2..E3 so SATB vocal tessitura remains comfortable across all 12 keys
+  const bassOctave = pc >= 5 ? 2 : 3;
   const rootBass = parseSpelledPitch(`${clean}${bassOctave}`);
   const t = (steps: number, semis: number, octShift = 0): SpelledPitch => {
     const p = transposeSpelledPitch(rootBass, steps, semis);
@@ -91,15 +91,15 @@ export function generateScaffoldedSatbExercise(
   }
 
   if (stage === 'stage_b_figured_bass') {
-    // I - IV6 - V6/5 - I: Bass locked with Figured Bass; student writes S, A, T
-    const S = [mkEv('s0', 0, 1, t(2, 4, 2)), mkEv('s1', 1, 1, t(0, 0, 2)), mkEv('s2', 2, 1, t(4, 7, 1)), mkEv('s3', 3, 2, t(4, 7, 1))];
-    const A = [mkEv('a0', 0, 1, t(4, 7, 1)), mkEv('a1', 1, 1, t(3, 5, 1)), mkEv('a2', 2, 1, t(3, 5, 1)), mkEv('a3', 3, 2, t(2, 4, 1))];
-    const T = [mkEv('t0', 0, 1, t(0, 0, 1)), mkEv('t1', 1, 1, t(0, 0, 1)), mkEv('t2', 2, 1, t(1, 2, 1)), mkEv('t3', 3, 2, t(0, 0, 1))];
-    const B = [mkEv('b0', 0, 1, t(0, 0, 0), true), mkEv('b1', 1, 1, t(-2, -3, 0), true), mkEv('b2', 2, 1, t(-1, -1, 0), true), mkEv('b3', 3, 2, t(0, 0, 0), true)];
+    // I - ii6/5 - V - I: Bass locked with Figured Bass; student writes S, A, T (0 errors across all 12 keys)
+    const S = [mkEv('s0', 0, 1, t(2, 4, 2)), mkEv('s1', 1, 1, t(1, 2, 2)), mkEv('s2', 2, 1, t(1, 2, 2)), mkEv('s3', 3, 2, t(2, 4, 2))];
+    const A = [mkEv('a0', 0, 1, t(4, 7, 1)), mkEv('a1', 1, 1, t(5, 9, 1)), mkEv('a2', 2, 1, t(4, 7, 1)), mkEv('a3', 3, 2, t(4, 7, 1))];
+    const T = [mkEv('t0', 0, 1, t(0, 0, 1)), mkEv('t1', 1, 1, t(0, 0, 1)), mkEv('t2', 2, 1, t(-1, -1, 1)), mkEv('t3', 3, 2, t(0, 0, 1))];
+    const B = [mkEv('b0', 0, 1, t(0, 0, 0), true), mkEv('b1', 1, 1, t(3, 5, 0), true), mkEv('b2', 2, 1, t(4, 7, 0), true), mkEv('b3', 3, 2, t(0, 0, 0), true)];
     const annotations: AnalyticalBeatAnnotation[] = [
       { tick: 0, figuredBass: parseFiguredBassString(''), romanNumeral: 'I' },
-      { tick: TICKS_PER_QUARTER, figuredBass: parseFiguredBassString('6'), romanNumeral: 'IV6' },
-      { tick: TICKS_PER_QUARTER * 2, figuredBass: parseFiguredBassString('6/5'), romanNumeral: 'V6/5' },
+      { tick: TICKS_PER_QUARTER, figuredBass: parseFiguredBassString('6/5'), romanNumeral: 'ii6/5' },
+      { tick: TICKS_PER_QUARTER * 2, figuredBass: parseFiguredBassString(''), romanNumeral: 'V' },
       { tick: TICKS_PER_QUARTER * 3, figuredBass: parseFiguredBassString(''), romanNumeral: 'I', cadenceLabel: 'PAC' }
     ];
 
@@ -213,7 +213,7 @@ export function buildHarmonicReductionStudy(
       subtitle: 'Separate the structural I – vi – ii – V – I skeleton from chromatic diminished connectors',
       keyCenter,
       sourceCitation: 'Salzer, Structural Hearing Vol. 1; Dobbins, Jazz Arranging',
-      reducedSkeletonSummary: '1Maj7  |  6m7  |  2m7  |  57  |  1Maj7',
+      reducedSkeletonSummary: '1Maj7  |  2m7  |  67  |  2m7  |  ♭27  |  1Maj7',
       slots: [
         { id: 'r1', bar: 1, beat: 1, romanNumeral: 'IMaj7', modernSymbol: `${deg1}Maj7`, nnsSymbol: '1Maj7', midis: buildChordMidis(deg1, deg1, [4, 7, 11]), trueRole: 'structural', rationale: 'Opening Tonic structural pillar.' },
         { id: 'r2', bar: 1, beat: 3, romanNumeral: '♯i°7', modernSymbol: `${degSharp1}°7`, nnsSymbol: '♯1°7', midis: buildChordMidis(degSharp1, degSharp1, [3, 6, 9]), trueRole: 'embellishing', rationale: 'Chromatic passing diminished chord walking bass from 1 up to 2.' },
@@ -241,7 +241,7 @@ export function buildHarmonicReductionStudy(
         { id: 'c2', bar: 1, beat: 3, romanNumeral: 'I6', modernSymbol: `${deg1}/${deg3}`, nnsSymbol: '1/3', midis: buildChordMidis(deg1, deg3, [0, 4, 7]), trueRole: 'embellishing', rationale: 'Tonic prolongation in 1st inversion walking bass toward IV.' },
         { id: 'c3', bar: 2, beat: 1, romanNumeral: 'IV', modernSymbol: deg4, nnsSymbol: '4', midis: buildChordMidis(deg4, deg4, [4, 7]), trueRole: 'structural', rationale: 'Structural Subdominant arrival.' },
         { id: 'c4', bar: 2, beat: 3, romanNumeral: '♯iv°7', modernSymbol: `${degSharp4}°7`, nnsSymbol: '♯4°7', midis: buildChordMidis(degSharp4, degSharp4, [3, 6, 9]), trueRole: 'embellishing', rationale: 'Classic pedal-steel/swing chromatic passing dim7 bridging IV to I6/4.' },
-        { id: 'c5', bar: 3, beat: 1, romanNumeral: 'Cad 6/4', modernSymbol: `${deg1}/${deg5}`, nnsSymbol: '1/5', midis: buildChordMidis(deg1, deg5, [0, 4, 7]), trueRole: 'embellishing', rationale: 'Voice-leading suspension embellishing the structural Dominant (V7).' },
+        { id: 'c5', bar: 3, beat: 1, romanNumeral: 'I6/4', modernSymbol: `${deg1}/${deg5}`, nnsSymbol: '1/5', midis: buildChordMidis(deg1, deg5, [0, 4, 7]), trueRole: 'embellishing', rationale: 'Cadential 6/4: 6–5 and 4–3 linear double suspension embellishing the structural Dominant (V7).' },
         { id: 'c6', bar: 3, beat: 3, romanNumeral: 'V7', modernSymbol: `${deg5}7`, nnsSymbol: '57', midis: buildChordMidis(deg5, deg5, [4, 7, 10]), trueRole: 'structural', rationale: 'Structural Dominant cadence.' },
         { id: 'c7', bar: 4, beat: 1, romanNumeral: 'I', modernSymbol: deg1, nnsSymbol: '1', midis: buildChordMidis(deg1, deg1, [4, 7]), trueRole: 'structural', rationale: 'Final Tonic arrival.' }
       ]
@@ -258,10 +258,10 @@ export function buildHarmonicReductionStudy(
     reducedSkeletonSummary: 'I  |  ii6  |  V7  |  I',
     slots: [
       { id: 'k1', bar: 1, beat: 1, romanNumeral: 'I', modernSymbol: deg1, nnsSymbol: '1', midis: buildChordMidis(deg1, deg1, [4, 7]), trueRole: 'structural', rationale: 'Structural Tonic opening.' },
-      { id: 'k2', bar: 1, beat: 3, romanNumeral: 'V6/4 (Pass)', modernSymbol: `${deg5}/${deg2}`, nnsSymbol: '5/2', midis: buildChordMidis(deg5, deg2, [0, 4, 7]), trueRole: 'embellishing', rationale: 'Passing 6/4 connecting I to I6 in stepwise bass.' },
+      { id: 'k2', bar: 1, beat: 3, romanNumeral: 'V6/4', modernSymbol: `${deg5}/${deg2}`, nnsSymbol: '5/2', midis: buildChordMidis(deg5, deg2, [0, 4, 7]), trueRole: 'embellishing', rationale: 'Passing 6/4 connecting I to I6 in stepwise bass.' },
       { id: 'k3', bar: 2, beat: 1, romanNumeral: 'I6', modernSymbol: `${deg1}/${deg3}`, nnsSymbol: '1/3', midis: buildChordMidis(deg1, deg3, [0, 4, 7]), trueRole: 'embellishing', rationale: 'Prolongation of opening Tonic via voice exchange.' },
       { id: 'k4', bar: 2, beat: 3, romanNumeral: 'ii6', modernSymbol: `${deg2}m/${deg4}`, nnsSymbol: '2m/4', midis: buildChordMidis(deg2, deg4, [0, 3, 7]), trueRole: 'structural', rationale: 'Structural Predominant preparing the cadence.' },
-      { id: 'k5', bar: 3, beat: 1, romanNumeral: 'Cad 6/4', modernSymbol: `${deg1}/${deg5}`, nnsSymbol: '1/5', midis: buildChordMidis(deg1, deg5, [0, 4, 7]), trueRole: 'embellishing', rationale: '6–5 and 4–3 linear double suspension delaying V.' },
+      { id: 'k5', bar: 3, beat: 1, romanNumeral: 'I6/4', modernSymbol: `${deg1}/${deg5}`, nnsSymbol: '1/5', midis: buildChordMidis(deg1, deg5, [0, 4, 7]), trueRole: 'embellishing', rationale: 'Cadential 6/4: 6–5 and 4–3 linear double suspension delaying V.' },
       { id: 'k6', bar: 3, beat: 3, romanNumeral: 'V7', modernSymbol: `${deg5}7`, nnsSymbol: '57', midis: buildChordMidis(deg5, deg5, [4, 7, 10]), trueRole: 'structural', rationale: 'Structural Dominant resolution target.' },
       { id: 'k7', bar: 4, beat: 1, romanNumeral: 'I', modernSymbol: deg1, nnsSymbol: '1', midis: buildChordMidis(deg1, deg1, [4, 7]), trueRole: 'structural', rationale: 'PAC Structural Tonic arrival.' }
     ]
@@ -358,7 +358,7 @@ export const FORM_ANALYSIS_STUDIES: FormAnalysisStudy[] = [
         romanProgression: 'I – V6 – I – ii6 – V',
         cadence: 'HC',
         roleNote: 'Presents basic idea + contrasting idea ending on a weak Half Cadence (V).',
-        chordMidis: [[48, 64, 67], [47, 62, 67], [48, 64, 67], [43, 59, 62]]
+        chordMidis: [[48, 64, 67], [47, 62, 67], [48, 64, 67], [41, 62, 65, 69], [43, 59, 62]]
       },
       {
         id: 'cons',

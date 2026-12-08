@@ -57,17 +57,17 @@ function parseSingleRowToken(token: string): FiguredBassRow | null {
   const clean = token.trim().replace(/♯/g, '#').replace(/♭/g, 'b').replace(/♮/g, 'n');
   if (!clean) return null;
 
-  // Motion token like "4-3", "#4-3", "7-6", "9-8", "5-6"
+  // Motion token like "4-3", "#4-3", "7-6", "9-8", "5-6" (both sides non-empty!)
   const dashSplit = clean.split(/[-–]/);
-  if (dashSplit.length === 2) {
+  if (dashSplit.length === 2 && dashSplit[0].length > 0 && dashSplit[1].length > 0) {
     const left = parseSingleRowToken(dashSplit[0]);
     const right = parseSingleRowToken(dashSplit[1]);
-    if (left) {
+    if (left && right) {
       return {
         number: left.number,
         accidental: left.accidental,
-        motionTo: right?.number,
-        motionAccidental: right?.accidental === 'slash' ? '#' : right?.accidental
+        motionTo: right.number,
+        motionAccidental: right.accidental === 'slash' ? '#' : right.accidental
       };
     }
   }
@@ -86,12 +86,12 @@ function parseSingleRowToken(token: string): FiguredBassRow | null {
     };
   }
 
-  // Accidental + number or number + accidental: "#6", "b7", "n3", "6#", "4+"
-  const m = /^([#bn])?([1-9])([#bn+])?$/.exec(clean);
+  // Accidental + number or number + accidental: "#6", "b7", "n3", "-5", "6#", "4+", "5-"
+  const m = /^([#bn-])?([1-9])([#bn+-])?$/.exec(clean);
   if (!m) return null;
   const rawAcc = m[1] || m[3] || '';
   const accidental: FiguredBassRow['accidental'] =
-    rawAcc === '+' ? 'slash' : (rawAcc as '#' | 'b' | 'n' | '');
+    rawAcc === '+' ? 'slash' : rawAcc === '-' ? 'b' : (rawAcc as '#' | 'b' | 'n' | '');
 
   return {
     number: parseInt(m[2], 10),
@@ -453,6 +453,104 @@ export function analyzeVerticalHarmony(
     }
   }
 
+  // Pass 2: Extension-tolerant & 7th-shell / dyad implied harmony fallback (prevents '?' on valid music)
+  if (!bestCandidate) {
+    // 2a. Upper extensions (9, 11, #11, 13, b9, #9) or missing-3rd shell when >= 3 pcs
+    for (const rootCand of Array.from(pcToPitch.values())) {
+      const rootPc = spelledPitchToPitchClass(rootCand);
+      const relSet = new Set(uniquePcs.map(pc => ((pc - rootPc) % 12 + 12) % 12));
+      for (const tmpl of HARMONY_TEMPLATES) {
+        if (tmpl.intervals.length >= 3) {
+          const hasRoot = relSet.has(0);
+          const hasThird = relSet.has(tmpl.intervals[1]);
+          const hasSeventh = tmpl.intervals.length === 4 ? relSet.has(tmpl.intervals[3]) : true;
+          const hasFifth = relSet.has(tmpl.intervals[2]);
+          const shellOk = hasRoot && ((hasThird && hasSeventh) || (tmpl.intervals.length === 4 && hasSeventh && hasFifth));
+          if (!shellOk) continue;
+
+          const bassRel = ((bassPc - rootPc) % 12 + 12) % 12;
+          const isSeventh = tmpl.intervals.length === 4;
+          let inversion: FiguredInversionType = isSeventh ? '7' : '5/3';
+          if (bassRel === 0) inversion = isSeventh ? '7' : '5/3';
+          else if (bassRel === tmpl.intervals[1]) inversion = isSeventh ? '6/5' : '6';
+          else if (bassRel === tmpl.intervals[2]) inversion = isSeventh ? '4/3' : '6/4';
+          else if (isSeventh && bassRel === tmpl.intervals[3]) inversion = '4/2';
+          else continue;
+
+          const tmplSet = new Set(tmpl.intervals);
+          const foreignCount = Array.from(relSet).filter(iv => !tmplSet.has(iv)).length;
+          let score = tmpl.intervals.length * 60 - foreignCount * 30 - (hasThird ? 0 : 25);
+          if (bassRel === 0) score += 35;
+          if (rootCand.alter === ks.accidentals[rootCand.letter]) score += 20;
+
+          if (!bestCandidate || score > bestCandidate.score) {
+            bestCandidate = {
+              root: rootCand,
+              template: tmpl,
+              inversion,
+              isComplete: false,
+              score
+            };
+          }
+        }
+      }
+    }
+  }
+
+  // 2b. 1-voice unison/octave or 2-voice contrapuntal dyad implied diatonic harmony
+  if (!bestCandidate && uniquePcs.length <= 2) {
+    const diatonicTriadQuals: ReadonlyArray<{ semi: number; tmplIdx: number }> =
+      ks.mode === 'minor'
+        ? [
+            { semi: 0, tmplIdx: 6 }, // i
+            { semi: 2, tmplIdx: 7 }, // ii°
+            { semi: 3, tmplIdx: 5 }, // III
+            { semi: 5, tmplIdx: 6 }, // iv
+            { semi: 7, tmplIdx: 5 }, // V (harmonic)
+            { semi: 8, tmplIdx: 5 }, // VI
+            { semi: 10, tmplIdx: 5 }, // VII
+            { semi: 11, tmplIdx: 7 } // vii°
+          ]
+        : [
+            { semi: 0, tmplIdx: 5 }, // I
+            { semi: 2, tmplIdx: 6 }, // ii
+            { semi: 4, tmplIdx: 6 }, // iii
+            { semi: 5, tmplIdx: 5 }, // IV
+            { semi: 7, tmplIdx: 5 }, // V
+            { semi: 9, tmplIdx: 6 }, // vi
+            { semi: 11, tmplIdx: 7 } // vii°
+          ];
+
+    // Prefer pitch candidates already sounding, ordered by consonance & root position
+    for (const dt of diatonicTriadQuals) {
+      const candRootPc = (tonicPc + dt.semi) % 12;
+      const candRootPitch = pcToPitch.get(candRootPc);
+      if (!candRootPitch) continue;
+      const tmpl = HARMONY_TEMPLATES[dt.tmplIdx];
+      const allowedPcs = new Set(tmpl.intervals.map(iv => (candRootPc + iv) % 12));
+      if (!uniquePcs.every(pc => allowedPcs.has(pc))) continue;
+
+      const bassRel = ((bassPc - candRootPc) % 12 + 12) % 12;
+      let inversion: FiguredInversionType = '5/3';
+      if (bassRel === 0) inversion = '5/3';
+      else if (bassRel === tmpl.intervals[1]) inversion = '6';
+      else if (bassRel === tmpl.intervals[2]) inversion = '6/4';
+      else continue;
+
+      let score = bassRel === 0 ? 90 : bassRel === tmpl.intervals[1] ? 70 : 40;
+      if (dt.semi === 0 || dt.semi === 7 || dt.semi === 5) score += 15;
+      if (!bestCandidate || score > bestCandidate.score) {
+        bestCandidate = {
+          root: candRootPitch,
+          template: tmpl,
+          inversion,
+          isComplete: false,
+          score
+        };
+      }
+    }
+  }
+
   if (!bestCandidate) {
     const bassName = formatSpelledPitch(bass, 'ascii', false);
     return {
@@ -499,14 +597,19 @@ export function analyzeVerticalHarmony(
   }
 
   // Secondary dominant detection: Maj or dom7 whose root is P5 above a diatonic scale degree (other than V -> I)
+  // Protect native minor-key major triads (III, VI, VII, Picardy I, melodic IV) from mislabeling as V/x.
   let secondaryTarget: string | null = null;
   if (template.quality === 'dom7' || template.quality === 'Maj') {
     const relRootPc = ((rootPc - tonicPc) % 12 + 12) % 12;
     const isPrimaryDominant = relRootPc === 7;
-    const isDiatonicTonicMaj = relRootPc === 0 && template.quality === 'Maj' && ks.mode === 'major';
-    const isDiatonicSubdominant = relRootPc === 5 && template.quality === 'Maj' && ks.mode === 'major';
+    const isDiatonicTonicMaj = relRootPc === 0 && template.quality === 'Maj';
+    const isDiatonicSubdominant = relRootPc === 5 && template.quality === 'Maj';
+    const isDiatonicMinorMajor =
+      ks.mode === 'minor' &&
+      template.quality === 'Maj' &&
+      (relRootPc === 3 || relRootPc === 8 || relRootPc === 10);
 
-    if (!isPrimaryDominant && !isDiatonicTonicMaj && !isDiatonicSubdominant) {
+    if (!isPrimaryDominant && !isDiatonicTonicMaj && !isDiatonicSubdominant && !isDiatonicMinorMajor) {
       const targetPc = (rootPc + 5) % 12;
       const targetRel = ((targetPc - tonicPc) % 12 + 12) % 12;
       const secTargetsMajor: Record<number, string> = {

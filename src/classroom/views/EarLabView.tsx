@@ -4,7 +4,7 @@
 // Dual-Voice Contrapuntal Hearing w/ YIN Mic Monitor & 2-Take Sight-Reading
 // ============================================================================
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Headphones,
   Mic,
@@ -40,10 +40,21 @@ import { soundEngine } from '../../services/soundEngine';
 import { Note } from '../../utils/musicTheory';
 import { YinPitchResult } from '../../utils/pitchYin';
 import { ViewportClass } from '../../hooks/useViewportClass';
+import { NeckType } from '../../types/pedalSteel';
+import {
+  buildMeheganRuleDrill,
+  generateBlindfoldedNeckPrompt,
+  generateBookClosedRootPrompt
+} from '../../theory/tier0FoundationsEngine';
+import { ListeningFromAfarPanel } from '../components/ListeningFromAfarPanel';
+import { EarLabSubTab } from '../classroomRouter';
 
 interface EarLabViewProps {
   activeKey: string;
   viewportClass: ViewportClass;
+  activeNeck?: NeckType;
+  initialTab?: EarLabSubTab;
+  onAwardXp?: (xp: number) => void;
   onRecordAttempt: (params: {
     conceptId: string;
     tier: CurriculumTierId;
@@ -53,21 +64,37 @@ interface EarLabViewProps {
   onDemonstrateVoicesOnSteel: (voices: Partial<Record<SatbVoiceId, SpelledPitch | null>>) => void;
 }
 
-type EarTab = 'tension' | 'dictation' | 'dual_voice' | 'sight_reading';
-
 export const EarLabView: React.FC<EarLabViewProps> = ({
   activeKey,
   viewportClass,
+  activeNeck = 'e9',
+  initialTab,
+  onAwardXp,
   onRecordAttempt,
   onDemonstrateVoicesOnSteel
 }) => {
-  const [earTab, setEarTab] = useState<EarTab>('tension');
+  const [earTab, setEarTab] = useState<EarLabSubTab>(initialTab || 'tier0_foundations');
 
-  // 1. Tension-Tone Accumulator State
+  useEffect(() => {
+    if (initialTab) {
+      setEarTab(initialTab);
+    }
+  }, [initialTab]);
+
+  // Tier 0 AURL 101 State (Mehegan Rules 1-3, Aebersold Root-Finder, Bergonzi Blindfold)
+  const [meheganRule, setMeheganRule] = useState<1 | 2 | 3>(1);
+  const [meheganSeed, setMeheganSeed] = useState(0);
+  const [rootSeed, setRootSeed] = useState(0);
+  const [pickedRootOption, setPickedRootOption] = useState<string | null>(null);
+  const [blindfoldSeed, setBlindfoldSeed] = useState(0);
+  const [revealBlindfold, setRevealBlindfold] = useState(false);
+
+  // 1. Tension-Tone Accumulator State (with weak-spot weighting)
   const [modeId, setModeId] = useState<ModalVampPreset['id']>('dorian');
   const [unlockedCount, setUnlockedCount] = useState<number>(4);
   const [tensionSeed, setTensionSeed] = useState(0);
   const [pickedDegree, setPickedDegree] = useState<TensionDegreeKey | null>(null);
+  const [weakTensions, setWeakTensions] = useState<TensionDegreeKey[]>([]);
   const [droneOn, setDroneOn] = useState(false);
 
   // 2. Book-Closed Dictation State
@@ -75,16 +102,22 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
   const [pickedDict, setPickedDict] = useState<string | null>(null);
   const [revealDictNotation, setRevealDictNotation] = useState(false);
 
-  // 3. Dual-Voice + YIN Mic State
+  // 3. Dual-Voice + YIN Mic Pitch Verification State
   const [dualSeed, setDualSeed] = useState(0);
   const [pickedMotion, setPickedMotion] = useState<string | null>(null);
   const [micActive, setMicActive] = useState(false);
   const [micPitch, setMicPitch] = useState<YinPitchResult | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
+  const [yinTargetIdx, setYinTargetIdx] = useState(0);
+  const [yinVerified, setYinVerified] = useState(false);
+  const yinHoldStartRef = useRef<number | null>(null);
 
-  // 4. Ephemeral 2-Take Sight-Reading State
+  // 4. Ephemeral 2-Take Sight-Reading State (with 10s pre-hearing countdown + meter/mode)
   const [esrSeed, setEsrSeed] = useState(0);
   const [esrTakes, setEsrTakes] = useState(0);
+  const [esrMeter, setEsrMeter] = useState<'2/4' | '3/4' | '4/4'>('2/4');
+  const [esrMode, setEsrMode] = useState<'major' | 'minor'>('major');
+  const [preScanSec, setPreScanSec] = useState<number | null>(null);
 
   // Cleanup drone & microphone safely on unmount
   useEffect(() => {
@@ -94,9 +127,26 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
     };
   }, []);
 
+  // Automatically retune active modal drone whenever global activeKey changes
+  useEffect(() => {
+    if (droneOn) {
+      soundEngine.stopTonicDrone();
+      soundEngine.startTonicDrone(activeKey);
+    }
+  }, [activeKey, droneOn]);
+
+  // 10-second pre-hearing countdown timer for Ephemeral Sight-Reading
+  useEffect(() => {
+    if (preScanSec === null || preScanSec <= 0) return;
+    const t = window.setTimeout(() => {
+      setPreScanSec(s => (s !== null && s > 1 ? s - 1 : 0));
+    }, 1000);
+    return () => window.clearTimeout(t);
+  }, [preScanSec]);
+
   const tensionPrompt = useMemo(
-    () => generateTensionAccumulatorPrompt(activeKey, modeId, unlockedCount, tensionSeed),
-    [activeKey, modeId, unlockedCount, tensionSeed]
+    () => generateTensionAccumulatorPrompt(activeKey, modeId, unlockedCount, tensionSeed, weakTensions),
+    [activeKey, modeId, unlockedCount, tensionSeed, weakTensions]
   );
 
   const dictPrompt = useMemo(
@@ -110,9 +160,57 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
   );
 
   const esrEtude = useMemo(
-    () => generateEphemeralSightReadingPassage(activeKey, esrSeed),
-    [activeKey, esrSeed]
+    () => generateEphemeralSightReadingPassage(activeKey, esrSeed, { meter: esrMeter, mode: esrMode }),
+    [activeKey, esrSeed, esrMeter, esrMode]
   );
+
+  const meheganDrill = useMemo(
+    () => buildMeheganRuleDrill(meheganRule, activeKey, meheganSeed),
+    [meheganRule, activeKey, meheganSeed]
+  );
+
+  const rootFinderPrompt = useMemo(
+    () => generateBookClosedRootPrompt(activeKey, rootSeed),
+    [activeKey, rootSeed]
+  );
+
+  const blindfoldPrompt = useMemo(
+    () => generateBlindfoldedNeckPrompt(activeKey, activeNeck, blindfoldSeed),
+    [activeKey, activeNeck, blindfoldSeed]
+  );
+
+  // Live YIN Pitch Verification against target Bass pitch line (±35 cents sustained >=250ms)
+  useEffect(() => {
+    if (!micActive || !micPitch || yinVerified) {
+      yinHoldStartRef.current = null;
+      return;
+    }
+    const targetMidi = dualPrompt.bassMidis[yinTargetIdx];
+    if (typeof targetMidi !== 'number') return;
+    const semitoneMatch = ((Math.round(micPitch.nearestMidi) - targetMidi) % 12 + 12) % 12 === 0;
+    const centsOk = Math.abs(micPitch.centsDeviation) <= 35;
+    if (semitoneMatch && centsOk) {
+      const now = Date.now();
+      if (yinHoldStartRef.current === null) {
+        yinHoldStartRef.current = now;
+      } else if (now - yinHoldStartRef.current >= 250) {
+        yinHoldStartRef.current = null;
+        if (yinTargetIdx + 1 >= dualPrompt.bassMidis.length) {
+          setYinVerified(true);
+          onRecordAttempt({
+            conceptId: 'tier_6_dual_voice_singing',
+            tier: 6,
+            keyCenter: activeKey,
+            isCorrect: true
+          });
+        } else {
+          setYinTargetIdx(idx => idx + 1);
+        }
+      }
+    } else {
+      yinHoldStartRef.current = null;
+    }
+  }, [micActive, micPitch, yinTargetIdx, yinVerified, dualPrompt, activeKey, onRecordAttempt]);
 
   const toggleDrone = () => {
     if (droneOn) {
@@ -164,7 +262,8 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
           audioTime: t,
           duration: 0.62,
           timbreOverride: 'grand_piano',
-          voicePart: 'S'
+          voicePart: 'S',
+          ignoreSatbMixer: true
         });
       }
       if (which === 'both' || which === 'bass') {
@@ -172,7 +271,8 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
           audioTime: t,
           duration: 0.62,
           timbreOverride: 'warm_strings',
-          voicePart: 'B'
+          voicePart: 'B',
+          ignoreSatbMixer: true
         });
       }
     }
@@ -207,10 +307,12 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
+              { id: 'tier0_foundations', label: 'Tier 0 · Mehegan & Root' },
               { id: 'tension', label: 'Tension Accumulator' },
               { id: 'dictation', label: 'Book-Closed Dictation' },
               { id: 'dual_voice', label: 'Dual-Voice Ear' },
-              { id: 'sight_reading', label: '2-Take Sight-Reading' }
+              { id: 'sight_reading', label: '2-Take Sight-Reading' },
+              { id: 'listening_afar', label: 'Listening From Afar' }
             ] as const
           ).map(t => (
             <button
@@ -219,7 +321,7 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
               onClick={() => setEarTab(t.id)}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
                 earTab === t.id
-                  ? 'bg-[var(--pg-accent-amber)] text-slate-950 border-transparent'
+                  ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent'
                   : 'bg-[var(--pg-bg-recessed)] border-[var(--pg-border)] text-[var(--pg-text-main)]'
               }`}
             >
@@ -228,6 +330,225 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
           ))}
         </div>
       </div>
+
+      {/* 0. TIER 0 AURL 101 FOUNDATIONS: MEHEGAN RULES 1-3, AEBERSOLD ROOT FINDER & BERGONZI BLINDFOLD */}
+      {earTab === 'tier0_foundations' && (
+        <div className="space-y-4">
+          {/* Mehegan Rules 1-3 + Tonic Drone */}
+          <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold">{meheganDrill.title} ({activeKey})</h2>
+                <p className="text-xs text-[var(--pg-text-muted)]">{meheganDrill.instruction}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {([1, 2, 3] as const).map(ruleNum => (
+                  <button
+                    key={ruleNum}
+                    type="button"
+                    onClick={() => setMeheganRule(ruleNum)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                      meheganRule === ruleNum
+                        ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent'
+                        : 'bg-[var(--pg-bg-recessed)] border-[var(--pg-border)]'
+                    }`}
+                  >
+                    Rule {ruleNum}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={toggleDrone}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                    droneOn
+                      ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                      : 'bg-[var(--pg-bg-recessed)] border-[var(--pg-border)]'
+                  }`}
+                >
+                  {droneOn ? 'Drone Active' : 'Start Tonic Drone'}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.stopAllVoices();
+                  const start = soundEngine.getCurrentAudioTime() + 0.04;
+                  meheganDrill.expectedMidis.forEach((m, i) => {
+                    soundEngine.playNote(new Note(m), {
+                      audioTime: start + i * 0.55,
+                      duration: 0.52,
+                      timbreOverride: 'grand_piano',
+                      ignoreSatbMixer: true
+                    });
+                  });
+                }}
+                className="luthier-btn-primary px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Play className="w-3.5 h-3.5" /> Hear {meheganDrill.chordQualityLabel}
+              </button>
+              {meheganRule === 2 && (
+                <button
+                  type="button"
+                  onClick={() => setMeheganSeed(s => s + 1)}
+                  className="px-3 py-2 rounded-lg text-xs font-semibold border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] inline-flex items-center gap-1"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Next 7th Quality
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {meheganDrill.degreeLabels.map((deg, idx) => (
+                <div
+                  key={`${deg}_${idx}`}
+                  className="rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] p-2.5 text-center"
+                >
+                  <div className="text-[11px] font-mono text-[var(--pg-accent-amber)]">{deg}</div>
+                  <div className="text-sm font-bold">{meheganDrill.noteNames[idx]}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs">
+              <strong className="text-amber-300">Pedal Steel Link: </strong>
+              {meheganDrill.pedalSteelHint}
+            </div>
+          </div>
+
+          {/* Aebersold Book-Closed Root Finder + Bergonzi Blindfolded Neck */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold">Aebersold Book-Closed Root Finder</h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRootSeed(s => s + 1);
+                    setPickedRootOption(null);
+                  }}
+                  className="px-2.5 py-1 rounded-lg text-xs font-semibold border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)]"
+                >
+                  New Sequence
+                </button>
+              </div>
+              <p className="text-xs text-[var(--pg-text-muted)]">
+                Audition the 4-chord sequence against the {activeKey} cadence primer, track the bass movement, and identify the harmonic path before revealing roots.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.stopAllVoices();
+                  const ks = getKeySignature(activeKey, 'major');
+                  const rootPc = ((NATURAL_PC[ks.tonic.letter] + ks.tonic.alter) % 12 + 12) % 12;
+                  soundEngine.playVoiceLedCadencePrimer(rootPc, 'major', 'grand_piano');
+                  const start = soundEngine.getCurrentAudioTime() + 2.8;
+                  rootFinderPrompt.chordMidis.forEach((arr, idx) => {
+                    arr.forEach((m, vIdx) => {
+                      soundEngine.playNote(new Note(m), {
+                        audioTime: start + idx * 0.9,
+                        duration: 0.84,
+                        timbreOverride: vIdx === 0 ? 'acoustic_guitar' : 'rhodes',
+                        ignoreSatbMixer: true
+                      });
+                    });
+                  });
+                }}
+                className="luthier-btn-primary px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Volume2 className="w-4 h-4" /> Play Cadence + Mystery Roots
+              </button>
+
+              <div className="space-y-1.5">
+                {rootFinderPrompt.options.map(opt => {
+                  const chosen = pickedRootOption === opt;
+                  const right = pickedRootOption !== null && opt === rootFinderPrompt.correctOption;
+                  const wrong = chosen && opt !== rootFinderPrompt.correctOption;
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        if (pickedRootOption === null) {
+                          onRecordAttempt({
+                            conceptId: 'tier0_book_closed_roots',
+                            tier: 6,
+                            keyCenter: activeKey,
+                            isCorrect: opt === rootFinderPrompt.correctOption
+                          });
+                        }
+                        setPickedRootOption(opt);
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-xs border transition ${
+                        right
+                          ? 'border-emerald-500 bg-emerald-500/20 text-emerald-200 font-bold'
+                          : wrong
+                          ? 'border-rose-500 bg-rose-500/20 text-rose-200 font-bold'
+                          : 'border-[var(--pg-border)] bg-[var(--pg-bg-recessed)]'
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {pickedRootOption && (
+                <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5 text-[11px] space-y-1">
+                  <div>
+                    <strong>Roots:</strong> {rootFinderPrompt.expectedRoots.join(' → ')} (
+                    {rootFinderPrompt.romanLabels.join(' – ')})
+                  </div>
+                  <div className="text-[var(--pg-text-muted)]">{rootFinderPrompt.pedalSteelHint}</div>
+                </div>
+              )}
+            </div>
+
+            <div className="luthier-surface rounded-xl border border-[var(--pg-border)] p-4 space-y-3 flex flex-col justify-between">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold">Bergonzi Blindfolded Steel Visualizer</h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBlindfoldSeed(s => s + 1);
+                      setRevealBlindfold(false);
+                    }}
+                    className="px-2.5 py-1 rounded-lg text-xs font-semibold border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)]"
+                  >
+                    Next Target
+                  </button>
+                </div>
+                <div className="text-xs font-mono font-bold text-[var(--pg-accent-amber)]">
+                  Target: {blindfoldPrompt.targetDegrees}
+                </div>
+                <p className="text-xs leading-relaxed">{blindfoldPrompt.prompt}</p>
+                <div className="rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] p-2.5 text-[11px] text-[var(--pg-text-muted)]">
+                  <strong>Mental Cue:</strong> {blindfoldPrompt.mentalPracticeCue}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => setRevealBlindfold(r => !r)}
+                  className="px-3 py-2 rounded-lg text-xs font-bold border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] inline-flex items-center gap-1.5"
+                >
+                  {revealBlindfold ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  {revealBlindfold ? 'Hide Fretboard Answer' : 'Verify Mental Map on Copedent'}
+                </button>
+                {revealBlindfold && (
+                  <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200 font-semibold">
+                    {blindfoldPrompt.revealAnswer}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 1. TENSION-TONE ACCUMULATOR */}
       {earTab === 'tension' && (
@@ -335,13 +656,21 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
                   key={deg}
                   type="button"
                   onClick={() => {
+                    const alreadyAnswered = pickedDegree !== null;
                     setPickedDegree(deg);
-                    onRecordAttempt({
-                      conceptId: `tier_6_tension_${modeId}`,
-                      tier: 6,
-                      keyCenter: activeKey,
-                      isCorrect: isExpected
-                    });
+                    if (!alreadyAnswered) {
+                      if (!isExpected) {
+                        setWeakTensions(prev => Array.from(new Set([...prev, tensionPrompt.targetDegree])));
+                      } else {
+                        setWeakTensions(prev => prev.filter(d => d !== deg));
+                      }
+                      onRecordAttempt({
+                        conceptId: `tier_6_tension_${modeId}`,
+                        tier: 6,
+                        keyCenter: activeKey,
+                        isCorrect: isExpected
+                      });
+                    }
                   }}
                   className={`rounded-xl border p-3 text-left transition ${cls}`}
                 >
@@ -417,14 +746,17 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
                   key={opt}
                   type="button"
                   onClick={() => {
+                    const alreadyAnswered = pickedDict !== null;
                     setPickedDict(opt);
                     setRevealDictNotation(true);
-                    onRecordAttempt({
-                      conceptId: 'tier_6_book_closed_dictation',
-                      tier: 6,
-                      keyCenter: activeKey,
-                      isCorrect: isExpected
-                    });
+                    if (!alreadyAnswered) {
+                      onRecordAttempt({
+                        conceptId: 'tier_6_book_closed_dictation',
+                        tier: 6,
+                        keyCenter: activeKey,
+                        isCorrect: isExpected
+                      });
+                    }
                   }}
                   className={`rounded-xl border p-3 text-xs font-bold text-left transition ${cls}`}
                 >
@@ -491,12 +823,24 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
           </div>
 
           {micActive && (
-            <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 p-2.5 text-xs font-mono flex items-center justify-between">
-              <span>Live YIN Pitch Detector:</span>
+            <div className="rounded-lg border border-sky-500/40 bg-sky-500/10 p-2.5 text-xs font-mono flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span>
+                  Target Bass Note {yinTargetIdx + 1}/{dualPrompt.bassMidis.length}:{' '}
+                  <strong className="text-[var(--pg-accent-amber)]">
+                    {formatSpelledPitch(spellMidiInKey(dualPrompt.bassMidis[yinTargetIdx] || 48, getKeySignature(activeKey, 'major')), 'unicode', true)}
+                  </strong>
+                </span>
+                {yinVerified && (
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">
+                    ✓ Line Intonation Verified (±35¢)
+                  </span>
+                )}
+              </div>
               <span className="font-bold text-sky-200">
                 {micPitch
                   ? `${micPitch.noteNameWithOctave} (${micPitch.centsDeviation >= 0 ? `+${micPitch.centsDeviation}` : micPitch.centsDeviation}¢)`
-                  : 'Sing or play a tone…'}
+                  : 'Sing or play a tone (±35¢)…'}
               </span>
             </div>
           )}
@@ -516,13 +860,16 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
                   key={opt}
                   type="button"
                   onClick={() => {
+                    const alreadyAnswered = pickedMotion !== null;
                     setPickedMotion(opt);
-                    onRecordAttempt({
-                      conceptId: 'tier_6_dual_voice',
-                      tier: 6,
-                      keyCenter: activeKey,
-                      isCorrect: isExpected
-                    });
+                    if (!alreadyAnswered) {
+                      onRecordAttempt({
+                        conceptId: 'tier_6_dual_voice',
+                        tier: 6,
+                        keyCenter: activeKey,
+                        isCorrect: isExpected
+                      });
+                    }
                   }}
                   className={`rounded-xl border p-3 text-xs font-bold ${cls}`}
                 >
@@ -540,6 +887,8 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
                 onClick={() => {
                   setDualSeed(s => s + 1);
                   setPickedMotion(null);
+                  setYinTargetIdx(0);
+                  setYinVerified(false);
                 }}
                 className="text-[var(--pg-accent-amber)] font-bold hover:underline"
               >
@@ -560,7 +909,45 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
                 Retired automatically after 2 takes to prevent muscle-memory memorization.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Sight-Reading Meter"
+                value={esrMeter}
+                onChange={e => {
+                  setEsrMeter(e.target.value as '2/4' | '3/4' | '4/4');
+                  setEsrTakes(0);
+                  setPreScanSec(null);
+                }}
+                className="text-xs px-2 py-1.5 rounded-lg bg-[var(--pg-bg-recessed)] border border-[var(--pg-border)]"
+              >
+                <option value="2/4">2/4 Time</option>
+                <option value="3/4">3/4 Time</option>
+                <option value="4/4">4/4 Time</option>
+              </select>
+              <select
+                aria-label="Sight-Reading Mode"
+                value={esrMode}
+                onChange={e => {
+                  setEsrMode(e.target.value as 'major' | 'minor');
+                  setEsrTakes(0);
+                  setPreScanSec(null);
+                }}
+                className="text-xs px-2 py-1.5 rounded-lg bg-[var(--pg-bg-recessed)] border border-[var(--pg-border)]"
+              >
+                <option value="major">Major</option>
+                <option value="minor">Minor</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => setPreScanSec(10)}
+                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-[var(--pg-border-accent)] bg-[var(--pg-accent-wash)] text-[var(--pg-accent-amber)]"
+              >
+                {preScanSec !== null && preScanSec > 0
+                  ? `Audiate: ${preScanSec}s…`
+                  : preScanSec === 0
+                  ? 'Scan Done ✓'
+                  : '10s Pre-Hear'}
+              </button>
               <span className="px-2.5 py-1 rounded-lg bg-[var(--pg-bg-recessed)] border border-[var(--pg-border)] font-mono text-xs font-bold">
                 Take {Math.min(esrTakes, 2)} / {esrEtude.maxTakes}
               </span>
@@ -570,6 +957,7 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
                   if (esrTakes >= esrEtude.maxTakes) {
                     setEsrSeed(s => s + 1);
                     setEsrTakes(0);
+                    setPreScanSec(null);
                     return;
                   }
                   setEsrTakes(t => t + 1);
@@ -584,6 +972,7 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
                 onClick={() => {
                   setEsrSeed(s => s + 1);
                   setEsrTakes(0);
+                  setPreScanSec(null);
                 }}
                 className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)]"
               >
@@ -619,6 +1008,24 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
             }}
           />
         </div>
+      )}
+
+      {/* 5. LISTENING FROM AFAR AUDIO RECORDER & 6-AXIS CRITIQUE */}
+      {earTab === 'listening_afar' && (
+        <ListeningFromAfarPanel
+          activeKey={activeKey}
+          activeNeck={activeNeck}
+          tierId={0}
+          onCompleteCritique={() => {
+            onRecordAttempt({
+              conceptId: 'listening_from_afar_6axis',
+              tier: 6,
+              keyCenter: activeKey,
+              isCorrect: true
+            });
+            onAwardXp?.(100);
+          }}
+        />
       )}
     </div>
   );

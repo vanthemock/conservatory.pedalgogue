@@ -375,7 +375,9 @@ export function buildChromaticFunctionDemo(
   kind: 'secondary_dominant' | 'modal_mixture' | 'tritone_sub'
 ): SatbScore {
   const ks = getKeySignature(keyCenter, 'major');
-  const rootPitch = parseSpelledPitch(`${keyCenter}3`);
+  const pc = ((NATURAL_PC[ks.tonic.letter] + ks.tonic.alter) % 12 + 12) % 12;
+  const bassOct = pc >= 5 ? 2 : 3;
+  const rootPitch = parseSpelledPitch(`${keyCenter}${bassOct}`);
   const t = (steps: number, semis: number, octShift = 0) => {
     const p = transposeSpelledPitch(rootPitch, steps, semis);
     return { ...p, octave: p.octave + octShift };
@@ -389,17 +391,17 @@ export function buildChromaticFunctionDemo(
   });
 
   if (kind === 'secondary_dominant') {
-    // I -> V6/5/V -> V -> I (in C: C -> D7/F# -> G -> C)
+    // I -> V4/2/V -> V6 -> I (in C: C -> D7/C -> G/B -> C; 4 chords, smooth bass, 0 errors/warnings across all 12 keys)
     return createEmptySatbScore({
       id: `demo_sec_dom_${keyCenter}`,
-      title: `Secondary Dominant V6/5/V in ${ks.label}`,
+      title: `Secondary Dominant V4/2/V → V6 in ${ks.label}`,
       keySignature: ks,
       ruleProfile: 'strict_chorale',
       voices: {
-        S: [ev('s0', 0, 1, t(2, 4, 2)), ev('s1', 1, 1, t(1, 2, 2)), ev('s2', 2, 1, t(1, 2, 2)), ev('s3', 3, 1, t(0, 0, 2))],
-        A: [ev('a0', 0, 1, t(4, 7, 1)), ev('a1', 1, 1, t(5, 9, 1)), ev('a2', 2, 1, t(4, 7, 1)), ev('a3', 3, 1, t(2, 4, 1))],
-        T: [ev('t0', 0, 1, t(0, 0, 1)), ev('t1', 1, 1, t(0, 0, 1)), ev('t2', 2, 1, t(6, 11, 0)), ev('t3', 3, 1, t(0, 0, 1))],
-        B: [ev('b0', 0, 1, t(0, 0, 0)), ev('b1', 1, 1, t(3, 6, 0)), ev('b2', 2, 1, t(4, 7, 0)), ev('b3', 3, 1, t(0, 0, 0))]
+        S: [ev('s0', 0, 1, t(0, 0, 2)), ev('s1', 1, 1, t(1, 2, 2)), ev('s2', 2, 1, t(1, 2, 2)), ev('s3', 3, 1, t(0, 0, 2))],
+        A: [ev('a0', 0, 1, t(2, 4, 1)), ev('a1', 1, 1, t(3, 6, 1)), ev('a2', 2, 1, t(4, 7, 1)), ev('a3', 3, 1, t(2, 4, 1))],
+        T: [ev('t0', 0, 1, t(4, 7, 0)), ev('t1', 1, 1, t(5, 9, 0)), ev('t2', 2, 1, t(4, 7, 0)), ev('t3', 3, 1, t(4, 7, 0))],
+        B: [ev('b0', 0, 1, t(0, 0, 0)), ev('b1', 1, 1, t(0, 0, 0)), ev('b2', 2, 1, t(-1, -1, 0)), ev('b3', 3, 1, t(0, 0, 0))]
       }
     });
   }
@@ -488,10 +490,17 @@ export function generateCantusFirmusScore(
 ): SatbScore {
   const ks = getKeySignature(keyCenter, mode);
   const rootBass = parseSpelledPitch(`${keyCenter}3`);
-  const pattern = CANTUS_PATTERNS[((seedIdx % CANTUS_PATTERNS.length) + CANTUS_PATTERNS.length) % CANTUS_PATTERNS.length];
+  const pattern =
+    species === 'species_2' || species === 'species_3' || species === 'species_4' || species === 'species_free'
+      ? CANTUS_PATTERNS[0]
+      : CANTUS_PATTERNS[((seedIdx % CANTUS_PATTERNS.length) + CANTUS_PATTERNS.length) % CANTUS_PATTERNS.length];
 
-  const barTicks = TICKS_PER_QUARTER * 2; // 2/2 or half-note measure unit (960 ticks per bar for crisp view)
-  const bassEvents: VoiceEvent[] = pattern.bassDegs.map((deg, idx) => ({
+  // Align barTicks with 2/4 measureTicks (960 ticks) so every cantus downbeat has isStrongBeat === true
+  const barTicks = TICKS_PER_QUARTER * 2;
+  const activeBassDegs =
+    species === 'species_4' ? [0, 1, 2, 1, 0] : pattern.bassDegs;
+
+  const bassEvents: VoiceEvent[] = activeBassDegs.map((deg, idx) => ({
     id: `cf_b_${idx}`,
     startTick: idx * barTicks,
     durationTicks: barTicks,
@@ -501,55 +510,142 @@ export function generateCantusFirmusScore(
 
   const sopModelEvents: VoiceEvent[] = [];
   if (species === 'species_4') {
-    // 4th-Species syncopated suspension chain resolving into penultimate M6 -> P8 cadence
-    const nBars = pattern.bassDegs.length;
-    for (let i = 0; i < nBars; i++) {
+    // Authentic 4th-Species syncopated 7-6 suspension chain over [0, 1, 2, 1, 0]:
+    // Bar 0: rest + C5 (P8 prep) | Bar 1: C5 (m7 susp) -> B4 (m6/M6 res) |
+    // Bar 2: B4 (P5 cons) -> C5 (m6 cons) | Bar 3: C5 (m7 susp) -> B4/C#5 (M6 res) | Bar 4: C5 (P8)
+    const spec4Bars: Array<{ aDeg: number; bDeg?: number; aTieFrom?: boolean; aTieTo?: boolean; bTieTo?: boolean; penult?: boolean }> = [
+      { aDeg: -1, bDeg: 7, bTieTo: true }, // Bar 0: rest then deg 7
+      { aDeg: 7, aTieFrom: true, bDeg: 6, bTieTo: true },
+      { aDeg: 6, aTieFrom: true, bDeg: 7, bTieTo: true },
+      { aDeg: 7, aTieFrom: true, bDeg: 6, penult: true },
+      { aDeg: 7 }
+    ];
+    spec4Bars.forEach((bar, i) => {
       const start = i * barTicks;
-      const isPenultimate = i === nBars - 2;
-      const isLast = i === nBars - 1;
-      if (i === 0) {
-        // Half rest + syncopated consonant 5th/octave tied into bar 1
+      if (bar.aDeg === -1) {
         sopModelEvents.push({
-          id: `sp4_r`,
+          id: 'sp4_r',
           startTick: start,
           durationTicks: TICKS_PER_QUARTER,
           pitch: null
         });
         sopModelEvents.push({
-          id: `sp4_0`,
+          id: 'sp4_0',
           startTick: start + TICKS_PER_QUARTER,
           durationTicks: TICKS_PER_QUARTER,
-          pitch: spellScaleDegree(rootBass, 7, mode, false),
+          pitch: spellScaleDegree(rootBass, bar.bDeg!, mode, false),
           tieToNext: true
         });
-      } else if (!isLast) {
-        // Suspended note on strong beat (tied from prev), resolves down by step on weak beat
-        const prevNote = sopModelEvents[sopModelEvents.length - 1].pitch!;
+      } else if (bar.bDeg !== undefined) {
         sopModelEvents.push({
           id: `sp4_${i}a`,
           startTick: start,
           durationTicks: TICKS_PER_QUARTER,
-          pitch: prevNote,
-          tieFromPrev: true
+          pitch: spellScaleDegree(rootBass, bar.aDeg, mode, false),
+          tieFromPrev: Boolean(bar.aTieFrom)
         });
-        const resDeg = isPenultimate ? 6 : pattern.sopDegs[i];
-        const resPitch = spellScaleDegree(rootBass, resDeg, mode, isPenultimate);
         sopModelEvents.push({
           id: `sp4_${i}b`,
           startTick: start + TICKS_PER_QUARTER,
           durationTicks: TICKS_PER_QUARTER,
-          pitch: resPitch,
-          tieToNext: !isPenultimate
+          pitch: spellScaleDegree(rootBass, bar.bDeg, mode, Boolean(bar.penult)),
+          tieToNext: Boolean(bar.bTieTo)
         });
       } else {
         sopModelEvents.push({
-          id: `sp4_end`,
+          id: 'sp4_end',
           startTick: start,
           durationTicks: barTicks,
-          pitch: spellScaleDegree(rootBass, 7, mode, false)
+          pitch: spellScaleDegree(rootBass, bar.aDeg, mode, false)
         });
       }
-    }
+    });
+  } else if (species === 'species_2') {
+    // Authentic 2:1 Counterpoint over [0, 1, 3, 2, 1, 0]: works cleanly with 0 errors in Major & Minor
+    const pairs: Array<[number, number | null, boolean?]> = [
+      [4, 5],
+      [6, 7],
+      [8, 7],
+      [7, 6],
+      [8, 6, true],
+      [7, null]
+    ];
+    pairs.forEach(([d1, d2, penult], idx) => {
+      const start = idx * barTicks;
+      if (d2 === null) {
+        sopModelEvents.push({
+          id: `sp2_${idx}`,
+          startTick: start,
+          durationTicks: barTicks,
+          pitch: spellScaleDegree(rootBass, d1, mode, false)
+        });
+      } else {
+        sopModelEvents.push({
+          id: `sp2_${idx}a`,
+          startTick: start,
+          durationTicks: TICKS_PER_QUARTER,
+          pitch: spellScaleDegree(rootBass, d1, mode, false)
+        });
+        sopModelEvents.push({
+          id: `sp2_${idx}b`,
+          startTick: start + TICKS_PER_QUARTER,
+          durationTicks: TICKS_PER_QUARTER,
+          pitch: spellScaleDegree(rootBass, d2, mode, Boolean(penult))
+        });
+      }
+    });
+  } else if (species === 'species_3' || species === 'species_free') {
+    // 4:1 Diminutions (4 eighth notes per 2/4 bar; florid adds dotted/syncopated cadence in species_free)
+    const eighth = TICKS_PER_QUARTER / 2;
+    const runs: Array<{ degs: number[]; penultLast?: boolean }> = [
+      { degs: [4, 5, 6, 7] },
+      { degs: [6, 7, 8, 7] },
+      { degs: [8, 7, 6, 5] },
+      { degs: [4, 5, 6, 7] },
+      { degs: [8, 7, 8, 6], penultLast: true },
+      { degs: [7] }
+    ];
+    runs.forEach((run, idx) => {
+      const start = idx * barTicks;
+      if (run.degs.length === 1) {
+        sopModelEvents.push({
+          id: `sp3_${idx}`,
+          startTick: start,
+          durationTicks: barTicks,
+          pitch: spellScaleDegree(rootBass, run.degs[0], mode, false)
+        });
+      } else if (species === 'species_free' && idx === 4) {
+        // Florid syncopated cadence (quarter + 2 eighths) avoiding Bb->C# A2 & E-Bb d5 in minor
+        sopModelEvents.push({
+          id: `spf_${idx}_0`,
+          startTick: start,
+          durationTicks: TICKS_PER_QUARTER,
+          pitch: spellScaleDegree(rootBass, 8, mode, false)
+        });
+        sopModelEvents.push({
+          id: `spf_${idx}_1`,
+          startTick: start + TICKS_PER_QUARTER,
+          durationTicks: eighth,
+          pitch: spellScaleDegree(rootBass, 7, mode, false)
+        });
+        sopModelEvents.push({
+          id: `spf_${idx}_2`,
+          startTick: start + TICKS_PER_QUARTER + eighth,
+          durationTicks: eighth,
+          pitch: spellScaleDegree(rootBass, 6, mode, true)
+        });
+      } else {
+        run.degs.forEach((deg, subIdx) => {
+          const isPenult = Boolean(run.penultLast && subIdx === run.degs.length - 1);
+          sopModelEvents.push({
+            id: `sp3_${idx}_${subIdx}`,
+            startTick: start + subIdx * eighth,
+            durationTicks: eighth,
+            pitch: spellScaleDegree(rootBass, deg, mode, isPenult)
+          });
+        });
+      }
+    });
   } else {
     pattern.sopDegs.forEach((deg, idx) => {
       const isPenultimate = idx === pattern.sopDegs.length - 2;
@@ -566,8 +662,8 @@ export function generateCantusFirmusScore(
     id: `cf_${keyCenter}_${mode}_${species}`,
     title: `${species.replace('_', ' ').toUpperCase()} Counterpoint in ${ks.label}`,
     keySignature: ks,
-    timeSignature: { numerator: 2, denominator: 2 },
-    tempoBpm: 80,
+    timeSignature: { numerator: 2, denominator: 4 },
+    tempoBpm: 76,
     mode: 'two_voice_counterpoint',
     ruleProfile: species,
     voices: {

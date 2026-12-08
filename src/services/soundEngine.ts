@@ -1043,6 +1043,7 @@ class SoundEngine {
       centsOffset?: number;
       timbreOverride?: TimbreProfileId;
       voicePart?: SatbVoiceId;
+      ignoreSatbMixer?: boolean;
     } = {}
   ) {
     if (!this.audioEnabled || !noteObj) return;
@@ -1059,7 +1060,8 @@ class SoundEngine {
       role = null,
       centsOffset = 0,
       timbreOverride,
-      voicePart
+      voicePart,
+      ignoreSatbMixer = false
     } = options;
 
     const effectiveDelay =
@@ -1329,7 +1331,7 @@ class SoundEngine {
     vibratoGain.connect(oscMain.frequency);
     vibratoGain.connect(oscBody.frequency);
 
-    const noteDuration = Math.max(0.28, Math.min(6.0, duration));
+    const noteDuration = Math.max(0.08, Math.min(6.0, duration));
     if (activeTimbreId === 'acoustic_guitar') {
       lowpass.frequency.setValueAtTime(7200, now);
       lowpass.frequency.exponentialRampToValueAtTime(920, now + 0.095);
@@ -1402,10 +1404,11 @@ class SoundEngine {
     }
     cabinetFilter.connect(ampEnv);
 
-    // Route into dedicated SATB sub-bus when voicePart is specified, else masterBus
-    const satbTarget = voicePart ? this.satbVoiceBuses[voicePart]?.gain : undefined;
+    // Route into dedicated SATB sub-bus when voicePart is specified (unless bypassed by Ear Lab/Primer/Bridge), else masterBus
+    const satbTarget =
+      voicePart && !ignoreSatbMixer ? this.satbVoiceBuses[voicePart]?.gain : undefined;
     const busTarget: AudioNode = satbTarget || this.masterBus || this.ctx.destination;
-    if (typeof this.ctx.createStereoPanner === 'function' && !voicePart) {
+    if (typeof this.ctx.createStereoPanner === 'function' && (!voicePart || ignoreSatbMixer)) {
       const panner = this.ctx.createStereoPanner();
       const rawMidi = typeof (noteObj as any).num === 'number' ? (noteObj as any).num : 60;
       if (activeTimbreId === 'grand_piano') {
@@ -2466,7 +2469,8 @@ class SoundEngine {
     voices: Partial<Record<SatbVoiceId, number | null>>,
     durationSec = 1.25,
     audioTime?: number,
-    timbreOverride: TimbreProfileId = 'grand_piano'
+    timbreOverride: TimbreProfileId = 'grand_piano',
+    ignoreSatbMixer = false
   ): void {
     if (!this.audioEnabled) return;
     this.init();
@@ -2480,7 +2484,8 @@ class SoundEngine {
         audioTime: baseTime,
         duration: durationSec,
         timbreOverride,
-        voicePart: v
+        voicePart: v,
+        ignoreSatbMixer
       });
     }
   }
@@ -2528,7 +2533,6 @@ class SoundEngine {
     }> = [];
 
     let maxEndSec = 0;
-    const tickSet = new Set<number>();
 
     for (const voice of SATB_VOICE_ORDER) {
       const events = [...(sourceVoices[voice] || [])].sort((a, b) => a.startTick - b.startTick);
@@ -2539,7 +2543,6 @@ class SoundEngine {
           idx += 1;
           continue;
         }
-        tickSet.add(ev.startTick);
         if (!ev.pitch) {
           idx += 1;
           continue;
@@ -2558,7 +2561,7 @@ class SoundEngine {
         }
 
         const timeOffsetSec = (ev.startTick - startTick) * secPerTick;
-        const durationSec = Math.max(0.18, totalTicks * secPerTick * 0.96);
+        const durationSec = Math.max(0.08, totalTicks * secPerTick * 0.96);
         maxEndSec = Math.max(maxEndSec, timeOffsetSec + durationSec);
         scheduledEvents.push({
           timeOffsetSec,
@@ -2640,84 +2643,44 @@ class SoundEngine {
     const thirdIv = mode === 'minor' ? 3 : 4;
     const sixthIv = mode === 'minor' ? 8 : 9;
 
-    // Strict SATB voice-led progression:
-    // I (B:1, T:5, A:1+8, S:3+8) -> IV6/4 (B:1, T:6, A:1+8, S:4+8) -> I -> V6/5 (B:7, T:5, A:2+8, S:4+8) -> I (B:1, T:5, A:1+8, S:3+8)
+    // Strict SATB voice-led progression (0 parallels, 0 crossings, proper LT & 7th resolution):
+    // I -> IV6/4 -> I -> V6/5 -> I
     const chords: Array<{ voices: Record<SatbVoiceId, number>; offsetSec: number; durSec: number }> = [
       {
         // I
-        voices: {
-          B: baseRoot,
-          T: baseRoot + 7,
-          A: baseRoot + 12,
-          S: baseRoot + 12 + thirdIv
-        },
+        voices: { B: baseRoot, T: baseRoot + 7, A: baseRoot + 12, S: baseRoot + 12 + thirdIv },
         offsetSec: 0,
+        durSec: 0.56
+      },
+      {
+        // IV6/4 (Pedal 6/4 over tonic bass)
+        voices: { B: baseRoot, T: baseRoot + sixthIv, A: baseRoot + 12, S: baseRoot + 17 },
+        offsetSec: 0.52,
+        durSec: 0.56
+      },
+      {
+        // I
+        voices: { B: baseRoot, T: baseRoot + 7, A: baseRoot + 12, S: baseRoot + 12 + thirdIv },
+        offsetSec: 1.04,
+        durSec: 0.52
+      },
+      {
+        // V6/5 (B = leading tone, T = 5, A = 2, S = 4)
+        voices: { B: baseRoot - 1, T: baseRoot + 7, A: baseRoot + 14, S: baseRoot + 17 },
+        offsetSec: 1.52,
         durSec: 0.65
       },
       {
-        // IV6/4 (Pedal 6/4: bass holds tonic, T steps 5->6, S steps 3->4)
-        voices: {
-          B: baseRoot,
-          T: baseRoot + sixthIv,
-          A: baseRoot + 12,
-          S: baseRoot + 17
-        },
-        offsetSec: 0.55,
-        durSec: 0.65
-      },
-      {
-        // V7 (root-5th-7th-3rd: B:G, T:D, A:F, S:B -> no parallel 5ths/8ves!)
-        voices: {
-          B: baseRoot - 5,
-          T: baseRoot + 2,
-          A: baseRoot + 5,
-          S: baseRoot + 11
-        },
-        offsetSec: 1.1,
-        durSec: 0.7
-      },
-      {
-        // I (B:C, T:E, A:E? No: T steps D->C, A steps F->E, S steps B->C -> complete triad with B:C, T:G or B:C, T:C, A:E, S:C)
-        // Even cleaner: V7 (B:G2, T:B3? Wait: let's check B:G2(-5), T:D3(+2), A:F3(+5), S:B3(+11) -> I (B:C3(0), T:C3(+0)? No, B:C3, T:E3(+4), A:E3+0? Let's voice V7 as B:G2(-5), T:D3(+2), A:F3(+5), S:B3(+11)? Wait: +2 to +4 is E3, +5 to +4 is E3. Better: B:G2(-5), T:G3(+7), A:F3(+5) -> nope, use B:G2(-5), T:F3(+5), A:B3(+11), S:D4(+14) -> I: B:C3(0), T:E3(+4), A:C4(+12), S:C4(+12)? Even better: S:D4->C4, A:B3->C4, T:F3->E3, B:G2->C3, or V6/5 B:B2(-1)->C3(0), T:G3(+7)->G3(+7), A:F3(+5)->E3(+4), S:D4(+14)->C4(+12)!)
-        voices: {
-          B: baseRoot,
-          T: baseRoot + 7,
-          A: baseRoot + 12 + thirdIv,
-          S: baseRoot + 12
-        },
-        offsetSec: 1.75,
+        // I (authentic resolution: LT->1 in bass, 4->3 in Soprano, 2->1 in Alto, 5 common tone in Tenor)
+        voices: { B: baseRoot, T: baseRoot + 7, A: baseRoot + 12, S: baseRoot + 12 + thirdIv },
+        offsetSec: 2.14,
         durSec: 1.15
       }
     ];
 
-    // Refine Chord 3 (V6/5) so every voice moves cleanly with zero parallels into Chord 4 (I):
-    // V6/5: B = LT (baseRoot - 1), T = 5 (baseRoot + 7), A = 4 (baseRoot + 17? Wait: baseRoot + 5 is F3, below T=G3! So T = baseRoot + 5 (F3), A = baseRoot + 7 (G3), S = baseRoot + 14 (D4)) ->
-    // Resolves to I: B: LT->1 (baseRoot), T: 4->3 (baseRoot + thirdIv), A: 5->5 (baseRoot + 7), S: 2->1 (baseRoot + 12)!!
-    // Check spacing: S(C4)-A(G3)=5st, A(G3)-T(E3)=3st, T(E3)-B(C3)=4st! And in V6/5: S(D4)-A(G3)=7st, A(G3)-T(F3)=2st, T(F3)-B(B2)=6st! Zero parallels, zero crossing, zero spacing errors!
-    chords[2] = {
-      voices: {
-        B: baseRoot - 1,
-        T: baseRoot + 5,
-        A: baseRoot + 7,
-        S: baseRoot + 14
-      },
-      offsetSec: 1.1,
-      durSec: 0.7
-    };
-    chords[3] = {
-      voices: {
-        B: baseRoot,
-        T: baseRoot + thirdIv,
-        A: baseRoot + 7,
-        S: baseRoot + 12
-      },
-      offsetSec: 1.75,
-      durSec: 1.15
-    };
-
     const startTime = this.getCurrentAudioTime() + 0.03;
     for (const c of chords) {
-      this.playSatbChordSlice(c.voices, c.durSec, startTime + c.offsetSec, timbre);
+      this.playSatbChordSlice(c.voices, c.durSec, startTime + c.offsetSec, timbre, true);
     }
   }
 }

@@ -4,7 +4,7 @@
 // voice-isolated mixer & cross-device (Desktop / iPad / Mobile) note entry
 // ============================================================================
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play,
   Square,
@@ -13,7 +13,12 @@ import {
   ArrowDown,
   Trash2,
   Eye,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Undo2,
+  Redo2,
+  Plus,
+  Minus,
+  Link2
 } from 'lucide-react';
 import {
   computeSatbEngravingLayout,
@@ -68,6 +73,16 @@ export interface SatbGrandStaffEngraverProps {
   onSelectDiagnostic?: (diag: VoiceLeadingDiagnostic) => void;
   onPlayingTickChange?: (tick: number | null) => void;
   onDemonstrateOnSteel?: (tick: number) => void;
+  onInsertRest?: (voice: SatbVoiceId, tick: number) => void;
+  onToggleTie?: (voice: SatbVoiceId, tick: number) => void;
+  onAddMeasure?: () => void;
+  onRemoveMeasure?: () => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  gridTicks?: number;
+  onGridTicksChange?: (ticks: number) => void;
 }
 
 const VOICE_META: Record<
@@ -212,7 +227,17 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
   onSelectTick,
   onSelectDiagnostic,
   onPlayingTickChange,
-  onDemonstrateOnSteel
+  onDemonstrateOnSteel,
+  onInsertRest,
+  onToggleTie,
+  onAddMeasure,
+  onRemoveMeasure,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
+  gridTicks = TICKS_PER_QUARTER,
+  onGridTicksChange
 }) => {
   const isGlobalLight = useIsLightTheme();
   const isLight = paperMode || isGlobalLight;
@@ -227,7 +252,8 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
     x: number;
     y: number;
   } | null>(null);
-  const [showTouchPad, setShowTouchPad] = useState(viewportClass !== 'desktop');
+  const [showTouchPad, setShowTouchPad] = useState(true);
+  const [touchMode, setTouchMode] = useState<'place' | 'pan'>('place');
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const lastScrubMidiRef = useRef<number | null>(null);
@@ -238,9 +264,10 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
     () =>
       computeSatbEngravingLayout(score, {
         beatSpacing: viewportClass === 'mobile' ? 48 : 58,
-        stepSpacing: viewportClass === 'mobile' ? 4.4 : 4.7
+        stepSpacing: viewportClass === 'mobile' ? 4.4 : 4.7,
+        gridTicks
       }),
-    [score, viewportClass]
+    [score, viewportClass, gridTicks]
   );
 
   const modelLayout = useMemo(() => {
@@ -248,9 +275,16 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
     return computeSatbEngravingLayout(score, {
       beatSpacing: viewportClass === 'mobile' ? 48 : 58,
       stepSpacing: viewportClass === 'mobile' ? 4.4 : 4.7,
-      useModelSolution: true
+      useModelSolution: true,
+      gridTicks
     });
-  }, [score, showModelGhost, viewportClass]);
+  }, [score, showModelGhost, viewportClass, gridTicks]);
+
+  useEffect(() => {
+    return () => {
+      soundEngine.stopSatbPlayback();
+    };
+  }, []);
 
   const colors = isLight
     ? {
@@ -281,19 +315,51 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
   const getVoiceColor = (v: SatbVoiceId) =>
     isLight ? VOICE_META[v].lightHex : VOICE_META[v].darkHex;
 
-  // Map diagnostic notes for glowing rings & connector lines
+  // Map diagnostic notes with severity precedence (error > warning > tip)
   const errorNoteKeys = useMemo(() => {
+    const rank = { error: 3, warning: 2, tip: 1 } as const;
     const map = new Map<string, VoiceLeadingDiagnostic>();
+    const put = (key: string, d: VoiceLeadingDiagnostic) => {
+      const existing = map.get(key);
+      if (!existing || rank[d.severity] > rank[existing.severity]) {
+        map.set(key, d);
+      }
+    };
     for (const d of diagnostics) {
       for (const v of d.voices) {
-        map.set(`${v}:${d.fromTick}`, d);
+        put(`${v}:${d.fromTick}`, d);
         if (d.toTick !== undefined) {
-          map.set(`${v}:${d.toTick}`, d);
+          put(`${v}:${d.toTick}`, d);
         }
       }
     }
     return map;
   }, [diagnostics]);
+
+  const beamedNoteTipY = useMemo(() => {
+    const tipMap = new Map<number, number>();
+    const stemLen = 27;
+    for (const bg of layout.beamGroups) {
+      const first = layout.notes[bg.noteIndices[0]];
+      const last = layout.notes[bg.noteIndices[bg.noteIndices.length - 1]];
+      if (!first || !last) continue;
+      const dir = bg.stemDirection === 'up' ? -1 : 1;
+      const dxSpan = bg.stemDirection === 'up' ? 5.2 : -5.2;
+      const x1 = first.x + first.noteheadXOffset + dxSpan;
+      const x2 = last.x + last.noteheadXOffset + dxSpan;
+      const y1 = first.y + dir * stemLen;
+      const y2 = last.y + dir * stemLen;
+      const span = x2 - x1;
+      for (const ni of bg.noteIndices) {
+        const n = layout.notes[ni];
+        if (!n) continue;
+        const nx = n.x + n.noteheadXOffset + dxSpan;
+        const t = Math.abs(span) < 0.01 ? 0 : (nx - x1) / span;
+        tipMap.set(ni, y1 + (y2 - y1) * t);
+      }
+    }
+    return tipMap;
+  }, [layout]);
 
   // Helper to resolve pointer SVG coordinates -> nearest column tick & pitch
   const resolvePointerTarget = (clientX: number, clientY: number) => {
@@ -338,6 +404,7 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
 
   const handleSvgPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!interactive) return;
+    if (viewportClass !== 'desktop' && touchMode === 'pan' && e.pointerType !== 'pen') return;
     const target = resolvePointerTarget(e.clientX, e.clientY);
     if (!target) return;
     onSelectTick?.(target.tick);
@@ -557,17 +624,51 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
     const stemLength = 27;
     return notesList.map((n, idx) => {
       if (!n.pitch) {
-        // Minimal rest glyph
+        const c = getVoiceColor(n.voice);
+        const op = isGhost ? 0.28 : 0.85;
         return (
-          <g key={`${isGhost ? 'g' : 'n'}-${idx}`} opacity={isGhost ? 0.28 : 0.8} pointerEvents="none">
-            <rect
-              x={n.x - 4}
-              y={n.y - 2}
-              width={8}
-              height={4}
-              rx={1}
-              fill={getVoiceColor(n.voice)}
-            />
+          <g
+            key={`${isGhost ? 'g' : 'r'}-${n.eventId}-${idx}`}
+            opacity={op}
+            className={!isGhost ? 'cursor-pointer' : undefined}
+            onPointerDown={e => {
+              if (!isGhost) e.stopPropagation();
+            }}
+            onClick={e => {
+              if (isGhost) return;
+              e.stopPropagation();
+              onActiveVoiceChange?.(n.voice);
+              onSelectTick?.(n.startTick);
+            }}
+          >
+            {n.duration === 'w' ? (
+              <rect x={n.x - 5.5} y={n.y - 4} width={11} height={4.5} fill={c} />
+            ) : n.duration === 'h' ? (
+              <rect x={n.x - 5.5} y={n.y - 0.5} width={11} height={4.5} fill={c} />
+            ) : n.duration === 'q' ? (
+              <path
+                d={`M ${n.x - 2} ${n.y - 9} L ${n.x + 2.8} ${n.y - 3.5} L ${n.x - 2.5} ${n.y + 1.5} L ${n.x + 2.4} ${n.y + 6.5} C ${n.x - 1} ${n.y + 6.5}, ${n.x - 2.5} ${n.y + 9}, ${n.x + 1} ${n.y + 11}`}
+                fill="none"
+                stroke={c}
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ) : (
+              <g>
+                <circle cx={n.x - 2.2} cy={n.y - 3.5} r={2} fill={c} />
+                <path
+                  d={`M ${n.x - 1} ${n.y - 2.5} Q ${n.x + 3} ${n.y - 4.5}, ${n.x + 3.5} ${n.y - 6} L ${n.x - 0.5} ${n.y + 7}`}
+                  fill="none"
+                  stroke={c}
+                  strokeWidth={1.7}
+                  strokeLinecap="round"
+                />
+                {n.duration === '16' && (
+                  <circle cx={n.x - 3.2} cy={n.y + 1.5} r={1.8} fill={c} />
+                )}
+              </g>
+            )}
           </g>
         );
       }
@@ -578,7 +679,15 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
       const isHollow = n.duration === 'w' || n.duration === 'h';
       const hasStem = n.duration !== 'w';
       const stemX = n.stemDirection === 'up' ? nx + 5.2 : nx - 5.2;
-      const stemY2 = n.stemDirection === 'up' ? ny - stemLength : ny + stemLength;
+      const beamedTip = !isGhost ? beamedNoteTipY.get(idx) : undefined;
+      const stemY2 =
+        beamedTip !== undefined
+          ? beamedTip
+          : n.stemDirection === 'up'
+          ? ny - stemLength
+          : ny + stemLength;
+      const isUnbeamedShort =
+        (n.duration === '8' || n.duration === '16') && beamedTip === undefined;
       const diag = !isGhost ? errorNoteKeys.get(`${n.voice}:${n.startTick}`) : undefined;
       const isActiveColPlay = !isGhost && effectivePlayingTick === n.startTick;
 
@@ -587,6 +696,9 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
           key={`${isGhost ? 'ghost' : 'note'}-${n.eventId}-${idx}`}
           opacity={isGhost ? 0.32 : 1}
           className={!isGhost ? 'cursor-pointer' : undefined}
+          onPointerDown={e => {
+            if (!isGhost) e.stopPropagation();
+          }}
           onClick={e => {
             if (isGhost) return;
             e.stopPropagation();
@@ -636,7 +748,7 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
               `acc-${n.eventId}`
             )}
 
-          {/* Stem */}
+          {/* Stem & Unbeamed 8th/16th Flags */}
           {hasStem && (
             <line
               x1={stemX}
@@ -647,6 +759,34 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
               strokeWidth={1.55}
               pointerEvents="none"
             />
+          )}
+          {hasStem && isUnbeamedShort && (
+            <g pointerEvents="none">
+              <path
+                d={
+                  n.stemDirection === 'up'
+                    ? `M ${stemX} ${stemY2} C ${stemX + 8} ${stemY2 + 4}, ${stemX + 9} ${stemY2 + 12}, ${stemX + 4} ${stemY2 + 17}`
+                    : `M ${stemX} ${stemY2} C ${stemX + 8} ${stemY2 - 4}, ${stemX + 9} ${stemY2 - 12}, ${stemX + 4} ${stemY2 - 17}`
+                }
+                fill="none"
+                stroke={isActiveColPlay ? '#fbbf24' : color}
+                strokeWidth={1.9}
+                strokeLinecap="round"
+              />
+              {n.duration === '16' && (
+                <path
+                  d={
+                    n.stemDirection === 'up'
+                      ? `M ${stemX} ${stemY2 + 5} C ${stemX + 8} ${stemY2 + 9}, ${stemX + 9} ${stemY2 + 17}, ${stemX + 4} ${stemY2 + 22}`
+                      : `M ${stemX} ${stemY2 - 5} C ${stemX + 8} ${stemY2 - 9}, ${stemX + 9} ${stemY2 - 17}, ${stemX + 4} ${stemY2 - 22}`
+                  }
+                  fill="none"
+                  stroke={isActiveColPlay ? '#fbbf24' : color}
+                  strokeWidth={1.9}
+                  strokeLinecap="round"
+                />
+              )}
+            </g>
           )}
 
           {/* Notehead */}
@@ -659,6 +799,7 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
             fill={isHollow ? colors.bg : isActiveColPlay ? '#fbbf24' : color}
             stroke={isActiveColPlay ? '#fbbf24' : color}
             strokeWidth={isHollow ? 1.8 : 1.1}
+            strokeDasharray={n.locked ? '2 1.5' : undefined}
           />
 
           {/* Augmentation Dot */}
@@ -670,6 +811,22 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
               fill={color}
               pointerEvents="none"
             />
+          )}
+
+          {/* Non-Chord Tone Tag (SUS, PT, NT, etc.) */}
+          {!isGhost && n.nctTag && n.nctTag !== 'CT' && (
+            <text
+              x={nx}
+              y={n.stemDirection === 'up' ? ny + 14 : ny - 10}
+              fontSize={8.5}
+              fontWeight="800"
+              fontFamily="monospace"
+              fill={colors.fbInk}
+              textAnchor="middle"
+              pointerEvents="none"
+            >
+              {n.nctTag}
+            </text>
           )}
         </g>
       );
@@ -684,7 +841,7 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
           <button
             type="button"
             onClick={handlePlayToggle}
-            className="luthier-btn-primary px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"
+            className="luthier-btn-primary px-3 py-1.5 min-h-[44px] md:min-h-0 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"
           >
             {isPlaying ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
             {isPlaying ? 'Stop' : 'Play SATB'}
@@ -694,7 +851,7 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
             aria-label="SATB Audio Timbre"
             value={timbre}
             onChange={e => setTimbre(e.target.value as TimbreProfileId)}
-            className="text-xs px-2 py-1.5 rounded-lg bg-[var(--pg-well)] border border-[var(--pg-border)] text-[var(--pg-text)]"
+            className="text-xs px-2 py-1.5 min-h-[44px] md:min-h-0 rounded-lg bg-[var(--pg-well)] border border-[var(--pg-border)] text-[var(--pg-text)]"
           >
             {TIMBRE_CHOICES.map(t => (
               <option key={t.id} value={t.id}>
@@ -704,7 +861,7 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
           </select>
 
           {/* Voice Solo/Mute Strip */}
-          <div className="flex items-center gap-1 pl-1 border-l border-[var(--pg-border)]">
+          <div className="flex flex-wrap items-center gap-1.5 pl-1 md:border-l border-[var(--pg-border)]">
             <Volume2 className="w-3.5 h-3.5 text-[var(--pg-text-muted)] mr-0.5 hidden sm:inline" />
             {SATB_VOICE_ORDER.map(v => {
               const isSolo = mixState.solo === v;
@@ -716,8 +873,8 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
                     type="button"
                     onClick={() => onActiveVoiceChange?.(v)}
                     title={`Select ${VOICE_META[v].label} for editing`}
-                    className={`px-2 py-1 text-[11px] font-bold transition ${
-                      isSelectedVoice ? 'bg-[var(--pg-accent)] text-slate-950' : 'bg-[var(--pg-well)] text-[var(--pg-text)]'
+                    className={`px-2.5 py-1.5 min-h-[44px] md:min-h-0 md:px-2 md:py-1 text-[11px] font-bold transition ${
+                      isSelectedVoice ? 'bg-[var(--pg-accent)] text-[var(--pg-accent-amber-ink)]' : 'bg-[var(--pg-well)] text-[var(--pg-text)]'
                     }`}
                   >
                     {v}
@@ -726,7 +883,7 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
                     type="button"
                     onClick={() => toggleVoiceSolo(v)}
                     title={`Solo ${VOICE_META[v].label}`}
-                    className={`px-1.5 py-1 text-[10px] font-semibold ${
+                    className={`px-2 py-1.5 min-h-[44px] md:min-h-0 md:px-1.5 md:py-1 text-[10px] font-semibold ${
                       isSolo ? 'bg-amber-400 text-slate-950' : 'bg-transparent text-[var(--pg-text-muted)] hover:text-[var(--pg-text)]'
                     }`}
                   >
@@ -736,7 +893,7 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
                     type="button"
                     onClick={() => toggleVoiceMute(v)}
                     title={`Mute ${VOICE_META[v].label}`}
-                    className={`px-1.5 py-1 text-[10px] font-semibold ${
+                    className={`px-2 py-1.5 min-h-[44px] md:min-h-0 md:px-1.5 md:py-1 text-[10px] font-semibold ${
                       isMuted ? 'bg-rose-500/80 text-white' : 'bg-transparent text-[var(--pg-text-muted)] hover:text-[var(--pg-text)]'
                     }`}
                   >
@@ -749,7 +906,7 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
             <button
               type="button"
               onClick={() => toggleVoiceSolo('outer')}
-              className={`px-2 py-1 rounded text-[11px] font-semibold border border-[var(--pg-border)] ${
+              className={`px-2.5 py-1.5 min-h-[44px] md:min-h-0 md:px-2 md:py-1 rounded text-[11px] font-semibold border border-[var(--pg-border)] ${
                 mixState.solo === 'outer' ? 'bg-amber-400 text-slate-950' : 'text-[var(--pg-text-muted)]'
               }`}
               title="Isolate Soprano + Bass outer frame"
@@ -759,7 +916,7 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
             <button
               type="button"
               onClick={() => toggleVoiceSolo('inner')}
-              className={`px-2 py-1 rounded text-[11px] font-semibold border border-[var(--pg-border)] ${
+              className={`px-2.5 py-1.5 min-h-[44px] md:min-h-0 md:px-2 md:py-1 rounded text-[11px] font-semibold border border-[var(--pg-border)] ${
                 mixState.solo === 'inner' ? 'bg-amber-400 text-slate-950' : 'text-[var(--pg-text-muted)]'
               }`}
               title="Isolate Alto + Tenor inner voices"
@@ -769,12 +926,36 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {interactive && (onUndo || onRedo) && (
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                disabled={!canUndo}
+                onClick={onUndo}
+                title="Undo (Cmd/Ctrl+Z)"
+                aria-label="Undo"
+                className="px-2 py-1.5 min-h-[44px] md:min-h-0 md:py-1 rounded-lg text-xs border border-[var(--pg-border)] bg-[var(--pg-well)] disabled:opacity-40"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={!canRedo}
+                onClick={onRedo}
+                title="Redo (Cmd/Ctrl+Shift+Z)"
+                aria-label="Redo"
+                className="px-2 py-1.5 min-h-[44px] md:min-h-0 md:py-1 rounded-lg text-xs border border-[var(--pg-border)] bg-[var(--pg-well)] disabled:opacity-40"
+              >
+                <Redo2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
           {score.modelSolution && onToggleModelGhost && (
             <button
               type="button"
               onClick={onToggleModelGhost}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border border-[var(--pg-border)] inline-flex items-center gap-1 ${
+              className={`px-2.5 py-1.5 min-h-[44px] md:min-h-0 md:py-1 rounded-lg text-xs font-semibold border border-[var(--pg-border)] inline-flex items-center gap-1 ${
                 showModelGhost ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50' : 'text-[var(--pg-text-muted)]'
               }`}
             >
@@ -786,28 +967,37 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
             <button
               type="button"
               onClick={() => onDemonstrateOnSteel(selectedTickNum)}
-              className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500/15 border border-amber-400/40 text-amber-200 hover:bg-amber-500/25"
+              className="px-2.5 py-1.5 min-h-[44px] md:min-h-0 md:py-1 rounded-lg text-xs font-semibold bg-amber-500/15 border border-amber-400/40 text-amber-200 hover:bg-amber-500/25"
             >
               Demonstrate on Pedal Steel
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setShowTouchPad(p => !p)}
-            className="px-2 py-1 rounded-lg text-xs border border-[var(--pg-border)] text-[var(--pg-text-muted)] inline-flex items-center gap-1"
-            title="Toggle Entry Pad"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-          </button>
+          {interactive && (
+            <button
+              type="button"
+              onClick={() => setShowTouchPad(p => !p)}
+              className={`px-2.5 py-1.5 min-h-[44px] md:min-h-0 md:py-1 rounded-lg text-xs font-semibold border inline-flex items-center gap-1 ${
+                showTouchPad
+                  ? 'border-[var(--pg-border-accent)] bg-[var(--pg-accent-wash)] text-[var(--pg-accent-amber)]'
+                  : 'border-[var(--pg-border)] text-[var(--pg-text-muted)]'
+              }`}
+              title="Toggle Note Tools & Entry Pad"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Note Tools</span>
+            </button>
+          )}
         </div>
       </div>
 
       {/* Engraved Pure-SVG Grand Staff Viewport */}
-      <div className="w-full overflow-x-auto" style={{ backgroundColor: colors.bg }}>
+      <div className="conservatory-scroll w-full overflow-x-auto" style={{ backgroundColor: colors.bg }}>
         <svg
           ref={svgRef}
           viewBox={`0 0 ${layout.totalWidth} ${layout.totalHeight}`}
-          className="w-full h-auto min-w-[540px] select-none touch-pan-x"
+          className={`w-full h-auto min-w-[540px] select-none ${
+            viewportClass !== 'desktop' && touchMode === 'pan' ? 'touch-pan-x' : 'touch-none md:touch-auto'
+          }`}
           style={{ maxHeight: viewportClass === 'mobile' ? '320px' : '440px' }}
           onPointerDown={handleSvgPointerDown}
           onPointerMove={handleSvgPointerMove}
@@ -888,6 +1078,33 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
                   >
                     {[col.modernSymbol, col.nnsSymbol].filter(Boolean).join(' · ')}
                   </text>
+                )}
+
+                {col.cadenceLabel && (
+                  <g pointerEvents="none">
+                    <rect
+                      x={col.x - 16}
+                      y={layout.trebleTopY - 26}
+                      width={32}
+                      height={14}
+                      rx={4}
+                      fill={colors.nnsInk}
+                      fillOpacity={0.16}
+                      stroke={colors.nnsInk}
+                      strokeWidth={0.8}
+                    />
+                    <text
+                      x={col.x}
+                      y={layout.trebleTopY - 16}
+                      fontSize={9}
+                      fontWeight="800"
+                      fontFamily="monospace"
+                      fill={colors.nnsInk}
+                      textAnchor="middle"
+                    >
+                      {col.cadenceLabel}
+                    </text>
+                  </g>
                 )}
               </g>
             );
@@ -975,8 +1192,59 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
           {/* Optional Ghost Model Realization */}
           {modelLayout && renderNoteLayer(modelLayout.notes, true)}
 
+          {/* Curved Ties & Slurs (arching away from stem direction) */}
+          {layout.notes.map((n, idx) => {
+            if (!n.pitch || (!n.tieToNext && !n.slurStart)) return null;
+            const nextSameVoice = layout.notes.find(
+              (m, mIdx) => mIdx > idx && m.voice === n.voice && m.pitch !== null
+            );
+            if (!nextSameVoice) return null;
+            const sx = n.x + n.noteheadXOffset + 5;
+            const ex = nextSameVoice.x + nextSameVoice.noteheadXOffset - 5;
+            const arch = n.stemDirection === 'up' ? 12 : -12;
+            const sy = n.y + (n.stemDirection === 'up' ? 4.5 : -4.5);
+            const ey = nextSameVoice.y + (n.stemDirection === 'up' ? 4.5 : -4.5);
+            const mx = (sx + ex) / 2;
+            const my = (sy + ey) / 2 + arch;
+            return (
+              <path
+                key={`arc-${n.eventId}-${idx}`}
+                d={`M ${sx} ${sy} Q ${mx} ${my}, ${ex} ${ey}`}
+                fill="none"
+                stroke={getVoiceColor(n.voice)}
+                strokeWidth={n.tieToNext ? 1.8 : 1.3}
+                strokeDasharray={n.slurStart && !n.tieToNext ? '4 2' : undefined}
+                pointerEvents="none"
+              />
+            );
+          })}
+
           {/* Student / Primary Score Notes */}
           {renderNoteLayer(layout.notes, false)}
+
+          {/* Diagnostic Parallel / Resolution Connector Arrows */}
+          {diagnostics
+            .filter(d => d.toTick !== undefined && d.toTick !== d.fromTick)
+            .map(d => {
+              const n1 = layout.notes.find(n => n.startTick === d.fromTick && n.voice === d.voices[0] && n.pitch);
+              const n2 = layout.notes.find(n => n.startTick === d.toTick && n.voice === (d.voices[1] || d.voices[0]) && n.pitch);
+              if (!n1 || !n2) return null;
+              const stroke = d.severity === 'error' ? '#ef4444' : d.severity === 'warning' ? '#f59e0b' : '#38bdf8';
+              return (
+                <line
+                  key={`diag-link-${d.id}`}
+                  x1={n1.x + n1.noteheadXOffset}
+                  y1={n1.y}
+                  x2={n2.x + n2.noteheadXOffset}
+                  y2={n2.y}
+                  stroke={stroke}
+                  strokeWidth={1.6}
+                  strokeOpacity={0.75}
+                  strokeDasharray="4 3"
+                  pointerEvents="none"
+                />
+              );
+            })}
 
           {/* Touch / Apple Pencil Scrub Preview Loupe */}
           {scrubPreview && (
@@ -1018,46 +1286,95 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
 
       {/* Touch / Mobile / Quick Step Note Entry Bar */}
       {interactive && showTouchPad && (
-        <div className="px-3 py-2 border-t border-[var(--pg-border)] bg-[var(--pg-surface-elevated)] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-3 py-2.5 border-t border-[var(--pg-border)] bg-[var(--pg-surface-elevated)] flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
+            {viewportClass !== 'desktop' && (
+              <button
+                type="button"
+                onClick={() => setTouchMode(m => (m === 'place' ? 'pan' : 'place'))}
+                className={`px-2.5 py-1.5 min-h-[44px] rounded-lg text-xs font-bold border ${
+                  touchMode === 'place'
+                    ? 'bg-[var(--pg-accent-wash)] border-[var(--pg-border-accent)] text-[var(--pg-accent-amber)]'
+                    : 'bg-[var(--pg-well)] border-[var(--pg-border)] text-[var(--pg-text-muted)]'
+                }`}
+              >
+                {touchMode === 'place' ? 'Touch: Place' : 'Touch: Scroll'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => stepSelectedColumn(-1)}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--pg-well)] border border-[var(--pg-border)]"
+              className="px-2.5 py-1.5 min-h-[44px] md:min-h-0 rounded-lg text-xs font-semibold bg-[var(--pg-well)] border border-[var(--pg-border)]"
             >
               ← Beat
             </button>
             <button
               type="button"
               onClick={() => stepSelectedColumn(1)}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--pg-well)] border border-[var(--pg-border)]"
+              className="px-2.5 py-1.5 min-h-[44px] md:min-h-0 rounded-lg text-xs font-semibold bg-[var(--pg-well)] border border-[var(--pg-border)]"
             >
               Beat →
             </button>
 
             <button
               type="button"
+              disabled={Boolean(activeVoiceEvent?.locked)}
               onClick={() => nudgeSelectedNoteDiatonic(1)}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--pg-well)] border border-[var(--pg-border)] inline-flex items-center gap-1"
+              className="px-2.5 py-1.5 min-h-[44px] md:min-h-0 rounded-lg text-xs font-semibold bg-[var(--pg-well)] border border-[var(--pg-border)] inline-flex items-center gap-1 disabled:opacity-40"
             >
               <ArrowUp className="w-3.5 h-3.5" /> Step
             </button>
             <button
               type="button"
+              disabled={Boolean(activeVoiceEvent?.locked)}
               onClick={() => nudgeSelectedNoteDiatonic(-1)}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--pg-well)] border border-[var(--pg-border)] inline-flex items-center gap-1"
+              className="px-2.5 py-1.5 min-h-[44px] md:min-h-0 rounded-lg text-xs font-semibold bg-[var(--pg-well)] border border-[var(--pg-border)] inline-flex items-center gap-1 disabled:opacity-40"
             >
               <ArrowDown className="w-3.5 h-3.5" /> Step
             </button>
 
-            {activeVoiceEvent && onDeleteNote && (
+            {onInsertRest && (
+              <button
+                type="button"
+                disabled={Boolean(activeVoiceEvent?.locked)}
+                onClick={() => onInsertRest(activeVoice, selectedTickNum)}
+                className="px-2.5 py-1.5 min-h-[44px] md:min-h-0 rounded-lg text-xs font-semibold bg-[var(--pg-well)] border border-[var(--pg-border)] disabled:opacity-40"
+                title="Insert rest at selected beat (R)"
+              >
+                Rest
+              </button>
+            )}
+
+            {activeVoiceEvent?.pitch && onToggleTie && (
+              <button
+                type="button"
+                disabled={Boolean(activeVoiceEvent?.locked)}
+                onClick={() => onToggleTie(activeVoice, selectedTickNum)}
+                className={`px-2.5 py-1.5 min-h-[44px] md:min-h-0 rounded-lg text-xs font-semibold border inline-flex items-center gap-1 disabled:opacity-40 ${
+                  activeVoiceEvent.tieToNext
+                    ? 'bg-[var(--pg-accent-wash)] border-[var(--pg-border-accent)] text-[var(--pg-accent-amber)]'
+                    : 'bg-[var(--pg-well)] border-[var(--pg-border)]'
+                }`}
+                title="Toggle Tie to next note (T)"
+              >
+                <Link2 className="w-3 h-3" /> Tie
+              </button>
+            )}
+
+            {activeVoiceEvent && !activeVoiceEvent.locked && onDeleteNote && (
               <button
                 type="button"
                 onClick={() => onDeleteNote(activeVoice, activeVoiceEvent.id)}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/15 border border-rose-500/40 text-rose-300 inline-flex items-center gap-1"
+                className="px-2.5 py-1.5 min-h-[44px] md:min-h-0 rounded-lg text-xs font-semibold bg-rose-500/15 border border-rose-500/40 text-rose-300 inline-flex items-center gap-1"
               >
                 <Trash2 className="w-3.5 h-3.5" /> Del
               </button>
+            )}
+
+            {activeVoiceEvent?.locked && (
+              <span className="text-[10px] font-mono px-2 py-1 rounded bg-[var(--pg-well)] border border-[var(--pg-border)] text-[var(--pg-text-muted)]">
+                Locked Scaffold
+              </span>
             )}
           </div>
 
@@ -1067,9 +1384,11 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
                 key={a.label}
                 type="button"
                 onClick={() => onAccidentalInputChange?.(a.value)}
-                className={`px-2 py-1 rounded text-xs font-bold border ${
+                className={`px-2.5 py-1.5 min-h-[44px] md:min-h-0 md:py-1 rounded font-bold border ${
+                  a.value === -2 || a.value === 2 ? 'text-sm leading-none px-2.5' : 'text-xs'
+                } ${
                   accidentalInput === a.value
-                    ? 'bg-[var(--pg-accent)] text-slate-950 border-transparent'
+                    ? 'bg-[var(--pg-accent)] text-[var(--pg-accent-amber-ink)] border-transparent'
                     : 'bg-[var(--pg-well)] text-[var(--pg-text)] border-[var(--pg-border)]'
                 }`}
               >
@@ -1077,15 +1396,15 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
               </button>
             ))}
 
-            <div className="flex items-center gap-1 pl-1 border-l border-[var(--pg-border)]">
+            <div className="flex flex-wrap items-center gap-1 pl-1 border-l border-[var(--pg-border)]">
               {DURATION_CHOICES.map(d => (
                 <button
                   key={d.label}
                   type="button"
                   onClick={() => onDurationTicksChange?.(d.ticks)}
-                  className={`px-2 py-1 rounded text-[11px] font-mono border ${
+                  className={`px-2 py-1.5 min-h-[44px] md:min-h-0 md:py-1 rounded text-[11px] font-mono border ${
                     durationTicks === d.ticks
-                      ? 'bg-[var(--pg-accent)] text-slate-950 border-transparent font-bold'
+                      ? 'bg-[var(--pg-accent)] text-[var(--pg-accent-amber-ink)] border-transparent font-bold'
                       : 'bg-[var(--pg-well)] text-[var(--pg-text-muted)] border-[var(--pg-border)]'
                   }`}
                 >
@@ -1093,6 +1412,45 @@ export const SatbGrandStaffEngraver: React.FC<SatbGrandStaffEngraverProps> = ({
                 </button>
               ))}
             </div>
+
+            {onGridTicksChange && (
+              <select
+                aria-label="Beat Grid Subdivision"
+                value={gridTicks}
+                onChange={e => onGridTicksChange(Number(e.target.value))}
+                className="text-[11px] px-2 py-1.5 min-h-[44px] md:min-h-0 md:py-1 rounded bg-[var(--pg-well)] border border-[var(--pg-border)] text-[var(--pg-text)]"
+                title="Grid column resolution"
+              >
+                <option value={TICKS_PER_QUARTER * 2}>Grid 1/2</option>
+                <option value={TICKS_PER_QUARTER}>Grid 1/4</option>
+                <option value={TICKS_PER_QUARTER / 2}>Grid 1/8</option>
+              </select>
+            )}
+
+            {(onAddMeasure || onRemoveMeasure) && (
+              <div className="inline-flex items-center gap-1 pl-1 border-l border-[var(--pg-border)]">
+                {onAddMeasure && (
+                  <button
+                    type="button"
+                    onClick={onAddMeasure}
+                    className="px-2 py-1.5 min-h-[44px] md:min-h-0 md:py-1 rounded text-[11px] font-semibold bg-[var(--pg-well)] border border-[var(--pg-border)] inline-flex items-center gap-0.5"
+                    title="Add 1 measure"
+                  >
+                    <Plus className="w-3 h-3" /> Bar
+                  </button>
+                )}
+                {onRemoveMeasure && (
+                  <button
+                    type="button"
+                    onClick={onRemoveMeasure}
+                    className="px-2 py-1.5 min-h-[44px] md:min-h-0 md:py-1 rounded text-[11px] font-semibold bg-[var(--pg-well)] border border-[var(--pg-border)] inline-flex items-center gap-0.5"
+                    title="Remove last measure"
+                  >
+                    <Minus className="w-3 h-3" /> Bar
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

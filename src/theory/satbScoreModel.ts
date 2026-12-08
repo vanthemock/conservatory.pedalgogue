@@ -3,7 +3,14 @@
 // Instrument-agnostic timed voice lanes with analytical annotations
 // ============================================================================
 
-import { getKeySignature, KeySignature, SpelledPitch } from './spelledPitch';
+import {
+  getKeySignature,
+  KeySignature,
+  LETTER_INDEX,
+  NATURAL_PC,
+  SpelledPitch,
+  transposeSpelledPitch
+} from './spelledPitch';
 
 export const TICKS_PER_QUARTER = 480;
 
@@ -77,6 +84,7 @@ export interface SatbScore {
   annotations: AnalyticalBeatAnnotation[];
   modelSolution?: Record<SatbVoiceId, VoiceEvent[]>;
   ruleProfile?: VoiceLeadingRuleProfile;
+  measureCount?: number;
 }
 
 export interface VerticalSliceVoiceState {
@@ -255,7 +263,8 @@ export function createEmptySatbScore(opts: Partial<SatbScore> = {}): SatbScore {
     },
     annotations: opts.annotations || [],
     modelSolution: opts.modelSolution,
-    ruleProfile: opts.ruleProfile || 'strict_chorale'
+    ruleProfile: opts.ruleProfile || 'strict_chorale',
+    measureCount: opts.measureCount
   };
 }
 
@@ -265,6 +274,12 @@ export function upsertVoiceEvent(
   event: VoiceEvent
 ): SatbScore {
   const existing = score.voices[voice] || [];
+  const conflictingLocked = existing.find(
+    ev => ev.locked && (ev.id === event.id || ev.startTick === event.startTick)
+  );
+  if (conflictingLocked) {
+    return score;
+  }
   const filtered = existing.filter(
     ev => ev.id !== event.id && ev.startTick !== event.startTick
   );
@@ -284,11 +299,107 @@ export function deleteVoiceEvent(
   eventId: string
 ): SatbScore {
   const existing = score.voices[voice] || [];
+  const target = existing.find(ev => ev.id === eventId);
+  if (target?.locked) {
+    return score;
+  }
   return {
     ...score,
     voices: {
       ...score.voices,
       [voice]: existing.filter(ev => ev.id !== eventId)
     }
+  };
+}
+
+export function addMeasureToSatbScore(score: SatbScore): SatbScore {
+  const measureTicks = getMeasureTicks(score.timeSignature);
+  const maxEventTick = Math.max(
+    measureTicks,
+    ...SATB_VOICE_ORDER.flatMap(v =>
+      (score.voices[v] || []).map(ev => ev.startTick + ev.durationTicks)
+    )
+  );
+  const currentMeasures = Math.max(
+    score.measureCount ?? 1,
+    Math.ceil(maxEventTick / measureTicks)
+  );
+  return {
+    ...score,
+    measureCount: Math.min(16, currentMeasures + 1)
+  };
+}
+
+export function removeLastMeasureFromSatbScore(score: SatbScore): SatbScore {
+  const measureTicks = getMeasureTicks(score.timeSignature);
+  const maxEventTick = Math.max(
+    measureTicks,
+    ...SATB_VOICE_ORDER.flatMap(v =>
+      (score.voices[v] || []).map(ev => ev.startTick + ev.durationTicks)
+    )
+  );
+  const currentMeasures = Math.max(
+    score.measureCount ?? 1,
+    Math.ceil(maxEventTick / measureTicks)
+  );
+  if (currentMeasures <= 1) return score;
+  const nextMeasures = currentMeasures - 1;
+  const cutoffTick = nextMeasures * measureTicks;
+
+  const trimmedVoices = {} as Record<SatbVoiceId, VoiceEvent[]>;
+  for (const v of SATB_VOICE_ORDER) {
+    // Keep locked cantus/scaffold notes intact if removing empty trailing measures
+    trimmedVoices[v] = (score.voices[v] || []).filter(
+      ev => ev.locked || ev.startTick < cutoffTick
+    );
+  }
+  return {
+    ...score,
+    measureCount: nextMeasures,
+    voices: trimmedVoices,
+    annotations: (score.annotations || []).filter(a => a.tick < cutoffTick)
+  };
+}
+
+export function transposeSatbScoreToKey(
+  score: SatbScore,
+  nextKs: KeySignature
+): SatbScore {
+  const oldPc =
+    ((NATURAL_PC[score.keySignature.tonic.letter] + score.keySignature.tonic.alter) % 12 + 12) % 12;
+  const newPc =
+    ((NATURAL_PC[nextKs.tonic.letter] + nextKs.tonic.alter) % 12 + 12) % 12;
+  let semis = newPc - oldPc;
+  let steps = LETTER_INDEX[nextKs.tonic.letter] - LETTER_INDEX[score.keySignature.tonic.letter];
+  if (semis > 6) {
+    semis -= 12;
+    if (steps > 0) steps -= 7;
+  } else if (semis < -6) {
+    semis += 12;
+    if (steps < 0) steps += 7;
+  }
+  if (semis === 0 && steps === 0) {
+    return { ...score, keySignature: nextKs };
+  }
+  const mapEvents = (list: VoiceEvent[]) =>
+    list.map(ev =>
+      ev.pitch ? { ...ev, pitch: transposeSpelledPitch(ev.pitch, steps, semis) } : ev
+    );
+  const nextVoices = {} as Record<SatbVoiceId, VoiceEvent[]>;
+  for (const v of SATB_VOICE_ORDER) {
+    nextVoices[v] = mapEvents(score.voices[v] || []);
+  }
+  let nextModel: Record<SatbVoiceId, VoiceEvent[]> | undefined;
+  if (score.modelSolution) {
+    nextModel = {} as Record<SatbVoiceId, VoiceEvent[]>;
+    for (const v of SATB_VOICE_ORDER) {
+      nextModel[v] = mapEvents(score.modelSolution[v] || []);
+    }
+  }
+  return {
+    ...score,
+    keySignature: nextKs,
+    voices: nextVoices,
+    modelSolution: nextModel
   };
 }
