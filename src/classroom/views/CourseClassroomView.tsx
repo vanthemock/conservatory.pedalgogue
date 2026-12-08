@@ -32,7 +32,10 @@ import {
 import {
   CourseSandboxRoute,
   getCourseDemoVoices,
-  resolveCourseSandboxRoute
+  resolveCourseSandboxRoute,
+  Tier0SandboxKind,
+  Tier1SandboxKind,
+  Tier2SandboxKind
 } from '../classroomRouter';
 import {
   CourseModuleSpec,
@@ -41,10 +44,34 @@ import {
 import { LivePedalSteelDock } from '../components/LivePedalSteelDock';
 import { GuidedReadingShelf } from '../components/GuidedReadingShelf';
 import { Tier0SandboxesPanel } from '../components/Tier0SandboxesPanel';
+import { Tier1SandboxesPanel } from '../components/Tier1SandboxesPanel';
+import { Tier2SandboxesPanel } from '../components/Tier2SandboxesPanel';
+import { ConservatoryMusicalFigure } from '../components/ConservatoryMusicalFigure';
+import { ConceptSendMenu } from '../components/ConceptSendMenu';
+import { getExclusivityForNeck, midisToSatbVoices } from '../conservatoryConceptBus';
+import type { ConservatoryConceptPayload } from '../../types/studioBridge';
+
+const TIER_1_SANDBOX_KINDS = new Set<string>([
+  'diatonic_phrase_cadence',
+  'satb_suspension_partimento',
+  'species_counterpoint_lab',
+  'invertible_fugue_composer',
+  'jazz_chord_scale_guide',
+  'barry_harris_psg_c6',
+  'coker_four_cycle_engine'
+]);
+
+const TIER_2_SANDBOX_KINDS = new Set<string>([
+  'chromatic_regions_pivot',
+  'caplin_belkin_form_studio',
+  'modal_polychord_lab',
+  'dobbins_horn_arranger',
+  'symmetrical_ear_polymeter'
+]);
 import { soundEngine } from '../../services/soundEngine';
-import { Note } from '../../utils/musicTheory';
+import { Note, PedalSteelGuitar } from '../../utils/musicTheory';
 import { SatbScore, SatbVoiceId } from '../../theory/satbScoreModel';
-import { SpelledPitch } from '../../theory/spelledPitch';
+import { NATURAL_PC, SpelledPitch, getKeySignature } from '../../theory/spelledPitch';
 
 const Tier1PolyphonyAndHarrisLab = React.lazy(() =>
   import('../components/Tier1PolyphonyAndHarrisLab').then(m => ({
@@ -105,6 +132,17 @@ export const CourseClassroomView: React.FC<CourseClassroomViewProps> = ({
   const courseDemoVoices = useMemo(
     () => getCourseDemoVoices(courseSpec.id, activeKey),
     [courseSpec.id, activeKey]
+  );
+
+  const activePsg = useMemo(
+    () => new PedalSteelGuitar(copedentMap[activeNeck], getExclusivityForNeck(activeNeck)),
+    [copedentMap, activeNeck]
+  );
+
+  const ks = useMemo(() => getKeySignature(activeKey || 'C', 'major'), [activeKey]);
+  const tonicPc = useMemo(
+    () => ((NATURAL_PC[ks.tonic.letter] + ks.tonic.alter) % 12 + 12) % 12,
+    [ks]
   );
 
   const [selectedModuleId, setSelectedModuleId] = useState<string>(modules[0]?.id || '');
@@ -329,36 +367,38 @@ export const CourseClassroomView: React.FC<CourseClassroomViewProps> = ({
                       {activeModule.auralContrast.instruction}
                     </p>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          playMidis(
-                            activeModule.auralContrast.optionA.midis,
-                            activeModule.auralContrast.optionA.centsOffsets,
-                            activeModule.auralContrast.optionA.arpeggiate
-                          )
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+                      <ConservatoryMusicalFigure
+                        title={activeModule.auralContrast.optionA.label}
+                        subtitle="Option A · Aural Contrast"
+                        midis={activeModule.auralContrast.optionA.midis}
+                        arpeggiate={activeModule.auralContrast.optionA.arpeggiate}
+                        centsOffsets={activeModule.auralContrast.optionA.centsOffsets}
+                        transposeFromC={activeModule.sandboxKind !== 'acoustics_tonebar'}
+                        activeKey={activeKey}
+                        psg={activePsg}
+                        neckId={activeNeck}
+                        defaultView="staff"
+                        onProjectToDock={midis =>
+                          setSandboxProjectedVoices(midisToSatbVoices(midis, activeKey))
                         }
-                        className="min-h-[52px] rounded-xl border border-amber-500/40 bg-[var(--pg-bg-card)] hover:bg-amber-500/15 p-3 text-left text-xs font-bold flex items-center gap-2"
-                      >
-                        <Volume2 className="w-4 h-4 text-[var(--pg-accent-amber)] shrink-0" />
-                        <span>{activeModule.auralContrast.optionA.label}</span>
-                      </button>
+                      />
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          playMidis(
-                            activeModule.auralContrast.optionB.midis,
-                            activeModule.auralContrast.optionB.centsOffsets,
-                            activeModule.auralContrast.optionB.arpeggiate
-                          )
+                      <ConservatoryMusicalFigure
+                        title={activeModule.auralContrast.optionB.label}
+                        subtitle="Option B · Aural Contrast"
+                        midis={activeModule.auralContrast.optionB.midis}
+                        arpeggiate={activeModule.auralContrast.optionB.arpeggiate}
+                        centsOffsets={activeModule.auralContrast.optionB.centsOffsets}
+                        transposeFromC={activeModule.sandboxKind !== 'acoustics_tonebar'}
+                        activeKey={activeKey}
+                        psg={activePsg}
+                        neckId={activeNeck}
+                        defaultView="staff"
+                        onProjectToDock={midis =>
+                          setSandboxProjectedVoices(midisToSatbVoices(midis, activeKey))
                         }
-                        className="min-h-[52px] rounded-xl border border-emerald-500/40 bg-[var(--pg-bg-card)] hover:bg-emerald-500/15 p-3 text-left text-xs font-bold flex items-center gap-2"
-                      >
-                        <Volume2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                        <span>{activeModule.auralContrast.optionB.label}</span>
-                      </button>
+                      />
                     </div>
 
                     <div className="rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] p-3 text-xs leading-relaxed">
@@ -396,13 +436,20 @@ export const CourseClassroomView: React.FC<CourseClassroomViewProps> = ({
                         </p>
                       ))}
                       {sec.exampleMidis && sec.exampleLabel && (
-                        <button
-                          type="button"
-                          onClick={() => playMidis(sec.exampleMidis!, sec.exampleCentsOffsets, true)}
-                          className="px-3 py-1.5 rounded-lg text-xs font-bold border border-[var(--pg-border-accent)] bg-[var(--pg-accent-wash)] text-[var(--pg-accent-amber)] inline-flex items-center gap-1.5"
-                        >
-                          <Play className="w-3.5 h-3.5" /> {sec.exampleLabel}
-                        </button>
+                        <ConservatoryMusicalFigure
+                          title={sec.exampleLabel}
+                          midis={sec.exampleMidis}
+                          centsOffsets={sec.exampleCentsOffsets}
+                          transposeFromC={activeModule.sandboxKind !== 'acoustics_tonebar'}
+                          activeKey={activeKey}
+                          psg={activePsg}
+                          neckId={activeNeck}
+                          arpeggiate={sec.exampleMidis.length > 4}
+                          defaultView="both"
+                          onProjectToDock={midis =>
+                            setSandboxProjectedVoices(midisToSatbVoices(midis, activeKey))
+                          }
+                        />
                       )}
                       <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px]">
                         <strong className="text-amber-300">Pedal Steel Physics &amp; Feel: </strong>
@@ -412,24 +459,43 @@ export const CourseClassroomView: React.FC<CourseClassroomViewProps> = ({
                   ))}
 
                   {/* Worked Derivation */}
-                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-2 text-xs">
-                    <div className="flex items-center justify-between gap-2">
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-bold text-emerald-300">
                         Worked Conservatory Derivation: {activeModule.workedExample.title}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => playMidis(activeModule.workedExample.midis, undefined, true)}
-                        className="px-2.5 py-1 rounded bg-emerald-500/20 border border-emerald-500/40 font-bold text-[11px]"
-                      >
-                        Play Example
-                      </button>
+                      <ConceptSendMenu
+                        payload={{
+                          kind: activeModule.workedExample.midis.length > 4 ? 'progression' : 'chord',
+                          title: activeModule.workedExample.title,
+                          root: activeKey,
+                          midis: activeModule.workedExample.midis.map(
+                            m => m + (activeModule.sandboxKind === 'acoustics_tonebar' ? 0 : tonicPc)
+                          ),
+                          recommendedNeck: activeNeck
+                        }}
+                        label="Transfer Derivation ▾"
+                        compact
+                      />
                     </div>
                     <ol className="space-y-1 list-decimal pl-4">
                       {activeModule.workedExample.steps.map(st => (
                         <li key={st} className="leading-relaxed">{st}</li>
                       ))}
                     </ol>
+                    <ConservatoryMusicalFigure
+                      title={`Engraved Derivation · ${activeModule.workedExample.title}`}
+                      midis={activeModule.workedExample.midis}
+                      transposeFromC={activeModule.sandboxKind !== 'acoustics_tonebar'}
+                      activeKey={activeKey}
+                      psg={activePsg}
+                      neckId={activeNeck}
+                      arpeggiate={activeModule.workedExample.midis.length > 4}
+                      defaultView="both"
+                      onProjectToDock={midis =>
+                        setSandboxProjectedVoices(midisToSatbVoices(midis, activeKey))
+                      }
+                    />
                   </div>
 
                   <GuidedReadingShelf
@@ -532,6 +598,45 @@ export const CourseClassroomView: React.FC<CourseClassroomViewProps> = ({
                     </div>
                   )}
 
+                  {/* Apply on Instrument / Verify in Pedalgogue Studio */}
+                  <div className="rounded-xl border border-[var(--pg-border-accent)] bg-[var(--pg-accent-wash)] p-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px]">
+                      <strong className="text-[var(--pg-accent-amber)]">Apply on Instrument:</strong>{' '}
+                      Explore this concept inside Pedalgogue&rsquo;s workstations (Slide-Over Split View) without leaving your course.
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSandboxProjectedVoices(
+                            midisToSatbVoices(
+                              activeModule.workedExample.midis.map(
+                                m => m + (activeModule.sandboxKind === 'acoustics_tonebar' ? 0 : tonicPc)
+                              ),
+                              activeKey
+                            )
+                          )
+                        }
+                        className="px-2.5 py-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-200 text-[11px] font-bold"
+                      >
+                        Project to OG Steel Dock
+                      </button>
+                      <ConceptSendMenu
+                        payload={{
+                          kind: activeModule.workedExample.midis.length > 4 ? 'scale' : 'chord',
+                          title: `${courseSpec.code} · ${activeModule.title}`,
+                          root: activeKey,
+                          midis: activeModule.workedExample.midis.map(
+                            m => m + (activeModule.sandboxKind === 'acoustics_tonebar' ? 0 : tonicPc)
+                          ),
+                          recommendedNeck: activeNeck
+                        }}
+                        label="Verify in Studio ▾"
+                        compact
+                      />
+                    </div>
+                  </div>
+
                   <div className="flex justify-between gap-2">
                     <button
                       type="button"
@@ -558,23 +663,44 @@ export const CourseClassroomView: React.FC<CourseClassroomViewProps> = ({
                     <strong>Experimentation Prompt:</strong> {activeModule.pedalSteelDeepDive}
                   </div>
 
-                  <Tier0SandboxesPanel
-                    sandboxKind={activeModule.sandboxKind}
-                    activeKey={activeKey}
-                    activeNeck={activeNeck}
-                    onOpenSweetenedTuner={onOpenSweetenedTuner}
-                    onProjectVoicesToDock={voices => setSandboxProjectedVoices(voices)}
-                    onCompleteListeningFromAfar={() => {
-                      onUpdateMastery(prev =>
-                        recordCourseModuleCompleted(
-                          prev,
-                          activeModule.id,
-                          courseSpec.id,
-                          modules.map(m => m.id)
-                        )
-                      );
-                    }}
-                  />
+                  {TIER_2_SANDBOX_KINDS.has(activeModule.sandboxKind) ? (
+                    <Tier2SandboxesPanel
+                      sandboxKind={activeModule.sandboxKind as Tier2SandboxKind}
+                      activeKey={activeKey}
+                      activeNeck={activeNeck}
+                      psg={activePsg}
+                      onOpenScoreInSatbStudio={onOpenScoreInSatbStudio}
+                      onProjectVoicesToDock={voices => setSandboxProjectedVoices(voices)}
+                    />
+                  ) : TIER_1_SANDBOX_KINDS.has(activeModule.sandboxKind) ? (
+                    <Tier1SandboxesPanel
+                      sandboxKind={activeModule.sandboxKind as Tier1SandboxKind}
+                      activeKey={activeKey}
+                      activeNeck={activeNeck}
+                      psg={activePsg}
+                      onOpenScoreInSatbStudio={onOpenScoreInSatbStudio}
+                      onProjectVoicesToDock={voices => setSandboxProjectedVoices(voices)}
+                    />
+                  ) : (
+                    <Tier0SandboxesPanel
+                      sandboxKind={activeModule.sandboxKind as Tier0SandboxKind}
+                      activeKey={activeKey}
+                      activeNeck={activeNeck}
+                      psg={activePsg}
+                      onOpenSweetenedTuner={onOpenSweetenedTuner}
+                      onProjectVoicesToDock={voices => setSandboxProjectedVoices(voices)}
+                      onCompleteListeningFromAfar={() => {
+                        onUpdateMastery(prev =>
+                          recordCourseModuleCompleted(
+                            prev,
+                            activeModule.id,
+                            courseSpec.id,
+                            modules.map(m => m.id)
+                          )
+                        );
+                      }}
+                    />
+                  )}
                 </div>
               )}
             </div>
@@ -648,6 +774,7 @@ export const CourseClassroomView: React.FC<CourseClassroomViewProps> = ({
           onOpenCopedentModal={onOpenCopedentModal}
           targetVoices={sandboxProjectedVoices || courseDemoVoices}
           contextLabel={`${courseSpec.code}: ${courseSpec.pedalSteelBridge}`}
+          activeKey={activeKey}
           showMicrotonalBar={
             activeModule?.sandboxKind === 'acoustics_tonebar' ||
             courseSpec.id === 'THEO_101' ||

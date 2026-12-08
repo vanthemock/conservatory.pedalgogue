@@ -24,9 +24,32 @@ import {
   Upload,
   Clock,
   Lock,
-  GraduationCap
+  GraduationCap,
+  Compass,
+  Map as MapIcon,
+  Search,
+  GitBranch,
+  FileSpreadsheet,
+  PenTool,
+  Activity,
+  Target,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
-import { CopedentData, NeckType, ThemePalette } from '../types/pedalSteel';
+import { CopedentData, NeckType, ThemePalette, WorkstationMode } from '../types/pedalSteel';
+import type {
+  ConservatoryConceptPayload,
+  PedalgogueStudioBridgeApi,
+  PedalgogueTransferTarget
+} from '../types/studioBridge';
+import { STUDIO_MODE_META } from '../constants/studioNavigation';
+import {
+  ConservatoryStudioBusContext,
+  ConservatoryStudioBusValue,
+  midisToSatbVoices
+} from './conservatoryConceptBus';
+import { ConservatoryContextMenu } from './components/ConservatoryContextMenu';
+import { VersionPatchNotesPill } from './components/VersionPatchNotesPill';
 import { RootMotionCycle } from '../types/quizEngineV2';
 import {
   COPEDENT_PRESETS,
@@ -129,6 +152,7 @@ const DriveLibraryDrawer = React.lazy(() =>
     default: m.DriveLibraryDrawer
   }))
 );
+const PedalgogueStudioApp = React.lazy(() => import('../App'));
 const CourseClassroomView = React.lazy(() =>
   import('./views/CourseClassroomView').then(m => ({
     default: m.CourseClassroomView
@@ -284,6 +308,23 @@ const NAV_ITEMS: Array<{ id: ClassroomTabId; label: string; shortLabel: string; 
   { id: 'ear_lab', label: 'Book-Closed Ear', shortLabel: 'Ear', icon: Headphones }
 ];
 
+const PEDALGOGUE_WORKSTATION_ITEMS: Array<{
+  mode: WorkstationMode;
+  label: string;
+  shortLabel: string;
+  shortcut: string;
+  icon: React.FC<{ className?: string }>;
+}> = [
+  { mode: 'chord', label: 'Chord Atlas', shortLabel: 'Atlas', shortcut: '⌥1', icon: Compass },
+  { mode: 'scale', label: 'Scale Maps', shortLabel: 'Scales', shortcut: '⌥2', icon: MapIcon },
+  { mode: 'gripanalyzer', label: 'Chord Identifier', shortLabel: 'Chord ID', shortcut: '⌥3', icon: Search },
+  { mode: 'progression', label: 'Voice-Leading', shortLabel: 'Voice Lead', shortcut: '⌥4', icon: GitBranch },
+  { mode: 'nnschart', label: 'Nashville Charts', shortLabel: 'Charts', shortcut: '⌥5', icon: FileSpreadsheet },
+  { mode: 'tabwriter', label: 'Tab & Staff Studio', shortLabel: 'Tab/Staff', shortcut: '⌥6', icon: PenTool },
+  { mode: 'righthand', label: 'Picking Studio', shortLabel: 'Picking', shortcut: '⌥7', icon: Activity },
+  { mode: 'quiz', label: 'Ear & Neck Trainer', shortLabel: 'Trainer', shortcut: '⌥8', icon: Target }
+];
+
 const PALETTES: Array<{ id: ThemePalette; label: string }> = [
   { id: 'pool', label: 'Emerald Room' },
   { id: 'vegas', label: 'Walnut Gold' },
@@ -349,6 +390,80 @@ export const ClassroomApp: React.FC = () => {
   const [isCopedentModalOpen, setIsCopedentModalOpen] = useState(false);
   const [isSweetenedTunerOpen, setIsSweetenedTunerOpen] = useState(false);
   const [isDriveLibraryOpen, setIsDriveLibraryOpen] = useState(false);
+
+  // Unified Pedalgogue Workstation Host (Fullscreen OR Split Slide-Over Drawer)
+  const [studioPresentation, setStudioPresentation] = useState<'hidden' | 'drawer' | 'fullscreen'>('hidden');
+  const [studioMode, setStudioMode] = usePersistedState<WorkstationMode>('pg_unified_studio_mode', 'chord');
+  const [studioMounted, setStudioMounted] = useState(false);
+  const [studioCounts, setStudioCounts] = useState<{ progressionCount: number; tabStepCount: number }>({
+    progressionCount: 7,
+    tabStepCount: 1
+  });
+  const studioBridgeRef = React.useRef<PedalgogueStudioBridgeApi | null>(null);
+  const pendingTransferRef = React.useRef<{
+    target: Exclude<PedalgogueTransferTarget, 'satb_studio'>;
+    payload: ConservatoryConceptPayload;
+  } | null>(null);
+  const [manualContextMenu, setManualContextMenu] = useState<{
+    x: number;
+    y: number;
+    payload: ConservatoryConceptPayload;
+    seq: number;
+  } | null>(null);
+
+  const openPedalgogueWorkstation = (
+    mode: WorkstationMode,
+    presentation: 'drawer' | 'fullscreen' = 'fullscreen'
+  ) => {
+    setStudioMounted(true);
+    setStudioMode(mode);
+    setStudioPresentation(presentation);
+    studioBridgeRef.current?.setActiveMode(mode);
+  };
+
+  // Flush any queued horizontal concept transfer once PedalgogueStudioApp finishes lazy-mounting
+  useEffect(() => {
+    if (!studioMounted || studioPresentation === 'hidden') return;
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts++;
+      const api = studioBridgeRef.current;
+      if (api) {
+        if (pendingTransferRef.current) {
+          const { target, payload } = pendingTransferRef.current;
+          pendingTransferRef.current = null;
+          api.openConcept(target, payload);
+        }
+        setStudioCounts(api.getCounts());
+        window.clearInterval(timer);
+      } else if (attempts > 40) {
+        window.clearInterval(timer);
+      }
+    }, 60);
+    return () => window.clearInterval(timer);
+  }, [studioMounted, studioPresentation, studioMode]);
+
+  // Global Alt+1..8 shortcuts for Pedalgogue Workstations & Esc to close drawer
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && studioPresentation === 'drawer') {
+        setStudioPresentation('hidden');
+        return;
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const idx = Number(e.key);
+        if (idx >= 1 && idx <= 8) {
+          const item = PEDALGOGUE_WORKSTATION_ITEMS[idx - 1];
+          if (item) {
+            e.preventDefault();
+            openPedalgogueWorkstation(item.mode, 'fullscreen');
+          }
+        }
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, [studioPresentation]);
 
   const tunerPsgInstance = useMemo(() => {
     if (!isSweetenedTunerOpen) return null;
@@ -785,15 +900,118 @@ export const ClassroomApp: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeTab, activeVoice, selectedTick, satbScore, gridTicks, accidentalInput, undoStack, redoStack]);
 
+  const conceptBusValue: ConservatoryStudioBusValue = {
+    studioCounts,
+    openConceptMenuAt: (x, y, payload) => {
+      setManualContextMenu(prev => ({ x, y, payload, seq: (prev?.seq ?? 0) + 1 }));
+    },
+    auditionConcept: payload => {
+      soundEngine.init();
+      const midis =
+        payload.midis && payload.midis.length > 0
+          ? payload.midis
+          : payload.satbScore
+          ? getVerticalSlices(payload.satbScore)
+              .slice(0, 1)
+              .flatMap(sl =>
+                (['B', 'T', 'A', 'S'] as const)
+                  .map(v => (sl.voices[v].pitch ? spelledPitchToMidi(sl.voices[v].pitch!) : null))
+                  .filter((m): m is number => m !== null)
+              )
+          : [];
+      if (midis.length === 0 && payload.progressionSlots?.length && payload.progressionSlots[0]?.midis?.length) {
+        payload.progressionSlots[0].midis.forEach((m, idx) => {
+          soundEngine.playNote(new Note(m), {
+            delay: idx * 0.03,
+            duration: 1.2,
+            timbreOverride: 'pedal_steel',
+            ignoreSatbMixer: true
+          });
+        });
+        return;
+      }
+      midis.forEach((m, idx) => {
+        soundEngine.playNote(new Note(m), {
+          delay: payload.kind === 'scale' || payload.kind === 'pattern' ? idx * 0.16 : idx * 0.03,
+          duration: payload.kind === 'scale' || payload.kind === 'pattern' ? 0.45 : 1.35,
+          timbreOverride: 'pedal_steel',
+          ignoreSatbMixer: true
+        });
+      });
+    },
+    projectConceptToDock: payload => {
+      const voices =
+        payload.voices ||
+        (payload.midis && payload.midis.length > 0
+          ? midisToSatbVoices(payload.midis, payload.root || activeKey)
+          : null);
+      if (voices) {
+        setSteelBridgeVoicesOverride(voices);
+        setIsSteelBridgeOpen(true);
+      }
+    },
+    transferConcept: (target, payload, options) => {
+      if (target === 'satb_studio') {
+        if (payload.satbScore) {
+          loadScoreWithReset(payload.satbScore, 'custom_stage');
+          setStudioPresentation('hidden');
+          setActiveTab('satb_studio');
+          setStatusNotice(`Opened "${payload.title}" in 4-Part SATB Studio.`);
+          return;
+        }
+        const voices =
+          payload.voices ||
+          (payload.midis && payload.midis.length > 0
+            ? midisToSatbVoices(payload.midis, payload.root || activeKey)
+            : null);
+        if (voices) {
+          const ks = getKeySignature(payload.root || activeKey, 'major');
+          const built = createEmptySatbScore({
+            id: `bus_satb_${Date.now()}`,
+            title: payload.title || 'Transferred Voicing',
+            keySignature: ks,
+            timeSignature: { numerator: 4, denominator: 4 },
+            tempoBpm: payload.bpm || 80,
+            voices: {
+              S: voices.S ? [{ id: 's_0', startTick: 0, durationTicks: TICKS_PER_QUARTER * 2, pitch: voices.S }] : [],
+              A: voices.A ? [{ id: 'a_0', startTick: 0, durationTicks: TICKS_PER_QUARTER * 2, pitch: voices.A }] : [],
+              T: voices.T ? [{ id: 't_0', startTick: 0, durationTicks: TICKS_PER_QUARTER * 2, pitch: voices.T }] : [],
+              B: voices.B ? [{ id: 'b_0', startTick: 0, durationTicks: TICKS_PER_QUARTER * 2, pitch: voices.B }] : []
+            }
+          });
+          loadScoreWithReset(built, 'custom_stage');
+          setStudioPresentation('hidden');
+          setActiveTab('satb_studio');
+          setStatusNotice(`Loaded "${payload.title}" into 4-Part SATB Studio.`);
+        }
+        return;
+      }
+
+      const mode = target as WorkstationMode;
+      const desiredPresentation = options?.openInFullScreen ? 'fullscreen' : 'drawer';
+      setStudioMounted(true);
+      setStudioMode(mode);
+      setStudioPresentation(desiredPresentation);
+
+      if (studioBridgeRef.current) {
+        studioBridgeRef.current.openConcept(target, payload);
+        setStudioCounts(studioBridgeRef.current.getCounts());
+      } else {
+        pendingTransferRef.current = { target, payload };
+      }
+    }
+  };
+
   return (
+    <ConservatoryStudioBusContext.Provider value={conceptBusValue}>
     <ThemeContext.Provider value={themeMode}>
       <div className="min-h-dvh flex flex-col bg-[var(--pg-bg-deep)] text-[var(--pg-text-main)]">
         {/* Top Conservatory Header Bar */}
         <header className="sticky top-0 z-30 border-b border-[var(--pg-border)] bg-[var(--pg-header-bg)] backdrop-blur-md px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3">
             <span className="pinstripe-wordmark text-xl sm:text-2xl">Pedalgogue</span>
             <span className="text-[11px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full border border-[var(--pg-border-accent)] text-[var(--pg-accent-amber)] bg-[var(--pg-accent-wash)]">
-              Conservatory
+              {studioPresentation !== 'hidden' ? `Suite · ${STUDIO_MODE_META[studioMode]?.shortName || 'Studio'}` : 'Conservatory × Studio'}
             </span>
           </div>
 
@@ -916,29 +1134,75 @@ export const ClassroomApp: React.FC = () => {
                 isDesktop ? 'w-60' : 'w-[72px] items-center'
               }`}
             >
-              <nav className="space-y-1.5 w-full">
-                {NAV_ITEMS.map(item => {
-                  const Icon = item.icon;
-                  const isActive = activeTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setActiveTab(item.id)}
-                      title={item.label}
-                      className={`w-full flex items-center ${
-                        isDesktop ? 'justify-start px-3 gap-3' : 'justify-center px-0'
-                      } py-2.5 rounded-xl text-xs font-semibold transition ${
-                        isActive
-                          ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
-                          : 'text-[var(--pg-text-muted)] hover:bg-[var(--pg-bg-elevated)] hover:text-[var(--pg-text-main)]'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4 shrink-0" />
-                      {isDesktop && <span>{item.label}</span>}
-                    </button>
-                  );
-                })}
+              <nav className="space-y-4 w-full overflow-y-auto pr-0.5">
+                <div className="space-y-1">
+                  {isDesktop && (
+                    <div className="px-3 pb-1 text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--pg-text-muted)]">
+                      Conservatory Classroom
+                    </div>
+                  )}
+                  {NAV_ITEMS.map(item => {
+                    const Icon = item.icon;
+                    const isActive = studioPresentation !== 'fullscreen' && activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setStudioPresentation('hidden');
+                          setActiveTab(item.id);
+                        }}
+                        title={item.label}
+                        className={`w-full flex items-center ${
+                          isDesktop ? 'justify-start px-3 gap-2.5' : 'justify-center px-0'
+                        } py-2 rounded-xl text-xs font-semibold transition ${
+                          isActive
+                            ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
+                            : 'text-[var(--pg-text-muted)] hover:bg-[var(--pg-bg-elevated)] hover:text-[var(--pg-text-main)]'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        {isDesktop && <span className="truncate">{item.label}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-1 pt-2 border-t border-[var(--pg-border)]">
+                  {isDesktop && (
+                    <div className="px-3 pb-1 text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--pg-accent-amber)] flex items-center justify-between">
+                      <span>Pedalgogue Studio</span>
+                      <span className="text-[9px] opacity-75">⌥1–8</span>
+                    </div>
+                  )}
+                  {PEDALGOGUE_WORKSTATION_ITEMS.map(ws => {
+                    const Icon = ws.icon;
+                    const isActive = studioPresentation !== 'hidden' && studioMode === ws.mode;
+                    return (
+                      <button
+                        key={ws.mode}
+                        type="button"
+                        onClick={() => openPedalgogueWorkstation(ws.mode, 'fullscreen')}
+                        title={`${ws.label} (${ws.shortcut})`}
+                        className={`w-full flex items-center justify-between ${
+                          isDesktop ? 'px-3 gap-2' : 'justify-center px-0'
+                        } py-1.5 rounded-xl text-xs font-semibold transition ${
+                          isActive
+                            ? 'bg-amber-500/20 border border-[var(--pg-border-accent)] text-[var(--pg-accent-amber)] font-bold'
+                            : 'text-[var(--pg-text-muted)] hover:bg-[var(--pg-bg-elevated)] hover:text-[var(--pg-text-main)]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon className="w-3.5 h-3.5 shrink-0" />
+                          {isDesktop && <span className="truncate">{ws.label}</span>}
+                        </span>
+                        {isDesktop && (
+                          <span className="text-[9.5px] font-mono opacity-60 shrink-0">{ws.shortcut}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </nav>
 
               {isDesktop && (
@@ -960,11 +1224,19 @@ export const ClassroomApp: React.FC = () => {
                   </div>
                 </div>
               )}
+
+              <div className={`flex ${isDesktop ? 'justify-between items-center px-1' : 'justify-center'} pt-1`}>
+                <VersionPatchNotesPill placement="top-right" compact={!isDesktop} />
+              </div>
             </aside>
           )}
 
-          {/* Main Content Stage */}
-          <main className={`flex-1 min-w-0 p-3 sm:p-5 overflow-y-auto ${isMobile ? 'pb-24' : ''}`}>
+          {/* Main Conservatory Stage (hidden visually when Full-Screen Pedalgogue Studio is focused) */}
+          <main
+            className={`flex-1 min-w-0 p-3 sm:p-5 overflow-y-auto ${
+              studioPresentation === 'fullscreen' ? 'hidden' : ''
+            } ${isMobile ? 'pb-24' : ''}`}
+          >
             {statusNotice && (
               <div className="max-w-7xl mx-auto mb-3 rounded-lg border border-[var(--pg-border-accent)] bg-[var(--pg-accent-wash)] px-3 py-2 text-xs flex items-center justify-between gap-2">
                 <span>{statusNotice}</span>
@@ -1650,23 +1922,129 @@ export const ClassroomApp: React.FC = () => {
             </React.Suspense>
             </ClassroomErrorBoundary>
           </main>
+
+          {/* Unified Pedalgogue Studio Workbench Host (Persistent Fullscreen OR Slide-Over Split Drawer) */}
+          {studioMounted && (
+            <>
+              {studioPresentation === 'drawer' && (
+                <div
+                  aria-hidden="true"
+                  onClick={() => setStudioPresentation('hidden')}
+                  className="fixed inset-0 z-30 bg-black/55 backdrop-blur-[2px]"
+                />
+              )}
+              <section
+                aria-label="Pedalgogue Studio Workbench"
+                className={
+                  studioPresentation === 'fullscreen'
+                    ? 'flex-1 min-w-0 overflow-y-auto bg-[var(--pg-bg-deep)]'
+                    : studioPresentation === 'drawer'
+                    ? 'fixed right-0 top-0 bottom-0 z-40 w-[96vw] lg:w-[86vw] xl:w-[78vw] max-w-6xl bg-[var(--pg-bg-deep)] border-l border-[var(--pg-border-accent)] shadow-2xl flex flex-col overflow-hidden'
+                    : 'hidden'
+                }
+              >
+                {/* Persistent Sticky Studio Toolbar (Workstation Pills + Split/Full Toggle) */}
+                <div className="sticky top-0 z-20 border-b border-[var(--pg-border)] bg-[var(--pg-header-bg)] backdrop-blur-md px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {PEDALGOGUE_WORKSTATION_ITEMS.map(ws => {
+                      const Icon = ws.icon;
+                      const active = studioMode === ws.mode;
+                      return (
+                        <button
+                          key={ws.mode}
+                          type="button"
+                          onClick={() => {
+                            setStudioMode(ws.mode);
+                            studioBridgeRef.current?.setActiveMode(ws.mode);
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 border transition ${
+                            active
+                              ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent'
+                              : 'bg-[var(--pg-bg-card)] border-[var(--pg-border)] text-[var(--pg-text-muted)] hover:text-[var(--pg-text-main)]'
+                          }`}
+                        >
+                          <Icon className="w-3 h-3" />
+                          <span>{ws.shortLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStudioPresentation(p => (p === 'fullscreen' ? 'drawer' : 'fullscreen'))
+                      }
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-[var(--pg-border)] bg-[var(--pg-bg-card)] inline-flex items-center gap-1"
+                    >
+                      {studioPresentation === 'fullscreen' ? (
+                        <>
+                          <Minimize2 className="w-3 h-3" /> Split Over Lesson
+                        </>
+                      ) : (
+                        <>
+                          <Maximize2 className="w-3 h-3" /> Expand Full Studio
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStudioPresentation('hidden')}
+                      className="luthier-btn-primary px-3 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"
+                    >
+                      <X className="w-3 h-3" /> Back to Conservatory
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex-1 min-h-0 overflow-y-auto">
+                  <React.Suspense
+                    fallback={
+                      <div className="p-8 text-center text-xs font-mono text-[var(--pg-text-muted)]">
+                        Loading Pedalgogue Studio workstation…
+                      </div>
+                    }
+                  >
+                    <PedalgogueStudioApp
+                      embedded
+                      isVisible={studioPresentation !== 'hidden'}
+                      externalNeck={activeNeck}
+                      onExternalNeckChange={setActiveNeck}
+                      externalRootNote={activeKey}
+                      externalTheme={themeMode}
+                      externalPalette={palette}
+                      externalCopedentMap={copedentMap}
+                      onExternalCopedentMapChange={setCopedentMap}
+                      externalMode={studioMode}
+                      onExternalModeChange={setStudioMode}
+                      bridgeApiRef={studioBridgeRef}
+                    />
+                  </React.Suspense>
+                </div>
+              </section>
+            </>
+          )}
         </div>
 
         {/* Mobile Persistent Bottom Thumb Navigation (<768px) */}
         {isMobile && (
           <nav
             aria-label="Mobile Conservatory Navigation"
-            className="fixed bottom-0 inset-x-0 z-30 border-t border-[var(--pg-border)] bg-[var(--pg-header-bg)] backdrop-blur-md grid grid-cols-6 px-0.5 pt-1"
+            className="fixed bottom-0 inset-x-0 z-30 border-t border-[var(--pg-border)] bg-[var(--pg-header-bg)] backdrop-blur-md grid grid-cols-7 px-0.5 pt-1"
             style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
           >
             {NAV_ITEMS.map(item => {
               const Icon = item.icon;
-              const isActive = activeTab === item.id;
+              const isActive = studioPresentation === 'hidden' && activeTab === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => {
+                    setStudioPresentation('hidden');
+                    setActiveTab(item.id);
+                  }}
                   className={`flex flex-col items-center justify-center min-h-[44px] py-1 rounded-lg text-[10px] font-semibold leading-tight ${
                     isActive ? 'text-[var(--pg-accent-amber)]' : 'text-[var(--pg-text-muted)]'
                   }`}
@@ -1676,6 +2054,22 @@ export const ClassroomApp: React.FC = () => {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => {
+                if (studioPresentation === 'hidden') {
+                  openPedalgogueWorkstation(studioMode, 'fullscreen');
+                } else {
+                  setStudioPresentation('hidden');
+                }
+              }}
+              className={`flex flex-col items-center justify-center min-h-[44px] py-1 rounded-lg text-[10px] font-bold leading-tight ${
+                studioPresentation !== 'hidden' ? 'text-[var(--pg-accent-amber)]' : 'text-amber-300'
+              }`}
+            >
+              <Compass className="w-4 h-4 mb-0.5" />
+              <span className="truncate max-w-full">Studio</span>
+            </button>
           </nav>
         )}
 
@@ -1818,7 +2212,13 @@ export const ClassroomApp: React.FC = () => {
             />
           )}
         </React.Suspense>
+        {/* Conservatory Right-Click / Touch Long-Press Universal Context Menu */}
+        <ConservatoryContextMenu
+          disabled={studioPresentation !== 'hidden'}
+          externalMenuRequest={manualContextMenu}
+        />
       </div>
     </ThemeContext.Provider>
+    </ConservatoryStudioBusContext.Provider>
   );
 };

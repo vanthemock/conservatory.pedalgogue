@@ -1,19 +1,13 @@
 // ============================================================================
 // PEDALGOGUE CONSERVATORY — ON-DEMAND PEDAL STEEL COGNITIVE BRIDGE
 // Translates any SATB chord, suspension, or guide-tone line onto E9, C6, U12,
-// Lap Steel, or any custom CopedentData with visual neck & audio comparison
+// Lap Steel, or any custom CopedentData using the authentic OG <Fretboard />.
 // ============================================================================
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Sliders, Volume2, X, Layers, ArrowRightLeft } from 'lucide-react';
-import { CopedentData, NeckType } from '../../types/pedalSteel';
-import {
-  COPEDENT_PRESETS,
-  C6_EXCLUSIVITY,
-  E9_EXCLUSIVITY,
-  LAP_EXCLUSIVITY,
-  U12_EXCLUSIVITY
-} from '../../constants/copedents';
+import { CopedentData, GripCandidate, NeckType } from '../../types/pedalSteel';
+import { COPEDENT_PRESETS } from '../../constants/copedents';
 import { Note, PedalSteelGuitar } from '../../utils/musicTheory';
 import { SatbScore, SatbVoiceId, getVerticalSlices } from '../../theory/satbScoreModel';
 import { formatSpelledPitch, SpelledPitch, spelledPitchToMidi } from '../../theory/spelledPitch';
@@ -25,6 +19,10 @@ import {
 } from '../../theory/satbSteelProjector';
 import { soundEngine } from '../../services/soundEngine';
 import { ViewportClass } from '../../hooks/useViewportClass';
+import { AuthenticSteelFretboard } from './AuthenticSteelFretboard';
+import { ConceptSendMenu } from './ConceptSendMenu';
+import { getExclusivityForNeck } from '../conservatoryConceptBus';
+import type { ConservatoryConceptPayload } from '../../types/studioBridge';
 
 interface PedalSteelBridgeDrawerProps {
   isOpen: boolean;
@@ -54,15 +52,52 @@ const NECK_OPTIONS: Array<{ id: NeckType; label: string }> = [
   { id: 'lap', label: 'Lap Steel' }
 ];
 
-function getExclusivity(neck: NeckType) {
-  if (neck === 'c6') return C6_EXCLUSIVITY;
-  if (neck === 'u12') return U12_EXCLUSIVITY;
-  if (neck === 'lap') return LAP_EXCLUSIVITY;
-  return E9_EXCLUSIVITY;
+function buildPsgFromCopedent(neck: NeckType, data: CopedentData): PedalSteelGuitar {
+  return new PedalSteelGuitar(data, getExclusivityForNeck(neck));
 }
 
-function buildPsgFromCopedent(neck: NeckType, data: CopedentData): PedalSteelGuitar {
-  return new PedalSteelGuitar(data, getExclusivity(neck));
+function steelResultToGripCandidate(
+  res: SteelProjectionResult,
+  psgBase: PedalSteelGuitar
+): { grip: GripCandidate; psgActuated: PedalSteelGuitar; selectedStrings: Record<number, number> } {
+  const actState: Record<string, boolean> = {};
+  (res.mechanisms || []).forEach(m => {
+    actState[m] = true;
+  });
+  const psgActuated = psgBase.withActuatedState(actState);
+  const numStr = psgActuated.notes.length;
+  const strings: (string | number)[] = Array(numStr).fill(0);
+  const stringFrets: (number | null)[] = Array(numStr).fill(null);
+  const notesData: (any | null)[] = Array(numStr).fill(null);
+  const selectedStrings: Record<number, number> = {};
+
+  res.assignments.forEach(a => {
+    if (a.stringIdx >= 0 && a.stringIdx < numStr) {
+      strings[a.stringIdx] = a.voice;
+      stringFrets[a.stringIdx] = a.fret;
+      notesData[a.stringIdx] = psgActuated.getNoteAt(a.stringIdx, a.fret);
+      selectedStrings[a.stringIdx] = a.fret;
+    }
+  });
+
+  const sortedAssign = [...res.assignments].sort((a, b) => a.soundingMidi - b.soundingMidi);
+  const grip: GripCandidate = {
+    fret: res.fret,
+    isSlant: res.isSlant,
+    slantSpan: res.slantSpan,
+    mechList: res.mechanisms,
+    mechLabel: res.mechLabel || 'Open',
+    strings,
+    stringFrets,
+    bassStringIdx: sortedAssign[0]?.stringIdx ?? 5,
+    bassMidi: sortedAssign[0]?.soundingMidi,
+    topStringIdx: sortedAssign[sortedAssign.length - 1]?.stringIdx ?? 3,
+    topMidi: sortedAssign[sortedAssign.length - 1]?.soundingMidi,
+    notesData,
+    score: res.score
+  };
+
+  return { grip, psgActuated, selectedStrings };
 }
 
 export const PedalSteelBridgeDrawer: React.FC<PedalSteelBridgeDrawerProps> = ({
@@ -96,7 +131,6 @@ export const PedalSteelBridgeDrawer: React.FC<PedalSteelBridgeDrawerProps> = ({
     [activeNeck]
   );
 
-  const activeCopedent = copedentMap[activeNeck];
   const activePresetLabel =
     COPEDENT_PRESETS[activePresetKeys[activeNeck]]?.label || `${activeNeck.toUpperCase()} Custom`;
 
@@ -237,123 +271,43 @@ export const PedalSteelBridgeDrawer: React.FC<PedalSteelBridgeDrawerProps> = ({
     );
   };
 
-  const renderNeckDiagram = (res: SteelProjectionResult, openStrings: string[]) => {
-    const numStrings = openStrings.length;
-    const minFret = Math.max(0, res.fret - 2);
-    const maxFret = Math.min(24, minFret + 6);
-    const frets = Array.from({ length: maxFret - minFret + 1 }, (_, i) => minFret + i);
-    const leftPad = 56;
-    const fretW = 54;
-    const strH = 22;
-    const svgW = leftPad + frets.length * fretW + 18;
-    const svgH = 28 + numStrings * strH + 14;
-
-    const assignmentByStr = new Map(res.assignments.map(a => [a.stringIdx, a]));
-
+  const renderAuthenticNeckDiagram = (
+    res: SteelProjectionResult,
+    neckId: NeckType = activeNeck
+  ) => {
+    const basePsg = psgMap[neckId]?.psg || psgMap[activeNeck].psg;
+    const { grip, psgActuated, selectedStrings } = steelResultToGripCandidate(res, basePsg);
     return (
-      <div className="conservatory-scroll overflow-x-auto rounded-lg border border-[var(--pg-border)] bg-[var(--pg-well)] p-2">
-        <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-auto min-w-[420px]">
-          {/* Fret Headers */}
-          {frets.map((f, fIdx) => {
-            const x = leftPad + fIdx * fretW;
-            const isTarget = f === res.fret;
-            return (
-              <g key={`fh-${f}`}>
-                <line
-                  x1={x}
-                  y1={22}
-                  x2={x}
-                  y2={svgH - 12}
-                  stroke={f === 0 ? 'var(--pg-accent-amber)' : 'var(--pg-fret-grid)'}
-                  strokeWidth={f === 0 ? 3 : isTarget ? 2 : 1}
-                />
-                <text
-                  x={x + fretW / 2}
-                  y={15}
-                  fontSize={10.5}
-                  fontWeight={isTarget ? '800' : '600'}
-                  fill={isTarget ? 'var(--pg-fret-target)' : 'var(--pg-fret-label)'}
-                  textAnchor="middle"
-                  fontFamily="monospace"
-                >
-                  F{f}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* Bar Slant Line if applicable */}
-          {res.isSlant && res.assignments.length >= 2 && (
-            <line
-              x1={leftPad + (res.assignments[0].fret - minFret) * fretW + fretW / 2}
-              y1={28 + res.assignments[0].stringIdx * strH}
-              x2={
-                leftPad +
-                (res.assignments[res.assignments.length - 1].fret - minFret) * fretW +
-                fretW / 2
-              }
-              y2={28 + res.assignments[res.assignments.length - 1].stringIdx * strH}
-              stroke="#fbbf24"
-              strokeWidth={4}
-              strokeOpacity={0.35}
-              strokeLinecap="round"
-            />
-          )}
-
-          {/* Strings & Highlighted Voice Nodes */}
-          {openStrings.map((openName, sIdx) => {
-            const y = 28 + sIdx * strH;
-            const assign = assignmentByStr.get(sIdx);
-            return (
-              <g key={`str-${sIdx}`}>
-                <text
-                  x={8}
-                  y={y + 4}
-                  fontSize={10}
-                  fontWeight="600"
-                  fontFamily="monospace"
-                  fill="var(--pg-fret-label)"
-                >
-                  S{sIdx + 1} {openName}
-                </text>
-                <line
-                  x1={leftPad}
-                  y1={y}
-                  x2={svgW - 14}
-                  y2={y}
-                  stroke={assign ? 'var(--pg-string-active)' : 'var(--pg-string-idle)'}
-                  strokeWidth={assign ? 1.6 : 1}
-                />
-                {assign && (
-                  <g>
-                    <rect
-                      x={leftPad + (assign.fret - minFret) * fretW + 7}
-                      y={y - 9}
-                      width={fretW - 14}
-                      height={18}
-                      rx={9}
-                      fill={VOICE_BADGE_COLORS[assign.voice]}
-                    />
-                    <text
-                      x={leftPad + (assign.fret - minFret) * fretW + fretW / 2}
-                      y={y + 3.5}
-                      fontSize={10.5}
-                      fontWeight="800"
-                      fontFamily="monospace"
-                      fill="#020617"
-                      textAnchor="middle"
-                    >
-                      {assign.voice}:{formatSpelledPitch(assign.spelledPitch, 'ascii', false)}
-                    </text>
-                  </g>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-      </div>
+      <AuthenticSteelFretboard
+        currentNeck={neckId}
+        psg={psgActuated}
+        highlightedFret={res.fret}
+        activeGripOverride={grip}
+        selectedStrings={selectedStrings}
+        activeMode="chord"
+        activePresetKey={activePresetKeys[neckId]}
+        onSelectPresetKey={k => onSelectPresetKey(neckId, k)}
+        onOpenCopedentStudio={onOpenCopedentModal}
+        compact
+        conceptTitle={`${neckId.toUpperCase()} Bridge Voicing · Fret ${res.fret} (${res.mechLabel || 'Open'})`}
+      />
     );
   };
+
+  const buildResultConceptPayload = (
+    res: SteelProjectionResult,
+    neckId: NeckType = activeNeck
+  ): ConservatoryConceptPayload => ({
+    kind: 'chord',
+    title: `Bridge Projection · Fret ${res.fret} (${res.mechLabel || 'Open'})`,
+    subtitle: `${neckId.toUpperCase()} · ${res.assignments.map(a => `${a.voice}:${formatSpelledPitch(a.spelledPitch, 'unicode', false)}`).join(' · ')}`,
+    root: voices.B ? formatSpelledPitch(voices.B, 'ascii', false) : undefined,
+    midis: res.assignments.map(a => a.soundingMidi).sort((a, b) => a - b),
+    recommendedNeck: neckId,
+    fret: res.fret,
+    mechs: res.mechanisms,
+    stringIndices: res.assignments.map(a => a.stringIdx)
+  });
 
   return (
     <div
@@ -365,7 +319,7 @@ export const PedalSteelBridgeDrawer: React.FC<PedalSteelBridgeDrawerProps> = ({
     >
       <div
         className={`luthier-surface w-full ${
-          viewportClass === 'mobile' ? 'h-[92dvh] rounded-t-2xl' : 'max-w-4xl max-h-[88vh] rounded-2xl'
+          viewportClass === 'mobile' ? 'h-[92dvh] rounded-t-2xl' : 'max-w-5xl max-h-[90vh] rounded-2xl'
         } border border-[var(--pg-border)] flex flex-col overflow-hidden shadow-2xl`}
         onClick={e => e.stopPropagation()}
       >
@@ -377,10 +331,17 @@ export const PedalSteelBridgeDrawer: React.FC<PedalSteelBridgeDrawerProps> = ({
               Pedal Steel Cognitive Bridge
             </h3>
             <p className="text-[11px] text-[var(--pg-text-muted)]">
-              Live SATB translation across E9, C6, U12, Lap Steel & custom copedents
+              Live SATB translation across E9, C6, U12, Lap Steel &amp; OG Pedalgogue Workstations
             </p>
           </div>
           <div className="flex items-center gap-2">
+            {activeResult && (
+              <ConceptSendMenu
+                payload={buildResultConceptPayload(activeResult)}
+                label="Send to Pedalgogue ▾"
+                compact
+              />
+            )}
             <button
               type="button"
               onClick={onOpenCopedentModal}
@@ -540,9 +501,9 @@ export const PedalSteelBridgeDrawer: React.FC<PedalSteelBridgeDrawerProps> = ({
                 })}
               </div>
               {progressionProjection[Math.min(progStepIdx, progressionProjection.length - 1)]?.result &&
-                renderNeckDiagram(
+                renderAuthenticNeckDiagram(
                   progressionProjection[Math.min(progStepIdx, progressionProjection.length - 1)].result!,
-                  activeCopedent.openStrings
+                  activeNeck
                 )}
             </div>
           ) : projMode === 'slant_compare' && pivotVsSlant ? (
@@ -563,13 +524,16 @@ export const PedalSteelBridgeDrawer: React.FC<PedalSteelBridgeDrawerProps> = ({
                       </div>
                     </div>
                     {card.res && (
-                      <button
-                        type="button"
-                        onClick={() => playSteelResult(card.res)}
-                        className="px-2.5 py-1.5 min-h-[40px] md:min-h-0 rounded-lg text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/40 inline-flex items-center gap-1"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" /> Strum
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <ConceptSendMenu payload={buildResultConceptPayload(card.res)} label="Send ▾" compact />
+                        <button
+                          type="button"
+                          onClick={() => playSteelResult(card.res)}
+                          className="px-2.5 py-1.5 min-h-[40px] md:min-h-0 rounded-lg text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/40 inline-flex items-center gap-1"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" /> Strum
+                        </button>
+                      </div>
                     )}
                   </div>
                   {card.res && (() => {
@@ -587,7 +551,7 @@ export const PedalSteelBridgeDrawer: React.FC<PedalSteelBridgeDrawerProps> = ({
                       </div>
                     );
                   })()}
-                  {card.res && renderNeckDiagram(card.res, activeCopedent.openStrings)}
+                  {card.res && renderAuthenticNeckDiagram(card.res, activeNeck)}
                   {card.res && (
                     <p className="text-[11px] text-[var(--pg-text-muted)] font-mono">
                       {card.res.fretZeroMathHint}
@@ -602,7 +566,7 @@ export const PedalSteelBridgeDrawer: React.FC<PedalSteelBridgeDrawerProps> = ({
                 const res = e9VsC6[nk];
                 return (
                   <div key={nk} className="rounded-xl border border-[var(--pg-border)] p-3 space-y-2 bg-[var(--pg-surface-elevated)]">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <div>
                         <div className="text-xs font-bold text-[var(--pg-text)]">
                           {nk === 'e9' ? 'E9th Schema (Top-Down)' : 'C6th Schema (Bottom-Up)'}
@@ -612,16 +576,19 @@ export const PedalSteelBridgeDrawer: React.FC<PedalSteelBridgeDrawerProps> = ({
                         </div>
                       </div>
                       {res && (
-                        <button
-                          type="button"
-                          onClick={() => playSteelResult(res)}
-                          className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/40 inline-flex items-center gap-1"
-                        >
-                          <Volume2 className="w-3.5 h-3.5" /> Strum
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <ConceptSendMenu payload={buildResultConceptPayload(res, nk)} label="Send ▾" compact />
+                          <button
+                            type="button"
+                            onClick={() => playSteelResult(res)}
+                            className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/40 inline-flex items-center gap-1"
+                          >
+                            <Volume2 className="w-3.5 h-3.5" /> Strum
+                          </button>
+                        </div>
                       )}
                     </div>
-                    {res && renderNeckDiagram(res, copedentMap[nk].openStrings)}
+                    {res && renderAuthenticNeckDiagram(res, nk)}
                     {res && (
                       <p className="text-[11px] text-[var(--pg-text-muted)] font-mono">
                         {res.fretZeroMathHint}
@@ -702,7 +669,7 @@ export const PedalSteelBridgeDrawer: React.FC<PedalSteelBridgeDrawerProps> = ({
                 </div>
               </div>
 
-              {renderNeckDiagram(activeResult, activeCopedent.openStrings)}
+              {renderAuthenticNeckDiagram(activeResult, activeNeck)}
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {activeResult.assignments.map(a => (

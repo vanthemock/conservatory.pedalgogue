@@ -1,26 +1,27 @@
 // ============================================================================
-// PEDALGOGUE CONSERVATORY — LIVE INTERACTIVE PEDAL STEEL DOCK
-// Bi-directional Classroom Instrument powered by Pedalgogue's real
-// PedalSteelGuitar + PedalKneeLeverBay + clickable/strummable fretboard
-// + continuous cents Tone-Bar slider + real-time chord/pull readout
+// PEDALGOGUE CONSERVATORY — LIVE BI-DIRECTIONAL PEDAL STEEL DOCK
+// Uses the authentic OG luthier <Fretboard /> + <PedalKneeLeverBay /> +
+// continuous cents Tone-Bar slider + horizontal Pedalgogue Concept Transfers.
 // ============================================================================
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Sliders, Sparkles, Volume2 } from 'lucide-react';
 import { CopedentData, NeckType } from '../../types/pedalSteel';
-import {
-  COPEDENT_PRESETS,
-  C6_EXCLUSIVITY,
-  E9_EXCLUSIVITY,
-  LAP_EXCLUSIVITY,
-  U12_EXCLUSIVITY
-} from '../../constants/copedents';
+import { COPEDENT_PRESETS } from '../../constants/copedents';
 import { Note, PedalSteelGuitar } from '../../utils/musicTheory';
 import { PedalKneeLeverBay } from '../../components/PedalKneeLeverBay';
 import { SatbVoiceId } from '../../theory/satbScoreModel';
-import { SpelledPitch } from '../../theory/spelledPitch';
+import { formatSpelledPitch, SpelledPitch, spelledPitchToMidi } from '../../theory/spelledPitch';
 import { projectSatbSliceToSteel } from '../../theory/satbSteelProjector';
 import { soundEngine } from '../../services/soundEngine';
+import { AuthenticSteelFretboard } from './AuthenticSteelFretboard';
+import { ConceptSendMenu } from './ConceptSendMenu';
+import {
+  buildGripCandidateFromMidis,
+  conceptToContextAttrs,
+  getExclusivityForNeck
+} from '../conservatoryConceptBus';
+import type { ConservatoryConceptPayload } from '../../types/studioBridge';
 
 interface LivePedalSteelDockProps {
   activeNeck: NeckType;
@@ -32,13 +33,7 @@ interface LivePedalSteelDockProps {
   targetVoices?: Partial<Record<SatbVoiceId, SpelledPitch | null>>;
   contextLabel?: string;
   showMicrotonalBar?: boolean;
-}
-
-function getExclusivity(neck: NeckType) {
-  if (neck === 'c6') return C6_EXCLUSIVITY;
-  if (neck === 'u12') return U12_EXCLUSIVITY;
-  if (neck === 'lap') return LAP_EXCLUSIVITY;
-  return E9_EXCLUSIVITY;
+  activeKey?: string;
 }
 
 export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
@@ -50,7 +45,8 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
   onOpenCopedentModal,
   targetVoices,
   contextLabel,
-  showMicrotonalBar = false
+  showMicrotonalBar = false,
+  activeKey = 'C'
 }) => {
   const [actuated, setActuated] = useState<Record<string, boolean>>({});
   const [barFret, setBarFret] = useState<number>(3);
@@ -60,18 +56,16 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
     4: 3,
     5: 3
   });
-  const [fretWindowStart, setFretWindowStart] = useState<number>(0);
   const [useJustIntonation, setUseJustIntonation] = useState<boolean>(true);
   const [barCentsOffset, setBarCentsOffset] = useState<number>(0);
 
   const activeCopedent = copedentMap[activeNeck];
   const psg = useMemo(() => {
-    const inst = new PedalSteelGuitar(activeCopedent, getExclusivity(activeNeck));
+    const inst = new PedalSteelGuitar(activeCopedent, getExclusivityForNeck(activeNeck));
     inst.applyActuatedState(actuated);
     return inst;
   }, [activeCopedent, activeNeck, actuated]);
 
-  // Reset actuation safely when neck changes
   useEffect(() => {
     setActuated({});
   }, [activeNeck]);
@@ -93,12 +87,12 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
 
   const handleAutoProjectCourseVoices = () => {
     if (!targetVoices) return;
-    const basePsg = new PedalSteelGuitar(activeCopedent, getExclusivity(activeNeck));
+    const basePsg = new PedalSteelGuitar(activeCopedent, getExclusivityForNeck(activeNeck));
     const candidates = projectSatbSliceToSteel(targetVoices, basePsg, {
       neckId: activeNeck,
       copedentLabel: COPEDENT_PRESETS[activePresetKeys[activeNeck]]?.label || activeNeck.toUpperCase(),
       mode: 'exact_or_folded',
-      allowSlants: false
+      allowSlants: true
     });
     const best = candidates[0];
     if (!best) return;
@@ -113,7 +107,6 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
     setActuated(nextActuated);
     setBarFret(best.fret);
     setSelectedStrings(nextStrings);
-    setFretWindowStart(best.fret > 11 ? 10 : 0);
 
     soundEngine.init();
     [...best.assignments]
@@ -160,20 +153,50 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
     });
   };
 
-  const visibleFrets = Array.from({ length: 13 }, (_, i) => fretWindowStart + i).filter(f => f <= 24);
   const activeMechNames = Object.keys(actuated).filter(k => actuated[k]);
 
+  const dockConceptPayload: ConservatoryConceptPayload = useMemo(() => {
+    const midis = soundingNotes.map(n => n.note.num);
+    return {
+      kind: 'chord',
+      title: contextLabel ? `${activeNeck.toUpperCase()} Dock · ${contextLabel.split(':')[0]}` : `${activeNeck.toUpperCase()} Dock Grip`,
+      subtitle: `Fret ${barFret} · ${activeMechNames.length ? activeMechNames.join('+') : 'Open'} · ${soundingNotes.map(n => n.note.name.replace(/\d+$/, '')).join('-')}`,
+      root: soundingNotes[0]?.note.name.replace(/\d+$/, '') || activeKey,
+      midis,
+      recommendedNeck: activeNeck,
+      fret: barFret,
+      mechs: activeMechNames,
+      stringIndices: soundingNotes.map(n => n.stringIdx)
+    };
+  }, [soundingNotes, contextLabel, activeNeck, barFret, activeMechNames, activeKey]);
+
+  const targetSummary = useMemo(() => {
+    if (!targetVoices) return null;
+    const ordered = (['B', 'T', 'A', 'S'] as SatbVoiceId[])
+      .filter(v => Boolean(targetVoices[v]))
+      .map(v => `${v}:${formatSpelledPitch(targetVoices[v]!, 'unicode', false)}`);
+    return ordered.length ? ordered.join(' · ') : null;
+  }, [targetVoices]);
+
   return (
-    <div className="luthier-surface rounded-2xl border border-[var(--pg-border)] p-3.5 sm:p-4 space-y-3 text-xs">
+    <div
+      className="luthier-surface rounded-2xl border border-[var(--pg-border)] p-3.5 sm:p-4 space-y-3 text-xs"
+      {...conceptToContextAttrs(dockConceptPayload)}
+    >
       {/* Top Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--pg-border)] pb-2.5">
-        <div className="space-y-0.5">
+        <div className="space-y-0.5 min-w-0 flex-1">
           <div className="text-[11px] font-mono font-bold text-[var(--pg-accent-amber)] flex items-center gap-1.5">
-            <Sliders className="w-3.5 h-3.5" />
-            <span>LIVE BI-DIRECTIONAL PEDAL STEEL SANDBOX ({activeNeck.toUpperCase()})</span>
+            <Sliders className="w-3.5 h-3.5 shrink-0" />
+            <span>LIVE BI-DIRECTIONAL PEDALGOGUE INSTRUMENT DOCK ({activeNeck.toUpperCase()})</span>
           </div>
           {contextLabel && (
-            <div className="text-[11px] text-[var(--pg-text-muted)]">{contextLabel}</div>
+            <div className="text-[11px] text-[var(--pg-text-muted)] truncate">{contextLabel}</div>
+          )}
+          {targetSummary && (
+            <div className="text-[10.5px] font-mono text-emerald-300">
+              Projected Lesson Voices: {targetSummary}
+            </div>
           )}
         </div>
 
@@ -201,6 +224,7 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
               <Sparkles className="w-3.5 h-3.5" /> Snap to Lesson Chord
             </button>
           )}
+          <ConceptSendMenu payload={dockConceptPayload} label="Send Grip ▾" compact />
           <button
             type="button"
             onClick={handleStrumGrip}
@@ -256,134 +280,44 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
         </div>
       )}
 
-      {/* Interactive Clickable/Strummable Fretboard Grid */}
-      <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <div className="font-mono">
-            <strong>Bar:</strong> Fret {barFret} ·{' '}
-            <strong>Active Pedals/Levers:</strong>{' '}
-            {activeMechNames.length > 0 ? activeMechNames.join(' + ') : 'Open (None)'}
-          </div>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setFretWindowStart(0)}
-              className={`px-2 py-0.5 rounded border ${
-                fretWindowStart === 0 ? 'border-[var(--pg-border-accent)] font-bold' : 'border-[var(--pg-border)]'
-              }`}
-            >
-              Frets 0–12
-            </button>
-            <button
-              type="button"
-              onClick={() => setFretWindowStart(12)}
-              className={`px-2 py-0.5 rounded border ${
-                fretWindowStart === 12 ? 'border-[var(--pg-border-accent)] font-bold' : 'border-[var(--pg-border)]'
-              }`}
-            >
-              Frets 12–24
-            </button>
-          </div>
-        </div>
-
-        <div className="conservatory-scroll overflow-x-auto rounded-xl border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] p-2">
-          <table className="w-full min-w-[600px] border-collapse text-center font-mono text-[10px]">
-            <thead>
-              <tr>
-                <th className="p-1 text-left w-16 text-[var(--pg-text-muted)]">Str</th>
-                {visibleFrets.map(f => (
-                  <th key={f} className="p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBarFret(f);
-                        const moved: Record<number, number> = {};
-                        Object.keys(selectedStrings).forEach(s => {
-                          moved[Number(s)] = f;
-                        });
-                        setSelectedStrings(moved);
-                      }}
-                      className={`w-full py-0.5 rounded font-bold ${
-                        barFret === f
-                          ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)]'
-                          : 'text-[var(--pg-text-muted)] hover:bg-[var(--pg-bg-card)]'
-                      }`}
-                    >
-                      F{f}
-                    </button>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {psg.notes.map((openStr, sIdx) => {
-                if (!openStr) return null;
-                return (
-                  <tr key={sIdx} className="border-t border-[var(--pg-border)]/40">
-                    <td className="p-1 text-left font-bold text-[var(--pg-text-muted)] whitespace-nowrap">
-                      S{sIdx + 1} {openStr}
-                    </td>
-                    {visibleFrets.map(f => {
-                      const cell = psg.getNoteAt(sIdx, f);
-                      const isPicked = selectedStrings[sIdx] === f;
-                      const isBarLine = f === barFret;
-                      return (
-                        <td key={f} className={`p-0.5 ${isBarLine ? 'bg-amber-500/10' : ''}`}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setBarFret(f);
-                              setSelectedStrings(prev => {
-                                const copy = { ...prev };
-                                if (copy[sIdx] === f) {
-                                  delete copy[sIdx];
-                                } else {
-                                  copy[sIdx] = f;
-                                }
-                                return copy;
-                              });
-                              if (cell.note) {
-                                soundEngine.init();
-                                soundEngine.playNote(cell.note, {
-                                  duration: 1.1,
-                                  centsOffset: barCentsOffset,
-                                  timbreOverride: 'pedal_steel',
-                                  stringIdx: sIdx,
-                                  fret: f,
-                                  ignoreSatbMixer: true
-                                });
-                              }
-                            }}
-                            className={`w-full py-1 rounded text-[10px] transition ${
-                              isPicked
-                                ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] font-bold shadow'
-                                : cell.delta > 0
-                                ? 'bg-amber-500/15 text-amber-200 hover:bg-amber-500/30'
-                                : cell.delta < 0
-                                ? 'bg-sky-500/15 text-sky-200 hover:bg-sky-500/30'
-                                : 'text-[var(--pg-text-main)] hover:bg-[var(--pg-bg-card)]'
-                            }`}
-                          >
-                            {cell.note ? cell.note.name.replace(/\d+$/, '') : '—'}
-                          </button>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {/* Authentic Proportional-Fret OG Pedalgogue Fingerboard */}
+      <AuthenticSteelFretboard
+        currentNeck={activeNeck}
+        psg={psg}
+        activeKey={activeKey}
+        highlightedFret={barFret}
+        onFretChange={setBarFret}
+        selectedStrings={selectedStrings}
+        onSelectStrings={setSelectedStrings}
+        activeMode="gripanalyzer"
+        activePresetKey={activePresetKeys[activeNeck]}
+        onSelectPresetKey={key => onSelectPresetKey(activeNeck, key)}
+        onPedalToggle={handleToggleMechanism}
+        onReleaseAllMechs={() => setActuated({})}
+        onOpenCopedentStudio={onOpenCopedentModal}
+        centsOffset={barCentsOffset}
+        conceptTitle={dockConceptPayload.title}
+        compact
+      />
 
       {/* Live Sounding Pitch Readout */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] px-3 py-2 text-[11px]">
-        <div>
-          <strong>Sounding Grip:</strong>{' '}
-          {soundingNotes.length > 0
-            ? soundingNotes.map(n => `S${n.stringIdx + 1}:${n.note.name}`).join(' · ')
-            : 'Click any fret/string cells above to build a grip'}
+        <div className="flex flex-wrap items-center gap-2">
+          <span>
+            <strong>Bar:</strong> Fret {barFret}
+          </span>
+          <span>·</span>
+          <span>
+            <strong>Pedals/Levers:</strong>{' '}
+            {activeMechNames.length > 0 ? activeMechNames.join(' + ') : 'Open'}
+          </span>
+          <span>·</span>
+          <span>
+            <strong>Sounding Grip:</strong>{' '}
+            {soundingNotes.length > 0
+              ? soundingNotes.map(n => `S${n.stringIdx + 1}:${n.note.name}`).join(' · ')
+              : 'Tap any strings on the fretboard above to build a grip'}
+          </span>
         </div>
         <button
           type="button"

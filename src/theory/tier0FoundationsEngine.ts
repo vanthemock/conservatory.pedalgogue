@@ -42,6 +42,8 @@ export interface BlindfoldedNeckPrompt {
   keyCenter: string;
   neck: NeckType;
   targetDegrees: string;
+  chordQuality: string;
+  targetMidis: number[];
   prompt: string;
   mentalPracticeCue: string;
   revealAnswer: string;
@@ -230,12 +232,16 @@ export function generateBookClosedRootPrompt(
 const NECK_BLINDFOLD_SCENARIOS: Array<{
   id: string;
   targetDegrees: string;
+  chordQuality: string;
+  offsets: number[];
   task: string;
   cues: Record<NeckType, { cue: string; answer: string }>;
 }> = [
   {
     id: 'triad_root_vs_pedals',
     targetDegrees: '1 – 3 – 5 (Major Triad Two Ways)',
+    chordQuality: 'M',
+    offsets: [0, 4, 7, 12],
     task: 'Close your eyes and mentally picture the tonic Major triad in two distinct positions: no-pedals grip vs. pedals-down pocket.',
     cues: {
       e9: {
@@ -259,6 +265,8 @@ const NECK_BLINDFOLD_SCENARIOS: Array<{
   {
     id: 'guide_tone_3_7',
     targetDegrees: '3rd & ♭7th Guide-Tone Dyad',
+    chordQuality: 'dom7',
+    offsets: [0, 4, 7, 10],
     task: 'Without touching the instrument, visualize exactly which two strings carry the active Dominant7 guide tones (tritone 3 & ♭7) over this tonic.',
     cues: {
       e9: {
@@ -282,6 +290,8 @@ const NECK_BLINDFOLD_SCENARIOS: Array<{
   {
     id: 'sus4_3_resolution',
     targetDegrees: '4 → 3 Suspension Anchor',
+    chordQuality: 'sus4',
+    offsets: [0, 5, 7, 12],
     task: 'Imagine holding the 5th and Root steady while suspending and releasing the 4th → 3rd with zero bar slide.',
     cues: {
       e9: {
@@ -318,12 +328,15 @@ export function generateBlindfoldedNeckPrompt(
         NECK_BLINDFOLD_SCENARIOS.length
     ];
   const neckInfo = scenario.cues[neck] || scenario.cues.e9;
+  const { tonicMidi } = getKeyTonicMidi(keyCenter, 60);
 
   return {
     id: `${scenario.id}_${neck}_${keyCenter}_${seed}`,
     keyCenter,
     neck,
     targetDegrees: scenario.targetDegrees,
+    chordQuality: scenario.chordQuality,
+    targetMidis: scenario.offsets.map(o => tonicMidi + o),
     prompt: `Key of ${keyCenter} (${neck.toUpperCase()}): ${scenario.task}`,
     mentalPracticeCue: neckInfo.cue,
     revealAnswer: `${keyCenter} · ${neckInfo.answer}`

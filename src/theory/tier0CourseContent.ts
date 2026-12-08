@@ -7,9 +7,11 @@
 //                         Bergonzi Visualization -> Listening From Afar (6-Axis)
 // ============================================================================
 
-import { Tier0SandboxKind } from '../classroom/classroomRouter';
+import { ClassroomSandboxKind } from '../classroom/classroomRouter';
 import type { GuidedReadingPointer } from './guidedReadingLibrary';
 import { MmCourseId } from './mmDegreeCurriculumGraph';
+import { TIER_1_COURSE_MODULES, Tier1CourseId } from './tier1CourseContent';
+import { TIER_2_COURSE_MODULES, Tier2CourseId } from './tier2CourseContent';
 
 export interface AuralContrastSpec {
   title: string;
@@ -49,7 +51,7 @@ export interface CoachStep {
 
 export interface CourseModuleSpec {
   id: string;
-  courseId: 'THEO_101' | 'AURL_101';
+  courseId: MmCourseId;
   number: number;
   title: string;
   subtitle: string;
@@ -64,7 +66,7 @@ export interface CourseModuleSpec {
     midis: number[];
   };
   coachSteps: CoachStep[];
-  sandboxKind: Tier0SandboxKind;
+  sandboxKind: ClassroomSandboxKind;
   pedalSteelDeepDive: string;
 }
 
@@ -1104,5 +1106,11 @@ export const TIER_0_COURSE_MODULES: Record<'THEO_101' | 'AURL_101', CourseModule
 export function getModulesForCourse(courseId: MmCourseId): CourseModuleSpec[] {
   if (courseId === 'THEO_101') return THEO_101_MODULES;
   if (courseId === 'AURL_101') return AURL_101_MODULES;
+  if (courseId in TIER_1_COURSE_MODULES) {
+    return TIER_1_COURSE_MODULES[courseId as Tier1CourseId];
+  }
+  if (courseId in TIER_2_COURSE_MODULES) {
+    return TIER_2_COURSE_MODULES[courseId as Tier2CourseId];
+  }
   return [];
 }

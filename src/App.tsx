@@ -90,7 +90,20 @@ import {
   canonicalToWorkstationMode,
   normalizeOnboardingModeKey
 } from './utils/onboardingModeMap';
-import type { TourLiveDemoPayload } from './components/modals/InteractiveStudioTourModal';
+import type {
+  PedalgogueEmbeddedProps,
+  PedalgogueStudioBridgeApi,
+  ConservatoryConceptPayload,
+  PedalgogueTransferTarget
+} from './types/studioBridge';
+import {
+  buildGripCandidateFromMidis,
+  buildTabStepsFromMidiChords,
+  getExclusivityForNeck,
+  normalizeQualityForChordAtlas,
+  normalizeScaleForScaleMaps,
+  parseChordTokenToRootAndType
+} from './classroom/conservatoryConceptBus';
 import type { UniversalChartStampPayload } from './components/modals/ChartStampTargetModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { WhisperBar } from './components/ui/WhisperBar';
@@ -217,11 +230,27 @@ function loadStoredTabState(): TabWriterState {
   };
 }
 
-export default function App() {
+import type { TourLiveDemoPayload } from './components/modals/InteractiveStudioTourModal';
+export default function App(props: PedalgogueEmbeddedProps = {}) {
+  const {
+    embedded = false,
+    isVisible = true,
+    externalNeck,
+    onExternalNeckChange,
+    externalRootNote,
+    onExternalRootNoteChange,
+    externalTheme,
+    externalPalette,
+    externalCopedentMap,
+    onExternalCopedentMapChange,
+    externalMode,
+    onExternalModeChange,
+    bridgeApiRef
+  } = props;
   const actionRegistryRef = React.useRef<StudioActionRegistry>({});
   // Navigation & Neck State
-  const [currentNeck, setCurrentNeck] = React.useState<NeckType>('c6');
-  const [activeMode, setActiveMode] = React.useState<WorkstationMode>('chord');
+  const [currentNeck, setCurrentNeck] = React.useState<NeckType>(externalNeck || 'c6');
+  const [activeMode, setActiveMode] = React.useState<WorkstationMode>(externalMode || 'chord');
   const [tooltipsEnabled, setTooltipsEnabled] = usePersistedState<boolean>(
     'pg_tooltips_enabled',
     true,
@@ -567,15 +596,55 @@ export default function App() {
     }
   }, [currentNeck, copedentMap]);
 
-  // Apply theme & aesthetic palette to document
+  // Sync external embedded props when driven by Unified Conservatory Suite
   React.useEffect(() => {
+    if (embedded && externalNeck && externalNeck !== currentNeck) {
+      setCurrentNeck(externalNeck);
+      setActiveGripOverride(null);
+    }
+  }, [embedded, externalNeck]);
+
+  React.useEffect(() => {
+    if (embedded && externalRootNote && externalRootNote !== rootNote) {
+      setRootNote(externalRootNote);
+      setActiveGripOverride(null);
+    }
+  }, [embedded, externalRootNote]);
+
+  React.useEffect(() => {
+    if (embedded && externalMode && externalMode !== activeMode) {
+      setActiveMode(externalMode);
+    }
+  }, [embedded, externalMode]);
+
+  React.useEffect(() => {
+    if (embedded && externalTheme && externalTheme !== theme) {
+      setTheme(externalTheme);
+    }
+  }, [embedded, externalTheme]);
+
+  React.useEffect(() => {
+    if (embedded && externalPalette && externalPalette !== palette) {
+      setPalette(externalPalette);
+    }
+  }, [embedded, externalPalette]);
+
+  React.useEffect(() => {
+    if (embedded && externalCopedentMap) {
+      setCopedentMap(externalCopedentMap);
+    }
+  }, [embedded, externalCopedentMap]);
+
+  // Apply theme & aesthetic palette to document (skip when hosted inside ClassroomApp)
+  React.useEffect(() => {
+    if (embedded) return;
     const root = document.documentElement;
     root.classList.toggle('theme-light', theme === 'light');
     ['pool', 'vegas', 'speedway', 'tiki', 'studio'].forEach(p => {
       root.classList.remove(`palette-${p}`);
     });
     root.classList.add(`palette-${palette}`);
-  }, [theme, palette]);
+  }, [embedded, theme, palette]);
 
   // Handle matchMedia breakpoint listeners & body classes for responsive mobile / Music Stand layout
   React.useEffect(() => {
@@ -615,6 +684,7 @@ export default function App() {
 
   // Global keyboard shortcuts for Workstation Mode switching (Alt+1..8), Command Search (Ctrl+K), Handbook (?), and Grip Lab Clear (Esc/Backspace)
   React.useEffect(() => {
+    if (embedded && !isVisible) return;
     const onGlobalKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -1818,6 +1888,7 @@ export default function App() {
       });
     }
     setActiveMode(mode);
+    onExternalModeChange?.(mode);
     if (mode !== 'quiz') {
       setIsQuizSessionActive(false);
     }
@@ -2109,6 +2180,264 @@ export default function App() {
     [tabWriterState.steps]
   );
 
+  // Expose Imperative Concept Bus Bridge for Unified Conservatory <-> Pedalgogue Synthesis
+  React.useEffect(() => {
+    if (!bridgeApiRef) return;
+    bridgeApiRef.current = {
+      setActiveMode: (mode: WorkstationMode) => {
+        handleWorkstationModeChange(mode);
+      },
+      getCounts: () => ({
+        progressionCount: progressionSlots.length,
+        tabStepCount: tabNoteStepCount
+      }),
+      openConcept: (
+        target: Exclude<PedalgogueTransferTarget, 'satb_studio'>,
+        payload: ConservatoryConceptPayload
+      ) => {
+        soundEngine.init();
+        const targetNeck = payload.recommendedNeck || currentNeck;
+        const neckChanged = Boolean(payload.recommendedNeck && payload.recommendedNeck !== currentNeck);
+        if (neckChanged) {
+          setCurrentNeck(targetNeck);
+          onExternalNeckChange?.(targetNeck);
+        }
+
+        const neckBasePsg = new PedalSteelGuitar(
+          copedentMap[targetNeck],
+          getExclusivityForNeck(targetNeck)
+        );
+
+        const rawRoot = payload.root || (payload.chordSymbol ? parseChordTokenToRootAndType(payload.chordSymbol, rootNote).root : rootNote);
+        const normRoot = normalizeSmartKeyRoot(rawRoot || rootNote);
+        const normQual = normalizeQualityForChordAtlas(
+          payload.chordQuality ||
+            (payload.chordSymbol ? parseChordTokenToRootAndType(payload.chordSymbol, normRoot).type : chordType)
+        );
+        if (payload.root || payload.chordSymbol) {
+          setRootNote(normRoot);
+          onExternalRootNoteChange?.(normRoot);
+        }
+
+        const midisList = payload.midis && payload.midis.length > 0 ? payload.midis : [];
+
+        if (target === 'gripanalyzer') {
+          const cand = buildGripCandidateFromMidis(midisList, neckBasePsg, {
+            preferredFret: payload.fret ?? highlightedFret,
+            explicitMechs: payload.mechs,
+            neckId: targetNeck,
+            chordRoot: normRoot,
+            chordQuality: normQual,
+            chordSymbol: payload.chordSymbol || payload.title
+          });
+          const act: Record<string, boolean> = {};
+          (cand.mechList || []).forEach(m => { act[m] = true; });
+          const nextPsg = neckBasePsg.withActuatedState(act);
+          setActuated(act);
+          setHighlightedFret(cand.fret);
+          setSelectedGripStrings(extractGripStringsMapFromCandidate(cand));
+          if (cand.chord) setActiveLensChord(cand.chord);
+          setActiveGripOverride(null);
+          handleWorkstationModeChange('gripanalyzer');
+          setIsFretboardCollapsed(false);
+          soundEngine.strumGrip(cand.notesData || nextPsg.getNotesAt(cand.fret), cand.strings);
+          showToast(`Opened "${payload.title}" in Chord Identifier`);
+          return;
+        }
+
+        if (target === 'chord') {
+          const cand = buildGripCandidateFromMidis(midisList, neckBasePsg, {
+            preferredFret: payload.fret ?? highlightedFret,
+            explicitMechs: payload.mechs,
+            neckId: targetNeck,
+            chordRoot: normRoot,
+            chordQuality: normQual,
+            chordSymbol: payload.chordSymbol || payload.title
+          });
+          const act: Record<string, boolean> = {};
+          (cand.mechList || []).forEach(m => { act[m] = true; });
+          const nextPsg = neckBasePsg.withActuatedState(act);
+          setChordType(normQual);
+          setActuated(act);
+          setHighlightedFret(cand.fret);
+          setActiveGripOverride(cand);
+          handleWorkstationModeChange('chord');
+          setIsFretboardCollapsed(false);
+          soundEngine.strumGrip(cand.notesData || nextPsg.getNotesAt(cand.fret), cand.strings);
+          showToast(`Browsing ${normRoot} ${normQual} in Chord Atlas`);
+          return;
+        }
+
+        if (target === 'scale') {
+          const mappedScale = normalizeScaleForScaleMaps(payload.scaleType);
+          setScaleType(mappedScale.scaleType);
+          setFourStrEngine(payload.fourStrEngine || mappedScale.fourStrEngine || 'diatonic7th');
+          setScaleView(payload.scaleView || mappedScale.scaleView || 'pockets');
+          handleWorkstationModeChange('scale');
+          setIsFretboardCollapsed(false);
+          showToast(`Mapped ${normRoot} ${getScaleDisplayName(mappedScale.scaleType)} in Scale Maps`);
+          return;
+        }
+
+        if (target === 'progression') {
+          let nextSlots: ChordSlot[] = [];
+          if (payload.progressionSlots && payload.progressionSlots.length > 0) {
+            nextSlots = payload.progressionSlots.map(sl => ({
+              root: normalizeSmartKeyRoot(sl.root || normRoot),
+              type: normalizeQualityForChordAtlas(sl.type || 'M'),
+              bass: sl.bass || 'R',
+              beats: sl.beats || 2,
+              customChordLabel: sl.label
+            }));
+          } else {
+            const cand = buildGripCandidateFromMidis(midisList, neckBasePsg, {
+              preferredFret: payload.fret ?? highlightedFret,
+              explicitMechs: payload.mechs,
+              neckId: targetNeck,
+              chordRoot: normRoot,
+              chordQuality: normQual,
+              chordSymbol: payload.chordSymbol || payload.title
+            });
+            nextSlots = [
+              ...progressionSlots,
+              buildChordSlotFromGripCandidate(cand, normRoot, normQual, 'R')
+            ];
+          }
+          commitProgressionState(nextSlots, {});
+          if (payload.bpm) setProgBpm(payload.bpm);
+          setProgSelectedSlotIdx(0);
+          handleWorkstationModeChange('progression');
+          setIsFretboardCollapsed(false);
+          showToast(`Loaded "${payload.title}" into Voice-Leading Studio`);
+          return;
+        }
+
+        if (target === 'nnschart') {
+          if (payload.progressionSlots && payload.progressionSlots.length > 0) {
+            const slots: ChordSlot[] = payload.progressionSlots.map(sl => ({
+              root: normalizeSmartKeyRoot(sl.root || normRoot),
+              type: normalizeQualityForChordAtlas(sl.type || 'M'),
+              bass: sl.bass || 'R',
+              beats: sl.beats || 4,
+              customChordLabel: sl.label
+            }));
+            const grips = computeProgressionVoiceLeading(slots, neckBasePsg, 'any', '4', 0, {}, {
+              allowRootless: true,
+              maxFret: 15
+            });
+            setChartStampModalPayload({
+              kind: 'progression',
+              slots,
+              grips,
+              keyRoot: normRoot,
+              bpm: payload.bpm || 100,
+              sourceMode: 'progression'
+            });
+          } else {
+            const cand = buildGripCandidateFromMidis(midisList, neckBasePsg, {
+              preferredFret: payload.fret ?? highlightedFret,
+              explicitMechs: payload.mechs,
+              neckId: targetNeck,
+              chordRoot: normRoot,
+              chordQuality: normQual,
+              chordSymbol: payload.chordSymbol || payload.title
+            });
+            setChartStampModalPayload({
+              kind: 'grip',
+              grip: cand,
+              chordLabel: payload.chordSymbol || payload.title,
+              sourceMode: 'chord'
+            });
+          }
+          handleWorkstationModeChange('nnschart');
+          showToast(`Ready to stamp "${payload.title}" to Nashville Charts`);
+          return;
+        }
+
+        if (target === 'tabwriter') {
+          const groups =
+            payload.progressionSlots && payload.progressionSlots.length > 0
+              ? payload.progressionSlots.map(sl => {
+                  const slMidis =
+                    sl.midis && sl.midis.length > 0
+                      ? sl.midis
+                      : new Chord(
+                          normalizeSmartKeyRoot(sl.root || normRoot),
+                          normalizeQualityForChordAtlas(sl.type || 'M'),
+                          'any'
+                        ).tones.map(t => t.note.num);
+                  return {
+                    midis: slMidis.length > 0 ? slMidis : midisList.length > 0 ? midisList : [48, 52, 55, 60],
+                    label: sl.label || `${sl.root}${sl.type === 'M' ? '' : sl.type}`,
+                    duration: payload.defaultDuration || 'h'
+                  };
+                })
+              : [
+                  {
+                    midis: midisList.length > 0 ? midisList : [48, 52, 55, 60],
+                    label: payload.chordSymbol || payload.title,
+                    duration: payload.defaultDuration || 'q',
+                    mechs: payload.mechs
+                  }
+                ];
+          const steps = buildTabStepsFromMidiChords(groups, neckBasePsg, {
+            preferredFret: payload.fret ?? highlightedFret,
+            neckId: targetNeck,
+            keyRoot: normRoot
+          });
+          setTabWriterState(prev => ({
+            ...prev,
+            title: payload.title || prev.title,
+            keySignature: normRoot,
+            bpm: payload.bpm || prev.bpm,
+            steps,
+            cursorIdx: 0,
+            playingIdx: -1
+          }));
+          handleWorkstationModeChange('tabwriter');
+          showToast(`Engraved "${payload.title}" into Tab & Staff Studio`);
+          return;
+        }
+
+        if (target === 'quiz') {
+          handleWorkstationModeChange('quiz');
+          if (payload.trainerModuleId) {
+            setTimeout(() => {
+              actionRegistryRef.current.trainer?.startModuleQuiz?.(
+                payload.trainerModuleId!,
+                'standard',
+                10
+              );
+            }, 80);
+          }
+          showToast(`Opened "${payload.title}" in Ear & Neck Trainer`);
+          return;
+        }
+
+        if (target === 'righthand') {
+          handleWorkstationModeChange('righthand');
+          if (payload.bpm) {
+            actionRegistryRef.current.pickingDrills?.setBpm?.(payload.bpm);
+          }
+          showToast(`Loaded "${payload.title}" in Picking Studio`);
+        }
+      }
+    };
+    return () => {
+      bridgeApiRef.current = null;
+    };
+  }, [
+    bridgeApiRef,
+    currentNeck,
+    rootNote,
+    chordType,
+    highlightedFret,
+    copedentMap,
+    progressionSlots,
+    tabNoteStepCount,
+    commitProgressionState
+  ]);
+
   const showFretboard = activeMode !== 'quiz' || isQuizSessionActive;
   const pedalBayVariant: 'mechanical' | 'inline-rail' | 'hidden' =
     (activeMode === 'quiz' && !isQuizSessionActive) ||
@@ -2191,8 +2520,9 @@ export default function App() {
         </div>
       )}
 
-      {/* Single-Row Luthier Studio Header */}
-      <Header
+      {/* Single-Row Luthier Studio Header (standalone only; Conservatory hosts unified header) */}
+      {!embedded && (
+        <Header
         currentNeck={currentNeck}
         onNeckChange={neck => {
           setCurrentNeck(neck);
@@ -2316,6 +2646,7 @@ export default function App() {
           );
         }}
       />
+      )}
 
       <main id="appWorkspace" className="max-w-[1640px] mx-auto px-4 sm:px-6 pt-2.5 space-y-2.5">
         {/* MIDI Converter Drawer */}
@@ -3352,7 +3683,8 @@ export default function App() {
         />
       </main>
 
-      {/* Footer */}
+      {/* Footer (standalone only) */}
+      {!embedded && (
       <footer
         className="max-w-[1640px] mx-auto px-4 sm:px-6 mt-10 pt-5 pb-6 text-center text-xs font-ui"
         style={{
@@ -3415,6 +3747,7 @@ export default function App() {
           </a>
         </div>
       </footer>
+      )}
 
       {/* Mobile Pedal Dock */}
       {pedalDockVisible && (
@@ -3698,6 +4031,7 @@ export default function App() {
       )}
       </React.Suspense>
 
+      {(!embedded || isVisible) && (
       <React.Suspense fallback={null}>
         <StudioContextMenu
           activeTab={activeMode}
@@ -3746,6 +4080,7 @@ export default function App() {
           }}
         />
       </React.Suspense>
+      )}
         </div>
       </StudioTierContext.Provider>
     </ThemeContext.Provider>

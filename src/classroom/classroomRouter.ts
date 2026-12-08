@@ -44,6 +44,24 @@ export type Tier0SandboxKind =
   | 'book_closed_roots'
   | 'listening_afar';
 
+export type Tier1SandboxKind =
+  | 'diatonic_phrase_cadence'
+  | 'satb_suspension_partimento'
+  | 'species_counterpoint_lab'
+  | 'invertible_fugue_composer'
+  | 'jazz_chord_scale_guide'
+  | 'barry_harris_psg_c6'
+  | 'coker_four_cycle_engine';
+
+export type Tier2SandboxKind =
+  | 'chromatic_regions_pivot'
+  | 'caplin_belkin_form_studio'
+  | 'modal_polychord_lab'
+  | 'dobbins_horn_arranger'
+  | 'symmetrical_ear_polymeter';
+
+export type ClassroomSandboxKind = Tier0SandboxKind | Tier1SandboxKind | Tier2SandboxKind;
+
 export interface CourseSandboxRoute {
   courseId: MmCourseId;
   sandboxView: 'course_classroom' | 'satb_studio' | 'form_lab' | 'ear_lab' | 'degree';
