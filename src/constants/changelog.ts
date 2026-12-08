@@ -5,9 +5,18 @@ export interface PatchNoteEntry {
   notes: string[];
 }
 
-export const APP_VERSION = '4.11.1';
+export const APP_VERSION = '4.11.2';
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '4.11.2',
+    date: '2026-12-08',
+    summary: 'Distinct Emerald & Gold iPad / PWA Conservatory Icon',
+    notes: [
+      'Replaced the generic PWA and iPad home-screen icons with a distinct emerald-green and gold Pedalgogue Conservatory crest.',
+      'Updated apple-touch-icon (180×180), pwa-192x192, pwa-512x512, and maskable PWA icons.'
+    ]
+  },
   {
     version: '4.11.1',
     date: '2026-12-08',
