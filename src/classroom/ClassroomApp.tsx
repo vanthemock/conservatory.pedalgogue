@@ -8,6 +8,7 @@ import {
   BookOpen,
   CalendarCheck,
   Music,
+  PictureInPicture2,
   Layers,
   Headphones,
   Download,
@@ -151,6 +152,11 @@ const PedalSteelBridgeDrawer = React.lazy(() =>
 const DriveLibraryDrawer = React.lazy(() =>
   import('./components/DriveLibraryDrawer').then(m => ({
     default: m.DriveLibraryDrawer
+  }))
+);
+const FloatingFretboardWindow = React.lazy(() =>
+  import('./components/FloatingFretboardWindow').then(m => ({
+    default: m.FloatingFretboardWindow
   }))
 );
 const PedalgogueStudioApp = React.lazy(() => import('../App'));
@@ -397,6 +403,10 @@ export const ClassroomApp: React.FC = () => {
   const [isCopedentModalOpen, setIsCopedentModalOpen] = useState(false);
   const [isSweetenedTunerOpen, setIsSweetenedTunerOpen] = useState(false);
   const [isDriveLibraryOpen, setIsDriveLibraryOpen] = useState(false);
+  const [isFloatingFretboardOpen, setIsFloatingFretboardOpen] = usePersistedState<boolean>(
+    'pg_floating_fretboard_open',
+    false
+  );
 
   // Unified Pedalgogue Workstation Host (Fullscreen OR Split Slide-Over Drawer)
   const [studioPresentation, setStudioPresentation] = useState<'hidden' | 'drawer' | 'fullscreen'>('hidden');
@@ -971,6 +981,8 @@ export const ClassroomApp: React.FC = () => {
     activeNeck,
     liveFretboardProjection,
     syncLiveFretboard,
+    isFloatingFretboardOpen,
+    toggleFloatingFretboard: () => setIsFloatingFretboardOpen(prev => !prev),
     openConceptMenuAt: (x, y, payload) => {
       setManualContextMenu(prev => ({ x, y, payload, seq: (prev?.seq ?? 0) + 1 }));
     },
@@ -1138,20 +1150,36 @@ export const ClassroomApp: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsDriveLibraryOpen(true)}
-              className="px-3 py-1.5 rounded-lg text-xs font-bold border border-[var(--pg-border)] bg-[var(--pg-bg-card)] text-[var(--pg-text-main)] hover:border-[var(--pg-border-accent)] inline-flex items-center gap-1.5"
+              className="min-h-[36px] px-2.5 lg:px-3 py-1.5 rounded-lg text-xs font-bold border border-[var(--pg-border)] bg-[var(--pg-bg-card)] text-[var(--pg-text-main)] hover:border-[var(--pg-border-accent)] inline-flex items-center gap-1.5 whitespace-nowrap"
               title="Open Appendix A: 70-Source Google Drive Theory Library"
             >
-              <BookOpen className="w-3.5 h-3.5 text-[var(--pg-accent-amber)]" />
-              <span>Drive Library (70)</span>
+              <BookOpen className="w-3.5 h-3.5 text-[var(--pg-accent-amber)] shrink-0" />
+              <span className="hidden lg:inline">Drive Library (70)</span>
+              <span className="lg:hidden">Library</span>
+            </button>
+
+            {/* Draggable, Resizable Floating Fretboard Reference Window Toggle */}
+            <button
+              type="button"
+              onClick={() => setIsFloatingFretboardOpen(prev => !prev)}
+              title="Toggle ultra-compact floating fretboard window (replaces embedded dock while active)"
+              className={`min-h-[36px] px-2.5 lg:px-3 py-1.5 rounded-lg text-xs font-bold border inline-flex items-center gap-1.5 whitespace-nowrap transition ${
+                isFloatingFretboardOpen
+                  ? 'border-[var(--pg-border-accent)] bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)]'
+                  : 'border-[var(--pg-border)] bg-[var(--pg-bg-card)] text-[var(--pg-text-main)] hover:border-[var(--pg-border-accent)]'
+              }`}
+            >
+              <PictureInPicture2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{isFloatingFretboardOpen ? 'Dock Neck' : 'Float Neck'}</span>
             </button>
 
             {/* On-Demand Pedal Steel Bridge Trigger */}
             <button
               type="button"
               onClick={() => setIsSteelBridgeOpen(true)}
-              className="px-3 py-1.5 rounded-lg text-xs font-bold border border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 inline-flex items-center gap-1.5"
+              className="min-h-[36px] px-2.5 lg:px-3 py-1.5 rounded-lg text-xs font-bold border border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 inline-flex items-center gap-1.5 whitespace-nowrap"
             >
-              <Sliders className="w-3.5 h-3.5" />
+              <Sliders className="w-3.5 h-3.5 shrink-0" />
               <span>{activeNeck.toUpperCase()} Bridge</span>
             </button>
 
@@ -1160,7 +1188,7 @@ export const ClassroomApp: React.FC = () => {
               aria-label="Luthier Finish"
               value={palette}
               onChange={e => setPalette(e.target.value as ThemePalette)}
-              className="hidden md:block whitespace-nowrap min-w-[148px] text-xs px-2.5 py-1.5 rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-card)] text-[var(--pg-text-main)]"
+              className="hidden lg:block min-h-[36px] whitespace-nowrap min-w-[144px] text-xs px-2.5 py-1.5 rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-card)] text-[var(--pg-text-main)]"
             >
               {PALETTES.map(p => (
                 <option key={p.id} value={p.id}>
@@ -2296,6 +2324,29 @@ export const ClassroomApp: React.FC = () => {
             />
           )}
         </React.Suspense>
+        {/* Draggable, Resizable Floating Pedal Steel Reference Window */}
+        <React.Suspense fallback={null}>
+          {isFloatingFretboardOpen && studioPresentation !== 'fullscreen' && (
+            <FloatingFretboardWindow
+              isOpen={isFloatingFretboardOpen}
+              onClose={() => setIsFloatingFretboardOpen(false)}
+              activeNeck={activeNeck}
+              onNeckChange={setActiveNeck}
+              copedentMap={copedentMap}
+              activePresetKeys={activePresetKeys}
+              onSelectPresetKey={(neck, key) => {
+                setActivePresetKeys(prev => ({ ...prev, [neck]: key }));
+                const preset = COPEDENT_PRESETS[key];
+                if (preset) {
+                  setCopedentMap(prev => ({ ...prev, [neck]: preset.data }));
+                }
+              }}
+              onOpenCopedentModal={() => setIsCopedentModalOpen(true)}
+              activeKey={activeKey}
+            />
+          )}
+        </React.Suspense>
+
         {/* Conservatory Right-Click / Touch Long-Press Universal Context Menu */}
         <ConservatoryContextMenu
           disabled={studioPresentation !== 'hidden'}

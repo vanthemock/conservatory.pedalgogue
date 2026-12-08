@@ -5,7 +5,7 @@
 // ============================================================================
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Sliders, Sparkles, Volume2 } from 'lucide-react';
+import { PictureInPicture2, Sliders, Sparkles, Volume2 } from 'lucide-react';
 import { CopedentData, NeckType } from '../../types/pedalSteel';
 import { COPEDENT_PRESETS } from '../../constants/copedents';
 import { Note, PedalSteelGuitar } from '../../utils/musicTheory';
@@ -334,40 +334,73 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
       className="luthier-surface rounded-2xl border border-[var(--pg-border)] p-3.5 sm:p-4 space-y-3 text-xs"
       {...conceptToContextAttrs(dockConceptPayload)}
     >
-      {/* Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--pg-border)] pb-2.5">
-        <div className="space-y-0.5 min-w-0 flex-1">
-          <div className="text-[11px] font-mono font-bold text-[var(--pg-accent-amber)] flex items-center gap-1.5">
+      {/* Top Toolbar (fixed-height status line prevents any vertical layout bounce during playback) */}
+      <div className="space-y-2 border-b border-[var(--pg-border)] pb-2.5">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="text-[11px] font-mono font-bold text-[var(--pg-accent-amber)] flex items-center gap-1.5 min-w-0 truncate">
             <Sliders className="w-3.5 h-3.5 shrink-0" />
-            <span>LIVE BI-DIRECTIONAL PEDALGOGUE INSTRUMENT DOCK ({activeNeck.toUpperCase()})</span>
+            <span className="truncate">
+              LIVE BI-DIRECTIONAL PEDALGOGUE INSTRUMENT DOCK ({activeNeck.toUpperCase()})
+            </span>
           </div>
-          {contextLabel && (
-            <div className="text-[11px] text-[var(--pg-text-muted)] truncate">{contextLabel}</div>
-          )}
-          {(targetSummary || nowPlayingLabel || snapNotice) && (
-            <div className="text-[10.5px] font-mono text-emerald-300 flex flex-wrap items-center gap-2">
-              {targetSummary && <span>Projected Lesson Voices: {targetSummary}</span>}
-              {nowPlayingLabel && (
-                <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200">
-                  ▶ {nowPlayingLabel}
-                </span>
-              )}
-              {snapNotice && !nowPlayingLabel && (
-                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-200">
-                  {snapNotice}
-                </span>
-              )}
-            </div>
+          {bus.toggleFloatingFretboard && (
+            <button
+              type="button"
+              onClick={bus.toggleFloatingFretboard}
+              title="Open a small, draggable, resizable floating fretboard window for quick reference"
+              className={`shrink-0 px-2.5 py-1 rounded-lg font-bold border text-[11px] inline-flex items-center gap-1 whitespace-nowrap transition ${
+                bus.isFloatingFretboardOpen
+                  ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                  : 'bg-[var(--pg-bg-recessed)] border-[var(--pg-border)] text-[var(--pg-text-main)] hover:border-[var(--pg-border-accent)]'
+              }`}
+            >
+              <PictureInPicture2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{bus.isFloatingFretboardOpen ? 'Floating Active' : 'Float Window'}</span>
+            </button>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        {contextLabel && (
+          <div className="h-4 leading-4 text-[11px] text-[var(--pg-text-muted)] truncate">
+            {contextLabel}
+          </div>
+        )}
+
+        {/* Fixed-height single-line live status row — never wraps or bounces */}
+        <div className="h-6 overflow-hidden flex items-center flex-nowrap gap-2 min-w-0 text-[10.5px] font-mono tabular-nums text-emerald-300">
+          {targetSummary && (
+            <span className="shrink-0 truncate max-w-[45%]" title={`Projected Lesson Voices: ${targetSummary}`}>
+              Voices: {targetSummary}
+            </span>
+          )}
+          {nowPlayingLabel ? (
+            <span
+              className="min-w-0 truncate px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200"
+              title={nowPlayingLabel}
+            >
+              ▶ {nowPlayingLabel}
+            </span>
+          ) : snapNotice ? (
+            <span
+              className="min-w-0 truncate px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-200"
+              title={snapNotice}
+            >
+              {snapNotice}
+            </span>
+          ) : (
+            <span className="min-w-0 truncate text-[var(--pg-text-muted)]">
+              Ready — click Play on any example to mirror live
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
           {(['e9', 'c6', 'u12', 'lap'] as const).map(n => (
             <button
               key={n}
               type="button"
               onClick={() => onNeckChange(n)}
-              className={`px-2.5 py-1 rounded-lg font-bold border ${
+              className={`px-2.5 py-1 rounded-lg font-bold border whitespace-nowrap ${
                 activeNeck === n
                   ? 'bg-[var(--pg-accent-amber)] text-[var(--pg-accent-amber-ink)] border-transparent'
                   : 'bg-[var(--pg-bg-recessed)] border-[var(--pg-border)]'
@@ -385,9 +418,9 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
                   ? 'Click to snap & cycle through alternative neck pockets for this lesson chord'
                   : 'Snap bar, pedals, and strings to the lesson chord'
               }
-              className="px-2.5 py-1 rounded-lg font-bold border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 inline-flex items-center gap-1 transition"
+              className="px-2.5 py-1 rounded-lg font-bold border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 inline-flex items-center gap-1 whitespace-nowrap tabular-nums transition"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>
                 Snap to Lesson Chord
                 {snapSolutions.length > 1 ? ` (${snapCandidateIdx + 1}/${snapSolutions.length})` : ''}
@@ -398,9 +431,9 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
           <button
             type="button"
             onClick={handleStrumGrip}
-            className="luthier-btn-primary px-3 py-1 rounded-lg font-bold inline-flex items-center gap-1"
+            className="luthier-btn-primary px-3 py-1 rounded-lg font-bold inline-flex items-center gap-1 whitespace-nowrap"
           >
-            <Volume2 className="w-3.5 h-3.5" /> Strum Grip
+            <Volume2 className="w-3.5 h-3.5 shrink-0" /> Strum Grip
           </button>
         </div>
       </div>
@@ -470,29 +503,38 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
         compact
       />
 
-      {/* Live Sounding Pitch Readout */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] px-3 py-2 text-[11px]">
-        <div className="flex flex-wrap items-center gap-2">
-          <span>
-            <strong>Bar:</strong> Fret {barFret}
+      {/* Live Sounding Pitch Readout (fixed single-line height prevents bouncing on note count changes) */}
+      <div className="h-9 overflow-hidden flex items-center justify-between gap-3 flex-nowrap rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] px-3 text-[11px] tabular-nums">
+        <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+          <span className="shrink-0 w-[68px] font-mono">
+            <strong>Bar:</strong> F{barFret}
           </span>
-          <span>·</span>
-          <span>
-            <strong>Pedals/Levers:</strong>{' '}
-            {activeMechNames.length > 0 ? activeMechNames.join(' + ') : 'Open'}
+          <span className="shrink-0 opacity-40">·</span>
+          <span
+            className="shrink-0 w-28 truncate font-mono"
+            title={activeMechNames.length > 0 ? activeMechNames.join(' + ') : 'Open'}
+          >
+            <strong>Mechs:</strong> {activeMechNames.length > 0 ? activeMechNames.join('+') : 'Open'}
           </span>
-          <span>·</span>
-          <span>
-            <strong>Sounding Grip:</strong>{' '}
+          <span className="shrink-0 opacity-40">·</span>
+          <span
+            className="min-w-0 flex-1 truncate font-mono"
+            title={
+              soundingNotes.length > 0
+                ? soundingNotes.map(n => `S${n.stringIdx + 1}:${n.note.name}`).join(' · ')
+                : 'Tap any strings on the fretboard above to build a grip'
+            }
+          >
+            <strong>Grip:</strong>{' '}
             {soundingNotes.length > 0
               ? soundingNotes.map(n => `S${n.stringIdx + 1}:${n.note.name}`).join(' · ')
-              : 'Tap any strings on the fretboard above to build a grip'}
+              : 'Tap strings above to build a grip'}
           </span>
         </div>
         <button
           type="button"
           onClick={() => setSelectedStrings({})}
-          className="text-[11px] font-semibold text-[var(--pg-accent-amber)] hover:underline"
+          className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-[var(--pg-accent-amber)] hover:underline"
         >
           Clear Grip
         </button>

@@ -48,7 +48,7 @@ import { Tier1SandboxesPanel } from '../components/Tier1SandboxesPanel';
 import { Tier2SandboxesPanel } from '../components/Tier2SandboxesPanel';
 import { ConservatoryMusicalFigure } from '../components/ConservatoryMusicalFigure';
 import { ConceptSendMenu } from '../components/ConceptSendMenu';
-import { getExclusivityForNeck, midisToSatbVoices } from '../conservatoryConceptBus';
+import { getExclusivityForNeck, midisToSatbVoices, useConservatoryStudioBus } from '../conservatoryConceptBus';
 import type { ConservatoryConceptPayload } from '../../types/studioBridge';
 
 const TIER_1_SANDBOX_KINDS = new Set<string>([
@@ -126,6 +126,7 @@ export const CourseClassroomView: React.FC<CourseClassroomViewProps> = ({
   onOpenDriveLibrary
 }) => {
   const courseSpec = getCourseById(activeCourseId) || MM_COURSES[0];
+  const bus = useConservatoryStudioBus();
   const tierSpec = MM_TIERS.find(t => t.id === courseSpec.tier) || MM_TIERS[0];
   const route = useMemo(() => resolveCourseSandboxRoute(courseSpec.id), [courseSpec.id]);
   const modules = useMemo(() => getModulesForCourse(courseSpec.id), [courseSpec.id]);
@@ -763,8 +764,8 @@ export const CourseClassroomView: React.FC<CourseClassroomViewProps> = ({
         </section>
       )}
 
-      {/* 4. Persistent Interactive Bi-Directional Pedal Steel Dock */}
-      {showLiveSteelDock && (
+      {/* 4. Persistent Interactive Bi-Directional Pedal Steel Dock (defeated when Floating Fretboard is active) */}
+      {showLiveSteelDock && !bus.isFloatingFretboardOpen && (
         <LivePedalSteelDock
           activeNeck={activeNeck}
           onNeckChange={onNeckChange}

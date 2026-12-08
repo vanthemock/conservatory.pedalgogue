@@ -5,9 +5,38 @@ export interface PatchNoteEntry {
   notes: string[];
 }
 
-export const APP_VERSION = '4.9.0';
+export const APP_VERSION = '4.11.1';
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '4.11.1',
+    date: '2026-12-08',
+    summary: 'Scrollbar-Free Mini Fretboard & Compact Pedal/Lever Strip',
+    notes: [
+      'Removed all scrollbars from the mini Floating Fretboard viewport so only the crisp neck is visible.',
+      'Added a slim, interactive single-row pedal and knee-lever indicator strip at the bottom of the floating window that lights up live during playback and lets you toggle pulls directly.'
+    ]
+  },
+  {
+    version: '4.11.0',
+    date: '2026-12-08',
+    summary: '50%-Zoom Mini Floating Fretboard, Exclusive Mode & iPad Polish',
+    notes: [
+      'Made the Floating Fretboard mutually exclusive with the embedded lesson dock — opening Float Neck hides the inline dock, and re-docking restores it.',
+      'Stripped extra chrome from the Floating Fretboard and defaulted it to a space-efficient 50% zoom mini reference (with smooth zoom-in/out from 35% to 110%).',
+      'Tuned iPad touch targets, drag/resize handles, and tablet header spacing for crisp portrait and landscape use.'
+    ]
+  },
+  {
+    version: '4.10.0',
+    date: '2026-12-08',
+    summary: 'Zero-Bounce Playback & Draggable Floating Fretboard Window',
+    notes: [
+      'Locked status lines, sounding-grip readouts, and fret counters to fixed heights and tabular numerals so the fretboard never bounces during playback.',
+      'Added a draggable, resizable Floating Fretboard Window ("Float Neck" in the top bar or "Float Window" on the dock) with live playback mirroring, quick S/M/L presets, minimize-to-pill, and toggleable pedals/levers.',
+      'Saved floating window position and size locally so it stays where you place it across classroom sessions.'
+    ]
+  },
   {
     version: '4.9.0',
     date: '2026-12-08',

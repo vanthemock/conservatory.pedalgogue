@@ -123,6 +123,7 @@ interface FretboardProps {
   onReleaseAllMechs?: () => void;
   onOpenCopedentStudio?: () => void;
   isSlimNeck?: boolean;
+  hideTopControls?: boolean;
   onToggleSlimNeck?: () => void;
   onClearPocketSpotlight?: () => void;
   scaleSpotlightRoles?: Set<string> | null;
@@ -187,6 +188,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
   onReleaseAllMechs,
   onOpenCopedentStudio,
   isSlimNeck,
+  hideTopControls = false,
   onToggleSlimNeck,
   onClearPocketSpotlight,
   scaleSpotlightRoles = null,
@@ -2018,6 +2020,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
       aria-label="Pedal Steel Fretboard"
     >
       {/* Unified Single-Row Fretboard Action & Navigation Bar */}
+      {!hideTopControls && (
       <div className={`flex flex-wrap items-center justify-between gap-1.5 sm:gap-2.5 ${isCollapsed ? '' : 'pb-1.5 sm:pb-2.5 mb-1.5 sm:mb-2.5 border-b border-slate-800'}`}>
         {/* Left: Neck Title, Blind Quiz Badge, Bar Fret Stepper & Quick Inlay Landmarks */}
         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
@@ -2133,7 +2136,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
-                <span className="px-2 py-0.5 font-bold text-sky-300 whitespace-nowrap">
+                <span className="px-2 py-0.5 font-bold text-sky-300 whitespace-nowrap min-w-[88px] text-center inline-block tabular-nums">
                   Bar @ Fret {highlightedFret}
                 </span>
                 <button
@@ -2525,6 +2528,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {!isCollapsed && (
         <>

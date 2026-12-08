@@ -635,6 +635,8 @@ export interface ConservatoryStudioBusValue {
     voices?: Partial<Record<SatbVoiceId, SpelledPitch | null>>
   ) => void;
   liveFretboardProjection?: LiveFretboardProjection | null;
+  isFloatingFretboardOpen?: boolean;
+  toggleFloatingFretboard?: () => void;
   openConceptMenuAt?: (x: number, y: number, payload: ConservatoryConceptPayload) => void;
   studioCounts: { progressionCount: number; tabStepCount: number };
   activePsg?: PedalSteelGuitar;

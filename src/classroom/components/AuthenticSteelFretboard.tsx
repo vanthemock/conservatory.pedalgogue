@@ -39,6 +39,7 @@ interface AuthenticSteelFretboardProps {
   onReleaseAllMechs?: () => void;
   onOpenCopedentStudio?: () => void;
   compact?: boolean;
+  minimalChrome?: boolean;
   maxFret?: number;
   centsOffset?: number;
   conceptTitle?: string;
@@ -63,6 +64,7 @@ export const AuthenticSteelFretboard: React.FC<AuthenticSteelFretboardProps> = (
   onReleaseAllMechs,
   onOpenCopedentStudio,
   compact = false,
+  minimalChrome = false,
   maxFret = 15,
   centsOffset = 0,
   conceptTitle = 'Pedal Steel Fingerboard Selection'
@@ -204,6 +206,7 @@ export const AuthenticSteelFretboard: React.FC<AuthenticSteelFretboardProps> = (
         mobileFretboardMode={mobileMode}
         markerStyle="suits"
         isSlimNeck={compact}
+        hideTopControls={minimalChrome}
         progressionCount={bus.studioCounts.progressionCount}
         tabStepCount={bus.studioCounts.tabStepCount}
         activePresetKey={activePresetKey}
