@@ -13,6 +13,7 @@ import {
 } from '../../theory/mmCapstoneThesisEngine';
 import { loadListeningPortfolio } from '../../theory/listeningFromAfarStudio';
 import { ConservatoryMasteryState, markCourseCompleted } from '../masteryLedger';
+import { ConservatoryMusicalFigure } from './ConservatoryMusicalFigure';
 
 interface MmCapstoneExamThesisPanelProps {
   masteryState: ConservatoryMasteryState;
@@ -116,6 +117,33 @@ export const MmCapstoneExamThesisPanel: React.FC<MmCapstoneExamThesisPanelProps>
 
       {/* 1. 4-Part Comprehensive Exam */}
       <div className="rounded-xl border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] p-4 space-y-3">
+        <ConservatoryMusicalFigure
+          title="Thesis Plate I · E9 Pedal Steel PLR & 4–3 Suspension Reference"
+          subtitle="A-pedal R-transform (I → vi) and B-pedal 4–3 suspension engraved for defense appendix"
+          activeKey="E"
+          transposeFromC={false}
+          chordSteps={[
+            { label: 'I (Open)', midis: [52, 59, 64, 68] },
+            { label: 'vi (A-Pedal)', midis: [52, 61, 64, 68] },
+            { label: 'IV (A+B)', midis: [52, 61, 64, 69] },
+            { label: 'I (Release)', midis: [52, 59, 64, 68] }
+          ]}
+          conceptPayload={{
+            kind: 'progression',
+            title: 'M.M. Thesis Plate I: E9 PLR & Suspension',
+            root: 'E',
+            keyCenter: 'E',
+            recommendedNeck: 'e9',
+            progressionSlots: [
+              { chordSymbol: 'E', midis: [52, 59, 64, 68], beats: 2 },
+              { chordSymbol: 'C#m', midis: [52, 61, 64, 68], beats: 2 },
+              { chordSymbol: 'A', midis: [52, 61, 64, 69], beats: 2 },
+              { chordSymbol: 'E', midis: [52, 59, 64, 68], beats: 2 }
+            ],
+            sourceLabel: 'M.M. Thesis Monograph Studio'
+          }}
+        />
+
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-bold text-sm flex items-center gap-1.5">
             <Award className="w-4 h-4 text-[var(--pg-accent-amber)]" />
@@ -256,6 +284,33 @@ export const MmCapstoneExamThesisPanel: React.FC<MmCapstoneExamThesisPanelProps>
             />
           </label>
         </div>
+
+        <ConservatoryMusicalFigure
+          title="Thesis Plate I · E9 Pedal Steel PLR & 4–3 Suspension Reference"
+          subtitle="A-pedal R-transform (I → vi) and B-pedal 4–3 suspension engraved for defense appendix"
+          activeKey="E"
+          transposeFromC={false}
+          chordSteps={[
+            { label: 'I (Open)', midis: [52, 59, 64, 68] },
+            { label: 'vi (A-Pedal)', midis: [52, 61, 64, 68] },
+            { label: 'IV (A+B)', midis: [52, 61, 64, 69] },
+            { label: 'I (Release)', midis: [52, 59, 64, 68] }
+          ]}
+          conceptPayload={{
+            kind: 'progression',
+            title: 'M.M. Thesis Plate I: E9 PLR & Suspension',
+            root: 'E',
+            keyCenter: 'E',
+            recommendedNeck: 'e9',
+            progressionSlots: [
+              { chordSymbol: 'E', midis: [52, 59, 64, 68], beats: 2 },
+              { chordSymbol: 'C#m', midis: [52, 61, 64, 68], beats: 2 },
+              { chordSymbol: 'A', midis: [52, 61, 64, 69], beats: 2 },
+              { chordSymbol: 'E', midis: [52, 59, 64, 68], beats: 2 }
+            ],
+            sourceLabel: 'M.M. Thesis Monograph Studio'
+          }}
+        />
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] text-[var(--pg-text-muted)]">

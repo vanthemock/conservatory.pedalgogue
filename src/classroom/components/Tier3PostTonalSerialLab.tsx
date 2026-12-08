@@ -31,6 +31,9 @@ import {
 } from '../../theory/postTonalSetSerialMessiaenEngine';
 import { soundEngine } from '../../services/soundEngine';
 import { Note } from '../../utils/musicTheory';
+import { ConservatoryMusicalFigure } from './ConservatoryMusicalFigure';
+import { ConceptSendMenu } from './ConceptSendMenu';
+import { conceptToContextAttrs, useConservatoryStudioBus } from '../conservatoryConceptBus';
 
 interface Tier3PostTonalSerialLabProps {
   activeKey: string;
@@ -59,6 +62,7 @@ export const Tier3PostTonalSerialLab: React.FC<Tier3PostTonalSerialLabProps> = (
   onDemonstrateVoicesOnSteel,
   onRecordAttempt
 }) => {
+  const bus = useConservatoryStudioBus();
   const [subTab, setSubTab] = useState<PostTonalSubTab>('pc_clock');
 
   // 1. Pitch-Class Clock State
@@ -275,11 +279,29 @@ export const Tier3PostTonalSerialLab: React.FC<Tier3PostTonalSerialLabProps> = (
                         A: pcs[2] !== undefined ? spellMidiInKey(60 + pcs[2], ks) : null,
                         S: pcs[3] !== undefined ? spellMidiInKey(72 + pcs[3], ks) : null
                       });
+                      bus.projectConceptToDock({
+                        kind: 'chord',
+                        title: `Forte ${pcAnalysis.forteName} (${pcAnalysis.primeLabel})`,
+                        root: activeKey,
+                        keyCenter: activeKey,
+                        midis: pcs.map(pc => 60 + pc)
+                      });
                     }}
                     className="px-3 py-1.5 rounded-lg font-semibold border border-amber-400/40 bg-amber-500/15 text-amber-200 inline-flex items-center gap-1"
                   >
                     <Sliders className="w-3.5 h-3.5" /> Steel Symmetry
                   </button>
+                  <ConceptSendMenu
+                    compact
+                    payload={{
+                      kind: 'chord',
+                      title: `Set ${pcAnalysis.forteName} ${pcAnalysis.primeLabel}`,
+                      root: activeKey,
+                      keyCenter: activeKey,
+                      midis: pcAnalysis.pitchClasses.map(pc => 60 + pc),
+                      sourceLabel: 'Tier 3A Post-Tonal Set Lab'
+                    }}
+                  />
                 </div>
               </div>
 
@@ -307,6 +329,21 @@ export const Tier3PostTonalSerialLab: React.FC<Tier3PostTonalSerialLabProps> = (
               </div>
 
               <p className="text-[11px] text-amber-300">{pcAnalysis.pedalSteelSymmetryCue}</p>
+
+              <ConservatoryMusicalFigure
+                title={`Forte ${pcAnalysis.forteName} · Prime ${pcAnalysis.primeLabel} on Steel & Staff`}
+                activeKey={activeKey}
+                transposeFromC={false}
+                midis={pcAnalysis.pitchClasses.map(pc => 60 + pc)}
+                conceptPayload={{
+                  kind: 'chord',
+                  title: `Set ${pcAnalysis.forteName} ${pcAnalysis.primeLabel}`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  midis: pcAnalysis.pitchClasses.map(pc => 60 + pc),
+                  sourceLabel: 'Tier 3A Post-Tonal Set Lab'
+                }}
+              />
             </div>
 
             {/* Forte Set Class Explorer */}
@@ -464,6 +501,42 @@ export const Tier3PostTonalSerialLab: React.FC<Tier3PostTonalSerialLabProps> = (
           <p className="text-[11px] text-[var(--pg-text-muted)]">
             Click any <strong>P / I / R / RI</strong> edge button to highlight and hear that 12-tone row transformation.
           </p>
+          <ConservatoryMusicalFigure
+            title={`12-Tone Row ${activeRowLabel} (${SERIAL_ROW_PRESETS[rowPresetIdx]?.title || 'Tone Row'})`}
+            subtitle="Linear staff + 10-string pedal steel tab realization of the active tone row"
+            activeKey={activeKey}
+            transposeFromC={false}
+            arpeggiate
+            midis={(() => {
+              const formChar = activeRowLabel.startsWith('RI')
+                ? 'RI'
+                : activeRowLabel.startsWith('I')
+                ? 'I'
+                : activeRowLabel.startsWith('R')
+                ? 'R'
+                : 'P';
+              const rowPcs = getRowFormFromMatrix(serialMatrix, formChar, highlightedCells.index);
+              return rowPcs.map(pc => 60 + pc);
+            })()}
+            conceptPayload={{
+              kind: 'melody',
+              title: `12-Tone Row ${activeRowLabel}`,
+              root: activeKey,
+              keyCenter: activeKey,
+              midis: getRowFormFromMatrix(
+                serialMatrix,
+                activeRowLabel.startsWith('RI')
+                  ? 'RI'
+                  : activeRowLabel.startsWith('I')
+                  ? 'I'
+                  : activeRowLabel.startsWith('R')
+                  ? 'R'
+                  : 'P',
+                highlightedCells.index
+              ).map(pc => 60 + pc),
+              sourceLabel: 'Tier 3A Serial Matrix'
+            }}
+          />
         </div>
       )}
 
@@ -492,24 +565,63 @@ export const Tier3PostTonalSerialLab: React.FC<Tier3PostTonalSerialLabProps> = (
               {computeMessiaenDistinctTranspositions(activeMessiaen.modeNumber)}
             </div>
             <p className="text-[11px] text-[var(--pg-text-muted)]">{activeMessiaen.pedalSteelCue}</p>
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.init();
-                const start = soundEngine.getCurrentAudioTime() + 0.03;
-                [...activeMessiaen.intervals, 12].forEach((iv, i) => {
-                  soundEngine.playNote(new Note(60 + iv), {
-                    audioTime: start + i * 0.24,
-                    duration: 0.22,
-                    timbreOverride: 'pedal_steel',
-                    ignoreSatbMixer: true
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.init();
+                  const start = soundEngine.getCurrentAudioTime() + 0.03;
+                  const midis = [...activeMessiaen.intervals, 12].map(iv => 60 + iv);
+                  midis.forEach((m, i) => {
+                    soundEngine.playNote(new Note(m), {
+                      audioTime: start + i * 0.24,
+                      duration: 0.22,
+                      timbreOverride: 'pedal_steel',
+                      ignoreSatbMixer: true
+                    });
                   });
-                });
+                  bus.projectConceptToDock({
+                    kind: 'scale',
+                    title: activeMessiaen.title,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    midis
+                  });
+                }}
+                className="luthier-btn-primary px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1"
+              >
+                <Play className="w-3.5 h-3.5" /> Play {activeMessiaen.title}
+              </button>
+              <ConceptSendMenu
+                compact
+                payload={{
+                  kind: 'scale',
+                  title: `${activeMessiaen.title} (${activeKey})`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  scaleType: activeMessiaen.title,
+                  midis: activeMessiaen.intervals.map(iv => 60 + iv),
+                  sourceLabel: 'Tier 3A Messiaen Lab'
+                }}
+              />
+            </div>
+
+            <ConservatoryMusicalFigure
+              title={`${activeMessiaen.title} — Staff & Steel Map`}
+              activeKey={activeKey}
+              transposeFromC={true}
+              arpeggiate
+              midis={[...activeMessiaen.intervals, 12].map(iv => 60 + iv)}
+              conceptPayload={{
+                kind: 'scale',
+                title: `${activeMessiaen.title} (${activeKey})`,
+                root: activeKey,
+                keyCenter: activeKey,
+                scaleType: activeMessiaen.title,
+                midis: activeMessiaen.intervals.map(iv => 60 + iv),
+                sourceLabel: 'Tier 3A Messiaen Lab'
               }}
-              className="luthier-btn-primary px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1"
-            >
-              <Play className="w-3.5 h-3.5" /> Play {activeMessiaen.title}
-            </button>
+            />
 
             <div className="border-t border-[var(--pg-border)] pt-2.5 space-y-1.5">
               <div className="font-bold">Non-Retrogradable (Palindromic) Rhythm Checker</div>
@@ -533,18 +645,35 @@ export const Tier3PostTonalSerialLab: React.FC<Tier3PostTonalSerialLabProps> = (
             <div className="border-t border-[var(--pg-border)] pt-2.5 space-y-1">
               <div className="font-bold">Bartók Axis System ({activeKey} Tonic Reference)</div>
               <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px]">
-                <div className="rounded bg-[var(--pg-bg-card)] p-2 border border-[var(--pg-border)]">
-                  <div className="text-[var(--pg-accent-amber)] font-bold">Tonic Axis</div>
-                  <div>{bartokAxes.tonicAxis.map(pcName).join(' ')}</div>
-                </div>
-                <div className="rounded bg-[var(--pg-bg-card)] p-2 border border-[var(--pg-border)]">
-                  <div className="text-sky-300 font-bold">Dom Axis</div>
-                  <div>{bartokAxes.dominantAxis.map(pcName).join(' ')}</div>
-                </div>
-                <div className="rounded bg-[var(--pg-bg-card)] p-2 border border-[var(--pg-border)]">
-                  <div className="text-emerald-300 font-bold">Subdom Axis</div>
-                  <div>{bartokAxes.subdominantAxis.map(pcName).join(' ')}</div>
-                </div>
+                {(
+                  [
+                    { label: 'Tonic Axis', pcs: bartokAxes.tonicAxis, color: 'text-[var(--pg-accent-amber)]' },
+                    { label: 'Dom Axis', pcs: bartokAxes.dominantAxis, color: 'text-sky-300' },
+                    { label: 'Subdom Axis', pcs: bartokAxes.subdominantAxis, color: 'text-emerald-300' }
+                  ] as const
+                ).map(ax => {
+                  const axPayload = {
+                    kind: 'chord' as const,
+                    title: `Bartók ${ax.label} (${activeKey})`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    midis: ax.pcs.map(pc => 60 + pc),
+                    sourceLabel: 'Tier 3A Bartók Axis'
+                  };
+                  return (
+                    <button
+                      key={ax.label}
+                      type="button"
+                      {...conceptToContextAttrs(axPayload)}
+                      onClick={() => bus.projectConceptToDock(axPayload)}
+                      className="rounded bg-[var(--pg-bg-card)] hover:border-[var(--pg-border-accent)] p-2 border border-[var(--pg-border)] text-left transition"
+                      title="Click to project diminished axis to Steel Dock · Right-click to send to Pedalgogue"
+                    >
+                      <div className={`${ax.color} font-bold`}>{ax.label}</div>
+                      <div>{ax.pcs.map(pcName).join(' ')}</div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -629,9 +758,22 @@ export const Tier3PostTonalSerialLab: React.FC<Tier3PostTonalSerialLabProps> = (
             </div>
 
             {pickedAtonalOpt && (
-              <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5 text-[11px]">
-                <strong>Verified:</strong> Forte {atonalDrill.forteName} · Prime Form{' '}
-                {atonalDrill.primeLabel} · ICV &lt;{atonalDrill.icv.join('')}&gt;
+              <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5 text-[11px] flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  <strong>Verified:</strong> Forte {atonalDrill.forteName} · Prime Form{' '}
+                  {atonalDrill.primeLabel} · ICV &lt;{atonalDrill.icv.join('')}&gt;
+                </span>
+                <ConceptSendMenu
+                  compact
+                  payload={{
+                    kind: 'chord',
+                    title: `Atonal Cell ${atonalDrill.forteName} (${atonalDrill.primeLabel})`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    midis: atonalDrill.midis,
+                    sourceLabel: 'Tier 3A Atonal Ear Dictation'
+                  }}
+                />
               </div>
             )}
           </div>

@@ -36,6 +36,8 @@ import {
   spellMidiInKey
 } from '../../theory/spelledPitch';
 import { SatbGrandStaffEngraver } from '../../components/notation/SatbGrandStaffEngraver';
+import { ConservatoryMusicalFigure } from '../components/ConservatoryMusicalFigure';
+import { ConceptSendMenu } from '../components/ConceptSendMenu';
 import { soundEngine } from '../../services/soundEngine';
 import { Note } from '../../utils/musicTheory';
 import { YinPitchResult } from '../../utils/pitchYin';
@@ -604,6 +606,17 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
               >
                 {droneOn ? 'Drone Active' : 'Start Tonic Drone'}
               </button>
+              <ConceptSendMenu
+                compact
+                payload={{
+                  kind: 'scale',
+                  title: `${activeKey} ${modeId} Modal Vamp`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  scaleType: modeId,
+                  sourceLabel: 'Book-Closed Ear · Tension Accumulator'
+                }}
+              />
             </div>
           </div>
 
@@ -767,11 +780,44 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
           </div>
 
           {(pickedDict || revealDictNotation) && (
-            <div className="rounded-xl border border-[var(--pg-border)] bg-[var(--pg-bg-elevated)] p-3 text-xs space-y-1">
-              <div className="font-mono font-bold text-[var(--pg-accent-amber)]">
-                Roman: {dictPrompt.romanProgression} · NNS: {dictPrompt.nnsProgression}
+            <div className="rounded-xl border border-[var(--pg-border)] bg-[var(--pg-bg-elevated)] p-3 text-xs space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-mono font-bold text-[var(--pg-accent-amber)]">
+                  Roman: {dictPrompt.romanProgression} · NNS: {dictPrompt.nnsProgression}
+                </div>
+                <ConceptSendMenu
+                  compact
+                  payload={{
+                    kind: 'progression',
+                    title: `Dictation: ${dictPrompt.romanProgression} (${activeKey})`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    progressionSlots: dictPrompt.chordMidis.map((m, idx) => ({
+                      chordSymbol: `Ch ${idx + 1}`,
+                      midis: m,
+                      beats: 2
+                    })),
+                    sourceLabel: 'Book-Closed Harmonic Dictation'
+                  }}
+                />
               </div>
               <p className="text-[var(--pg-text-muted)]">{dictPrompt.explanation}</p>
+              <ConservatoryMusicalFigure
+                title={`Revealed Dictation (${dictPrompt.romanProgression}) on Staff & Steel`}
+                activeKey={activeKey}
+                transposeFromC={false}
+                chordSteps={dictPrompt.chordMidis.map((m, idx) => ({
+                  label: `Ch ${idx + 1}`,
+                  midis: m
+                }))}
+                conceptPayload={{
+                  kind: 'progression',
+                  title: `Dictation: ${dictPrompt.romanProgression} (${activeKey})`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  sourceLabel: 'Book-Closed Harmonic Dictation'
+                }}
+              />
             </div>
           )}
         </div>
@@ -882,18 +928,31 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
           {pickedMotion && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-elevated)] p-3 text-xs">
               <span>{dualPrompt.explanation}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setDualSeed(s => s + 1);
-                  setPickedMotion(null);
-                  setYinTargetIdx(0);
-                  setYinVerified(false);
-                }}
-                className="text-[var(--pg-accent-amber)] font-bold hover:underline"
-              >
-                Next Dual-Voice Drill →
-              </button>
+              <div className="flex items-center gap-2">
+                <ConceptSendMenu
+                  compact
+                  payload={{
+                    kind: 'melody',
+                    title: `Dual-Voice ${dualPrompt.motionType} (${activeKey})`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    midis: [...dualPrompt.sopranoMidis, ...dualPrompt.bassMidis],
+                    sourceLabel: 'Book-Closed Dual-Voice Ear'
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDualSeed(s => s + 1);
+                    setPickedMotion(null);
+                    setYinTargetIdx(0);
+                    setYinVerified(false);
+                  }}
+                  className="text-[var(--pg-accent-amber)] font-bold hover:underline"
+                >
+                  Next Dual-Voice Drill →
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -978,6 +1037,17 @@ export const EarLabView: React.FC<EarLabViewProps> = ({
               >
                 Fresh Passage
               </button>
+              <ConceptSendMenu
+                compact
+                payload={{
+                  kind: 'melody',
+                  title: esrEtude.score.title,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  satbScore: esrEtude.score,
+                  sourceLabel: 'Ephemeral 2-Take Sight-Reading'
+                }}
+              />
             </div>
           </div>
 

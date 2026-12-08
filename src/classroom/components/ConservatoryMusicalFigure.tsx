@@ -13,6 +13,7 @@ import { Play, Sliders, Eye } from 'lucide-react';
 import { NeckType, NoteDuration, TabStep } from '../../types/pedalSteel';
 import type { ConservatoryConceptPayload } from '../../types/studioBridge';
 import { Note, PedalSteelGuitar, normalizeSmartKeyRoot } from '../../utils/musicTheory';
+import { DEFAULT_E9_COPEDENT } from '../../constants/copedents';
 import { convertTabStepsToEngravedBeats } from '../../utils/notationEngravingEngine';
 import { StandardStaffEngraver } from '../../components/StandardStaffEngraver';
 import { StudioLedgerTabEngraver } from '../../components/StudioLedgerTabEngraver';
@@ -40,7 +41,7 @@ interface ConservatoryMusicalFigureProps {
   chordSteps?: MusicalFigureChordStep[];
   activeKey: string;
   transposeFromC?: boolean;
-  psg: PedalSteelGuitar;
+  psg?: PedalSteelGuitar;
   neckId?: NeckType;
   arpeggiate?: boolean;
   centsOffsets?: number[];
@@ -57,8 +58,8 @@ export const ConservatoryMusicalFigure: React.FC<ConservatoryMusicalFigureProps>
   chordSteps,
   activeKey,
   transposeFromC = true,
-  psg,
-  neckId = 'e9',
+  psg: psgProp,
+  neckId: neckIdProp,
   arpeggiate = false,
   centsOffsets,
   defaultView = 'both',
@@ -67,6 +68,9 @@ export const ConservatoryMusicalFigure: React.FC<ConservatoryMusicalFigureProps>
   compact = true
 }) => {
   const bus = useConservatoryStudioBus();
+  const fallbackPsg = useMemo(() => new PedalSteelGuitar(DEFAULT_E9_COPEDENT), []);
+  const psg = psgProp || bus.activePsg || fallbackPsg;
+  const neckId: NeckType = neckIdProp || bus.activeNeck || 'e9';
   const [viewMode, setViewMode] = useState<'both' | 'staff' | 'tab'>(defaultView);
 
   const ks = useMemo(() => getKeySignature(normalizeSmartKeyRoot(activeKey || 'C'), 'major'), [activeKey]);

@@ -54,6 +54,8 @@ import {
   getSubdivisionIntervalMs,
   METER_SIGNATURES_CATALOG
 } from '../../theory/rhythmMeterModulationEngine';
+import { ConceptSendMenu } from '../components/ConceptSendMenu';
+import { conceptToContextAttrs, useConservatoryStudioBus } from '../conservatoryConceptBus';
 
 const Tier1PolyphonyAndHarrisLab = React.lazy(() =>
   import('../components/Tier1PolyphonyAndHarrisLab').then(m => ({
@@ -94,6 +96,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
   onNavigateTab,
   onOpenSweetenedTuner
 }) => {
+  const bus = useConservatoryStudioBus();
   const [selectedTier, setSelectedTier] = useState<CurriculumTierId>(1);
   const tierLessons = useMemo(
     () => CONSERVATORY_LESSONS.filter(l => l.tier === selectedTier),
@@ -850,17 +853,39 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                     { kind: 'modal_mixture', label: 'Modal Mixture (iv)' },
                     { kind: 'tritone_sub', label: 'Tritone Sub (♭II7)' }
                   ] as const
-                ).map(item => (
+                ).map(item => {
+                  const demoScore = buildChromaticFunctionDemo(activeKey, item.kind);
+                  return (
                   <button
                     key={item.kind}
                     type="button"
-                    onClick={() => onOpenScoreInSatbStudio(buildChromaticFunctionDemo(activeKey, item.kind))}
+                    {...conceptToContextAttrs({
+                      kind: 'progression',
+                      title: `${item.label} (${activeKey})`,
+                      root: activeKey,
+                      keyCenter: activeKey,
+                      satbScore: demoScore,
+                      sourceLabel: 'Curriculum Chromatic Study'
+                    })}
+                    onClick={() => onOpenScoreInSatbStudio(demoScore)}
                     className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] hover:bg-[var(--pg-bg-elevated)] inline-flex items-center gap-1"
                   >
                     <Music className="w-3.5 h-3.5 text-sky-400" />
                     {item.label}
                   </button>
-                ))}
+                  );
+                })}
+                <ConceptSendMenu
+                  compact
+                  payload={{
+                    kind: 'progression',
+                    title: `Chromatic Function Study (${activeKey})`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    satbScore: buildChromaticFunctionDemo(activeKey, 'secondary_dominant'),
+                    sourceLabel: 'Curriculum Chromatic Study'
+                  }}
+                />
               </div>
             </div>
           </div>
@@ -954,11 +979,34 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                     T: gt.voices.T[0]?.pitch || null,
                     B: gt.voices.B[0]?.pitch || null
                   });
+                  const midis = [gt.voices.B[0]?.pitch, gt.voices.T[0]?.pitch, gt.voices.S[0]?.pitch]
+                    .filter((p): p is SpelledPitch => Boolean(p))
+                    .map(spelledPitchToMidi);
+                  if (midis.length) {
+                    bus.projectConceptToDock({
+                      kind: 'chord',
+                      title: `ii7 Guide Tones (${activeKey})`,
+                      root: activeKey,
+                      keyCenter: activeKey,
+                      midis
+                    });
+                  }
                 }}
                 className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/20 border border-amber-400/40 text-amber-200"
               >
                 View ii7 Guide Tones on Pedal Steel
               </button>
+              <ConceptSendMenu
+                compact
+                payload={{
+                  kind: 'progression',
+                  title: `ii7 – V7 – IMaj7 Guide Tones (${activeKey})`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  satbScore: generateGuideTonePathScore(activeKey, 'ii_V_I'),
+                  sourceLabel: 'Curriculum Guide-Tone Lab'
+                }}
+              />
             </div>
           </div>
         </div>

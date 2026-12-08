@@ -17,6 +17,9 @@ import { getKeySignature, SpelledPitch, spellMidiInKey } from '../../theory/spel
 import { FormLabSubMode } from '../classroomRouter';
 import { soundEngine } from '../../services/soundEngine';
 import { Note } from '../../utils/musicTheory';
+import { ConservatoryMusicalFigure } from '../components/ConservatoryMusicalFigure';
+import { ConceptSendMenu } from '../components/ConceptSendMenu';
+import { conceptToContextAttrs, useConservatoryStudioBus } from '../conservatoryConceptBus';
 
 const Tier2ChromaticFormAndJazzLab = React.lazy(() =>
   import('../components/Tier2ChromaticFormAndJazzLab').then(m => ({
@@ -59,6 +62,7 @@ export const FormAndReductionView: React.FC<FormAndReductionViewProps> = ({
   onRecordAttempt,
   onDemonstrateVoicesOnSteel
 }) => {
+  const bus = useConservatoryStudioBus();
   const [subMode, setSubMode] = useState<FormLabSubMode>(initialSubMode || 'reduction');
 
   useEffect(() => {
@@ -305,6 +309,15 @@ export const FormAndReductionView: React.FC<FormAndReductionViewProps> = ({
                 <button
                   key={slot.id}
                   type="button"
+                  {...conceptToContextAttrs({
+                    kind: 'chord',
+                    title: `${slot.modernSymbol} (${slot.romanNumeral})`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    chordSymbol: slot.modernSymbol,
+                    midis: slot.midis,
+                    sourceLabel: 'Harmonic Reduction Slot'
+                  })}
                   onClick={() => toggleSlotRole(slot.id)}
                   className={`rounded-xl border p-2.5 text-left transition flex flex-col justify-between gap-1.5 ${
                     isStr
@@ -378,11 +391,34 @@ export const FormAndReductionView: React.FC<FormAndReductionViewProps> = ({
                     A: sorted[2] ? spellMidiInKey(sorted[2], ks) : null,
                     S: sorted[sorted.length - 1] ? spellMidiInKey(sorted[sorted.length - 1], ks) : null
                   });
+                  bus.projectConceptToDock({
+                    kind: 'chord',
+                    title: `${first.modernSymbol} (${first.romanNumeral})`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    chordSymbol: first.modernSymbol,
+                    midis: first.midis
+                  });
                 }}
                 className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 border border-amber-400/40 text-amber-200"
               >
                 Demonstrate Skeleton on Steel
               </button>
+              <ConceptSendMenu
+                compact
+                payload={{
+                  kind: 'progression',
+                  title: `${reductionStudy.title} (${activeKey})`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  progressionSlots: reductionStudy.slots.map(s => ({
+                    chordSymbol: s.modernSymbol,
+                    midis: s.midis,
+                    beats: 2
+                  })),
+                  sourceLabel: 'Harmonic Reduction Lab'
+                }}
+              />
             </div>
 
             <button
@@ -426,6 +462,29 @@ export const FormAndReductionView: React.FC<FormAndReductionViewProps> = ({
               </div>
             </div>
           )}
+
+          <ConservatoryMusicalFigure
+            title={`${reductionStudy.title} — Staff & 10-String Steel Tab (${activeKey})`}
+            subtitle="Structural anchors and surface embellishments engraved for pedal steel"
+            activeKey={activeKey}
+            transposeFromC={false}
+            chordSteps={reductionStudy.slots.map(s => ({
+              label: s.modernSymbol,
+              midis: s.midis
+            }))}
+            conceptPayload={{
+              kind: 'progression',
+              title: `${reductionStudy.title} (${activeKey})`,
+              root: activeKey,
+              keyCenter: activeKey,
+              progressionSlots: reductionStudy.slots.map(s => ({
+                chordSymbol: s.modernSymbol,
+                midis: s.midis,
+                beats: 2
+              })),
+              sourceLabel: 'Harmonic Reduction Lab'
+            }}
+          />
         </div>
       )}
 
@@ -438,21 +497,40 @@ export const FormAndReductionView: React.FC<FormAndReductionViewProps> = ({
                 Form Type: {activeForm.formType} · {activeForm.sourceCitation}
               </p>
             </div>
-            <select
-              aria-label="Form Study"
-              value={formIdx}
-              onChange={e => {
-                setFormIdx(Number(e.target.value));
-                setPickedQuiz(null);
-              }}
-              className="text-xs px-2.5 py-1.5 rounded-lg bg-[var(--pg-bg-recessed)] border border-[var(--pg-border)]"
-            >
-              {FORM_ANALYSIS_STUDIES.map((st, idx) => (
-                <option key={st.id} value={idx}>
-                  {st.formType} — {st.title}
-                </option>
-              ))}
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Form Study"
+                value={formIdx}
+                onChange={e => {
+                  setFormIdx(Number(e.target.value));
+                  setPickedQuiz(null);
+                }}
+                className="text-xs px-2.5 py-1.5 rounded-lg bg-[var(--pg-bg-recessed)] border border-[var(--pg-border)]"
+              >
+                {FORM_ANALYSIS_STUDIES.map((st, idx) => (
+                  <option key={st.id} value={idx}>
+                    {st.formType} — {st.title}
+                  </option>
+                ))}
+              </select>
+              <ConceptSendMenu
+                compact
+                payload={{
+                  kind: 'progression',
+                  title: `${activeForm.title} (${activeForm.formType})`,
+                  root: activeForm.keyCenter,
+                  keyCenter: activeForm.keyCenter,
+                  progressionSlots: activeForm.sections.flatMap(sec =>
+                    sec.chordMidis.map((m, idx) => ({
+                      chordSymbol: `${sec.label} ${idx + 1}`,
+                      midis: m,
+                      beats: 4
+                    }))
+                  ),
+                  sourceLabel: 'Form Analysis Lab'
+                }}
+              />
+            </div>
           </div>
 
           {/* Proportional Phrase & Section Timeline */}
@@ -460,6 +538,18 @@ export const FormAndReductionView: React.FC<FormAndReductionViewProps> = ({
             {activeForm.sections.map(sec => (
               <div
                 key={sec.id}
+                {...conceptToContextAttrs({
+                  kind: 'progression',
+                  title: `${activeForm.title}: ${sec.label}`,
+                  root: activeForm.keyCenter,
+                  keyCenter: activeForm.keyCenter,
+                  progressionSlots: sec.chordMidis.map((m, idx) => ({
+                    chordSymbol: `${sec.label} #${idx + 1}`,
+                    midis: m,
+                    beats: 4
+                  })),
+                  sourceLabel: 'Form Analysis Section'
+                })}
                 className="rounded-xl border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] p-3 flex flex-col justify-between gap-2"
               >
                 <div className="space-y-1">
@@ -529,6 +619,23 @@ export const FormAndReductionView: React.FC<FormAndReductionViewProps> = ({
               </div>
             )}
           </div>
+
+          <ConservatoryMusicalFigure
+            title={`${activeForm.title} — Harmonic Skeleton on Staff & Steel`}
+            activeKey={activeForm.keyCenter}
+            transposeFromC={false}
+            chordSteps={activeForm.sections.slice(0, 4).map(sec => ({
+              label: sec.label,
+              midis: sec.chordMidis[0] || [60, 64, 67]
+            }))}
+            conceptPayload={{
+              kind: 'progression',
+              title: `${activeForm.title} (${activeForm.formType})`,
+              root: activeForm.keyCenter,
+              keyCenter: activeForm.keyCenter,
+              sourceLabel: 'Form Analysis Lab'
+            }}
+          />
         </div>
       )}
     </div>

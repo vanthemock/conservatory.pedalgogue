@@ -28,6 +28,9 @@ import {
 } from '../../theory/neoRiemannianAndMicrotonalEngine';
 import { soundEngine } from '../../services/soundEngine';
 import { Note } from '../../utils/musicTheory';
+import { ConservatoryMusicalFigure } from './ConservatoryMusicalFigure';
+import { ConceptSendMenu } from './ConceptSendMenu';
+import { conceptToContextAttrs, useConservatoryStudioBus } from '../conservatoryConceptBus';
 
 interface Tier4GraduateTonnetzGlobalLabProps {
   activeKey: string;
@@ -40,6 +43,7 @@ export const Tier4GraduateTonnetzGlobalLab: React.FC<Tier4GraduateTonnetzGlobalL
   activeKey,
   onDemonstrateVoicesOnSteel
 }) => {
+  const bus = useConservatoryStudioBus();
   const [subTab, setSubTab] = useState<GradSubTab>('tonnetz_plr');
 
   // 1. Neo-Riemannian PLR State
@@ -97,6 +101,15 @@ export const Tier4GraduateTonnetzGlobalLab: React.FC<Tier4GraduateTonnetzGlobalL
     setCurTriad(next);
     setLastMoveNote(steelNote);
     auditionTriad(next);
+    bus.projectConceptToDock({
+      kind: 'chord',
+      title: `${formatTriadState(next)} (${op} move)`,
+      root: PC_LABELS[next.rootPc],
+      keyCenter: activeKey,
+      chordQuality: next.quality === 'minor' ? 'm' : 'M',
+      chordSymbol: formatTriadState(next),
+      midis: getTriadPcs(next).map(pc => 60 + pc)
+    });
   };
 
   return (
@@ -146,21 +159,45 @@ export const Tier4GraduateTonnetzGlobalLab: React.FC<Tier4GraduateTonnetzGlobalL
                   {formatTriadState(curTriad)} ({getTriadPcs(curTriad).map(p => PC_LABELS[p]).join('–')})
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const ks = getKeySignature(activeKey, 'major');
-                  const pcs = getTriadPcs(curTriad);
-                  onDemonstrateVoicesOnSteel({
-                    B: spellMidiInKey(48 + pcs[0], ks),
-                    A: spellMidiInKey(60 + pcs[1], ks),
-                    S: spellMidiInKey(60 + pcs[2], ks)
-                  });
-                }}
-                className="px-3 py-1.5 rounded-lg font-bold border border-amber-400/40 bg-amber-500/15 text-amber-200 inline-flex items-center gap-1"
-              >
-                <Sliders className="w-3.5 h-3.5" /> Steel Bridge
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ks = getKeySignature(activeKey, 'major');
+                    const pcs = getTriadPcs(curTriad);
+                    onDemonstrateVoicesOnSteel({
+                      B: spellMidiInKey(48 + pcs[0], ks),
+                      A: spellMidiInKey(60 + pcs[1], ks),
+                      S: spellMidiInKey(60 + pcs[2], ks)
+                    });
+                    bus.projectConceptToDock({
+                      kind: 'chord',
+                      title: formatTriadState(curTriad),
+                      root: PC_LABELS[curTriad.rootPc],
+                      keyCenter: activeKey,
+                      chordQuality: curTriad.quality === 'minor' ? 'm' : 'M',
+                      chordSymbol: formatTriadState(curTriad),
+                      midis: pcs.map(pc => 60 + pc)
+                    });
+                  }}
+                  className="px-3 py-1.5 rounded-lg font-bold border border-amber-400/40 bg-amber-500/15 text-amber-200 inline-flex items-center gap-1"
+                >
+                  <Sliders className="w-3.5 h-3.5" /> Steel Bridge
+                </button>
+                <ConceptSendMenu
+                  compact
+                  payload={{
+                    kind: 'chord',
+                    title: `Tonnetz Node: ${formatTriadState(curTriad)}`,
+                    root: PC_LABELS[curTriad.rootPc],
+                    keyCenter: activeKey,
+                    chordQuality: curTriad.quality === 'minor' ? 'm' : 'M',
+                    chordSymbol: formatTriadState(curTriad),
+                    midis: getTriadPcs(curTriad).map(pc => 60 + pc),
+                    sourceLabel: 'Tier 4 PLR Tonnetz'
+                  }}
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-3 gap-2">
@@ -188,19 +225,33 @@ export const Tier4GraduateTonnetzGlobalLab: React.FC<Tier4GraduateTonnetzGlobalL
             <div className="space-y-1.5 pt-1">
               <div className="font-bold">Cohn Hexatonic Cycle (P–L–P–L–P) &amp; Lewin GIS</div>
               <div className="grid grid-cols-3 sm:grid-cols-6 gap-1">
-                {hexCycle.map((t, i) => (
+                {hexCycle.map((t, i) => {
+                  const tPayload = {
+                    kind: 'chord' as const,
+                    title: `Hexatonic Node: ${formatTriadState(t)}`,
+                    root: PC_LABELS[t.rootPc],
+                    keyCenter: activeKey,
+                    chordQuality: t.quality === 'minor' ? 'm' : 'M',
+                    chordSymbol: formatTriadState(t),
+                    midis: getTriadPcs(t).map(pc => 60 + pc),
+                    sourceLabel: 'Tier 4 Cohn Hexatonic Cycle'
+                  };
+                  return (
                   <button
                     key={`${t.rootPc}_${t.quality}_${i}`}
                     type="button"
+                    {...conceptToContextAttrs(tPayload)}
                     onClick={() => {
                       setCurTriad(t);
                       auditionTriad(t);
+                      bus.projectConceptToDock(tPayload);
                     }}
                     className="rounded border border-[var(--pg-border)] bg-[var(--pg-bg-card)] py-1.5 px-1 text-center font-mono text-[10px] font-bold hover:border-[var(--pg-border-accent)]"
                   >
                     {formatTriadState(t)}
                   </button>
-                ))}
+                  );
+                })}
               </div>
               <div className="text-[10px] text-[var(--pg-text-muted)] font-mono">
                 Lewin GIS Root Span ({formatTriadState(curTriad)} → {PC_LABELS[targetRootPc]}): int ={' '}
@@ -274,6 +325,28 @@ export const Tier4GraduateTonnetzGlobalLab: React.FC<Tier4GraduateTonnetzGlobalL
                 </li>
               ))}
             </ul>
+
+            <ConservatoryMusicalFigure
+              title={`PLR Path (${shortestPath.ops.join(' → ') || 'Identity'}) — Staff & Steel Tab`}
+              activeKey={activeKey}
+              transposeFromC={false}
+              chordSteps={shortestPath.states.map(st => ({
+                label: formatTriadState(st),
+                midis: getTriadPcs(st).map(pc => 60 + pc)
+              }))}
+              conceptPayload={{
+                kind: 'progression',
+                title: `Neo-Riemannian PLR Path (${shortestPath.ops.join('→') || 'Identity'})`,
+                root: PC_LABELS[curTriad.rootPc],
+                keyCenter: activeKey,
+                progressionSlots: shortestPath.states.map(st => ({
+                  chordSymbol: formatTriadState(st),
+                  midis: getTriadPcs(st).map(pc => 60 + pc),
+                  beats: 2
+                })),
+                sourceLabel: 'Tier 4 PLR Path Finder'
+              }}
+            />
           </div>
         </div>
       )}
@@ -329,30 +402,74 @@ export const Tier4GraduateTonnetzGlobalLab: React.FC<Tier4GraduateTonnetzGlobalL
               })}
             </div>
 
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] text-amber-300">{activeSystem.pedalSteelDemonstration}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  const ks = getKeySignature(activeKey, 'major');
-                  const basePc = ((NATURAL_PC[ks.tonic.letter] + ks.tonic.alter) % 12 + 12) % 12;
-                  soundEngine.init();
-                  const start = soundEngine.getCurrentAudioTime() + 0.04;
-                  activeSystem.stepsWithCents.forEach((st, i) => {
-                    soundEngine.playNote(new Note(60 + basePc + st.semitonesFromTonic), {
-                      audioTime: start + i * 0.36,
-                      duration: 0.34,
-                      centsOffset: st.centsOffset,
-                      timbreOverride: 'pedal_steel',
-                      ignoreSatbMixer: true
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] text-amber-300 flex-1">{activeSystem.pedalSteelDemonstration}</p>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ks = getKeySignature(activeKey, 'major');
+                    const basePc = ((NATURAL_PC[ks.tonic.letter] + ks.tonic.alter) % 12 + 12) % 12;
+                    soundEngine.init();
+                    const start = soundEngine.getCurrentAudioTime() + 0.04;
+                    const midis = activeSystem.stepsWithCents.map(st => 60 + basePc + st.semitonesFromTonic);
+                    activeSystem.stepsWithCents.forEach((st, i) => {
+                      soundEngine.playNote(new Note(midis[i]), {
+                        audioTime: start + i * 0.36,
+                        duration: 0.34,
+                        centsOffset: st.centsOffset,
+                        timbreOverride: 'pedal_steel',
+                        ignoreSatbMixer: true
+                      });
                     });
-                  });
-                }}
-                className="luthier-btn-primary px-3 py-1.5 rounded-lg font-bold shrink-0 inline-flex items-center gap-1"
-              >
-                <Volume2 className="w-3.5 h-3.5" /> Play Scale
-              </button>
+                    bus.projectConceptToDock({
+                      kind: 'scale',
+                      title: `${activeSystem.title} (${activeKey})`,
+                      root: activeKey,
+                      keyCenter: activeKey,
+                      midis
+                    });
+                  }}
+                  className="luthier-btn-primary px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1"
+                >
+                  <Volume2 className="w-3.5 h-3.5" /> Play Scale
+                </button>
+                <ConceptSendMenu
+                  compact
+                  payload={{
+                    kind: 'scale',
+                    title: `${activeSystem.title} (${activeKey})`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    midis: activeSystem.stepsWithCents.map(st => {
+                      const ks = getKeySignature(activeKey, 'major');
+                      const basePc = ((NATURAL_PC[ks.tonic.letter] + ks.tonic.alter) % 12 + 12) % 12;
+                      return 60 + basePc + st.semitonesFromTonic;
+                    }),
+                    sourceLabel: 'Tier 4 Spectral & Global Tuning'
+                  }}
+                />
+              </div>
             </div>
+            <ConservatoryMusicalFigure
+              title={`${activeSystem.title} (${activeKey}) — Bar-Intonation Reference`}
+              activeKey={activeKey}
+              transposeFromC={false}
+              arpeggiate
+              midis={activeSystem.stepsWithCents.map(st => {
+                const ks = getKeySignature(activeKey, 'major');
+                const basePc = ((NATURAL_PC[ks.tonic.letter] + ks.tonic.alter) % 12 + 12) % 12;
+                return 60 + basePc + st.semitonesFromTonic;
+              })}
+              centsOffsets={activeSystem.stepsWithCents.map(st => st.centsOffset)}
+              conceptPayload={{
+                kind: 'scale',
+                title: `${activeSystem.title} (${activeKey})`,
+                root: activeKey,
+                keyCenter: activeKey,
+                sourceLabel: 'Tier 4 Spectral & Global Tuning'
+              }}
+            />
           </div>
 
           {/* Krebs Metric Dissonance Taxonomy */}
@@ -394,8 +511,20 @@ export const Tier4GraduateTonnetzGlobalLab: React.FC<Tier4GraduateTonnetzGlobalL
               </label>
             </div>
 
-            <div className="rounded-lg border border-[var(--pg-border-accent)] bg-[var(--pg-accent-wash)] p-3 space-y-1">
-              <div className="font-mono font-bold text-[var(--pg-accent-amber)]">{krebsResult.label}</div>
+            <div className="rounded-lg border border-[var(--pg-border-accent)] bg-[var(--pg-accent-wash)] p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-mono font-bold text-[var(--pg-accent-amber)]">{krebsResult.label}</div>
+                <ConceptSendMenu
+                  compact
+                  payload={{
+                    kind: 'pattern',
+                    title: `Krebs ${krebsResult.label}`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    sourceLabel: 'Tier 4 Krebs Metric Dissonance'
+                  }}
+                />
+              </div>
               <div className="text-[11px]">{krebsResult.explanation}</div>
             </div>
           </div>

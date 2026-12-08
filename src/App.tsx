@@ -2282,13 +2282,16 @@ export default function App(props: PedalgogueEmbeddedProps = {}) {
         if (target === 'progression') {
           let nextSlots: ChordSlot[] = [];
           if (payload.progressionSlots && payload.progressionSlots.length > 0) {
-            nextSlots = payload.progressionSlots.map(sl => ({
-              root: normalizeSmartKeyRoot(sl.root || normRoot),
-              type: normalizeQualityForChordAtlas(sl.type || 'M'),
-              bass: sl.bass || 'R',
-              beats: sl.beats || 2,
-              customChordLabel: sl.label
-            }));
+            nextSlots = payload.progressionSlots.map(sl => {
+              const parsed = sl.chordSymbol ? parseChordTokenToRootAndType(sl.chordSymbol, normRoot) : null;
+              return {
+                root: normalizeSmartKeyRoot(sl.root || parsed?.root || normRoot),
+                type: normalizeQualityForChordAtlas(sl.type || parsed?.type || 'M'),
+                bass: sl.bass || 'R',
+                beats: sl.beats || 2,
+                customChordLabel: sl.label || sl.chordSymbol
+              };
+            });
           } else {
             const cand = buildGripCandidateFromMidis(midisList, neckBasePsg, {
               preferredFret: payload.fret ?? highlightedFret,
@@ -2314,13 +2317,16 @@ export default function App(props: PedalgogueEmbeddedProps = {}) {
 
         if (target === 'nnschart') {
           if (payload.progressionSlots && payload.progressionSlots.length > 0) {
-            const slots: ChordSlot[] = payload.progressionSlots.map(sl => ({
-              root: normalizeSmartKeyRoot(sl.root || normRoot),
-              type: normalizeQualityForChordAtlas(sl.type || 'M'),
-              bass: sl.bass || 'R',
-              beats: sl.beats || 4,
-              customChordLabel: sl.label
-            }));
+            const slots: ChordSlot[] = payload.progressionSlots.map(sl => {
+              const parsed = sl.chordSymbol ? parseChordTokenToRootAndType(sl.chordSymbol, normRoot) : null;
+              return {
+                root: normalizeSmartKeyRoot(sl.root || parsed?.root || normRoot),
+                type: normalizeQualityForChordAtlas(sl.type || parsed?.type || 'M'),
+                bass: sl.bass || 'R',
+                beats: sl.beats || 4,
+                customChordLabel: sl.label || sl.chordSymbol
+              };
+            });
             const grips = computeProgressionVoiceLeading(slots, neckBasePsg, 'any', '4', 0, {}, {
               allowRootless: true,
               maxFret: 15
@@ -2358,17 +2364,20 @@ export default function App(props: PedalgogueEmbeddedProps = {}) {
           const groups =
             payload.progressionSlots && payload.progressionSlots.length > 0
               ? payload.progressionSlots.map(sl => {
+                  const parsed = sl.chordSymbol ? parseChordTokenToRootAndType(sl.chordSymbol, normRoot) : null;
+                  const resolvedRoot = normalizeSmartKeyRoot(sl.root || parsed?.root || normRoot);
+                  const resolvedType = normalizeQualityForChordAtlas(sl.type || parsed?.type || 'M');
                   const slMidis =
                     sl.midis && sl.midis.length > 0
                       ? sl.midis
                       : new Chord(
-                          normalizeSmartKeyRoot(sl.root || normRoot),
-                          normalizeQualityForChordAtlas(sl.type || 'M'),
+                          resolvedRoot,
+                          resolvedType,
                           'any'
                         ).tones.map(t => t.note.num);
                   return {
                     midis: slMidis.length > 0 ? slMidis : midisList.length > 0 ? midisList : [48, 52, 55, 60],
-                    label: sl.label || `${sl.root}${sl.type === 'M' ? '' : sl.type}`,
+                    label: sl.label || sl.chordSymbol || `${resolvedRoot}${resolvedType === 'M' ? '' : resolvedType}`,
                     duration: payload.defaultDuration || 'h'
                   };
                 })

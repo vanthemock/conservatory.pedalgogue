@@ -49,6 +49,7 @@ import {
   midisToSatbVoices
 } from './conservatoryConceptBus';
 import { ConservatoryContextMenu } from './components/ConservatoryContextMenu';
+import { ConceptSendMenu } from './components/ConceptSendMenu';
 import { VersionPatchNotesPill } from './components/VersionPatchNotesPill';
 import { RootMotionCycle } from '../types/quizEngineV2';
 import {
@@ -465,10 +466,15 @@ export const ClassroomApp: React.FC = () => {
     return () => window.removeEventListener('keydown', onGlobalKey);
   }, [studioPresentation]);
 
+  const activePsg = useMemo(
+    () => new PedalSteelGuitar(copedentMap[activeNeck]),
+    [copedentMap, activeNeck]
+  );
+
   const tunerPsgInstance = useMemo(() => {
     if (!isSweetenedTunerOpen) return null;
-    return new PedalSteelGuitar(copedentMap[activeNeck]);
-  }, [isSweetenedTunerOpen, copedentMap, activeNeck]);
+    return activePsg;
+  }, [isSweetenedTunerOpen, activePsg]);
 
   const handleOpenCourse = (courseId: MmCourseId) => {
     setActiveCourseId(courseId);
@@ -902,6 +908,8 @@ export const ClassroomApp: React.FC = () => {
 
   const conceptBusValue: ConservatoryStudioBusValue = {
     studioCounts,
+    activePsg,
+    activeNeck,
     openConceptMenuAt: (x, y, payload) => {
       setManualContextMenu(prev => ({ x, y, payload, seq: (prev?.seq ?? 0) + 1 }));
     },
@@ -1486,6 +1494,18 @@ export const ClassroomApp: React.FC = () => {
                     >
                       <Download className="w-3 h-3" /> SATB .mid
                     </button>
+                    <ConceptSendMenu
+                      compact
+                      payload={{
+                        kind: 'progression',
+                        title: satbScore.title || `SATB Score (${activeKey})`,
+                        root: activeKey,
+                        keyCenter: activeKey,
+                        bpm: satbScore.tempoBpm,
+                        satbScore,
+                        sourceLabel: '4-Part SATB Studio'
+                      }}
+                    />
                   </div>
                 </div>
 

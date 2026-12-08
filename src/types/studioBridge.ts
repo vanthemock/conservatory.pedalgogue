@@ -9,11 +9,12 @@ import type {
 import type { SatbScore, SatbVoiceId } from '../theory/satbScoreModel';
 import type { SpelledPitch } from '../theory/spelledPitch';
 
-export type ConservatoryConceptKind = 'chord' | 'scale' | 'progression' | 'score' | 'pattern';
+export type ConservatoryConceptKind = 'chord' | 'scale' | 'progression' | 'score' | 'melody' | 'pattern';
 
 export interface ConservatoryProgressionSlotSpec {
-  root: string;
-  type: string;
+  root?: string;
+  type?: string;
+  chordSymbol?: string;
   label?: string;
   beats?: 1 | 2 | 3 | 4;
   bass?: string;
@@ -25,6 +26,8 @@ export interface ConservatoryConceptPayload {
   title: string;
   subtitle?: string;
   root?: string;
+  keyCenter?: string;
+  sourceLabel?: string;
   chordQuality?: string;
   chordSymbol?: string;
   scaleType?: string;

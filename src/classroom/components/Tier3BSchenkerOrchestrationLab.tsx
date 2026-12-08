@@ -25,6 +25,9 @@ import {
 } from '../../theory/orchestrationAndScoreReadingEngine';
 import { soundEngine } from '../../services/soundEngine';
 import { Note } from '../../utils/musicTheory';
+import { ConservatoryMusicalFigure } from './ConservatoryMusicalFigure';
+import { ConceptSendMenu } from './ConceptSendMenu';
+import { conceptToContextAttrs, useConservatoryStudioBus } from '../conservatoryConceptBus';
 
 interface Tier3BSchenkerOrchestrationLabProps {
   activeKey: string;
@@ -42,6 +45,7 @@ export const Tier3BSchenkerOrchestrationLab: React.FC<Tier3BSchenkerOrchestratio
   activeKey,
   onRecordAttempt
 }) => {
+  const bus = useConservatoryStudioBus();
   const [subTab, setSubTab] = useState<SubTab>('schenker_gttm');
 
   // 1. Schenker + GTTM
@@ -229,6 +233,24 @@ export const Tier3BSchenkerOrchestrationLab: React.FC<Tier3BSchenkerOrchestratio
 
             <div className="text-[11px] font-semibold text-emerald-300">{ursatzEval.message}</div>
             <div className="text-[11px] text-[var(--pg-text-muted)]">{study.pedalSteelNote}</div>
+            <ConservatoryMusicalFigure
+              title={`Schenkerian Outer-Voice Reduction (${visibleStratum}) — ${activeKey}`}
+              subtitle="Urlinie soprano + Bassbrechung bass mapped to staff & 10-string pedal steel tab"
+              activeKey={activeKey}
+              transposeFromC={false}
+              chordSteps={visibleNodes.map((n, idx) => ({
+                label: `^${n.sopranoDegree} (${n.bassRoman})`,
+                midis: [n.bassMidi, n.sopranoMidi]
+              }))}
+              conceptPayload={{
+                kind: 'progression',
+                title: `Schenkerian Study (${studyId.replace(/_/g, ' ')}) in ${activeKey}`,
+                root: activeKey,
+                keyCenter: activeKey,
+                midis: visibleNodes.flatMap(n => [n.bassMidi, n.sopranoMidi]),
+                sourceLabel: 'Tier 3B Schenkerian Lab'
+              }}
+            />
           </div>
 
           {/* GTTM Strong Reduction Hypothesis Tree */}
@@ -313,20 +335,40 @@ export const Tier3BSchenkerOrchestrationLab: React.FC<Tier3BSchenkerOrchestratio
                 : orchAudit.warnings.join(' ')}
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.init();
-                soundEngine.playNote(new Note(soundingMidi), {
-                  duration: 1.2,
-                  timbreOverride: selectedInst.timbreHint as 'grand_piano',
-                  ignoreSatbMixer: true
-                });
-              }}
-              className="luthier-btn-primary px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1"
-            >
-              <Volume2 className="w-3.5 h-3.5" /> Audition Sounding Pitch
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.init();
+                  soundEngine.playNote(new Note(soundingMidi), {
+                    duration: 1.2,
+                    timbreOverride: selectedInst.timbreHint as 'grand_piano',
+                    ignoreSatbMixer: true
+                  });
+                  bus.projectConceptToDock({
+                    kind: 'chord',
+                    title: `${selectedInst.name} Sounding Pitch (MIDI ${soundingMidi})`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    midis: [48, soundingMidi]
+                  });
+                }}
+                className="luthier-btn-primary px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1"
+              >
+                <Volume2 className="w-3.5 h-3.5" /> Audition Sounding Pitch
+              </button>
+              <ConceptSendMenu
+                compact
+                payload={{
+                  kind: 'chord',
+                  title: `Adler Orchestration: ${selectedInst.name} + Cello`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  midis: [48, soundingMidi],
+                  sourceLabel: 'Tier 3B Adler Orchestration'
+                }}
+              />
+            </div>
           </div>
 
           {/* Klangfarbenmelodie Handoff */}
@@ -356,6 +398,14 @@ export const Tier3BSchenkerOrchestrationLab: React.FC<Tier3BSchenkerOrchestratio
               {klangPass.map(k => (
                 <div
                   key={k.step}
+                  {...conceptToContextAttrs({
+                    kind: 'melody',
+                    title: `Klangfarbenmelodie #${k.step} (${k.noteName} · ${k.instrumentName})`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    midis: [k.midi],
+                    sourceLabel: 'Tier 3B Klangfarbenmelodie'
+                  })}
                   className="rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-card)] p-2 text-[11px]"
                 >
                   <div className="font-mono font-bold text-[var(--pg-accent-amber)]">
@@ -365,6 +415,21 @@ export const Tier3BSchenkerOrchestrationLab: React.FC<Tier3BSchenkerOrchestratio
                 </div>
               ))}
             </div>
+            <ConservatoryMusicalFigure
+              title={`Klangfarbenmelodie Line (${activeKey}) — Pedal Steel Register Map`}
+              activeKey={activeKey}
+              transposeFromC={false}
+              arpeggiate
+              midis={klangPass.map(k => k.midi)}
+              conceptPayload={{
+                kind: 'melody',
+                title: `Klangfarbenmelodie Handoff (${activeKey})`,
+                root: activeKey,
+                keyCenter: activeKey,
+                midis: klangPass.map(k => k.midi),
+                sourceLabel: 'Tier 3B Klangfarbenmelodie'
+              }}
+            />
           </div>
         </div>
       )}
@@ -475,8 +540,21 @@ export const Tier3BSchenkerOrchestrationLab: React.FC<Tier3BSchenkerOrchestratio
                 })}
               </div>
               {pickedClefNote && (
-                <div className="text-[11px] text-emerald-300 font-semibold">
-                  Sounding Pitch: {cClefDrill.correctOption} (MIDI {cClefDrill.midi})
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-300 font-semibold">
+                  <span>
+                    Sounding Pitch: {cClefDrill.correctOption} (MIDI {cClefDrill.midi})
+                  </span>
+                  <ConceptSendMenu
+                    compact
+                    payload={{
+                      kind: 'melody',
+                      title: `${cClef} Sounding ${cClefDrill.correctOption}`,
+                      root: activeKey,
+                      keyCenter: activeKey,
+                      midis: [cClefDrill.midi],
+                      sourceLabel: 'Tier 3B C-Clef Trainer'
+                    }}
+                  />
                 </div>
               )}
             </div>

@@ -26,6 +26,7 @@ import {
   RubricAxisId,
   saveListeningPortfolioEntry
 } from '../../theory/listeningFromAfarStudio';
+import { ConceptSendMenu } from './ConceptSendMenu';
 
 interface ListeningFromAfarPanelProps {
   activeKey: string;
@@ -185,8 +186,21 @@ export const ListeningFromAfarPanel: React.FC<ListeningFromAfarPanelProps> = ({
               Record a 30–60s take, step mentally away from your steel, listen back objectively as an outside listener, and score all 6 axes.
             </p>
           </div>
-          <div className="px-3 py-1.5 rounded-lg border border-[var(--pg-border-accent)] bg-[var(--pg-accent-wash)] text-xs font-mono font-bold text-[var(--pg-accent-amber)]">
-            Composite: {compositeScore}%
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="px-3 py-1.5 rounded-lg border border-[var(--pg-border-accent)] bg-[var(--pg-accent-wash)] text-xs font-mono font-bold text-[var(--pg-accent-amber)]">
+              Composite: {compositeScore}%
+            </div>
+            <ConceptSendMenu
+              compact
+              payload={{
+                kind: 'progression',
+                title: `${activeNeck.toUpperCase()} Practice Context (${activeKey})`,
+                root: activeKey,
+                keyCenter: activeKey,
+                recommendedNeck: activeNeck,
+                sourceLabel: 'Listening From Afar Studio'
+              }}
+            />
           </div>
         </div>
 

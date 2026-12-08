@@ -624,6 +624,8 @@ export interface ConservatoryStudioBusValue {
   projectConceptToDock: (payload: ConservatoryConceptPayload) => void;
   openConceptMenuAt?: (x: number, y: number, payload: ConservatoryConceptPayload) => void;
   studioCounts: { progressionCount: number; tabStepCount: number };
+  activePsg?: PedalSteelGuitar;
+  activeNeck?: NeckType;
 }
 
 const DEFAULT_BUS: ConservatoryStudioBusValue = {

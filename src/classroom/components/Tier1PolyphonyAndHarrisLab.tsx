@@ -30,6 +30,10 @@ import {
 } from '../../theory/polyphonicCounterpointFugueEngine';
 import { soundEngine } from '../../services/soundEngine';
 import { Note } from '../../utils/musicTheory';
+import { ConservatoryMusicalFigure } from './ConservatoryMusicalFigure';
+import { ConceptSendMenu } from './ConceptSendMenu';
+import { conceptToContextAttrs, useConservatoryStudioBus } from '../conservatoryConceptBus';
+import type { ConservatoryConceptPayload } from '../../types/studioBridge';
 
 interface Tier1PolyphonyAndHarrisLabProps {
   activeKey: string;
@@ -78,6 +82,7 @@ export const Tier1PolyphonyAndHarrisLab: React.FC<Tier1PolyphonyAndHarrisLabProp
   onDemonstrateVoicesOnSteel,
   onRecordAttempt
 }) => {
+  const bus = useConservatoryStudioBus();
   const [subTab, setSubTab] = useState<LabSubTab>('barry_harris');
 
   // 1. Barry Harris State
@@ -238,13 +243,43 @@ export const Tier1PolyphonyAndHarrisLab: React.FC<Tier1PolyphonyAndHarrisLabProp
               >
                 <Music className="w-3.5 h-3.5 text-sky-400" /> Open in SATB Studio
               </button>
+              <ConceptSendMenu
+                compact
+                payload={{
+                  kind: 'progression',
+                  title: `Barry Harris ${bhScaleType.replace(/_/g, ' ')} (${activeKey})`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  scaleType: bhScaleType === 'major_6_dim' ? 'Major 6th Diminished' : 'Minor 6th Diminished',
+                  midis: bhData.steps[0]?.midis,
+                  satbScore: bhData.score,
+                  progressionSlots: bhData.steps.map(s => ({
+                    chordSymbol: s.chordSymbol,
+                    midis: s.midis,
+                    beats: 2
+                  })),
+                  sourceLabel: 'Tier 1 Barry Harris Lab'
+                }}
+              />
             </div>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-            {bhData.steps.map(step => (
+            {bhData.steps.map(step => {
+              const stepPayload: ConservatoryConceptPayload = {
+                kind: 'chord',
+                title: `${step.chordSymbol} (^${step.scaleDegreeLabel})`,
+                subtitle: step.pedalSteelNote,
+                root: activeKey,
+                keyCenter: activeKey,
+                chordSymbol: step.chordSymbol,
+                midis: step.midis,
+                sourceLabel: 'Tier 1 Barry Harris Scale'
+              };
+              return (
               <div
                 key={step.stepIndex}
+                {...conceptToContextAttrs(stepPayload)}
                 className={`rounded-xl border p-2.5 space-y-1.5 ${
                   step.chordFunction === 'tonic_6th'
                     ? 'border-emerald-500/40 bg-emerald-500/10'
@@ -268,14 +303,15 @@ export const Tier1PolyphonyAndHarrisLab: React.FC<Tier1PolyphonyAndHarrisLabProp
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
                       onDemonstrateVoicesOnSteel({
                         B: step.pitches[0],
                         T: step.pitches[1],
                         A: step.pitches[2],
                         S: step.pitches[3]
-                      })
-                    }
+                      });
+                      bus.projectConceptToDock(stepPayload);
+                    }}
                     className="px-1.5 py-1 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold"
                     title={step.pedalSteelNote}
                   >
@@ -283,11 +319,48 @@ export const Tier1PolyphonyAndHarrisLab: React.FC<Tier1PolyphonyAndHarrisLabProp
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
 
+          <ConservatoryMusicalFigure
+            title={`Barry Harris 6th-Diminished (${bhStyle.replace('_', '-')}) in ${activeKey}`}
+            subtitle="Right-click or Send to Pedalgogue to map across E9/C6 grips, progressions, or staff/tab"
+            activeKey={activeKey}
+            transposeFromC={false}
+            chordSteps={bhData.steps.map(s => ({
+              label: s.chordSymbol,
+              midis: s.midis
+            }))}
+            conceptPayload={{
+              kind: 'progression',
+              title: `Barry Harris 6th-Diminished (${activeKey})`,
+              root: activeKey,
+              keyCenter: activeKey,
+              satbScore: bhData.score,
+              progressionSlots: bhData.steps.map(s => ({
+                chordSymbol: s.chordSymbol,
+                midis: s.midis,
+                beats: 2
+              })),
+              sourceLabel: 'Tier 1 Barry Harris Lab'
+            }}
+          />
+
           {/* Diminished Borrowing Box */}
-          <div className="rounded-xl border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div
+            {...conceptToContextAttrs({
+              kind: 'chord',
+              title: `Barry Harris Borrowing: ${bhBorrowed.chordLabel}`,
+              subtitle: bhBorrowed.pedalSteelTip,
+              root: activeKey,
+              keyCenter: activeKey,
+              chordSymbol: bhBorrowed.chordLabel,
+              midis: bhBorrowed.midis,
+              sourceLabel: 'Tier 1 Diminished Borrowing'
+            })}
+            className="rounded-xl border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+          >
             <div className="space-y-1 max-w-2xl">
               <div className="font-bold text-[var(--pg-accent-amber)]">
                 Barry Harris Diminished Borrowing: {bhBorrowed.chordLabel}
@@ -297,14 +370,22 @@ export const Tier1PolyphonyAndHarrisLab: React.FC<Tier1PolyphonyAndHarrisLabProp
                 <strong>Steel Tip:</strong> {bhBorrowed.pedalSteelTip}
               </p>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {([1, 2] as const).map(cnt => (
                 <button
                   key={cnt}
                   type="button"
                   onClick={() => {
                     setBorrowCount(cnt);
-                    auditionChordMidis(borrowBarryHarrisDimTones(activeKey, bhScaleType, cnt).midis);
+                    const borrowed = borrowBarryHarrisDimTones(activeKey, bhScaleType, cnt);
+                    auditionChordMidis(borrowed.midis);
+                    bus.projectConceptToDock({
+                      kind: 'chord',
+                      title: borrowed.chordLabel,
+                      root: activeKey,
+                      keyCenter: activeKey,
+                      midis: borrowed.midis
+                    });
                   }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
                     borrowCount === cnt
@@ -315,6 +396,18 @@ export const Tier1PolyphonyAndHarrisLab: React.FC<Tier1PolyphonyAndHarrisLabProp
                   Borrow {cnt} Dim Tone{cnt > 1 ? 's' : ''}
                 </button>
               ))}
+              <ConceptSendMenu
+                compact
+                payload={{
+                  kind: 'chord',
+                  title: `Borrowed: ${bhBorrowed.chordLabel}`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  chordSymbol: bhBorrowed.chordLabel,
+                  midis: bhBorrowed.midis,
+                  sourceLabel: 'Tier 1 Diminished Borrowing'
+                }}
+              />
             </div>
           </div>
         </div>
@@ -380,20 +473,74 @@ export const Tier1PolyphonyAndHarrisLab: React.FC<Tier1PolyphonyAndHarrisLabProp
               </button>
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
                   onDemonstrateVoicesOnSteel({
                     B: partimento.score.voices.B[0]?.pitch || null,
                     T: partimento.score.voices.T[0]?.pitch || null,
                     A: partimento.score.voices.A[0]?.pitch || null,
                     S: partimento.score.voices.S[0]?.pitch || null
-                  })
-                }
+                  });
+                  const firstMidis = (['B', 'T', 'A', 'S'] as const)
+                    .map(v => partimento.score.voices[v][0]?.pitch)
+                    .filter((p): p is SpelledPitch => Boolean(p))
+                    .map(spelledPitchToMidi);
+                  if (firstMidis.length) {
+                    bus.projectConceptToDock({
+                      kind: 'chord',
+                      title: `${partimento.italianOrigin} (Beat 1)`,
+                      root: activeKey,
+                      keyCenter: activeKey,
+                      midis: firstMidis
+                    });
+                  }
+                }}
                 className="px-3 py-1.5 rounded-lg text-xs font-bold border border-amber-400/40 bg-amber-500/15 text-amber-200 inline-flex items-center gap-1"
               >
                 <Sliders className="w-3.5 h-3.5" /> Project to Steel
               </button>
+              <ConceptSendMenu
+                compact
+                payload={{
+                  kind: 'progression',
+                  title: `${partimento.italianOrigin} (${activeKey})`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  satbScore: partimento.score,
+                  progressionSlots: partimento.score.voices.B.map((_, i) => ({
+                    chordSymbol: partimento.figuredBass[i] || '5/3',
+                    midis: (['B', 'T', 'A', 'S'] as const)
+                      .map(v => partimento.score.voices[v][i]?.pitch)
+                      .filter((p): p is SpelledPitch => Boolean(p))
+                      .map(spelledPitchToMidi),
+                    beats: 2
+                  })),
+                  sourceLabel: 'Tier 1 Galant Partimento'
+                }}
+              />
             </div>
           </div>
+
+          <ConservatoryMusicalFigure
+            title={`${partimento.italianOrigin} in ${activeKey}`}
+            subtitle="Engraved SATB realization & 10-string pedal steel tab"
+            activeKey={activeKey}
+            transposeFromC={false}
+            chordSteps={partimento.score.voices.B.map((_, i) => ({
+              label: partimento.figuredBass[i] || '5/3',
+              midis: (['B', 'T', 'A', 'S'] as const)
+                .map(v => partimento.score.voices[v][i]?.pitch)
+                .filter((p): p is SpelledPitch => Boolean(p))
+                .map(spelledPitchToMidi)
+            }))}
+            conceptPayload={{
+              kind: 'progression',
+              title: `${partimento.italianOrigin} (${activeKey})`,
+              root: activeKey,
+              keyCenter: activeKey,
+              satbScore: partimento.score,
+              sourceLabel: 'Tier 1 Galant Partimento'
+            }}
+          />
 
           <div className="rounded-xl border border-[var(--pg-border)] bg-[var(--pg-bg-recessed)] p-3.5 space-y-2 text-xs">
             <div className="font-bold text-[var(--pg-accent-amber)]">{partimento.italianOrigin}</div>
@@ -508,7 +655,7 @@ export const Tier1PolyphonyAndHarrisLab: React.FC<Tier1PolyphonyAndHarrisLabProp
                 <div className="text-[var(--pg-text-muted)]">{fugueAnswer.explanation}</div>
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() =>
@@ -529,7 +676,34 @@ export const Tier1PolyphonyAndHarrisLab: React.FC<Tier1PolyphonyAndHarrisLabProp
                 >
                   Open 2-Part Canon
                 </button>
+                <ConceptSendMenu
+                  compact
+                  payload={{
+                    kind: 'melody',
+                    title: `3-Voice Fugue Exposition (${activeKey} ${fugueMode})`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    satbScore: buildThreeVoiceFugueExpositionScore(activeKey, fugueMode).score,
+                    sourceLabel: 'Tier 1 Fugue Lab'
+                  }}
+                />
               </div>
+              <ConservatoryMusicalFigure
+                title={`Invertible Counterpoint Dyads (${INVERTIBLE_PRESETS[invPresetIdx]?.label || ''})`}
+                activeKey={activeKey}
+                transposeFromC={true}
+                chordSteps={(INVERTIBLE_PRESETS[invPresetIdx] || INVERTIBLE_PRESETS[0]).upper.map((u, idx) => ({
+                  label: `B${idx + 1}`,
+                  midis: [(INVERTIBLE_PRESETS[invPresetIdx] || INVERTIBLE_PRESETS[0]).lower[idx], u]
+                }))}
+                conceptPayload={{
+                  kind: 'melody',
+                  title: `Invertible Counterpoint @ ${invInterval}th (${activeKey})`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  sourceLabel: 'Tier 1 Invertible Counterpoint'
+                }}
+              />
             </div>
           </div>
 
@@ -598,7 +772,26 @@ export const Tier1PolyphonyAndHarrisLab: React.FC<Tier1PolyphonyAndHarrisLabProp
               {cokerDrill.firstFourCells.map(cell => (
                 <div
                   key={cell.keyCenter}
-                  className="rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-card)] p-2 text-[11px]"
+                  {...conceptToContextAttrs({
+                    kind: 'pattern',
+                    title: `${cokerPatternId.replace(/_/g, ' ')} in ${cell.keyCenter}`,
+                    root: cell.keyCenter,
+                    keyCenter: cell.keyCenter,
+                    midis: cell.midis,
+                    bpm: cokerBpm,
+                    sourceLabel: 'Tier 1 Coker 4-Stage Drill'
+                  })}
+                  onClick={() =>
+                    bus.projectConceptToDock({
+                      kind: 'pattern',
+                      title: `${cokerPatternId.replace(/_/g, ' ')} in ${cell.keyCenter}`,
+                      root: cell.keyCenter,
+                      keyCenter: cell.keyCenter,
+                      midis: cell.midis
+                    })
+                  }
+                  className="rounded-lg border border-[var(--pg-border)] hover:border-[var(--pg-border-accent)] bg-[var(--pg-bg-card)] p-2 text-[11px] cursor-pointer transition"
+                  title="Click to project to Steel Dock · Right-click to send to Pedalgogue"
                 >
                   <div className="font-bold text-[var(--pg-accent-amber)]">Key: {cell.keyCenter}</div>
                   <div className="font-mono">{cell.noteNames.join(' · ')}</div>
@@ -606,7 +799,24 @@ export const Tier1PolyphonyAndHarrisLab: React.FC<Tier1PolyphonyAndHarrisLabProp
               ))}
             </div>
 
-            <div className="flex items-center justify-between gap-2">
+            <ConservatoryMusicalFigure
+              title={`Coker Pattern Cell (${cokerDrill.firstFourCells[0]?.keyCenter || activeKey})`}
+              activeKey={cokerDrill.firstFourCells[0]?.keyCenter || activeKey}
+              transposeFromC={false}
+              arpeggiate
+              midis={cokerDrill.firstFourCells[0]?.midis || [60, 62, 64, 67]}
+              conceptPayload={{
+                kind: 'pattern',
+                title: `Coker ${cokerPatternId.replace(/_/g, ' ')} (${cokerDrill.cycleLabel})`,
+                root: cokerDrill.firstFourCells[0]?.keyCenter || activeKey,
+                keyCenter: activeKey,
+                midis: cokerDrill.firstFourCells.flatMap(c => c.midis),
+                bpm: cokerBpm,
+                sourceLabel: 'Tier 1 Coker 4-Stage Drill'
+              }}
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -629,6 +839,18 @@ export const Tier1PolyphonyAndHarrisLab: React.FC<Tier1PolyphonyAndHarrisLabProp
               >
                 <Play className="w-3.5 h-3.5" /> Audition 4-Key Cycle
               </button>
+              <ConceptSendMenu
+                compact
+                payload={{
+                  kind: 'pattern',
+                  title: `Coker 4-Stage (${cokerPatternId})`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  midis: cokerDrill.firstFourCells.flatMap(c => c.midis),
+                  bpm: cokerBpm,
+                  sourceLabel: 'Tier 1 Coker 4-Stage Drill'
+                }}
+              />
             </div>
             <p className="text-[11px] text-[var(--pg-text-muted)]">
               {cokerDrill.pedalSteelContinuityCue}

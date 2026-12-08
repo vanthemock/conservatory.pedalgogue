@@ -38,6 +38,9 @@ import {
 } from '../../theory/chromaticAndFormEngine';
 import { soundEngine } from '../../services/soundEngine';
 import { Note } from '../../utils/musicTheory';
+import { ConservatoryMusicalFigure } from './ConservatoryMusicalFigure';
+import { ConceptSendMenu } from './ConceptSendMenu';
+import { conceptToContextAttrs, useConservatoryStudioBus } from '../conservatoryConceptBus';
 
 interface Tier2ChromaticFormAndJazzLabProps {
   activeKey: string;
@@ -67,6 +70,7 @@ export const Tier2ChromaticFormAndJazzLab: React.FC<Tier2ChromaticFormAndJazzLab
   onDemonstrateVoicesOnSteel,
   onRecordAttempt
 }) => {
+  const bus = useConservatoryStudioBus();
   const [subTab, setSubTab] = useState<Tier2SubTab>('chromatic_regions');
 
   // Sub-tab 1: Augmented 6th, Pivots, Regions
@@ -288,7 +292,38 @@ export const Tier2ChromaticFormAndJazzLab: React.FC<Tier2ChromaticFormAndJazzLab
                     <Music className="w-3.5 h-3.5 text-sky-400" /> Edit in SATB Studio
                   </button>
                 )}
+                <ConceptSendMenu
+                  compact
+                  payload={{
+                    kind: 'progression',
+                    title: `${augResult.title} (${activeKey})`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    satbScore: augResult.score,
+                    sourceLabel: 'Tier 2 Augmented 6th Lab'
+                  }}
+                />
               </div>
+              <ConservatoryMusicalFigure
+                title={augResult.title}
+                activeKey={activeKey}
+                transposeFromC={false}
+                chordSteps={augResult.score.voices.B.map((_, i) => ({
+                  label: `Ch ${i + 1}`,
+                  midis: (['B', 'T', 'A', 'S'] as const)
+                    .map(v => augResult.score.voices[v][i]?.pitch)
+                    .filter((p): p is SpelledPitch => Boolean(p))
+                    .map(spelledPitchToMidi)
+                }))}
+                conceptPayload={{
+                  kind: 'progression',
+                  title: `${augResult.title} (${activeKey})`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  satbScore: augResult.score,
+                  sourceLabel: 'Tier 2 Augmented 6th Lab'
+                }}
+              />
             </div>
 
             {/* Enharmonic Pivots */}
@@ -329,7 +364,38 @@ export const Tier2ChromaticFormAndJazzLab: React.FC<Tier2ChromaticFormAndJazzLab
                     <Music className="w-3.5 h-3.5 text-sky-400" /> Open Pivot Score
                   </button>
                 )}
+                <ConceptSendMenu
+                  compact
+                  payload={{
+                    kind: 'progression',
+                    title: `${pivotDemo.title} (${activeKey})`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    satbScore: pivotDemo.score,
+                    sourceLabel: 'Tier 2 Enharmonic Pivot Lab'
+                  }}
+                />
               </div>
+              <ConservatoryMusicalFigure
+                title={pivotDemo.title}
+                activeKey={activeKey}
+                transposeFromC={false}
+                chordSteps={pivotDemo.score.voices.B.map((_, i) => ({
+                  label: `Step ${i + 1}`,
+                  midis: (['B', 'T', 'A', 'S'] as const)
+                    .map(v => pivotDemo.score.voices[v][i]?.pitch)
+                    .filter((p): p is SpelledPitch => Boolean(p))
+                    .map(spelledPitchToMidi)
+                }))}
+                conceptPayload={{
+                  kind: 'progression',
+                  title: `${pivotDemo.title} (${activeKey})`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  satbScore: pivotDemo.score,
+                  sourceLabel: 'Tier 2 Enharmonic Pivot Lab'
+                }}
+              />
             </div>
           </div>
 
@@ -350,23 +416,38 @@ export const Tier2ChromaticFormAndJazzLab: React.FC<Tier2ChromaticFormAndJazzLab
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
-              {regionMap.map(reg => (
+              {regionMap.map(reg => {
+                const cleanRoot = reg.targetKey.replace(/m$/, '');
+                const regionPitches = spellChordStrict(cleanRoot, reg.mode === 'minor' ? 'm' : 'M', 4);
+                const regionMidis = regionPitches.map(spelledPitchToMidi);
+                const regionPayload = {
+                  kind: 'chord' as const,
+                  title: `Region ${reg.symbol}: ${reg.label} (${reg.targetKey})`,
+                  subtitle: reg.pedalSteelCue,
+                  root: cleanRoot,
+                  keyCenter: cleanRoot,
+                  chordQuality: reg.mode === 'minor' ? 'm' : 'M',
+                  chordSymbol: reg.targetKey,
+                  midis: regionMidis,
+                  sourceLabel: 'Tier 2 Schoenberg Regions'
+                };
+                return (
                 <button
                   key={reg.symbol}
                   type="button"
+                  {...conceptToContextAttrs(regionPayload)}
                   onClick={() => {
                     setSelectedRegionSym(reg.symbol);
                     soundEngine.init();
-                    const cleanRoot = reg.targetKey.replace(/m$/, '');
-                    const pitches = spellChordStrict(cleanRoot, reg.mode === 'minor' ? 'm' : 'M', 4);
-                    pitches.forEach((p, idx) => {
-                      soundEngine.playNote(new Note(spelledPitchToMidi(p)), {
+                    regionMidis.forEach((m, idx) => {
+                      soundEngine.playNote(new Note(m), {
                         delay: idx * 0.04,
                         duration: 0.9,
                         timbreOverride: 'pedal_steel',
                         ignoreSatbMixer: true
                       });
                     });
+                    bus.projectConceptToDock(regionPayload);
                   }}
                   className={`rounded-xl border p-2 text-left transition ${
                     DISTANCE_COLORS[reg.distanceClass]
@@ -382,7 +463,8 @@ export const Tier2ChromaticFormAndJazzLab: React.FC<Tier2ChromaticFormAndJazzLab
                   </div>
                   <div className="text-[10px] truncate opacity-85 mt-0.5">{reg.label}</div>
                 </button>
-              ))}
+                );
+              })}
             </div>
 
             <div className="rounded-lg border border-[var(--pg-border)] bg-[var(--pg-bg-card)] p-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
@@ -390,9 +472,28 @@ export const Tier2ChromaticFormAndJazzLab: React.FC<Tier2ChromaticFormAndJazzLab
                 <strong>{selectedRegion.label} ({selectedRegion.targetKey}):</strong>{' '}
                 {selectedRegion.pedalSteelCue}
               </span>
-              <span className="font-mono text-[11px] opacity-80">
-                {selectedRegion.distanceClass.replace('_', ' ')}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[11px] opacity-80">
+                  {selectedRegion.distanceClass.replace('_', ' ')}
+                </span>
+                <ConceptSendMenu
+                  compact
+                  payload={{
+                    kind: 'chord',
+                    title: `Region ${selectedRegion.symbol} (${selectedRegion.targetKey})`,
+                    root: selectedRegion.targetKey.replace(/m$/, ''),
+                    keyCenter: selectedRegion.targetKey.replace(/m$/, ''),
+                    chordQuality: selectedRegion.mode === 'minor' ? 'm' : 'M',
+                    chordSymbol: selectedRegion.targetKey,
+                    midis: spellChordStrict(
+                      selectedRegion.targetKey.replace(/m$/, ''),
+                      selectedRegion.mode === 'minor' ? 'm' : 'M',
+                      4
+                    ).map(spelledPitchToMidi),
+                    sourceLabel: 'Tier 2 Schoenberg Regions'
+                  }}
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -542,19 +643,60 @@ export const Tier2ChromaticFormAndJazzLab: React.FC<Tier2ChromaticFormAndJazzLab
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
                     onDemonstrateVoicesOnSteel({
                       S: dobbins.parts[0]?.pitch || null,
                       A: dobbins.parts[1]?.pitch || null,
                       T: dobbins.parts[2]?.pitch || null,
                       B: dobbins.parts[3]?.pitch || dobbins.parts[1]?.pitch || null
-                    })
-                  }
+                    });
+                    bus.projectConceptToDock({
+                      kind: 'chord',
+                      title: `Dobbins ${hornCount}-Horn ${activeKey}${hornQuality}`,
+                      root: activeKey,
+                      keyCenter: activeKey,
+                      chordQuality: hornQuality,
+                      chordSymbol: `${activeKey}${hornQuality}`,
+                      midis: dobbins.parts.map(pt => pt.midi),
+                      recommendedNeck: 'c6'
+                    });
+                  }}
                   className="px-3 py-1.5 rounded-lg font-semibold border border-amber-400/40 bg-amber-500/15 text-amber-200 inline-flex items-center gap-1"
                 >
                   <Sliders className="w-3.5 h-3.5" /> C6 / U12 Grip
                 </button>
+                <ConceptSendMenu
+                  compact
+                  payload={{
+                    kind: 'chord',
+                    title: `Dobbins ${hornCount}-Horn ${activeKey}${hornQuality}`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    chordQuality: hornQuality,
+                    chordSymbol: `${activeKey}${hornQuality}`,
+                    midis: dobbins.parts.map(pt => pt.midi),
+                    recommendedNeck: 'c6',
+                    sourceLabel: 'Tier 2 Dobbins Horn Lab'
+                  }}
+                />
               </div>
+              <ConservatoryMusicalFigure
+                title={`Dobbins ${hornCount}-Horn ${activeKey}${hornQuality}`}
+                activeKey={activeKey}
+                transposeFromC={false}
+                midis={dobbins.parts.map(pt => pt.midi)}
+                conceptPayload={{
+                  kind: 'chord',
+                  title: `Dobbins ${hornCount}-Horn ${activeKey}${hornQuality}`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  chordQuality: hornQuality,
+                  chordSymbol: `${activeKey}${hornQuality}`,
+                  midis: dobbins.parts.map(pt => pt.midi),
+                  recommendedNeck: 'c6',
+                  sourceLabel: 'Tier 2 Dobbins Horn Lab'
+                }}
+              />
               <div className="text-[11px] text-[var(--pg-text-muted)]">{dobbins.c6SteelMapping}</div>
             </div>
 
@@ -580,24 +722,62 @@ export const Tier2ChromaticFormAndJazzLab: React.FC<Tier2ChromaticFormAndJazzLab
               </div>
               <p className="text-[11px] text-[var(--pg-text-muted)]">{triadPair.slonimskyNote}</p>
               <p className="text-[11px] text-amber-300">{triadPair.pedalSteelGripMap}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.init();
-                  const start = soundEngine.getCurrentAudioTime() + 0.03;
-                  [...triadPair.lowerMidis, ...triadPair.upperMidis].forEach((m, i) => {
-                    soundEngine.playNote(new Note(m), {
-                      audioTime: start + i * 0.14,
-                      duration: 0.9,
-                      timbreOverride: 'pedal_steel',
-                      ignoreSatbMixer: true
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.init();
+                    const start = soundEngine.getCurrentAudioTime() + 0.03;
+                    const allMidis = [...triadPair.lowerMidis, ...triadPair.upperMidis];
+                    allMidis.forEach((m, i) => {
+                      soundEngine.playNote(new Note(m), {
+                        audioTime: start + i * 0.14,
+                        duration: 0.9,
+                        timbreOverride: 'pedal_steel',
+                        ignoreSatbMixer: true
+                      });
                     });
-                  });
+                    bus.projectConceptToDock({
+                      kind: 'scale',
+                      title: `${triadPair.lowerTriadLabel} | ${triadPair.upperTriadLabel}`,
+                      root: activeKey,
+                      keyCenter: activeKey,
+                      midis: allMidis
+                    });
+                  }}
+                  className="luthier-btn-primary px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1"
+                >
+                  <Play className="w-3.5 h-3.5" /> Arpeggiate Polychord
+                </button>
+                <ConceptSendMenu
+                  compact
+                  payload={{
+                    kind: 'scale',
+                    title: `Triad Pair ${triadPair.lowerTriadLabel} | ${triadPair.upperTriadLabel}`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    midis: [...triadPair.lowerMidis, ...triadPair.upperMidis],
+                    sourceLabel: 'Tier 2 Triad Pairs & Slonimsky'
+                  }}
+                />
+              </div>
+              <ConservatoryMusicalFigure
+                title={`Polychord: ${triadPair.lowerTriadLabel} | ${triadPair.upperTriadLabel}`}
+                activeKey={activeKey}
+                transposeFromC={false}
+                chordSteps={[
+                  { label: triadPair.lowerTriadLabel, midis: triadPair.lowerMidis },
+                  { label: triadPair.upperTriadLabel, midis: triadPair.upperMidis }
+                ]}
+                conceptPayload={{
+                  kind: 'scale',
+                  title: `Triad Pair ${triadPair.lowerTriadLabel} | ${triadPair.upperTriadLabel}`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  midis: [...triadPair.lowerMidis, ...triadPair.upperMidis],
+                  sourceLabel: 'Tier 2 Triad Pairs & Slonimsky'
                 }}
-                className="luthier-btn-primary px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1"
-              >
-                <Play className="w-3.5 h-3.5" /> Arpeggiate Polychord
-              </button>
+              />
 
               <div className="border-t border-[var(--pg-border)] pt-2.5 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -629,13 +809,24 @@ export const Tier2ChromaticFormAndJazzLab: React.FC<Tier2ChromaticFormAndJazzLab
                   </div>
                 </div>
                 <div
-                  className={`rounded-lg border p-2 text-[11px] ${
+                  className={`rounded-lg border p-2 text-[11px] flex flex-wrap items-center justify-between gap-2 ${
                     gravityAudit.gravityRisk === 'stable'
                       ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
                       : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
                   }`}
                 >
-                  {gravityAudit.feedback}
+                  <span>{gravityAudit.feedback}</span>
+                  <ConceptSendMenu
+                    compact
+                    payload={{
+                      kind: 'scale',
+                      title: `${activeKey} ${gravityMode}`,
+                      root: activeKey,
+                      keyCenter: activeKey,
+                      scaleType: gravityMode,
+                      sourceLabel: 'Tier 2 Modal Gravity'
+                    }}
+                  />
                 </div>
               </div>
             </div>
@@ -744,12 +935,28 @@ export const Tier2ChromaticFormAndJazzLab: React.FC<Tier2ChromaticFormAndJazzLab
               })}
             </div>
 
-            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5">
-              <strong>Re-Entry Target (Bar {dropInSchedule.reEntryBar}):</strong>{' '}
-              {dropInSchedule.reEntryChordSymbol} · Guide Tones (3rd/7th):{' '}
-              <span className="font-mono font-bold">
-                {dropInSchedule.reEntryGuideTones.join(' & ')}
+            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong>Re-Entry Target (Bar {dropInSchedule.reEntryBar}):</strong>{' '}
+                {dropInSchedule.reEntryChordSymbol} · Guide Tones (3rd/7th):{' '}
+                <span className="font-mono font-bold">
+                  {dropInSchedule.reEntryGuideTones.join(' & ')}
+                </span>
               </span>
+              <ConceptSendMenu
+                compact
+                payload={{
+                  kind: 'progression',
+                  title: `Drop-In Form (${dropInFormId.replace(/_/g, ' ')}) in ${activeKey}`,
+                  root: activeKey,
+                  keyCenter: activeKey,
+                  progressionSlots: dropInSchedule.bars.map(b => ({
+                    chordSymbol: b.chordSymbol,
+                    beats: 4
+                  })),
+                  sourceLabel: 'Tier 2 Drop-In Form Recovery'
+                }}
+              />
             </div>
           </div>
 
@@ -800,22 +1007,34 @@ export const Tier2ChromaticFormAndJazzLab: React.FC<Tier2ChromaticFormAndJazzLab
                 Cross-bar displacements: <strong>{bergonziOdd.barlineCrossings}</strong> ·{' '}
                 {bergonziOdd.pedalSteelCue}
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.init();
-                  const start = soundEngine.getCurrentAudioTime() + 0.04;
-                  for (let i = 0; i < 16; i++) {
-                    soundEngine.playMetronomeClick(
-                      bergonziOdd.accentIndices.includes(i),
-                      start + i * 0.24
-                    );
-                  }
-                }}
-                className="luthier-btn-primary px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1"
-              >
-                <Play className="w-3.5 h-3.5" /> Hear {oddGrouping}-Grouping Over 4/4
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.init();
+                    const start = soundEngine.getCurrentAudioTime() + 0.04;
+                    for (let i = 0; i < 16; i++) {
+                      soundEngine.playMetronomeClick(
+                        bergonziOdd.accentIndices.includes(i),
+                        start + i * 0.24
+                      );
+                    }
+                  }}
+                  className="luthier-btn-primary px-3 py-1.5 rounded-lg font-bold inline-flex items-center gap-1"
+                >
+                  <Play className="w-3.5 h-3.5" /> Hear {oddGrouping}-Grouping Over 4/4
+                </button>
+                <ConceptSendMenu
+                  compact
+                  payload={{
+                    kind: 'pattern',
+                    title: `Bergonzi Vol. 4 · ${oddGrouping}-Note Cross-Bar Grouping`,
+                    root: activeKey,
+                    keyCenter: activeKey,
+                    sourceLabel: 'Tier 2 Bergonzi Vol. 4 Rhythm'
+                  }}
+                />
+              </div>
             </div>
           </div>
         </div>
