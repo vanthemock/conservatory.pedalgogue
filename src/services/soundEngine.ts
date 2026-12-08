@@ -274,6 +274,16 @@ class SoundEngine {
     gains: { S: 1.0, A: 1.0, T: 1.0, B: 1.0 }
   };
   private satbPlayheadTimers: ReturnType<typeof setTimeout>[] = [];
+  private notePlaybackListeners: Set<(ev: { midi: number; delayMs: number; durationSec: number }) => void> = new Set();
+
+  public subscribeNotePlayback(
+    listener: (ev: { midi: number; delayMs: number; durationSec: number }) => void
+  ): () => void {
+    this.notePlaybackListeners.add(listener);
+    return () => {
+      this.notePlaybackListeners.delete(listener);
+    };
+  }
 
   private activeVoices: ActiveSynthVoice[] = [];
   private nextVoiceId = 1;
@@ -1044,6 +1054,7 @@ class SoundEngine {
       timbreOverride?: TimbreProfileId;
       voicePart?: SatbVoiceId;
       ignoreSatbMixer?: boolean;
+      ignoreFretboardSync?: boolean;
     } = {}
   ) {
     if (!this.audioEnabled || !noteObj) return;
@@ -1061,7 +1072,8 @@ class SoundEngine {
       centsOffset = 0,
       timbreOverride,
       voicePart,
-      ignoreSatbMixer = false
+      ignoreSatbMixer = false,
+      ignoreFretboardSync = false
     } = options;
 
     const effectiveDelay =
@@ -1087,6 +1099,24 @@ class SoundEngine {
       typeof audioTime === 'number'
         ? Math.max(this.ctx.currentTime + 0.002, audioTime)
         : this.ctx.currentTime + Math.max(0.002, effectiveDelay || 0.002);
+
+    if (
+      stringIdx === null &&
+      !ignoreFretboardSync &&
+      typeof noteObj.num === 'number' &&
+      Number.isFinite(noteObj.num) &&
+      this.notePlaybackListeners.size > 0
+    ) {
+      const delayMs = Math.max(0, Math.round((now - this.ctx.currentTime) * 1000));
+      const payload = { midi: Math.round(noteObj.num), delayMs, durationSec: duration };
+      this.notePlaybackListeners.forEach(fn => {
+        try {
+          fn(payload);
+        } catch {
+          // ignore listener errors
+        }
+      });
+    }
 
     // Same-string voice stealing: if the same physical string is re-plucked immediately, steal its previous voice
     if (stringIdx !== null && effectiveDelay <= 0.05) {

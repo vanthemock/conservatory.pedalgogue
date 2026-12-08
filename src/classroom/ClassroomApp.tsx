@@ -388,6 +388,12 @@ export const ClassroomApp: React.FC = () => {
   }));
   const [isSteelBridgeOpen, setIsSteelBridgeOpen] = useState(false);
   const [steelBridgeVoicesOverride, setSteelBridgeVoicesOverride] = useState<Partial<Record<SatbVoiceId, SpelledPitch | null>> | null>(null);
+  const [liveFretboardProjection, setLiveFretboardProjection] = useState<{
+    voices: Partial<Record<SatbVoiceId, SpelledPitch | null>>;
+    midis: number[];
+    label?: string;
+    seq: number;
+  } | null>(null);
   const [isCopedentModalOpen, setIsCopedentModalOpen] = useState(false);
   const [isSweetenedTunerOpen, setIsSweetenedTunerOpen] = useState(false);
   const [isDriveLibraryOpen, setIsDriveLibraryOpen] = useState(false);
@@ -906,10 +912,65 @@ export const ClassroomApp: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeTab, activeVoice, selectedTick, satbScore, gridTicks, accidentalInput, undoStack, redoStack]);
 
+  const syncLiveFretboard = React.useCallback(
+    (
+      midis: number[],
+      label?: string,
+      voices?: Partial<Record<SatbVoiceId, SpelledPitch | null>>
+    ) => {
+      const cleanMidis = Array.from(
+        new Set(midis.filter(m => typeof m === 'number' && Number.isFinite(m)).map(m => Math.round(m)))
+      ).sort((a, b) => a - b);
+      if (cleanMidis.length === 0 && !voices) return;
+      const resolvedVoices = voices || midisToSatbVoices(cleanMidis, activeKey);
+      setLiveFretboardProjection(prev => ({
+        voices: resolvedVoices,
+        midis: cleanMidis,
+        label,
+        seq: (prev?.seq ?? 0) + 1
+      }));
+    },
+    [activeKey]
+  );
+
+  // Globally capture any lesson/sandbox soundEngine.playNote() call and mirror it onto the embedded fretboard viewport
+  useEffect(() => {
+    const pendingBuckets = new Map<
+      number,
+      { midis: Set<number>; timerId: ReturnType<typeof setTimeout> }
+    >();
+
+    const unsubscribe = soundEngine.subscribeNotePlayback(({ midi, delayMs }) => {
+      if (activeTab === 'ear_lab' || studioPresentation === 'fullscreen') return;
+      const fireAt = performance.now() + delayMs;
+      const bucketKey = Math.round(fireAt / 90) * 90;
+      const existing = pendingBuckets.get(bucketKey);
+      if (existing) {
+        existing.midis.add(midi);
+        return;
+      }
+      const midisSet = new Set<number>([midi]);
+      const waitMs = Math.max(25, delayMs + 45);
+      const timerId = setTimeout(() => {
+        pendingBuckets.delete(bucketKey);
+        syncLiveFretboard(Array.from(midisSet), 'Now Playing');
+      }, waitMs);
+      pendingBuckets.set(bucketKey, { midis: midisSet, timerId });
+    });
+
+    return () => {
+      unsubscribe();
+      pendingBuckets.forEach(b => clearTimeout(b.timerId));
+      pendingBuckets.clear();
+    };
+  }, [activeTab, studioPresentation, syncLiveFretboard]);
+
   const conceptBusValue: ConservatoryStudioBusValue = {
     studioCounts,
     activePsg,
     activeNeck,
+    liveFretboardProjection,
+    syncLiveFretboard,
     openConceptMenuAt: (x, y, payload) => {
       setManualContextMenu(prev => ({ x, y, payload, seq: (prev?.seq ?? 0) + 1 }));
     },
@@ -954,8 +1015,11 @@ export const ClassroomApp: React.FC = () => {
           ? midisToSatbVoices(payload.midis, payload.root || activeKey)
           : null);
       if (voices) {
-        setSteelBridgeVoicesOverride(voices);
-        setIsSteelBridgeOpen(true);
+        syncLiveFretboard(payload.midis || [], payload.title, voices);
+        if (activeTab !== 'course_classroom') {
+          setSteelBridgeVoicesOverride(voices);
+          setIsSteelBridgeOpen(true);
+        }
       }
     },
     transferConcept: (target, payload, options) => {

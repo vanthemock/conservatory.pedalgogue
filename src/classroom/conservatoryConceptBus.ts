@@ -614,6 +614,13 @@ export function conceptToContextAttrs(
 // ============================================================================
 // React Context for Horizontal Transfers (Conservatory <-> Original Pedalgogue)
 // ============================================================================
+export interface LiveFretboardProjection {
+  voices: Partial<Record<SatbVoiceId, SpelledPitch | null>>;
+  midis: number[];
+  label?: string;
+  seq: number;
+}
+
 export interface ConservatoryStudioBusValue {
   transferConcept: (
     target: PedalgogueTransferTarget,
@@ -622,6 +629,12 @@ export interface ConservatoryStudioBusValue {
   ) => void;
   auditionConcept: (payload: ConservatoryConceptPayload) => void;
   projectConceptToDock: (payload: ConservatoryConceptPayload) => void;
+  syncLiveFretboard: (
+    midis: number[],
+    label?: string,
+    voices?: Partial<Record<SatbVoiceId, SpelledPitch | null>>
+  ) => void;
+  liveFretboardProjection?: LiveFretboardProjection | null;
   openConceptMenuAt?: (x: number, y: number, payload: ConservatoryConceptPayload) => void;
   studioCounts: { progressionCount: number; tabStepCount: number };
   activePsg?: PedalSteelGuitar;
@@ -632,6 +645,8 @@ const DEFAULT_BUS: ConservatoryStudioBusValue = {
   transferConcept: () => {},
   auditionConcept: () => {},
   projectConceptToDock: () => {},
+  syncLiveFretboard: () => {},
+  liveFretboardProjection: null,
   studioCounts: { progressionCount: 0, tabStepCount: 0 }
 };
 

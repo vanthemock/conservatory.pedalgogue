@@ -5,9 +5,29 @@ export interface PatchNoteEntry {
   notes: string[];
 }
 
-export const APP_VERSION = '4.8.0';
+export const APP_VERSION = '4.9.0';
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '4.9.0',
+    date: '2026-12-08',
+    summary: 'Live Playback Mirroring on the Embedded Fretboard',
+    notes: [
+      'Clicking Play on any lesson example, musical figure, progression, or sandbox now displays the playing notes and chords live on the embedded pedal steel fretboard.',
+      'Multi-chord and arpeggiated figures step the bar fret, pedals/levers, and highlighted strings in real time as the audio plays.',
+      'Added a live "Now Playing" badge on the instrument dock while keeping Book-Closed Ear Lab drills spoiler-free.'
+    ]
+  },
+  {
+    version: '4.8.1',
+    date: '2026-12-08',
+    summary: 'Fix Snap to Lesson Chord on Live Pedal Steel Dock',
+    notes: [
+      'Fixed "Snap to Lesson Chord" so it never silently fails on complex voicings or alternate necks, falling back cleanly to the Pedalgogue grip solver.',
+      'Clicking "Snap to Lesson Chord" now cycles through all playable neck pockets (e.g., Open vs. A+B pedals), updates the bar/pedals/strings immediately, and shows the active pocket badge.',
+      'Auto-synced the fretboard when switching lessons, keys, or necks, and expanded the visible fret range if a snapped voicing lands above fret 15.'
+    ]
+  },
   {
     version: '4.8.0',
     date: '2026-12-08',

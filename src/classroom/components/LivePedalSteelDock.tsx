@@ -19,7 +19,8 @@ import { ConceptSendMenu } from './ConceptSendMenu';
 import {
   buildGripCandidateFromMidis,
   conceptToContextAttrs,
-  getExclusivityForNeck
+  getExclusivityForNeck,
+  useConservatoryStudioBus
 } from '../conservatoryConceptBus';
 import type { ConservatoryConceptPayload } from '../../types/studioBridge';
 
@@ -48,6 +49,7 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
   showMicrotonalBar = false,
   activeKey = 'C'
 }) => {
+  const bus = useConservatoryStudioBus();
   const [actuated, setActuated] = useState<Record<string, boolean>>({});
   const [barFret, setBarFret] = useState<number>(3);
   const [selectedStrings, setSelectedStrings] = useState<Record<number, number>>({
@@ -58,6 +60,10 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
   });
   const [useJustIntonation, setUseJustIntonation] = useState<boolean>(true);
   const [barCentsOffset, setBarCentsOffset] = useState<number>(0);
+  const [snapCandidateIdx, setSnapCandidateIdx] = useState<number>(0);
+  const [lastSnappedKey, setLastSnappedKey] = useState<string>('');
+  const [snapNotice, setSnapNotice] = useState<string | null>(null);
+  const [nowPlayingLabel, setNowPlayingLabel] = useState<string | null>(null);
 
   const activeCopedent = copedentMap[activeNeck];
   const psg = useMemo(() => {
@@ -66,9 +72,180 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
     return inst;
   }, [activeCopedent, activeNeck, actuated]);
 
+  const targetVoiceSignature = useMemo(() => {
+    if (!targetVoices) return '';
+    return (['B', 'T', 'A', 'S'] as SatbVoiceId[])
+      .map(v => (targetVoices[v] ? `${v}:${spelledPitchToMidi(targetVoices[v]!)}` : ''))
+      .filter(Boolean)
+      .join('|');
+  }, [targetVoices]);
+
+  const snapSolutions = useMemo(() => {
+    if (!targetVoices) return [];
+    const basePsg = new PedalSteelGuitar(activeCopedent, getExclusivityForNeck(activeNeck));
+    const candidates = projectSatbSliceToSteel(targetVoices, basePsg, {
+      neckId: activeNeck,
+      copedentLabel: COPEDENT_PRESETS[activePresetKeys[activeNeck]]?.label || activeNeck.toUpperCase(),
+      mode: 'exact_or_folded',
+      allowSlants: true
+    });
+
+    const mapped = candidates.map(c => ({
+      fret: c.fret,
+      mechanisms: c.mechanisms.filter(m => m && m !== 'Open'),
+      mechLabel: c.mechLabel || (c.mechanisms.length ? c.mechanisms.join('+') : 'Open'),
+      strings: c.assignments.reduce<Record<number, number>>((acc, a) => {
+        acc[a.stringIdx] = a.fret;
+        return acc;
+      }, {}),
+      midis: [...c.assignments]
+        .sort((a, b) => a.soundingMidi - b.soundingMidi)
+        .map(a => ({ midi: a.soundingMidi, stringIdx: a.stringIdx, fret: a.fret }))
+    }));
+
+    if (mapped.length > 0) return mapped;
+
+    // Guaranteed fallback via Pedalgogue Grip Candidate solver so Snap never silently fails
+    const targetMidis = (['B', 'T', 'A', 'S'] as SatbVoiceId[])
+      .map(v => targetVoices[v])
+      .filter((p): p is SpelledPitch => Boolean(p))
+      .map(spelledPitchToMidi);
+    if (targetMidis.length === 0) return [];
+
+    const fallback = buildGripCandidateFromMidis(targetMidis, basePsg, {
+      neckId: activeNeck,
+      chordRoot: activeKey
+    });
+    const fallbackStrings: Record<number, number> = {};
+    const fallbackMidis: Array<{ midi: number; stringIdx: number; fret: number }> = [];
+    fallback.strings.forEach((role, sIdx) => {
+      if (!role) return;
+      const f = fallback.stringFrets?.[sIdx] ?? fallback.fret;
+      fallbackStrings[sIdx] = f;
+      const cell = fallback.notesData?.[sIdx] || basePsg.getNoteAt(sIdx, f);
+      if (cell?.note) {
+        fallbackMidis.push({ midi: cell.note.num, stringIdx: sIdx, fret: f });
+      }
+    });
+    fallbackMidis.sort((a, b) => a.midi - b.midi);
+    return [
+      {
+        fret: fallback.fret,
+        mechanisms: (fallback.mechList || []).filter(m => m && m !== 'Open'),
+        mechLabel: fallback.mechLabel || 'Open',
+        strings: fallbackStrings,
+        midis: fallbackMidis
+      }
+    ];
+  }, [targetVoices, activeCopedent, activeNeck, activePresetKeys, activeKey]);
+
+  const applySnapSolution = (
+    sol: (typeof snapSolutions)[number],
+    idx: number,
+    total: number,
+    audition: boolean
+  ) => {
+    const nextActuated: Record<string, boolean> = {};
+    sol.mechanisms.forEach(m => {
+      nextActuated[m] = true;
+    });
+    setActuated(nextActuated);
+    setBarFret(sol.fret);
+    setSelectedStrings(sol.strings);
+    setSnapCandidateIdx(idx);
+    setLastSnappedKey(`${targetVoiceSignature}@${activeNeck}`);
+    setSnapNotice(
+      `Snapped to Fret ${sol.fret} (${sol.mechLabel})${total > 1 ? ` · Pocket ${idx + 1}/${total}` : ''}`
+    );
+
+    if (audition) {
+      soundEngine.init();
+      sol.midis.forEach((a, i) => {
+        soundEngine.playNote(new Note(a.midi), {
+          delay: i * 0.032,
+          duration: 1.4,
+          centsOffset: barCentsOffset,
+          timbreOverride: 'pedal_steel',
+          stringIdx: a.stringIdx,
+          fret: a.fret,
+          ignoreSatbMixer: true
+        });
+      });
+    }
+  };
+
+  // Auto-sync fretboard silently when lesson chord or active neck changes
   useEffect(() => {
-    setActuated({});
-  }, [activeNeck]);
+    if (snapSolutions.length > 0) {
+      applySnapSolution(snapSolutions[0], 0, snapSolutions.length, false);
+    } else {
+      setActuated({});
+      setSnapNotice(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetVoiceSignature, activeNeck]);
+
+  // Live playback mirror: whenever ANY example plays across the app, display it immediately on the embedded fretboard
+  useEffect(() => {
+    const proj = bus.liveFretboardProjection;
+    if (!proj || (!proj.midis.length && !proj.voices)) return;
+    const basePsg = new PedalSteelGuitar(activeCopedent, getExclusivityForNeck(activeNeck));
+    const candidates = proj.voices
+      ? projectSatbSliceToSteel(proj.voices, basePsg, {
+          neckId: activeNeck,
+          copedentLabel:
+            COPEDENT_PRESETS[activePresetKeys[activeNeck]]?.label || activeNeck.toUpperCase(),
+          mode: 'exact_or_folded',
+          allowSlants: true
+        })
+      : [];
+
+    if (candidates.length > 0) {
+      const best = candidates[0];
+      const nextAct: Record<string, boolean> = {};
+      best.mechanisms
+        .filter(m => m && m !== 'Open')
+        .forEach(m => {
+          nextAct[m] = true;
+        });
+      const nextStr: Record<number, number> = {};
+      best.assignments.forEach(a => {
+        nextStr[a.stringIdx] = a.fret;
+      });
+      setActuated(nextAct);
+      setBarFret(best.fret);
+      setSelectedStrings(nextStr);
+      setNowPlayingLabel(
+        `${proj.label || 'Playing Example'} · Fret ${best.fret} (${best.mechLabel || 'Open'})`
+      );
+      return;
+    }
+
+    if (proj.midis.length > 0) {
+      const fallback = buildGripCandidateFromMidis(proj.midis, basePsg, {
+        neckId: activeNeck,
+        chordRoot: activeKey
+      });
+      const nextAct: Record<string, boolean> = {};
+      (fallback.mechList || [])
+        .filter(m => m && m !== 'Open')
+        .forEach(m => {
+          nextAct[m] = true;
+        });
+      const nextStr: Record<number, number> = {};
+      fallback.strings.forEach((role, sIdx) => {
+        if (!role) return;
+        nextStr[sIdx] = fallback.stringFrets?.[sIdx] ?? fallback.fret;
+      });
+      setActuated(nextAct);
+      setBarFret(fallback.fret);
+      setSelectedStrings(nextStr);
+      setNowPlayingLabel(
+        `${proj.label || 'Playing Example'} · Fret ${fallback.fret} (${fallback.mechLabel || 'Open'})`
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bus.liveFretboardProjection?.seq]);
 
   const handleToggleMechanism = (mech: string) => {
     setActuated(prev => {
@@ -86,42 +263,16 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
   };
 
   const handleAutoProjectCourseVoices = () => {
-    if (!targetVoices) return;
-    const basePsg = new PedalSteelGuitar(activeCopedent, getExclusivityForNeck(activeNeck));
-    const candidates = projectSatbSliceToSteel(targetVoices, basePsg, {
-      neckId: activeNeck,
-      copedentLabel: COPEDENT_PRESETS[activePresetKeys[activeNeck]]?.label || activeNeck.toUpperCase(),
-      mode: 'exact_or_folded',
-      allowSlants: true
-    });
-    const best = candidates[0];
-    if (!best) return;
-    const nextActuated: Record<string, boolean> = {};
-    best.mechanisms.forEach(m => {
-      nextActuated[m] = true;
-    });
-    const nextStrings: Record<number, number> = {};
-    best.assignments.forEach(a => {
-      nextStrings[a.stringIdx] = a.fret;
-    });
-    setActuated(nextActuated);
-    setBarFret(best.fret);
-    setSelectedStrings(nextStrings);
-
-    soundEngine.init();
-    [...best.assignments]
-      .sort((a, b) => a.soundingMidi - b.soundingMidi)
-      .forEach((a, idx) => {
-        soundEngine.playNote(new Note(a.soundingMidi), {
-          delay: idx * 0.032,
-          duration: 1.4,
-          centsOffset: barCentsOffset,
-          timbreOverride: 'pedal_steel',
-          stringIdx: a.stringIdx,
-          fret: a.fret,
-          ignoreSatbMixer: true
-        });
-      });
+    if (snapSolutions.length === 0) return;
+    setNowPlayingLabel(null);
+    const sigKey = `${targetVoiceSignature}@${activeNeck}`;
+    const alreadyOnCurrentSnap =
+      lastSnappedKey === sigKey &&
+      barFret === snapSolutions[snapCandidateIdx]?.fret;
+    const nextIdx = alreadyOnCurrentSnap
+      ? (snapCandidateIdx + 1) % snapSolutions.length
+      : 0;
+    applySnapSolution(snapSolutions[nextIdx], nextIdx, snapSolutions.length, true);
   };
 
   // Compute current sounding notes across selectedStrings
@@ -193,9 +344,19 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
           {contextLabel && (
             <div className="text-[11px] text-[var(--pg-text-muted)] truncate">{contextLabel}</div>
           )}
-          {targetSummary && (
-            <div className="text-[10.5px] font-mono text-emerald-300">
-              Projected Lesson Voices: {targetSummary}
+          {(targetSummary || nowPlayingLabel || snapNotice) && (
+            <div className="text-[10.5px] font-mono text-emerald-300 flex flex-wrap items-center gap-2">
+              {targetSummary && <span>Projected Lesson Voices: {targetSummary}</span>}
+              {nowPlayingLabel && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200">
+                  ▶ {nowPlayingLabel}
+                </span>
+              )}
+              {snapNotice && !nowPlayingLabel && (
+                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-200">
+                  {snapNotice}
+                </span>
+              )}
             </div>
           )}
         </div>
@@ -219,9 +380,18 @@ export const LivePedalSteelDock: React.FC<LivePedalSteelDockProps> = ({
             <button
               type="button"
               onClick={handleAutoProjectCourseVoices}
-              className="px-2.5 py-1 rounded-lg font-bold border border-emerald-500/40 bg-emerald-500/15 text-emerald-200 inline-flex items-center gap-1"
+              title={
+                snapSolutions.length > 1
+                  ? 'Click to snap & cycle through alternative neck pockets for this lesson chord'
+                  : 'Snap bar, pedals, and strings to the lesson chord'
+              }
+              className="px-2.5 py-1 rounded-lg font-bold border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 inline-flex items-center gap-1 transition"
             >
-              <Sparkles className="w-3.5 h-3.5" /> Snap to Lesson Chord
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>
+                Snap to Lesson Chord
+                {snapSolutions.length > 1 ? ` (${snapCandidateIdx + 1}/${snapSolutions.length})` : ''}
+              </span>
             </button>
           )}
           <ConceptSendMenu payload={dockConceptPayload} label="Send Grip ▾" compact />

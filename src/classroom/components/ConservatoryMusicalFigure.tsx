@@ -8,7 +8,7 @@
 //   4. Snap-to-Dock + Right-Click/Long-Press + Send-to-Pedalgogue Menu
 // ============================================================================
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Sliders, Eye } from 'lucide-react';
 import { NeckType, NoteDuration, TabStep } from '../../types/pedalSteel';
 import type { ConservatoryConceptPayload } from '../../types/studioBridge';
@@ -72,6 +72,14 @@ export const ConservatoryMusicalFigure: React.FC<ConservatoryMusicalFigureProps>
   const psg = psgProp || bus.activePsg || fallbackPsg;
   const neckId: NeckType = neckIdProp || bus.activeNeck || 'e9';
   const [viewMode, setViewMode] = useState<'both' | 'staff' | 'tab'>(defaultView);
+  const playTimersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      playTimersRef.current.forEach(id => window.clearTimeout(id));
+      playTimersRef.current = [];
+    };
+  }, []);
 
   const ks = useMemo(() => getKeySignature(normalizeSmartKeyRoot(activeKey || 'C'), 'major'), [activeKey]);
   const tonicPc = useMemo(
@@ -151,18 +159,36 @@ export const ConservatoryMusicalFigure: React.FC<ConservatoryMusicalFigureProps>
   }, [conceptPayload, resolvedGroups.length, arpeggiate, title, activeKey, noteSummary, flatMidis, neckId]);
 
   const handlePlay = () => {
+    playTimersRef.current.forEach(id => window.clearTimeout(id));
+    playTimersRef.current = [];
+
     soundEngine.init();
     const start = soundEngine.getCurrentAudioTime() + 0.03;
     if (resolvedGroups.length > 1) {
       const stepSec = arpeggiate ? 0.28 : 0.72;
       resolvedGroups.forEach((grp, gIdx) => {
+        const stepLabel = grp.label
+          ? `${title || 'Lesson Example'} · ${grp.label}`
+          : title || 'Lesson Example';
+        if (gIdx === 0) {
+          bus.syncLiveFretboard(grp.midis, stepLabel);
+          onProjectToDock?.(grp.midis);
+        } else {
+          const tId = window.setTimeout(() => {
+            bus.syncLiveFretboard(grp.midis, stepLabel);
+            onProjectToDock?.(grp.midis);
+          }, Math.round(gIdx * stepSec * 1000));
+          playTimersRef.current.push(tId);
+        }
+
         grp.midis.forEach((m, nIdx) => {
           soundEngine.playNote(new Note(m), {
             audioTime: start + gIdx * stepSec + nIdx * 0.015,
             duration: arpeggiate ? 0.45 : 0.68,
             centsOffset: centsOffsets?.[gIdx] ?? 0,
             timbreOverride: 'pedal_steel',
-            ignoreSatbMixer: true
+            ignoreSatbMixer: true,
+            ignoreFretboardSync: true
           });
         });
       });
@@ -170,13 +196,19 @@ export const ConservatoryMusicalFigure: React.FC<ConservatoryMusicalFigureProps>
     }
 
     const target = resolvedGroups[0]?.midis || [];
+    const singleLabel = resolvedGroups[0]?.label
+      ? `${title || 'Lesson Example'} · ${resolvedGroups[0].label}`
+      : title || 'Lesson Example';
+    bus.syncLiveFretboard(target, singleLabel);
+    onProjectToDock?.(target);
     target.forEach((m, idx) => {
       soundEngine.playNote(new Note(m), {
         audioTime: start + idx * 0.025,
         duration: 1.5,
         centsOffset: centsOffsets?.[idx] ?? 0,
         timbreOverride: 'pedal_steel',
-        ignoreSatbMixer: true
+        ignoreSatbMixer: true,
+        ignoreFretboardSync: true
       });
     });
   };

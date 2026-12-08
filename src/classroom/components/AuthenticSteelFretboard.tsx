@@ -4,7 +4,7 @@
 // LivePedalSteelDock, PedalSteelBridgeDrawer, and inline classroom figures.
 // ============================================================================
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Fretboard } from '../../components/Fretboard';
 import {
   FretboardView,
@@ -72,6 +72,12 @@ export const AuthenticSteelFretboard: React.FC<AuthenticSteelFretboardProps> = (
   const [fbMaxFret, setFbMaxFret] = useState<number>(maxFret);
   const [mutedStrings, setMutedStrings] = useState<Set<number>>(() => new Set());
   const [mobileMode, setMobileMode] = useState<MobileFretboardMode>('scroll');
+
+  useEffect(() => {
+    if (highlightedFret > fbMaxFret) {
+      setFbMaxFret(Math.min(24, Math.max(highlightedFret + 2, 18)));
+    }
+  }, [highlightedFret, fbMaxFret]);
 
   const isMobileScreen =
     typeof window !== 'undefined' ? window.innerWidth < 768 : false;
