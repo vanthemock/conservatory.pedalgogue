@@ -144,10 +144,10 @@ test('Comparative lenses, Custom Pedagogy JSON, Comprehensive Exam & M.M. Thesis
     abstract: 'Abstract text',
     analyticalFocus: 'Schenker & PLR',
     pedalSteelAppendix: 'E9 & U12',
-    earnedCredits: 141,
+    earnedCredits: 149,
     rankTitle: 'Grand Luthier Laureate',
     portfolioCount: 12
   });
-  assert.ok(thesisMd.includes('141 / 141 Credits'));
+  assert.ok(thesisMd.includes('149 / 149 Credits'));
   assert.ok(thesisMd.includes('Michael Holdsworth'));
 });

@@ -5,9 +5,20 @@ export interface PatchNoteEntry {
   notes: string[];
 }
 
-export const APP_VERSION = '4.11.2';
+export const APP_VERSION = '5.0.0';
 
 export const PATCH_NOTES: PatchNoteEntry[] = [
+  {
+    version: '5.0.0',
+    date: '2026-12-09',
+    summary: 'Master of Music Theory Curriculum — v2 Canonical Promotion (149 Credits)',
+    notes: [
+      'Upgraded the degree roadmap from v1 (141 credits, 24 courses) to v2 canon (149 credits, 26 courses across 5 tiers).',
+      'Added two new courses with full digested lessons and pedal steel bridges: THEO 304 (Popular, Rock, NNS & Western Swing Steel) and THEO 404 (Acoustics, Electronic Synthesis & Interactive Audio).',
+      'Expanded the Archive Library to 116+ verified texts, tagged with offline iPad folder paths ("Folder / Filename") for Wi-Fi-free study alongside Repertoire & Transcription Labs in Tiers 1–3.',
+      'Upgraded THEO 401 (Hindemith Craft), THEO 402 (Salzer Structural Hearing), THEO 303 (George Russell & Slonimsky), and THEO 604 (Afro-Cuban Clave, 72-Melakarta Carnatic & Celtic modes).'
+    ]
+  },
   {
     version: '4.11.2',
     date: '2026-12-08',

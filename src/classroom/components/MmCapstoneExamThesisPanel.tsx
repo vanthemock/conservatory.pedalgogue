@@ -13,6 +13,7 @@ import {
 } from '../../theory/mmCapstoneThesisEngine';
 import { loadListeningPortfolio } from '../../theory/listeningFromAfarStudio';
 import { ConservatoryMasteryState, markCourseCompleted } from '../masteryLedger';
+import { TOTAL_MM_CREDITS } from '../../theory/mmDegreeCurriculumGraph';
 import { ConservatoryMusicalFigure } from './ConservatoryMusicalFigure';
 
 interface MmCapstoneExamThesisPanelProps {
@@ -314,7 +315,7 @@ export const MmCapstoneExamThesisPanel: React.FC<MmCapstoneExamThesisPanelProps>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] text-[var(--pg-text-muted)]">
-            Embeds degree status ({earnedCredits}/141 cr) &amp; Listening-From-Afar count automatically.
+            Embeds degree status ({earnedCredits}/{TOTAL_MM_CREDITS} cr) &amp; Listening-From-Afar count automatically.
           </span>
           <button
             type="button"

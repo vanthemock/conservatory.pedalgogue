@@ -11,7 +11,7 @@ import { ClassroomSandboxKind } from '../classroom/classroomRouter';
 import type { GuidedReadingPointer } from './guidedReadingLibrary';
 import { MmCourseId } from './mmDegreeCurriculumGraph';
 import { TIER_1_COURSE_MODULES, Tier1CourseId } from './tier1CourseContent';
-import { TIER_2_COURSE_MODULES, Tier2CourseId } from './tier2CourseContent';
+import { THEO_404_COURSE_MODULES, TIER_2_COURSE_MODULES, Tier2CourseId } from './tier2CourseContent';
 
 export interface AuralContrastSpec {
   title: string;
@@ -1111,6 +1111,9 @@ export function getModulesForCourse(courseId: MmCourseId): CourseModuleSpec[] {
   }
   if (courseId in TIER_2_COURSE_MODULES) {
     return TIER_2_COURSE_MODULES[courseId as Tier2CourseId];
+  }
+  if (courseId === 'THEO_404') {
+    return THEO_404_COURSE_MODULES;
   }
   return [];
 }

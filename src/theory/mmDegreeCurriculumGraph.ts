@@ -1,6 +1,6 @@
 // ============================================================================
-// PEDALGOGUE CONSERVATORY — 141-CREDIT M.M. DEGREE CURRICULUM GRAPH
-// Complete 5-Tier (THEO 101–699 & AURL 101–401) Dependency DAG +
+// PEDALGOGUE CONSERVATORY — 149-CREDIT M.M. DEGREE CURRICULUM GRAPH (v2 CANON)
+// Complete 5-Tier (THEO 101–699 & AURL 101–401, 26 Courses) Dependency DAG +
 // Competency Capstone Gates + Interactive Tier Test-Out Engine
 // ============================================================================
 
@@ -18,16 +18,18 @@ export type MmCourseId =
   | 'THEO_203'
   | 'AURL_201'
   | 'AURL_202'
-  // Tier 2 (30 cr)
+  // Tier 2 (34 cr)
   | 'THEO_301'
   | 'THEO_302'
   | 'THEO_303'
+  | 'THEO_304'
   | 'AURL_301'
   | 'AURL_302'
-  // Tier 3 (30 cr)
+  // Tier 3 (34 cr)
   | 'THEO_401'
   | 'THEO_402'
   | 'THEO_403'
+  | 'THEO_404'
   | 'AURL_401'
   // Tier 4 (36 cr)
   | 'THEO_601'
@@ -96,14 +98,14 @@ export interface TierTestOutResult {
   }>;
 }
 
-export const TOTAL_MM_CREDITS = 141;
+export const TOTAL_MM_CREDITS = 149;
 
 export const MM_TIERS: MmTierSpec[] = [
   {
     id: 0,
     shortLabel: 'Tier 0 · Foundations',
     title: 'Acoustics, Perceptual Literacy & Audiation',
-    subtitle: 'Overtone psychoacoustics, rhythm grouping, pitch space, Coker color drone & Mehegan 60 chords (15 cr)',
+    subtitle: 'Levitin psychoacoustics, rhythm grouping, Gerou & Lusk notation craft, Coker color drone & Richman sight-reading (15 cr)',
     totalCredits: 15,
     capstoneGateTitle: 'Foundations Ear & Acoustics Jury',
     capstoneRequirements: [
@@ -116,7 +118,7 @@ export const MM_TIERS: MmTierSpec[] = [
     id: 1,
     shortLabel: 'Tier 1 · Tonal & Linear Core',
     title: 'Diatonic Voice Leading, Counterpoint, Fugue & Jazz Functional Harmony',
-    subtitle: 'Aldwell & Schachter voice leading, Kennan/Fux counterpoint, Barry Harris 6th-Diminished PSG & 12-key cycles (30 cr)',
+    subtitle: 'Aldwell & Schachter, Kennan/Piston counterpoint, Van Eps/Kingstone/Harris PSG, Levine piano & Tier 1 Repertoire Lab (30 cr)',
     totalCredits: 30,
     capstoneGateTitle: 'Contrapuntal, Chorale & Jazz Core Jury',
     capstoneRequirements: [
@@ -127,35 +129,35 @@ export const MM_TIERS: MmTierSpec[] = [
   },
   {
     id: 2,
-    shortLabel: 'Tier 2 · Chromatic & Form',
-    title: 'Monotonality, Caplin Formal Functions & Dobbins Linear Arranging',
-    subtitle: 'Augmented 6ths, Schoenberg Regions p. 20, Caplin/Belkin form, modal polychords & Dobbins 5-horn voicings (30 cr)',
-    totalCredits: 30,
-    capstoneGateTitle: 'Chromatic Form & Linear Arranging Jury',
+    shortLabel: 'Tier 2 · Chromatic, Form & Vernacular',
+    title: 'Monotonality, Caplin Formal Functions, Lydian Gravity & Vernacular Theory',
+    subtitle: 'Schoenberg Regions, Caplin/Belkin, Russell/Slonimsky/Russo, THEO 304 Rock/NNS/Western Swing & Tier 2 Repertoire Lab (34 cr)',
+    totalCredits: 34,
+    capstoneGateTitle: 'Chromatic Form, Jazz & Vernacular Jury',
     capstoneRequirements: [
       'Enharmonic Ger+6 ≡ V7 pivot modulation mapped across Schoenberg Chart of Regions',
-      'Full Caplin Sonata Exposition analysis with Belkin Psychological Intensity Curve',
-      'Dobbins 5-horn guide-tone arrangement + Drop-In form recovery after 4-bar mute blackout'
+      'Full Caplin Sonata Exposition analysis + George Russell Lydian Gravity / Dobbins 5-horn chart',
+      'Pop/rock ♭VII–IV–I harmonic audit & NNS Western Swing C6/E9 studio chart + Drop-In blackout recovery'
     ]
   },
   {
     id: 3,
-    shortLabel: 'Tier 3 · Post-Tonal & Reduction',
-    title: 'Set Theory, 12-Tone Serialism, Messiaen, Schenker I & Adler Orchestration',
-    subtitle: 'David Cope Forte sets, 12×12 matrices, Messiaen Modes 1–7, Schichten reduction & C-clef full score (30 cr)',
-    totalCredits: 30,
-    capstoneGateTitle: 'Post-Tonal & Schenkerian Recital Exam',
+    shortLabel: 'Tier 3 · Post-Tonal, Reduction & Electronic',
+    title: 'Set Theory, Serialism, Hindemith Craft, Salzer/Schenker, Orchestration & DSP Audio',
+    subtitle: 'Cope/Smith Brindle/Hindemith Craft, Messiaen, Salzer Vols. 1–2, Adler/Forsyth, THEO 404 DSP/Game Audio & Tier 3 Repertoire Lab (34 cr)',
+    totalCredits: 34,
+    capstoneGateTitle: 'Post-Tonal, Salzerian & Interactive Audio Exam',
     capstoneRequirements: [
-      'Normal/Prime Form, ICV & Z-relation proofs + 12×12 combinatorial matrix analysis',
-      '3-layer Schenkerian Schichten graph distinguishing structural Ursatz from foreground',
-      'Adler 4-choir orchestral scoring & C1/C3/C4 alto/tenor clef score reading'
+      'Forte PC-set / 12×12 combinatorial matrix analysis + Hindemith Series 1/2 interval tension proof',
+      'Salzerian/Schenkerian middleground graph + Adler 4-choir/Forsyth orchestral & C-clef score reading',
+      'Interactive DSP synthesis/FFT spectral patch & adaptive multi-stem game-audio architecture'
     ]
   },
   {
     id: 4,
     shortLabel: 'Tier 4 · M.M. Graduate Core',
-    title: 'Advanced Schenker, GTTM, Transformational/Tonnetz, Improvisation, Pedagogy & Thesis',
-    subtitle: 'GTTM trees, PLR Tonnetz, Spectral microtonality, Raga/Gamelan, Aesthetics, Pedagogy & M.M. Thesis (36 cr)',
+    title: 'Advanced Schenker/Salzer, GTTM & Temperley, Tonnetz, Global Cross-Cultural & Thesis',
+    subtitle: 'Baker/Beach/Bernard, Temperley computational GTTM, PLR Tonnetz, Mauleón Clave/72-Melakarta/Celtic overhaul & Roberts Pedagogy (36 cr)',
     totalCredits: 36,
     capstoneGateTitle: 'M.M. Comprehensive Exam & Monograph Defense',
     capstoneRequirements: [
@@ -179,12 +181,14 @@ export const MM_COURSES: MmCourseSpec[] = [
     primaryTexts: [
       'Levitin — This Is Your Brain on Music (Ch. 1–2)',
       'Aldwell & Schachter — Harmony and Voice Leading (Pt. I, Units 1–4)',
+      'Gerou & Lusk — Essential Dictionary of Music Notation (v2)',
       'Schenker — Harmony (§§1–19) & Hindemith — Elementary Training (Ch. I–XI)',
       'Coker — Complete Method (Ch. 2) & MI — Harmony & Theory (Ch. 1–15)'
     ],
     guidedReadingSourceIds: [
       'levitin',
       'aldwell_schachter',
+      'gerou_lusk_notation',
       'schenker_harmony',
       'mi_harmony',
       'piston_harmony',
@@ -215,11 +219,14 @@ export const MM_COURSES: MmCourseSpec[] = [
     prerequisites: [],
     primaryTexts: [
       'Mehegan — Tonal and Rhythmic Principles (Rules 1–3 & L6 Sixty Chords)',
+      'Howard Richman — Super Sight-Reading Secrets & Leavitt Vol. 1 (v2)',
       'Hindemith — Elementary Training (Pt. II Dictations) & Aebersold — Book-Closed',
       'Bergonzi — Vol. 1 (Block Chord Visualization, p. 87) & Coker — Practice'
     ],
     guidedReadingSourceIds: [
       'mehegan_tonal_rhythmic',
+      'richman_sight_reading',
+      'roberts_on_learning_music',
       'hindemith_elementary',
       'ear_training_manual',
       'jazz_ear_training',
@@ -281,13 +288,15 @@ export const MM_COURSES: MmCourseSpec[] = [
     track: 'theory',
     prerequisites: ['THEO_101'],
     primaryTexts: [
-      'Kent Kennan — Counterpoint, 4th Ed. (Ch. 1–19)',
-      'Frederick Horwood — Elementary Counterpoint (Pts. I–II)',
+      'Kent Kennan — Counterpoint, 4th Ed. (Ch. 1–19) & Walter Piston — Counterpoint (v2)',
+      'Hugo Norden — Foundation Studies in Fugue (v2) & Fundamental Counterpoint',
       'Schoenberg — Preliminary Exercises in Counterpoint (Pts. I–III)',
-      'Hugo Norden — Fundamental Counterpoint & Kitson — Counterpoint'
+      'C. H. Kitson — Counterpoint & Frederick Horwood'
     ],
     guidedReadingSourceIds: [
       'kennan_counterpoint',
+      'piston_counterpoint',
+      'norden_fugue',
       'horwood_counterpoint',
       'schoenberg_preliminary_counterpoint',
       'norden_fundamental_counterpoint',
@@ -313,14 +322,19 @@ export const MM_COURSES: MmCourseSpec[] = [
     track: 'theory',
     prerequisites: ['THEO_101'],
     primaryTexts: [
-      'Nettles & Graf — The Chord Scale Theory & Jazz Harmony (Ch. 1–5)',
-      'Berklee Harmony 1 & MI Harmony (Ch. 16–22)',
+      'Nettles & Graf — Chord Scale Theory (Ch. 1–5), Dan Haerle & Andy Jaffe (v2)',
+      'George Van Eps — Harmonic Mechanisms, Alan Kingstone & Bret Willmott (v2)',
       '6 Diminished 4 PSG (Barry Harris System) & C6 Essay (Pedal Steel)',
-      'Aebersold — Playing the Blues & Solo Jazz Piano Part 1'
+      'Berklee Harmony 1–4 & The Red Book: Jazz Theory'
     ],
     guidedReadingSourceIds: [
       'berklee_harmony_1',
       'nettles_graf',
+      'haerle_jazz_language',
+      'jaffe_jazz_harmony',
+      'kingstone_barry_harris_guitar',
+      'van_eps_harmonic_mechanisms',
+      'willmott_guitar_voicing',
       'mi_harmony',
       'aebersold_playing_the_blues',
       'berklee_blues_songwriting',
@@ -349,10 +363,22 @@ export const MM_COURSES: MmCourseSpec[] = [
     prerequisites: ['AURL_101'],
     primaryTexts: [
       'Aldwell & Schachter — Appendix I: Keyboard Progressions (pp. 619–628)',
-      'Piston — Harmony (Ch. 19 Keyboard Practice)',
-      'Mehegan — Sections II–III (Lessons 7–25: 12-Key Standards)'
+      'Mark Levine — The Jazz Piano Book (Ch. 1–7) & Bill Dobbins Piano Harmony (v2)',
+      'Real Book Vol. I, New Real Book, Blues Book & Charlie Christian (Tier 1 Repertoire Lab v2)'
     ],
-    guidedReadingSourceIds: ['aldwell_schachter', 'piston_harmony', 'mehegan_tonal_rhythmic', 'jazz_ear_training'],
+    guidedReadingSourceIds: [
+      'aldwell_schachter',
+      'piston_harmony',
+      'levine_jazz_piano',
+      'dobbins_jazz_piano',
+      'real_book_vol1',
+      'new_real_book_sher',
+      'real_book_blues',
+      'charlie_christian_master',
+      'van_eps_harmonic_mechanisms',
+      'mehegan_tonal_rhythmic',
+      'jazz_ear_training'
+    ],
     pedalSteelBridge:
       'Realize unfigured partimento & Romanesca/Prinner sequences by ear across keys while transposing Mehegan standard progressions onto E9/C6.',
     keyConcepts: [
@@ -372,11 +398,24 @@ export const MM_COURSES: MmCourseSpec[] = [
     track: 'aural',
     prerequisites: ['AURL_101'],
     primaryTexts: [
-      'Jerry Coker — Patterns for Jazz (Patterns 1–148, pp. 4–100)',
-      'Jerry Bergonzi — Vol. 1: Melodic Structures',
-      'Aebersold Jazz Handbook — Tips for Learning a New Tune'
+      'Jerry Coker — Patterns for Jazz (1–148) & David Baker Vol. 1',
+      'Tier 1 Repertoire & Transcription Lab: 10 Standards/Blues + Charlie Christian (v2)',
+      'Levine — Jazz Piano Book & Van Eps — Harmonic Mechanisms'
     ],
-    guidedReadingSourceIds: ['coker_patterns_for_jazz', 'bergonzi_vol1', 'aebersold_handbook', 'aebersold_folder', 'modern_method_guitar_2'],
+    guidedReadingSourceIds: [
+      'coker_patterns_for_jazz',
+      'levine_jazz_piano',
+      'dobbins_jazz_piano',
+      'real_book_vol1',
+      'new_real_book_sher',
+      'real_book_blues',
+      'charlie_christian_master',
+      'van_eps_harmonic_mechanisms',
+      'bergonzi_vol1',
+      'aebersold_handbook',
+      'aebersold_folder',
+      'modern_method_guitar_2'
+    ],
     pedalSteelBridge:
       'Execute tempo-gated ♩=120 4-cycle root-motion drills moving smoothly through E9/C6 pocket positions without losing guide-tone threads.',
     keyConcepts: [
@@ -441,23 +480,72 @@ export const MM_COURSES: MmCourseSpec[] = [
   {
     id: 'THEO_303',
     code: 'THEO 303',
-    title: 'Modal Harmony, Reharmonization & Linear Arranging',
+    title: 'Modal Harmony, Chromatic Linearism & Large-Ensemble Jazz Arranging',
     tier: 2,
     credits: 8,
     track: 'theory',
     prerequisites: ['THEO_201', 'THEO_203'],
     primaryTexts: [
-      'Berklee Harmony 4 (Ch. 1–8) & Modal Jazz Composition & Harmony Vols. 1–2',
-      'Bill Dobbins — Jazz Arranging & Composing (Ch. 1–7) & Pete Thomas',
-      'Dave Liebman — Chromatic Approach, Gary Campbell — Expansions & Augmented Scale'
+      'George Russell — The Lydian Chromatic Concept of Tonal Organization (v2)',
+      'Nicolas Slonimsky — Thesaurus of Scales & Ramon Ricker Pentatonics/Fourths (v2)',
+      'Bill Dobbins — Jazz Arranging & William Russo — Jazz Orchestra (v2)',
+      'Ron Miller — Modal Jazz Vols. 1–2, Dave Liebman & Gary Campbell'
     ],
-    guidedReadingSourceIds: ['berklee_harmony_4', 'modal_jazz_vol_1', 'modal_jazz_vol_2', 'coker_patterns_for_jazz', 'campbell_expansions', 'liebman_chromatic', 'augmented_scale_jazz', 'dobbins_arranging', 'pete_thomas_composition', 'pat_metheny_songbook'],
+    guidedReadingSourceIds: [
+      'russell_lydian_chromatic',
+      'slonimsky_thesaurus',
+      'ricker_pentatonics',
+      'ricker_fourths',
+      'russo_jazz_orchestra',
+      'berklee_harmony_4',
+      'modal_jazz_vol_1',
+      'modal_jazz_vol_2',
+      'coker_patterns_for_jazz',
+      'campbell_expansions',
+      'liebman_chromatic',
+      'augmented_scale_jazz',
+      'dobbins_arranging',
+      'pete_thomas_composition',
+      'pat_metheny_songbook'
+    ],
     pedalSteelBridge:
-      'Map 2–5 horn linear drop-2/spread/polychord voicings & upper-structure triads directly onto 8-to-12 string C6 & U12 grip sets.',
+      'Map George Russell parent Lydian scales, Slonimsky tritone/ditone divisions, and 2–5 horn linear spread/polychord voicings onto 8-to-12 string C6 & U12 grip sets.',
     keyConcepts: [
-      'Unit 1–2: Modal gravity centers, upper-structure triads, quartal & polychords',
-      'Unit 3: Triad pairs, augmented scale, Liebman linear chromaticism & reharmonization',
-      'Unit 4: Dobbins 2–5 horn linear ensemble writing without tutti block clichés'
+      'Unit 1: Modal gravity & George Russell Lydian Chromatic tonal organization',
+      'Unit 2: Upper structures, quartal/quintal stacks, Slonimsky patterns & pentatonic triad pairs',
+      'Unit 3: Dobbins 2–5 horn linear arranging expanding to Russo full Jazz Orchestra'
+    ],
+    destinationTab: 'course_classroom',
+    implementationPhase: 'D'
+  },
+  {
+    id: 'THEO_304',
+    code: 'THEO 304',
+    title: 'Popular, Rock & Vernacular Music Theory',
+    tier: 2,
+    credits: 4,
+    track: 'theory',
+    prerequisites: ['THEO_201', 'THEO_203'],
+    primaryTexts: [
+      'Philip Tagg — Analysing Popular Music & Richard Middleton — Vol. 2 (v2)',
+      'David Temperley — The Cognition of Basic Musical Structures (Rock Chapters, v2)',
+      'Nashville Number System (NNS) Crash Course & Sibelius Rhythm Section Guides (v2)',
+      'R. Guy S. Cundell — Across the South: Steel Guitar in Western Swing & Merle Travis (v2)'
+    ],
+    guidedReadingSourceIds: [
+      'tagg_popular_music',
+      'middleton_popular_music',
+      'temperley_cognition',
+      'nns_crash_course',
+      'across_the_south',
+      'merle_travis_guitar'
+    ],
+    pedalSteelBridge:
+      'Map ♭VII–IV–I rock retrogression loops, pentatonic melodic-harmonic divorce, real-time NNS studio transposition, and Western Swing C6 swing comping / E9 thumb-picking directly onto the neck.',
+    keyConcepts: [
+      'Unit 1: Musemes, groove/timbre semiotics & studio production as composition (Tagg/Middleton)',
+      'Unit 2: Rock plagal/retrogression loops (♭VII–IV–I), pentatonic-triadic divorce & Temperley key-finding',
+      'Unit 3: Studio charting, Nashville Number System (NNS), Western Swing C6 steel & country voice leading'
     ],
     destinationTab: 'course_classroom',
     implementationPhase: 'D'
@@ -475,7 +563,7 @@ export const MM_COURSES: MmCourseSpec[] = [
       'MI — Harmony & Theory (Ch. 23–24: Altered & Symmetrical Scales)',
       'Jerry Coker — Patterns for Jazz (Patterns 149–326)'
     ],
-    guidedReadingSourceIds: ['mehegan_tonal_rhythmic', 'mi_harmony', 'coker_patterns_for_jazz'],
+    guidedReadingSourceIds: ['mehegan_tonal_rhythmic', 'mi_harmony', 'coker_patterns_for_jazz', 'haerle_scales_jazz', 'dobbins_jazz_piano', 'real_book_vol1', 'real_book_blues', 'pat_metheny_songbook'],
     pedalSteelBridge:
       'Sing and dictate whole-tone, octatonic (W–H / H–W), altered & Lydian Augmented collections while tracking vanishing notation on E9/C6.',
     keyConcepts: [
@@ -498,7 +586,7 @@ export const MM_COURSES: MmCourseSpec[] = [
       'Jerry Bergonzi — Vol. 4: Melodic Rhythms (Ch. 1–22, pp. 11–91)',
       'Aebersold Play-Along & Coker Complete Method'
     ],
-    guidedReadingSourceIds: ['bergonzi_vol4', 'aebersold_folder'],
+    guidedReadingSourceIds: ['bergonzi_vol4', 'aebersold_folder', 'haerle_scales_jazz', 'dobbins_jazz_piano', 'real_book_vol1', 'real_book_blues', 'pat_metheny_songbook'],
     pedalSteelBridge:
       'Hold 5/4 and 7/4 polymeters over 4/4 and survive 4-bar WebAudio mute blackouts to drop in squarely on bridge turnarounds.',
     keyConcepts: [
@@ -510,7 +598,7 @@ export const MM_COURSES: MmCourseSpec[] = [
     implementationPhase: 'D'
   },
 
-  // ---- TIER 3 (30 credits) ----
+  // ---- TIER 3 (34 credits) ----
   {
     id: 'THEO_401',
     code: 'THEO 401',
@@ -520,17 +608,17 @@ export const MM_COURSES: MmCourseSpec[] = [
     track: 'theory',
     prerequisites: ['THEO_301', 'THEO_303'],
     primaryTexts: [
-      'David Cope — Techniques of the Contemporary Composer (Ch. 2–13, 18–21)',
-      'Schoenberg — Theory of Harmony (Ch. XX–XXII: Whole-Tone & 4th Chords)',
-      'Olivier Messiaen — Technique of My Musical Language (Ch. XV–XIX)'
+      'David Cope — Techniques of the Contemporary Composer & Reginald Smith Brindle — Serial Composition (v2)',
+      'Paul Hindemith — The Craft of Musical Composition Vol. 1 (Series 1 & 2, v2)',
+      'Olivier Messiaen — Technique of My Musical Language (Ch. XV–XIX) & Schoenberg (Ch. XX–XXII)'
     ],
-    guidedReadingSourceIds: ['cope_contemporary_composer', 'schoenberg_theory_of_harmony', 'messiaen_technique'],
+    guidedReadingSourceIds: ['cope_contemporary_composer', 'smith_brindle_serial', 'hindemith_craft_vol1', 'slonimsky_thesaurus', 'schoenberg_theory_of_harmony', 'messiaen_technique'],
     pedalSteelBridge:
-      'Visualize PC-Set Clock, 12×12 Serial Matrix & Messiaen Modes 1–7 as symmetrical fret & knee-lever grids on E9/C6.',
+      'Visualize PC-Set Clock, 12×12 Serial Matrix, Hindemith Series 1/2 interval tension & Messiaen Modes 1–7 across symmetrical fret & knee-lever grids on E9/C6.',
     keyConcepts: [
-      'Unit 1: PC Set Theory (0–11, Normal/Prime Form, ICV, Z-relations) & 12-tone Matrices',
-      'Unit 1b: Hexachordal combinatoriality, planing, clusters & quartal systems',
-      'Unit 2: Messiaen Modes of Limited Transposition 1–7 & non-retrogradable rhythms'
+      'Unit 1: PC Set Theory (0–11, Normal/Prime Form, ICV, Z-relations), 12-tone Matrices & Smith Brindle serial craft',
+      'Unit 2: Hindemith Craft Series 1/2 interval root strength, two-voice framework & harmonic fluctuation',
+      'Unit 3: Messiaen Modes of Limited Transposition 1–7 & non-retrogradable rhythms'
     ],
     destinationTab: 'form_lab',
     implementationPhase: 'E'
@@ -538,16 +626,17 @@ export const MM_COURSES: MmCourseSpec[] = [
   {
     id: 'THEO_402',
     code: 'THEO 402',
-    title: 'Schenkerian Analysis I — Scale-Steps & Prolongation',
+    title: 'Schenkerian & Salzerian Linear Analysis I',
     tier: 3,
     credits: 9,
     track: 'theory',
     prerequisites: ['THEO_301', 'THEO_302'],
     primaryTexts: [
+      'Felix Salzer — Structural Hearing: Tonal Coherence in Music (Vols. 1 & 2, v2 Primary Text)',
       'Heinrich Schenker — Harmony (Div. II §§76–92, §§163–180)',
       'Aldwell & Schachter — Appendix II: Score Reduction (pp. 639–642)'
     ],
-    guidedReadingSourceIds: ['schenker_harmony', 'aldwell_schachter'],
+    guidedReadingSourceIds: ['salzer_structural_hearing', 'schenker_harmony', 'aldwell_schachter'],
     pedalSteelBridge:
       'Audition Foreground vs. Middleground vs. Background Ursatz strata independently while seeing structural anchors across frets.',
     keyConcepts: [
@@ -567,15 +656,15 @@ export const MM_COURSES: MmCourseSpec[] = [
     track: 'theory',
     prerequisites: ['THEO_302', 'THEO_303'],
     primaryTexts: [
-      'Samuel Adler — The Study of Orchestration, 2nd Ed. (Pts. I–II, Ch. 1–18 & App. A)',
-      'Walter Piston — Orchestration (1969) & Hector Berlioz — Treatise (1858)',
-      'Richard Davis — Complete Guide to Film Scoring (1999) & Pete Thomas'
+      'Samuel Adler — The Study of Orchestration, 2nd Ed. & Cecil Forsyth — Choral Orchestration (v2)',
+      'Walter Piston — Orchestration, William Russo & Hector Berlioz',
+      'Richard Davis — Complete Guide to Film Scoring & Gerou & Lusk Notation'
     ],
-    guidedReadingSourceIds: ['adler_orchestration', 'piston_orchestration', 'berlioz_instrumentation', 'davis_film_scoring', 'pete_thomas_composition', 'arban_method', 'embouchure_fogderud'],
+    guidedReadingSourceIds: ['adler_orchestration', 'forsyth_choral_orchestration', 'russo_jazz_orchestra', 'piston_orchestration', 'berlioz_instrumentation', 'davis_film_scoring', 'gerou_lusk_notation', 'pete_thomas_composition', 'arban_method', 'embouchure_fogderud'],
     pedalSteelBridge:
       'Compare pedal steel string-choir sustain & harmonic envelope against Strings, Woodwinds, Brass & Percussion spectral profiles and dialogue-safe film ranges.',
     keyConcepts: [
-      'Unit 1: Acoustic mechanics of choirs (bowings, harmonics, winds, brass, percussion)',
+      'Unit 1: Acoustic mechanics of choirs (strings, winds, brass, percussion, choral orchestration)',
       'Unit 2: Foreground/middleground/background stratification & Klangfarbenmelodie',
       'Dramatic film scoring, dialogue frequency carving & score transposition'
     ],
@@ -583,19 +672,42 @@ export const MM_COURSES: MmCourseSpec[] = [
     implementationPhase: 'F'
   },
   {
+    id: 'THEO_404',
+    code: 'THEO 404',
+    title: 'Acoustics, Electronic Synthesis & Interactive Audio',
+    tier: 3,
+    credits: 4,
+    track: 'theory',
+    prerequisites: ['THEO_101', 'THEO_303'],
+    primaryTexts: [
+      'Miller Puckette — The Theory and Technique of Electronic Music (v2)',
+      'Sampling Theory & Shure — Microphone Techniques for Music (v2)',
+      'Aaron Marks — The Complete Guide to Game Audio (2nd Ed., v2)'
+    ],
+    guidedReadingSourceIds: ['puckette_electronic_music', 'sampling_theory', 'shure_mic_techniques', 'marks_game_audio'],
+    pedalSteelBridge:
+      'Bridge acoustic steel pickup harmonics, volume-pedal ADSR swells, and transducer physics with Wavetable/FM synthesis, FFT spectra, and adaptive horizontal/vertical audio stems.',
+    keyConcepts: [
+      'Unit 1: Signal theory, Wavetable/FM/additive/subtractive synthesis, delay/filters, FFT & sampling',
+      'Unit 2: Nonlinear & adaptive composition (horizontal re-sequencing & vertical stem mixing for games)'
+    ],
+    destinationTab: 'course_classroom',
+    implementationPhase: 'F'
+  },
+  {
     id: 'AURL_401',
     code: 'AURL 401',
-    title: 'Post-Tonal Aural Skills & Full-Score Keyboard Reading',
+    title: 'Post-Tonal Aural Skills, Full-Score Reading & Tier 3 Repertoire Lab',
     tier: 3,
     credits: 3,
     track: 'aural',
     prerequisites: ['AURL_301', 'AURL_302'],
     primaryTexts: [
-      'Olivier Messiaen — Ch. XVI & Rhythmic Examples',
-      'Hindemith — Elementary Training (Advanced C-Clefs & Dictation)',
-      'Samuel Adler — Ch. 18: Reduced & Condensed Scores (pp. 608–610)'
+      'Olivier Messiaen, Hindemith Elementary Training & Samuel Adler Ch. 18',
+      'Keith Jarrett — The Köln Concert (Complete Transcription, v2)',
+      'Violin Music of Beethoven — Classical Sonata/Variation Score Reduction (v2)'
     ],
-    guidedReadingSourceIds: ['messiaen_technique', 'hindemith_elementary', 'adler_orchestration'],
+    guidedReadingSourceIds: ['messiaen_technique', 'hindemith_elementary', 'adler_orchestration', 'jarrett_koln_concert', 'beethoven_violin_music'],
     pedalSteelBridge:
       'Sight-read C1/C3/C4 clefs & transposing orchestral parts onto C6/U12 while dictating non-tonal sets and Messiaen palindromes.',
     keyConcepts: [
@@ -617,11 +729,11 @@ export const MM_COURSES: MmCourseSpec[] = [
     track: 'theory',
     prerequisites: ['THEO_402', 'THEO_302'],
     primaryTexts: [
-      'Schenker — Harmony (§131 & Ursatz Transference)',
-      'William Caplin — Classical Form (Pt. III–IV Ch. 10–13, pp. 139–210)',
-      'Lerdahl & Jackendoff — GTTM (Ch. 6: Ursatz as effect vs. cause)'
+      'Felix Salzer — Structural Hearing (Vols. 1–2) & Schenker — Harmony (§131)',
+      'William Caplin — Classical Form (Pt. III–IV Ch. 10–13) & Baker, Beach & Bernard (v2)',
+      'Lerdahl & Jackendoff — GTTM (Ch. 6)'
     ],
-    guidedReadingSourceIds: ['schenker_harmony', 'caplin_classical_form', 'lerdahl_jackendoff_gttm'],
+    guidedReadingSourceIds: ['salzer_structural_hearing', 'schenker_harmony', 'caplin_classical_form', 'baker_beach_bernard', 'lerdahl_jackendoff_gttm'],
     pedalSteelBridge:
       'Compare sonata interruption (^3–^2 || ^3–^2–^1), auxiliary cadences & Caplinian formal functions directly on live reduction plates.',
     keyConcepts: [
@@ -641,11 +753,10 @@ export const MM_COURSES: MmCourseSpec[] = [
     track: 'theory',
     prerequisites: ['THEO_402'],
     primaryTexts: [
-      'Lerdahl & Jackendoff — A Generative Theory of Tonal Music (Ch. 2–12, pp. 13–330)',
-      'Daniel Levitin — This Is Your Brain on Music (Ch. 3, 6 & App. A)',
-      'Musical Creativity (Pt. VI Ch. 15–17: Neuroscientific Approaches, pp. 273–344)'
+      'Lerdahl & Jackendoff — GTTM (Ch. 2–12) & David Temperley — Cognition (v2)',
+      'Daniel Levitin — This Is Your Brain on Music & Musical Creativity (Pt. VI)'
     ],
-    guidedReadingSourceIds: ['lerdahl_jackendoff_gttm', 'levitin', 'musical_creativity'],
+    guidedReadingSourceIds: ['lerdahl_jackendoff_gttm', 'temperley_cognition', 'levitin', 'musical_creativity'],
     pedalSteelBridge:
       'Trace GTTM Grouping, Metrical, Time-Span & Prolongational trees against stationary-bar steel structural anchors and ornament pulls.',
     keyConcepts: [
@@ -669,7 +780,7 @@ export const MM_COURSES: MmCourseSpec[] = [
       'David Cope — Techniques of the Contemporary Composer & Messiaen (Ch. XVIII p. 67)',
       'Musical Creativity (Pt. VII Ch. 18–20: Computer Models) + Lewin, Cohn & Krebs'
     ],
-    guidedReadingSourceIds: ['riemann_harmony_simplified', 'cope_contemporary_composer', 'messiaen_technique', 'musical_creativity'],
+    guidedReadingSourceIds: ['riemann_harmony_simplified', 'cope_contemporary_composer', 'messiaen_technique', 'baker_beach_bernard', 'musical_creativity'],
     pedalSteelBridge:
       'Step P, L & R Neo-Riemannian triad flips directly with single pedal/lever moves (A-pedal, F-lever, RKR) on an interactive Tonnetz + 24-TET/7th-partial bar offsets.',
     keyConcepts: [
@@ -689,17 +800,31 @@ export const MM_COURSES: MmCourseSpec[] = [
     track: 'theory',
     prerequisites: ['THEO_303', 'THEO_401'],
     primaryTexts: [
-      'Stephen Nachmanovitch — Free Play (pp. 66, 78, 102, 115–152)',
-      'Jerry Coker — Complete Method (Ch. 4 & 6) & Scott Reeves (Ch. 11 Free Forms)',
-      'Musical Creativity (Pt. V Ch. 13: Colin Lee 9-Stage & Gamelan) & GTTM (Raga)'
+      'Nachmanovitch — Free Play, Coker Complete Method & Colin Lee (Musical Creativity)',
+      'Rebeca Mauleón — Salsa Guidebook (2–3/3–2 Clave) & Latin Jazz Piano Technique (v2)',
+      'Carnatic 72-Melakarta & Forms, McClain Cosmology & Celtic Corpus (Vallely, O’Neill, Oswald) (v2)'
     ],
-    guidedReadingSourceIds: ['nachmanovitch_free_play', 'coker_complete_method', 'reeves_creative_jazz', 'musical_creativity', 'lerdahl_jackendoff_gttm', 'across_the_south'],
+    guidedReadingSourceIds: [
+      'nachmanovitch_free_play',
+      'coker_complete_method',
+      'reeves_creative_jazz',
+      'musical_creativity',
+      'mauleon_salsa_guidebook',
+      'latin_jazz_piano_technique',
+      'temperley_cognition',
+      'carnatic_melakarta_forms',
+      'mcclain_ancient_cosmology',
+      'celtic_corpus_vallely',
+      'oneill_dance_music',
+      'oswald_caledonian_companion',
+      'across_the_south'
+    ],
     pedalSteelBridge:
-      'Execute microtonal Indian Raga meend slides on the continuous tone bar across Tintal/Rupak/Jhaptal talas and Javanese Sléndro/Pélog Gamelan models.',
+      'Interlock 2–3/3–2 Afro-Cuban clave/montuno cycles, dial 72-Melakarta microtonal intervals on the tone bar, and articulate double-tonic Celtic hexatonic/pentatonic rolls on E9/C6.',
     keyConcepts: [
-      'Bridging idiomatic (bebop/modal/post-bop) & free improvisation (Nachmanovitch, Colin Lee)',
-      'North Indian Raga (vadi/samvadi/meend) & Tala non-metric grouping',
-      'Javanese Gamelan garap/cengkok/wiletan & West African timeline polyrhythm'
+      'Unit 1: Idiomatic vs. free improvisation (Nachmanovitch, Coker, Colin Lee 9-Stage)',
+      'Unit 2: Afro-Cuban 2–3/3–2 clave, montuno/tumbao interlocking & African timeline meter (Mauleón)',
+      'Unit 3: South Asian 72-Melakarta/Carnatic tala & Celtic gapped hexatonic/double-tonic modes'
     ],
     destinationTab: 'course_classroom',
     implementationPhase: 'G'
@@ -713,10 +838,10 @@ export const MM_COURSES: MmCourseSpec[] = [
     track: 'theory',
     prerequisites: ['THEO_601', 'THEO_602'],
     primaryTexts: [
-      'Theodor W. Adorno — Music, Language, and Composition (entire essay)',
-      'Musical Creativity (Pt. I Ch. 1 Nicholas Cook "Playing God"; Pt. II Ch. 4–5 Deliège & Baroni / Meyer Closure)'
+      'Theodor W. Adorno — Music, Language, and Composition & Musical Creativity',
+      'The Oxford History of Music (Vols. 1–6) & The Oxford Dictionary of Music (v2)'
     ],
-    guidedReadingSourceIds: ['adorno', 'musical_creativity'],
+    guidedReadingSourceIds: ['adorno', 'musical_creativity', 'oxford_history_dictionary'],
     pedalSteelBridge:
       'Inspect a single piece simultaneously through Roman/Nashville, Barry Harris, Schenkerian, GTTM & Neo-Riemannian lenses + test Meyer parametric closure.',
     keyConcepts: [
@@ -736,11 +861,11 @@ export const MM_COURSES: MmCourseSpec[] = [
     track: 'theory',
     prerequisites: ['THEO_601', 'THEO_602'],
     primaryTexts: [
-      'K. Anders Ericsson (1993) — Deliberate Practice (pp. 363–406)',
-      'Musical Creativity (Pt. III Ch. 6–8: Hickey & Lipscomb CAT, Burnard, Tafuri)',
-      'Jerry Coker — The Teaching of Jazz (Ch. 2–3 & App.) & Aldwell & Schachter (Preface)'
+      'K. Anders Ericsson (1993) — Deliberate Practice & Howard Roberts — On Learning Music (v2)',
+      'Musical Creativity (Pt. III Ch. 6–8: CAT, Burnard, Tafuri)',
+      'Jerry Coker — The Teaching of Jazz & Aldwell & Schachter (Preface)'
     ],
-    guidedReadingSourceIds: ['ericsson', 'musical_creativity', 'coker_teaching_of_jazz', 'coker_how_to_practice', 'aldwell_schachter', 'pedagogy_notebook'],
+    guidedReadingSourceIds: ['ericsson', 'roberts_on_learning_music', 'musical_creativity', 'coker_teaching_of_jazz', 'coker_how_to_practice', 'aldwell_schachter', 'pedagogy_notebook'],
     pedalSteelBridge:
       'Design Sweller-compliant tonic-first syllabi, adaptive ear labs, 60-minute Early/Middle/Latter Coker schedules & Consensual Assessment Technique (CAT) rubrics.',
     keyConcepts: [
@@ -760,9 +885,9 @@ export const MM_COURSES: MmCourseSpec[] = [
     track: 'capstone',
     prerequisites: ['THEO_601', 'THEO_602', 'THEO_603', 'THEO_604', 'THEO_605', 'THEO_610'],
     primaryTexts: [
-      'Full 70-Source Google Drive & Music Pedagogy Archive (Appendix A)'
+      'Full 90+-Source v2 Archive & Music Pedagogy Knowledge Base (Appendix A)'
     ],
-    guidedReadingSourceIds: ['schenker_harmony', 'cope_contemporary_composer', 'messiaen_technique', 'kennan_counterpoint', 'caplin_classical_form', 'adler_orchestration'],
+    guidedReadingSourceIds: ['salzer_structural_hearing', 'schenker_harmony', 'cope_contemporary_composer', 'hindemith_craft_vol1', 'messiaen_technique', 'kennan_counterpoint', 'caplin_classical_form', 'adler_orchestration'],
     pedalSteelBridge:
       'Synthesize tonal/Schenkerian, post-tonal/transformational, contrapuntal/jazz, and live pedal-steel demonstrations under 4-part exam conditions.',
     keyConcepts: [

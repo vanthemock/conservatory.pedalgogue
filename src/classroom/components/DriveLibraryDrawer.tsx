@@ -29,7 +29,7 @@ interface DriveLibraryDrawerProps {
 }
 
 const DISCIPLINES: Array<{ id: 'all' | LibraryDiscipline; label: string }> = [
-  { id: 'all', label: 'All Sources (70)' },
+  { id: 'all', label: 'All Sources' },
   { id: 'pedagogy_cognition', label: 'Pedagogy & Cognition' },
   { id: 'classical_harmony_form', label: 'Classical, Counterpoint & Schenker' },
   { id: 'post_tonal_orchestration', label: 'Post-Tonal & Orchestration' },
@@ -69,11 +69,11 @@ export const DriveLibraryDrawer: React.FC<DriveLibraryDrawerProps> = ({
             <div className="flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-[var(--pg-accent-amber)]" />
               <h2 className="text-sm font-bold text-[var(--pg-text-main)]">
-                Appendix A: Google Drive Theory Library ({allSources.length} Verified Texts)
+                Appendix A: v2 Offline &amp; Drive Theory Archive ({allSources.length} Verified Texts)
               </h2>
             </div>
             <p className="text-[11px] text-[var(--pg-text-muted)] mt-0.5">
-              Direct hyperlinks to every PDF, play-along folder &amp; Music Pedagogy Knowledge Base notebook.
+              Tagged with offline iPad folder paths (<span className="font-mono">Folder / Filename</span>) alongside Google Drive links &amp; Notebooks.
             </p>
           </div>
           <button
@@ -130,11 +130,24 @@ export const DriveLibraryDrawer: React.FC<DriveLibraryDrawerProps> = ({
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-0.5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--pg-text-muted)]">
-                    {DISCIPLINE_LABELS[src.discipline]}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--pg-text-muted)]">
+                      {DISCIPLINE_LABELS[src.discipline]}
+                    </span>
+                    {src.isV2Addition && (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-mono text-[9.5px] font-bold">
+                        v2 Addition
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs font-bold text-[var(--pg-text-main)]">{src.title}</div>
                   <div className="text-[11px] text-[var(--pg-accent-amber)]">{src.author}</div>
+                  {src.offlinePath && (
+                    <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--pg-bg-recessed)] border border-[var(--pg-border)] font-mono text-[10px] text-sky-300 max-w-full truncate">
+                      <FolderOpen className="w-3 h-3 shrink-0" />
+                      <span className="truncate">Offline iPad: {src.offlinePath}</span>
+                    </div>
+                  )}
                 </div>
 
                 <a

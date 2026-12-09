@@ -31,16 +31,16 @@ import {
 } from '../../classroom/masteryLedger';
 import { CONSERVATORY_RANKS } from '../../utils/trainerGamificationEngine';
 
-test('MM degree totals exactly 141 credits across all 5 tiers and 24 courses', () => {
-  assert.equal(TOTAL_MM_CREDITS, 141);
+test('MM degree totals exactly 149 credits across all 5 tiers and 26 courses (v2 canon)', () => {
+  assert.equal(TOTAL_MM_CREDITS, 149);
   assert.equal(MM_TIERS.length, 5);
-  assert.equal(MM_COURSES.length, 24);
+  assert.equal(MM_COURSES.length, 26);
 
   const sumTiers = MM_TIERS.reduce((acc, t) => acc + t.totalCredits, 0);
   const sumCourses = MM_COURSES.reduce((acc, c) => acc + c.credits, 0);
 
-  assert.equal(sumTiers, 141);
-  assert.equal(sumCourses, 141);
+  assert.equal(sumTiers, 149);
+  assert.equal(sumCourses, 149);
 
   for (const tier of MM_TIERS) {
     const tierCourseSum = getCoursesForTier(tier.id).reduce((acc, c) => acc + c.credits, 0);

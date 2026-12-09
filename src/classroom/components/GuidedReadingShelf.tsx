@@ -78,7 +78,7 @@ export const GuidedReadingShelf: React.FC<GuidedReadingShelfProps> = ({
             onClick={onOpenLibraryDrawer}
             className="text-[11px] font-bold text-[var(--pg-accent-amber)] hover:underline"
           >
-            Browse Full 70-Source Drive Index →
+            Browse Full v2 Archive Index (90+) →
           </button>
         )}
       </div>
@@ -121,6 +121,13 @@ export const GuidedReadingShelf: React.FC<GuidedReadingShelfProps> = ({
                   <p className="text-[11px] leading-relaxed text-[var(--pg-text-muted)]">
                     {ptr.takeawayPreview}
                   </p>
+                )}
+
+                {src.offlinePath && (
+                  <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--pg-bg-card)] border border-[var(--pg-border)] font-mono text-[10px] text-sky-300 max-w-full truncate">
+                    <FolderOpen className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{src.offlinePath}</span>
+                  </div>
                 )}
 
                 {src.imageOnlyScan && (

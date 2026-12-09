@@ -126,6 +126,10 @@ const COURSE_SANDBOX_ROUTES: Record<MmCourseId, Omit<CourseSandboxRoute, 'course
     formSubMode: 'tier2_chromatic_jazz',
     launchLabel: 'Launch Modal Gravity, Slonimsky & Dobbins 5-Horn Lab'
   },
+  THEO_304: {
+    sandboxView: 'course_classroom',
+    launchLabel: 'Open Rock Loops, NNS Charting & Western Swing Steel Lab'
+  },
   AURL_301: {
     sandboxView: 'ear_lab',
     earSubTab: 'sight_reading',
@@ -152,6 +156,10 @@ const COURSE_SANDBOX_ROUTES: Record<MmCourseId, Omit<CourseSandboxRoute, 'course
     sandboxView: 'form_lab',
     formSubMode: 'tier3b_schenker_orch',
     launchLabel: 'Launch Adler Orchestration & Klangfarbenmelodie Lab'
+  },
+  THEO_404: {
+    sandboxView: 'course_classroom',
+    launchLabel: 'Open Acoustics, Electronic Synthesis & Adaptive Game Audio'
   },
   AURL_401: {
     sandboxView: 'form_lab',
@@ -228,11 +236,13 @@ const COURSE_VOICING_OFFSETS: Record<
   THEO_301: { offsets: [-16, -9, 0, 6] },         // German Augmented 6th (b6 - 1 - b3 - #4)
   THEO_302: { offsets: [-12, -8, 0, 7] },         // Classical Period Tonic I
   THEO_303: { offsets: [-12, 2, 6, 9] },          // Lydian polychord I | II (9, #11, 13)
+  THEO_304: { offsets: [-12, -2, 2, 9] },         // Mixolydian Rock/Western Swing 6/9 (1-b7-9-13)
   AURL_301: { offsets: [-11, -7, 1, 5] },         // Neapolitan remote shift bII
   AURL_302: { offsets: [-12, -8, -2, 4] },        // Dominant 7th Blues shell
   THEO_401: { offsets: [-12, -8, -4, 1] },        // Forte 4-19 (0148) Aug-Maj tetrachord
   THEO_402: { offsets: [-12, -5, 0, 4] },         // Ursatz ^3-^2-^1 Kopfton
   THEO_403: { offsets: [-12, -5, 4, 14] },        // Open Adler horn+string stratification
+  THEO_404: { offsets: [-12, -5, 0, 19] },        // Pure spectral overtone 1-5-8-12 harmonic stack
   AURL_401: { offsets: [-12, -6, 1, 7] },         // 4-9 quartal / tritone cell
   THEO_601: { offsets: [-12, -5, 0, 4] },         // Schenker Ursatz ^3-^2-^1 Kopfton frame
   THEO_602: { offsets: [-12, -5, 4, 11] },        // GTTM prolongational head Maj7

@@ -5,6 +5,8 @@
 //   THEO 699: Scholarly M.M. Thesis Monograph Compiler
 // ============================================================================
 
+import { TOTAL_MM_CREDITS } from './mmDegreeCurriculumGraph';
+
 export interface GraduateCompQuestion {
   id: string;
   part: 'Part I · Counterpoint & Fugue' | 'Part II · Schenker & Form' | 'Part III · Post-Tonal & PLR' | 'Part IV · Orchestration & Ear';
@@ -173,7 +175,7 @@ export function compileMmThesisMonographMarkdown(input: {
     `# ${input.title.trim() || 'Parsimonious Voice Leading & Acoustic Intonation on the Pedal Steel'}`,
     '',
     `**Author:** ${input.author.trim() || 'Pedalgogue Conservatory Candidate'}  `,
-    `**Degree Status:** Master of Music Candidate (${input.earnedCredits} / 141 Credits · ${input.rankTitle})  `,
+    `**Degree Status:** Master of Music Candidate (${input.earnedCredits} / ${TOTAL_MM_CREDITS} Credits · ${input.rankTitle})  `,
     `**Submitted:** ${dateISO} · **Listening-From-Afar Critiques Logged:** ${input.portfolioCount}`,
     '',
     '---',

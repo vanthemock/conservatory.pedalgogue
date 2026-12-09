@@ -20,12 +20,12 @@ import {
 } from '../guidedReadingLibrary';
 import { spelledPitchToMidi } from '../spelledPitch';
 
-test('GUIDED_READING_LIBRARY indexes all 70 unique verified Google Drive & Notebook resources', () => {
+test('GUIDED_READING_LIBRARY indexes all v2 unique verified Google Drive, Archive & Notebook resources', () => {
   const all = getAllLibrarySources();
-  assert.equal(all.length, 70);
+  assert.ok(all.length >= 90, `Expected >= 90 resources in v2 canon, got ${all.length}`);
 
   const uniqueUrls = new Set(all.map(s => s.driveUrl));
-  assert.equal(uniqueUrls.size, 70);
+  assert.equal(uniqueUrls.size, all.length);
 
   for (const s of all) {
     assert.ok(
@@ -40,8 +40,8 @@ test('GUIDED_READING_LIBRARY indexes all 70 unique verified Google Drive & Noteb
   assert.ok(searchLibrarySources('C6 Essay').some(s => s.id === 'c6_essay'));
 });
 
-test('resolveCourseSandboxRoute routes all 24 M.M. courses accurately without dead or mismatched links', () => {
-  assert.equal(MM_COURSES.length, 24);
+test('resolveCourseSandboxRoute routes all 26 M.M. v2 courses accurately without dead or mismatched links', () => {
+  assert.equal(MM_COURSES.length, 26);
 
   for (const c of MM_COURSES) {
     const r = resolveCourseSandboxRoute(c.id);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { getModulesForCourse } from '../tier0CourseContent';
-import { GUIDED_READING_LIBRARY, getLibrarySource } from '../guidedReadingLibrary';
+import { GUIDED_READING_LIBRARY, getAllLibrarySources, getLibrarySource } from '../guidedReadingLibrary';
 import { Tier2CourseId } from '../tier2CourseContent';
 import {
   createDefaultMasteryState,
@@ -13,11 +13,12 @@ const TIER_2_EXPECTED_COUNTS: Record<Tier2CourseId, number> = {
   THEO_301: 4,
   THEO_302: 5,
   THEO_303: 4,
+  THEO_304: 3,
   AURL_301: 2,
   AURL_302: 2
 };
 
-test('Tier 2 contains all 17 digested units across THEO 301-303 & AURL 301-302 with valid Drive links', () => {
+test('Tier 2 contains all 20 digested units across THEO 301-304 & AURL 301-302 with valid Drive links', () => {
   let totalUnits = 0;
 
   for (const [cid, expectedCount] of Object.entries(TIER_2_EXPECTED_COUNTS)) {
@@ -47,7 +48,18 @@ test('Tier 2 contains all 17 digested units across THEO 301-303 & AURL 301-302 w
     }
   }
 
-  assert.equal(totalUnits, 17);
+  assert.equal(totalUnits, 20);
+});
+
+test('v2 Canonical Expansion: 90+ offline-linked library texts & THEO_404 digested modules load cleanly', () => {
+  const all = getAllLibrarySources();
+  assert.ok(all.length >= 90, `Expected >= 90 library texts in v2, got ${all.length}`);
+  assert.ok(all.some(s => Boolean(s.offlinePath) && Boolean(s.isV2Addition)));
+
+  const theo404 = getModulesForCourse('THEO_404');
+  assert.equal(theo404.length, 2);
+  assert.ok(theo404[0].guidedReadings.some(r => r.sourceId === 'puckette_electronic_music'));
+  assert.ok(theo404[1].guidedReadings.some(r => r.sourceId === 'marks_game_audio'));
 });
 
 test('THEO 301, 302, 303 bind Schoenberg Regions, Caplin/Belkin & Dobbins Horns cleanly', () => {

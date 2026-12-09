@@ -88,7 +88,54 @@ export type LibrarySourceId =
   | 'embouchure_fogderud'
   | 'c6_essay'
   | 'across_the_south'
-  | 'pat_metheny_songbook';
+  | 'pat_metheny_songbook'
+  // 6. v2 Expanded & Archive-Linked Additions
+  | 'gerou_lusk_notation'
+  | 'richman_sight_reading'
+  | 'piston_counterpoint'
+  | 'norden_fugue'
+  | 'haerle_jazz_language'
+  | 'haerle_scales_jazz'
+  | 'jaffe_jazz_harmony'
+  | 'kingstone_barry_harris_guitar'
+  | 'van_eps_harmonic_mechanisms'
+  | 'willmott_guitar_voicing'
+  | 'levine_jazz_piano'
+  | 'dobbins_jazz_piano'
+  | 'real_book_vol1'
+  | 'new_real_book_sher'
+  | 'real_book_blues'
+  | 'charlie_christian_master'
+  | 'russell_lydian_chromatic'
+  | 'slonimsky_thesaurus'
+  | 'ricker_pentatonics'
+  | 'ricker_fourths'
+  | 'russo_jazz_orchestra'
+  | 'tagg_popular_music'
+  | 'middleton_popular_music'
+  | 'temperley_cognition'
+  | 'nns_crash_course'
+  | 'merle_travis_guitar'
+  | 'salzer_structural_hearing'
+  | 'hindemith_craft_vol1'
+  | 'smith_brindle_serial'
+  | 'forsyth_choral_orchestration'
+  | 'puckette_electronic_music'
+  | 'sampling_theory'
+  | 'shure_mic_techniques'
+  | 'marks_game_audio'
+  | 'jarrett_koln_concert'
+  | 'beethoven_violin_music'
+  | 'baker_beach_bernard'
+  | 'mauleon_salsa_guidebook'
+  | 'latin_jazz_piano_technique'
+  | 'carnatic_melakarta_forms'
+  | 'mcclain_ancient_cosmology'
+  | 'celtic_corpus_vallely'
+  | 'oneill_dance_music'
+  | 'oswald_caledonian_companion'
+  | 'oxford_history_dictionary'
+  | 'roberts_on_learning_music';
 
 export interface LibrarySourceRecord {
   id: LibrarySourceId;
@@ -98,6 +145,8 @@ export interface LibrarySourceRecord {
   driveUrl: string;
   kind: 'pdf' | 'folder' | 'notebook';
   coverageSummary: string;
+  offlinePath?: string;
+  isV2Addition?: boolean;
   imageOnlyScan?: boolean;
   relatedCourses: MmCourseId[];
 }
@@ -127,6 +176,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'pedagogy_cognition',
     driveUrl: 'https://drive.google.com/file/d/1N_DRfAAjDjgbTvBc22eXTRwVnPn9WEgb/view',
     kind: 'pdf',
+    offlinePath: '10 / Levitin, Daniel J - This Is Your Brain on Music.pdf',
     coverageSummary: 'Ch. 1–6 & Appendix A (Pitch, Timbre, Rhythm, Schema & Neural Centers)',
     relatedCourses: ['THEO_101', 'THEO_602']
   },
@@ -137,6 +187,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'pedagogy_cognition',
     driveUrl: 'https://drive.google.com/file/d/1F35O-W4Ha_rlPGCMkYT10KF1QTdbkFb4/view',
     kind: 'pdf',
+    offlinePath: '11 / Ericsson et al - Deliberate Practice in Expert Performance (1993).pdf',
     coverageSummary: 'pp. 363–406 (Effortful Weak-Spot Drills, Immediate Feedback, Power Law & Rest)',
     relatedCourses: ['AURL_101', 'THEO_610']
   },
@@ -147,6 +198,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'pedagogy_cognition',
     driveUrl: 'https://drive.google.com/file/d/1M_GbwHzItOjgJlDg7zKrPFul2_sVx7ts/view',
     kind: 'pdf',
+    offlinePath: '01 / Lerdahl & Jackendoff - A Generative Theory of Tonal Music.pdf',
     coverageSummary: 'Ch. 1–12 (Grouping, Meter, Time-Span & Prolongational Reduction, Non-Metric Raga)',
     relatedCourses: ['THEO_601', 'THEO_602', 'THEO_604']
   },
@@ -157,6 +209,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'pedagogy_cognition',
     driveUrl: 'https://drive.google.com/file/d/1RXUx8cKIS-JnLWOeQ1snYRJD3m4U6yzc/view',
     kind: 'pdf',
+    offlinePath: '10 / Deliege & Wiggins - Musical Creativity.pdf',
     coverageSummary: 'Parts I–VII, Ch. 1–20 (Enactive Cognition, CAT, Improvisation, Neuroscience & Models)',
     relatedCourses: ['AURL_101', 'THEO_602', 'THEO_603', 'THEO_604', 'THEO_605', 'THEO_610']
   },
@@ -209,6 +262,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'classical_harmony_form',
     driveUrl: 'https://drive.google.com/file/d/1jTU9tAeKHaQqA0RaWPohlIcBq7jGVz4h/view',
     kind: 'pdf',
+    offlinePath: '01 / Aldwell & Schachter - Harmony and Voice Leading (3rd Ed).pdf',
     coverageSummary: 'Parts I–VI (Units 1–32) & Appendices I–II (Keyboard Progressions & Score Reduction)',
     relatedCourses: ['THEO_101', 'THEO_201', 'AURL_201', 'THEO_301', 'THEO_402', 'THEO_610']
   },
@@ -239,6 +293,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'classical_harmony_form',
     driveUrl: 'https://drive.google.com/file/d/1MErtqyo85PeV8R6DvOLteIvOA_LogEHG/view',
     kind: 'pdf',
+    offlinePath: '01 / Schenker, Heinrich - Harmony.pdf',
     coverageSummary: 'Part I Div. I–II, §§1–180 (Natural Tonal System, Scale-Steps vs. Counterpoint & Ursatz)',
     relatedCourses: ['THEO_101', 'THEO_402', 'THEO_601']
   },
@@ -249,6 +304,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'classical_harmony_form',
     driveUrl: 'https://drive.google.com/file/d/1L1_RSPXycBF9uStr8Digf_DsKPoQdZ-u/view',
     kind: 'pdf',
+    offlinePath: '01 / Schoenberg, Arnold - Theory of Harmony.pdf',
     coverageSummary: 'Ch. III–XXII (Diatonic Harmony, Modulation, Vagrant Chords, Whole-Tone & Quartal Chords)',
     relatedCourses: ['THEO_201', 'THEO_301', 'THEO_401']
   },
@@ -259,6 +315,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'classical_harmony_form',
     driveUrl: 'https://drive.google.com/file/d/1XafBkdkwieyVkEHB-zn_F5ZgRm3KelHQ/view',
     kind: 'pdf',
+    offlinePath: '01 / Schoenberg, Arnold - Structural Functions of Harmony.pdf',
     coverageSummary: 'Ch. I–XII & Chart of the Regions (p. 20: Monotonality, Mixture, Remote Regions & Roving)',
     relatedCourses: ['THEO_301']
   },
@@ -289,6 +346,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'classical_harmony_form',
     driveUrl: 'https://drive.google.com/file/d/1Z9yY3cZsxEc8tSQkiV7GMjBCile2zrIl/view',
     kind: 'pdf',
+    offlinePath: '02 / Caplin, William - Classical Form.pdf',
     coverageSummary: 'Parts I–IV, Ch. 1–13+ (Sentence, Period, Hybrid, ECP, Sonata Exposition/Dev/Recap & Rondo)',
     relatedCourses: ['THEO_302', 'THEO_601']
   },
@@ -299,6 +357,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'classical_harmony_form',
     driveUrl: 'https://drive.google.com/file/d/19uooTZ_7_vaKB93ADhBNvg5jw-hLCdf-/view',
     kind: 'pdf',
+    offlinePath: '02 / Kennan, Kent - Counterpoint (4th Ed).pdf',
     coverageSummary: 'Ch. 1–19 (pp. 1–278: Species, Two-Voice Chromaticism, Canon, Invertible, Invention & Fugue)',
     relatedCourses: ['THEO_202']
   },
@@ -370,6 +429,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'classical_harmony_form',
     driveUrl: 'https://drive.google.com/file/d/1N31-4PYgDNEGU2neCS73X_2yAAzVIz-9/view',
     kind: 'pdf',
+    offlinePath: '11 / Hindemith, Paul - Elementary Training for Musicians.pdf',
     coverageSummary: 'Part One Ch. I–XI (pp. 3–168: Clefs, Rhythm, Intervals, Modes) & Part Two Dictations (pp. 185–228)',
     relatedCourses: ['THEO_101', 'AURL_101', 'AURL_401']
   },
@@ -382,6 +442,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'post_tonal_orchestration',
     driveUrl: 'https://drive.google.com/file/d/1F5rdXMmh7Mvr7aQdoYzwYEHpcA1unERJ/view',
     kind: 'pdf',
+    offlinePath: '02 / Messiaen, Olivier - The Technique of My Musical Language.pdf',
     coverageSummary: 'Ch. XV–XIX (pp. 58–70: Modes of Limited Transposition 1–7, Palindromic Rhythm, Polymodality)',
     relatedCourses: ['THEO_401', 'AURL_401', 'THEO_603']
   },
@@ -392,6 +453,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'post_tonal_orchestration',
     driveUrl: 'https://drive.google.com/file/d/1mF723k6snHdDN5Oq1DjJJMvLcbRIG5Es/view',
     kind: 'pdf',
+    offlinePath: '02 / Cope, David - Techniques of the Contemporary Composer.pdf',
     coverageSummary: 'Ch. 2–13 & 18–21 (pp. 12–230: Quartal Harmony, 12-Tone Matrix, Forte Sets & Microtones)',
     relatedCourses: ['THEO_401', 'THEO_603']
   },
@@ -402,6 +464,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'post_tonal_orchestration',
     driveUrl: 'https://drive.google.com/file/d/12nVmPDxoc3Fvc9TvJOB61NQUvtrOLnfL/view',
     kind: 'pdf',
+    offlinePath: '02 / Adler, Samuel - The Study of Orchestration (2nd Ed).pdf',
     coverageSummary: 'Parts I–II, Ch. 1–18 & Appendix A (Strings, Winds, Brass, Percussion, Scoring & Condensed Scores)',
     relatedCourses: ['THEO_403', 'AURL_401']
   },
@@ -485,6 +548,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'jazz_modal_arranging',
     driveUrl: 'https://drive.google.com/file/d/1_d0l5zuEWPLY02xnMEHfVIWS3CLXF6EO/view',
     kind: 'pdf',
+    offlinePath: '01 / Nettles & Graf - The Chord Scale Theory and Jazz Harmony.pdf',
     coverageSummary: 'Intro & Ch. 1–5 (pp. 11–112: Available Tensions vs. Avoid Notes, V7/X, Minor Keys & Blues)',
     relatedCourses: ['THEO_101', 'THEO_203']
   },
@@ -495,6 +559,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'jazz_modal_arranging',
     driveUrl: 'https://drive.google.com/file/d/1WtIvWNtKpZhHtGSQoJHTnzdRWn1FvjSz/view',
     kind: 'pdf',
+    offlinePath: '01 / Musicians Institute - Harmony and Theory.pdf',
     coverageSummary: 'Parts I–III, Ch. 1–24 (Pitch, Rhythm, Triads, 7ths, Modes, Secondary Dominants & Symmetrical Scales)',
     relatedCourses: ['THEO_101', 'THEO_203', 'AURL_301']
   },
@@ -546,6 +611,7 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'jazz_modal_arranging',
     driveUrl: 'https://drive.google.com/file/d/11cDtTRFqYF_RptiACUOZIosdS5Du4qEZ/view',
     kind: 'pdf',
+    offlinePath: '02 / Dobbins, Bill - Jazz Arranging and Composing.pdf',
     coverageSummary: 'Ch. 1–7 & Appendices I–III (pp. 10–149: Linear Harmony & 2/3/4/5-Horn Ensemble Writing)',
     relatedCourses: ['THEO_303']
   },
@@ -813,13 +879,14 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
   },
   across_the_south: {
     id: 'across_the_south',
-    title: 'Across the South: Origins and Development',
-    author: 'Historical & Vernacular Traditions Reference',
+    title: 'Across the South: Steel Guitar in Western Swing',
+    author: 'R. Guy S. Cundell',
     discipline: 'ear_applied_pedal_steel',
     driveUrl: 'https://drive.google.com/file/d/1eNqSTAp2c6Z3n4bzac-_g8lfjXe-rkv2/view',
     kind: 'pdf',
-    coverageSummary: 'Historical cultural context of American vernacular, blues & steel-guitar musical traditions',
-    relatedCourses: ['THEO_604']
+    offlinePath: '06 / Cundell, R Guy S - Across the South (Steel Guitar in Western Swing).pdf',
+    coverageSummary: 'History, harmonic syntax & pedal/non-pedal steel guitar performance practice in Western Swing',
+    relatedCourses: ['THEO_304', 'THEO_604']
   },
   pat_metheny_songbook: {
     id: 'pat_metheny_songbook',
@@ -828,8 +895,563 @@ export const GUIDED_READING_LIBRARY: Record<LibrarySourceId, LibrarySourceRecord
     discipline: 'ear_applied_pedal_steel',
     driveUrl: 'https://drive.google.com/file/d/1c11u8LASeSbmCaL0g-57yuUdRn6eFbY4/view',
     kind: 'pdf',
+    offlinePath: '04 / Metheny, Pat - The Pat Metheny Song Book.pdf',
     coverageSummary: 'Through-composed contemporary jazz forms, modal mixture, slash chords & lyric phrasing models',
-    relatedCourses: ['THEO_302', 'THEO_303']
+    relatedCourses: ['THEO_302', 'THEO_303', 'AURL_301', 'AURL_302']
+  },
+
+  // ---- 6. v2 Expanded & Archive-Linked Corpus (Wi-Fi-Free iPad Archive Map) ----
+  gerou_lusk_notation: {
+    id: 'gerou_lusk_notation',
+    title: 'Essential Dictionary of Music Notation',
+    author: 'Tom Gerou & Linda Lusk',
+    discipline: 'classical_harmony_form',
+    driveUrl: 'https://drive.google.com/drive/search?q=Gerou%20Lusk%20Essential%20Dictionary%20of%20Music%20Notation',
+    kind: 'pdf',
+    offlinePath: '01 / Gerou & Lusk - Essential Dictionary of Music Notation.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Professional stem/beaming rules, chord symbol nomenclature & rhythm-section engraving standards',
+    relatedCourses: ['THEO_101', 'THEO_403']
+  },
+  richman_sight_reading: {
+    id: 'richman_sight_reading',
+    title: 'Super Sight-Reading Secrets',
+    author: 'Howard Richman',
+    discipline: 'ear_applied_pedal_steel',
+    driveUrl: 'https://drive.google.com/drive/search?q=Richman%20Super%20Sight-Reading%20Secrets',
+    kind: 'pdf',
+    offlinePath: '11 / Richman, Howard - Super Sight-Reading Secrets.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Systematic breadth sight-reading, tactile neck orientation without looking & rhythmic chunking',
+    relatedCourses: ['AURL_101']
+  },
+  piston_counterpoint: {
+    id: 'piston_counterpoint',
+    title: 'Counterpoint (1970)',
+    author: 'Walter Piston',
+    discipline: 'classical_harmony_form',
+    driveUrl: 'https://drive.google.com/drive/search?q=Piston%20Walter%20Counterpoint%201970',
+    kind: 'pdf',
+    offlinePath: '02 / Piston, Walter - Counterpoint (1970).pdf',
+    isV2Addition: true,
+    coverageSummary: 'Free tonal two- and three-voice linear counterpoint, motivic imitation & harmonic rhythm',
+    relatedCourses: ['THEO_202']
+  },
+  norden_fugue: {
+    id: 'norden_fugue',
+    title: 'Foundation Studies in Fugue',
+    author: 'Hugo Norden',
+    discipline: 'classical_harmony_form',
+    driveUrl: 'https://drive.google.com/drive/search?q=Norden%20Hugo%20Foundation%20Studies%20in%20Fugue',
+    kind: 'pdf',
+    offlinePath: '02 / Norden, Hugo - Foundation Studies in Fugue.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Systematic Baroque fugue construction: tonal answers, countersubjects, episodes & stretto',
+    relatedCourses: ['THEO_202']
+  },
+  haerle_jazz_language: {
+    id: 'haerle_jazz_language',
+    title: 'The Jazz Language',
+    author: 'Dan Haerle',
+    discipline: 'jazz_modal_arranging',
+    driveUrl: 'https://drive.google.com/drive/search?q=Haerle%20Dan%20The%20Jazz%20Language',
+    kind: 'pdf',
+    offlinePath: '03 / Haerle, Dan - The Jazz Language.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Chromatic/diatonic chord-scale theory, modal interchange, upper structures & substitutions',
+    relatedCourses: ['THEO_203']
+  },
+  haerle_scales_jazz: {
+    id: 'haerle_scales_jazz',
+    title: 'Scales for Jazz Improvisation',
+    author: 'Dan Haerle',
+    discipline: 'jazz_modal_arranging',
+    driveUrl: 'https://drive.google.com/drive/search?q=Haerle%20Dan%20Scales%20for%20Jazz%20Improvisation',
+    kind: 'pdf',
+    offlinePath: '03 / Haerle, Dan - Scales for Jazz Improvisation.pdf',
+    isV2Addition: true,
+    coverageSummary: 'All-key modal, diminished, whole-tone & altered scale-chord drill matrix',
+    relatedCourses: ['AURL_301', 'AURL_302']
+  },
+  jaffe_jazz_harmony: {
+    id: 'jaffe_jazz_harmony',
+    title: 'Jazz Harmony',
+    author: 'Andy Jaffe',
+    discipline: 'jazz_modal_arranging',
+    driveUrl: 'https://drive.google.com/drive/search?q=Jaffe%20Andy%20Jazz%20Harmony',
+    kind: 'pdf',
+    offlinePath: '01 / Jaffe, Andy - Jazz Harmony.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Tonic/subdominant/dominant jazz syntax, turnarounds, tritone/backdoor subs & Coltrane changes',
+    relatedCourses: ['THEO_203']
+  },
+  kingstone_barry_harris_guitar: {
+    id: 'kingstone_barry_harris_guitar',
+    title: 'The Barry Harris Harmonic Method for Guitar',
+    author: 'Alan Kingstone',
+    discipline: 'ear_applied_pedal_steel',
+    driveUrl: 'https://drive.google.com/drive/search?q=Kingstone%20Alan%20Barry%20Harris%20Guitar',
+    kind: 'pdf',
+    offlinePath: '06 / Kingstone, Alan - The Barry Harris Harmonic Method for Guitar.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Maj6/Min6 diminished 8-chord scale movement, borrowed dim tones & string-set drops for steel/guitar',
+    relatedCourses: ['THEO_203']
+  },
+  van_eps_harmonic_mechanisms: {
+    id: 'van_eps_harmonic_mechanisms',
+    title: 'Harmonic Mechanisms for Guitar',
+    author: 'George Van Eps',
+    discipline: 'ear_applied_pedal_steel',
+    driveUrl: 'https://drive.google.com/drive/search?q=Van%20Eps%20George%20Harmonic%20Mechanisms',
+    kind: 'pdf',
+    offlinePath: '06 / Van Eps, George - Harmonic Mechanisms for Guitar.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Triad voice-leading, 5th-string & inner-voice contrapuntal lap-mechanics transferable directly to E9/C6 steel',
+    relatedCourses: ['THEO_203', 'AURL_201', 'AURL_202']
+  },
+  willmott_guitar_voicing: {
+    id: 'willmott_guitar_voicing',
+    title: 'Complete Book of Harmony, Theory and Voicing for Guitar',
+    author: 'Bret Willmott',
+    discipline: 'ear_applied_pedal_steel',
+    driveUrl: 'https://drive.google.com/drive/search?q=Willmott%20Bret%20Complete%20Book%20of%20Harmony',
+    kind: 'pdf',
+    offlinePath: '06 / Willmott, Bret - Complete Book of Harmony, Theory and Voicing for Guitar.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Four-part closed, drop-2, drop-3 & spread voicing matrices across fretboard string groups',
+    relatedCourses: ['THEO_203']
+  },
+  levine_jazz_piano: {
+    id: 'levine_jazz_piano',
+    title: 'The Jazz Piano Book',
+    author: 'Mark Levine',
+    discipline: 'jazz_modal_arranging',
+    driveUrl: 'https://drive.google.com/drive/search?q=Levine%20Mark%20The%20Jazz%20Piano%20Book',
+    kind: 'pdf',
+    offlinePath: '05 / Levine, Mark - The Jazz Piano Book.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Ch. 1–7: 3-note shells, rootless 3–7–9–13 A/B voicings, So What chords & modal harmony',
+    relatedCourses: ['AURL_201', 'AURL_202']
+  },
+  dobbins_jazz_piano: {
+    id: 'dobbins_jazz_piano',
+    title: 'A Creative Approach to Jazz Piano Harmony',
+    author: 'Bill Dobbins',
+    discipline: 'jazz_modal_arranging',
+    driveUrl: 'https://drive.google.com/drive/search?q=Dobbins%20Bill%20Creative%20Approach%20Jazz%20Piano',
+    kind: 'pdf',
+    offlinePath: '05 / Dobbins, Bill - A Creative Approach to Jazz Piano Harmony.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Symmetric, quartal, polychordal & diatonic 12-key voicing fluency + Bill Evans/Monk/Hancock solos',
+    relatedCourses: ['AURL_201', 'AURL_202', 'AURL_301', 'AURL_302']
+  },
+  real_book_vol1: {
+    id: 'real_book_vol1',
+    title: 'The Real Book of Jazz Vol. I (C) & Chick Corea Classics',
+    author: 'Hal Leonard / Bill Dobbins',
+    discipline: 'jazz_modal_arranging',
+    driveUrl: 'https://drive.google.com/drive/search?q=The%20Real%20Book%20of%20Jazz%20Vol%20I',
+    kind: 'pdf',
+    offlinePath: '04 / The Real Book of Jazz Vol I (C).pdf',
+    isV2Addition: true,
+    coverageSummary: 'Tier 1–2 Repertoire & Transcription Lab: 10 standards/blues heads + Chick Corea & Monk lead analyses',
+    relatedCourses: ['AURL_201', 'AURL_202', 'AURL_301', 'AURL_302']
+  },
+  new_real_book_sher: {
+    id: 'new_real_book_sher',
+    title: 'The New Real Book',
+    author: 'Chuck Sher',
+    discipline: 'jazz_modal_arranging',
+    driveUrl: 'https://drive.google.com/drive/search?q=Sher%20Chuck%20The%20New%20Real%20Book',
+    kind: 'pdf',
+    offlinePath: '04 / Sher, Chuck - The New Real Book (THEBOOK).pdf',
+    isV2Addition: true,
+    coverageSummary: 'Modern standards, Roman-numeral/guide-tone dissection & contemporary bass/chord charts',
+    relatedCourses: ['AURL_201', 'AURL_202']
+  },
+  real_book_blues: {
+    id: 'real_book_blues',
+    title: 'The Real Book of Blues & Monk Originals',
+    author: 'Hal Leonard / Thelonious Monk',
+    discipline: 'jazz_modal_arranging',
+    driveUrl: 'https://drive.google.com/drive/search?q=The%20Real%20Book%20of%20Blues',
+    kind: 'pdf',
+    offlinePath: '04 / Hal Leonard - The Real Book of Blues.pdf',
+    isV2Addition: true,
+    coverageSummary: '12-bar/minor/jazz-blues archetypes + Monk harmonic idiosyncrasies for Repertoire Lab',
+    relatedCourses: ['AURL_201', 'AURL_202', 'AURL_301', 'AURL_302']
+  },
+  charlie_christian_master: {
+    id: 'charlie_christian_master',
+    title: 'Charlie Christian: Jazz Master',
+    author: 'Charlie Christian',
+    discipline: 'ear_applied_pedal_steel',
+    driveUrl: 'https://drive.google.com/drive/search?q=Charlie%20Christian%20Jazz%20Master',
+    kind: 'pdf',
+    offlinePath: '06 / Christian, Charlie - Jazz Master.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Foundational swing linear chord-tone arpeggiation & rhythm-changes vocabulary on single-string/6th grips',
+    relatedCourses: ['AURL_201', 'AURL_202']
+  },
+  russell_lydian_chromatic: {
+    id: 'russell_lydian_chromatic',
+    title: 'The Lydian Chromatic Concept of Tonal Organization',
+    author: 'George Russell',
+    discipline: 'jazz_modal_arranging',
+    driveUrl: 'https://drive.google.com/drive/search?q=George%20Russell%20Lydian%20Chromatic%20Concept',
+    kind: 'pdf',
+    offlinePath: '02 / Russell, George - The Lydian Chromatic Concept of Tonal Organization.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Ingoing-to-outgoing tonal gravity spectrum, unity of vertical/horizontal & 7 parent Lydian scales',
+    relatedCourses: ['THEO_303']
+  },
+  slonimsky_thesaurus: {
+    id: 'slonimsky_thesaurus',
+    title: 'Thesaurus of Scales and Melodic Patterns',
+    author: 'Nicolas Slonimsky',
+    discipline: 'jazz_modal_arranging',
+    driveUrl: 'https://drive.google.com/drive/search?q=Slonimsky%20Nicolas%20Thesaurus%20of%20Scales',
+    kind: 'pdf',
+    offlinePath: '01 / Slonimsky, Nicolas - Thesaurus of Scales and Melodic Patterns.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Equal octave divisions (tritone, ditone, sesquitone), interpolation, ultrapolation & infrapolation',
+    relatedCourses: ['THEO_303', 'THEO_401']
+  },
+  ricker_pentatonics: {
+    id: 'ricker_pentatonics',
+    title: 'Pentatonic Scales for Jazz Improvisation',
+    author: 'Ramon Ricker',
+    discipline: 'jazz_modal_arranging',
+    driveUrl: 'https://drive.google.com/drive/search?q=Ricker%20Ramon%20Pentatonic%20Scales%20for%20Jazz',
+    kind: 'pdf',
+    offlinePath: '03 / Ricker, Ramon - Pentatonic Scales for Jazz Improvisation.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Upper-structure pentatonic superimposition & non-diatonic linear shifting across altered dominants',
+    relatedCourses: ['THEO_303']
+  },
+  ricker_fourths: {
+    id: 'ricker_fourths',
+    title: 'Technique Development in Fourths',
+    author: 'Ramon Ricker',
+    discipline: 'jazz_modal_arranging',
+    driveUrl: 'https://drive.google.com/drive/search?q=Ricker%20Ramon%20Technique%20Development%20in%20Fourths',
+    kind: 'pdf',
+    offlinePath: '03 / Ricker, Ramon - Technique Development in Fourths.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Quartal cell patterns, intervallic leaps & wide non-tertian voice shapes across 12 keys',
+    relatedCourses: ['THEO_303']
+  },
+  russo_jazz_orchestra: {
+    id: 'russo_jazz_orchestra',
+    title: 'Composing for the Jazz Orchestra',
+    author: 'William Russo',
+    discipline: 'post_tonal_orchestration',
+    driveUrl: 'https://drive.google.com/drive/search?q=Russo%20William%20Composing%20for%20the%20Jazz%20Orchestra',
+    kind: 'pdf',
+    offlinePath: '02 / Russo, William - Composing for the Jazz Orchestra.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Full ensemble density, shout choruses, brass/reed counterpoint & open-position big-band soli orchestration',
+    relatedCourses: ['THEO_303', 'THEO_403']
+  },
+  tagg_popular_music: {
+    id: 'tagg_popular_music',
+    title: 'Analysing Popular Music: Theory, Method and Practice',
+    author: 'Philip Tagg',
+    discipline: 'classical_harmony_form',
+    driveUrl: 'https://drive.google.com/drive/search?q=Tagg%20Philip%20Analysing%20Popular%20Music',
+    kind: 'pdf',
+    offlinePath: '01 / Tagg, Philip - Analysing Popular Music.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Musemes, groove/timbre as structural parameters, vocal delivery & moving beyond classical score-centric bias',
+    relatedCourses: ['THEO_304']
+  },
+  middleton_popular_music: {
+    id: 'middleton_popular_music',
+    title: 'Popular Music Vol. 2: Theory and Method',
+    author: 'Richard Middleton',
+    discipline: 'classical_harmony_form',
+    driveUrl: 'https://drive.google.com/drive/search?q=Middleton%20Popular%20Music%20Vol%202%20Theory%20and%20Method',
+    kind: 'pdf',
+    offlinePath: '01 / Middleton - Popular Music Vol 2 Theory and Method.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Vernacular semiotics, structural repetition, riff syntax & studio production as compositional architecture',
+    relatedCourses: ['THEO_304']
+  },
+  temperley_cognition: {
+    id: 'temperley_cognition',
+    title: 'The Cognition of Basic Musical Structures',
+    author: 'David Temperley',
+    discipline: 'pedagogy_cognition',
+    driveUrl: 'https://drive.google.com/drive/search?q=Temperley%20David%20Cognition%20of%20Basic%20Musical%20Structures',
+    kind: 'pdf',
+    offlinePath: '01 / Temperley, David - The Cognition of Basic Musical Structures.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Computational preference-rule models for meter, key-finding, rock harmony (♭VII–IV–I) & African rhythm',
+    relatedCourses: ['THEO_304', 'THEO_602', 'THEO_604']
+  },
+  nns_crash_course: {
+    id: 'nns_crash_course',
+    title: 'Nashville Number System (NNS) Crash Course & Rhythm Section Guides',
+    author: 'Conservatory Studio Reference',
+    discipline: 'ear_applied_pedal_steel',
+    driveUrl: 'https://drive.google.com/drive/search?q=Nashville%20Number%20System%20Crash%20Course',
+    kind: 'pdf',
+    offlinePath: '11 / Nashville Number System (NNS) Crash Course.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Real-time Nashville Number System transposition, diamond sustains, pushes, split bars & studio charting',
+    relatedCourses: ['THEO_304']
+  },
+  merle_travis_guitar: {
+    id: 'merle_travis_guitar',
+    title: 'The Guitar of Merle Travis',
+    author: 'Merle Travis',
+    discipline: 'ear_applied_pedal_steel',
+    driveUrl: 'https://drive.google.com/drive/search?q=The%20Guitar%20of%20Merle%20Travis',
+    kind: 'pdf',
+    offlinePath: '06 / Travis, Merle - The Guitar of Merle Travis.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Alternating thumb-bass country voice leading & American roots picking mechanics',
+    relatedCourses: ['THEO_304']
+  },
+  salzer_structural_hearing: {
+    id: 'salzer_structural_hearing',
+    title: 'Structural Hearing: Tonal Coherence in Music (Vols. 1 & 2)',
+    author: 'Felix Salzer',
+    discipline: 'classical_harmony_form',
+    driveUrl: 'https://drive.google.com/drive/search?q=Salzer%20Felix%20Structural%20Hearing',
+    kind: 'pdf',
+    offlinePath: '01 / Salzer, Felix - Structural Hearing Vol 1.pdf + Vol 2.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Primary graphing text: Stufen vs. voice-leading chords, prolongation & 500+ reductions from Machaut to Bartók',
+    relatedCourses: ['THEO_402', 'THEO_601']
+  },
+  hindemith_craft_vol1: {
+    id: 'hindemith_craft_vol1',
+    title: 'The Craft of Musical Composition (Vol. 1)',
+    author: 'Paul Hindemith',
+    discipline: 'post_tonal_orchestration',
+    driveUrl: 'https://drive.google.com/drive/search?q=Hindemith%20Paul%20The%20Craft%20of%20Musical%20Composition',
+    kind: 'pdf',
+    offlinePath: '02 / Hindemith, Paul - The Craft of Musical Composition.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Acoustic post-tonal Series 1 & Series 2, two-voice framework, harmonic fluctuation & degree progression',
+    relatedCourses: ['THEO_401']
+  },
+  smith_brindle_serial: {
+    id: 'smith_brindle_serial',
+    title: 'Serial Composition',
+    author: 'Reginald Smith Brindle',
+    discipline: 'post_tonal_orchestration',
+    driveUrl: 'https://drive.google.com/drive/search?q=Smith%20Brindle%20Reginald%20Serial%20Composition',
+    kind: 'pdf',
+    offlinePath: '02 / Smith Brindle, Reginald - Serial Composition.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Dedicated 12-tone melodic, harmonic, and polyphonic serial counterpoint craft',
+    relatedCourses: ['THEO_401']
+  },
+  forsyth_choral_orchestration: {
+    id: 'forsyth_choral_orchestration',
+    title: 'Choral Orchestration',
+    author: 'Cecil Forsyth',
+    discipline: 'post_tonal_orchestration',
+    driveUrl: 'https://drive.google.com/drive/search?q=Forsyth%20Cecil%20Choral%20Orchestration',
+    kind: 'pdf',
+    offlinePath: '02 / Forsyth, Cecil - Choral Orchestration.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Voice-choir tessitura, SATB orchestral doubling & resonant choral-instrumental stratification',
+    relatedCourses: ['THEO_403']
+  },
+  puckette_electronic_music: {
+    id: 'puckette_electronic_music',
+    title: 'The Theory and Technique of Electronic Music',
+    author: 'Miller Puckette',
+    discipline: 'post_tonal_orchestration',
+    driveUrl: 'https://drive.google.com/drive/search?q=Puckette%20Miller%20Electronic%20Music',
+    kind: 'pdf',
+    offlinePath: '12 / Puckette, Miller - Theory and Techniques of Electronic Music.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Wavetable, FM, additive & subtractive synthesis, delay lines, filters & Fourier/FFT spectral acoustics',
+    relatedCourses: ['THEO_404']
+  },
+  sampling_theory: {
+    id: 'sampling_theory',
+    title: 'Sampling Theory & Digital Signal Architecture',
+    author: 'Audio Engineering Reference',
+    discipline: 'post_tonal_orchestration',
+    driveUrl: 'https://drive.google.com/drive/search?q=Sampling%20Theory%20pdf',
+    kind: 'pdf',
+    offlinePath: '12 / Sampling Theory.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Nyquist theorem, aliasing, quantization, convolution & spectral reconstruction in DSP audio',
+    relatedCourses: ['THEO_404']
+  },
+  shure_mic_techniques: {
+    id: 'shure_mic_techniques',
+    title: 'Microphone Techniques for Music — Studio & Sound Reinforcement',
+    author: 'Shure Technical Publications',
+    discipline: 'post_tonal_orchestration',
+    driveUrl: 'https://drive.google.com/drive/search?q=Shure%20Microphone%20Techniques%20for%20Music',
+    kind: 'pdf',
+    offlinePath: '12 / Shure - Microphone Techniques for Music Sound Reinforcement.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Acoustic pickup/mic transducer placement, stereo pairs, phase coherence & cabinet capture',
+    relatedCourses: ['THEO_404']
+  },
+  marks_game_audio: {
+    id: 'marks_game_audio',
+    title: 'The Complete Guide to Game Audio (2nd Ed.)',
+    author: 'Aaron Marks',
+    discipline: 'post_tonal_orchestration',
+    driveUrl: 'https://drive.google.com/drive/search?q=Marks%20Aaron%20Complete%20Guide%20Game%20Audio',
+    kind: 'pdf',
+    offlinePath: '12 / Marks, Aaron - The Complete Guide to Game Audio (2nd Ed).pdf',
+    isV2Addition: true,
+    coverageSummary: 'Nonlinear & adaptive composition: horizontal re-sequencing, vertical remixing & dynamic stems',
+    relatedCourses: ['THEO_404']
+  },
+  jarrett_koln_concert: {
+    id: 'jarrett_koln_concert',
+    title: 'The Köln Concert (Complete Transcription)',
+    author: 'Keith Jarrett',
+    discipline: 'jazz_modal_arranging',
+    driveUrl: 'https://drive.google.com/drive/search?q=Keith%20Jarrett%20Koln%20Concert%20Transcription',
+    kind: 'pdf',
+    offlinePath: '05 / Jarrett, Keith - The Koln Concert (Complete Transcription).pdf',
+    isV2Addition: true,
+    coverageSummary: 'Extended improvised formal architecture, sustained vamp prolongation & large-scale spontaneous arc',
+    relatedCourses: ['AURL_401']
+  },
+  beethoven_violin_music: {
+    id: 'beethoven_violin_music',
+    title: 'Violin Music of Beethoven (Complete Scores)',
+    author: 'Ludwig van Beethoven',
+    discipline: 'classical_harmony_form',
+    driveUrl: 'https://drive.google.com/drive/search?q=Violin%20Music%20of%20Beethoven',
+    kind: 'pdf',
+    offlinePath: '07 / Beethoven, Ludwig van - Violin Music of Beethoven.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Classical sonata & variation score-reading and middleground reduction repertoire',
+    relatedCourses: ['AURL_401']
+  },
+  baker_beach_bernard: {
+    id: 'baker_beach_bernard',
+    title: 'Music Theory in Concept and Practice',
+    author: 'James M. Baker, David W. Beach & Jonathan W. Bernard (eds.)',
+    discipline: 'classical_harmony_form',
+    driveUrl: 'https://drive.google.com/drive/search?q=Baker%20Beach%20Bernard%20Music%20Theory%20in%20Concept%20and%20Practice',
+    kind: 'pdf',
+    offlinePath: '01 / Baker, Beach & Bernard - Music Theory in Concept and Practice.chm',
+    isV2Addition: true,
+    coverageSummary: 'Graduate essays bridging advanced Schenkerian prolongation, motif & post-tonal transformational pitch space',
+    relatedCourses: ['THEO_601', 'THEO_603']
+  },
+  mauleon_salsa_guidebook: {
+    id: 'mauleon_salsa_guidebook',
+    title: 'Salsa Guidebook for Piano and Ensemble',
+    author: 'Rebeca Mauleón',
+    discipline: 'jazz_modal_arranging',
+    driveUrl: 'https://drive.google.com/drive/search?q=Mauleon%20Rebeca%20Salsa%20Guidebook',
+    kind: 'pdf',
+    offlinePath: '03 / Mauleon, Rebeca - Salsa Guidebook for Piano and Ensemble.pdf',
+    isV2Addition: true,
+    coverageSummary: '2–3 vs. 3–2 son and rumba clave, montuno/tumbao interlocking & Afro-Cuban timeline polyrhythm',
+    relatedCourses: ['THEO_604']
+  },
+  latin_jazz_piano_technique: {
+    id: 'latin_jazz_piano_technique',
+    title: 'Latin Jazz Piano Technique',
+    author: 'Latin Jazz Anthology',
+    discipline: 'jazz_modal_arranging',
+    driveUrl: 'https://drive.google.com/drive/search?q=Latin%20Jazz%20Piano%20Technique',
+    kind: 'pdf',
+    offlinePath: '05 / Latin Jazz Piano Technique.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Syncopated montuno voicings, clave-aligned bass tumbaos & Afro-Latin harmonic cycles',
+    relatedCourses: ['THEO_604']
+  },
+  carnatic_melakarta_forms: {
+    id: 'carnatic_melakarta_forms',
+    title: 'Indian Music: The 72-Melakarta System & Carnatic Forms',
+    author: 'South Asian Theory Corpus',
+    discipline: 'pedagogy_cognition',
+    driveUrl: 'https://drive.google.com/drive/search?q=Indian%20Music%20Melas%20Melakarta%20Carnatic',
+    kind: 'pdf',
+    offlinePath: '09 / Indian Music - Melas (Melakarta System).pdf (+ Carnatic Forms Pt 1–2)',
+    isV2Addition: true,
+    coverageSummary: 'Complete 72-Melakarta raga taxonomy, Katapayadi indexing & Carnatic kriti/tala formal architecture',
+    relatedCourses: ['THEO_604']
+  },
+  mcclain_ancient_cosmology: {
+    id: 'mcclain_ancient_cosmology',
+    title: 'Musical Theory and Ancient Cosmology',
+    author: 'Ernest G. McClain',
+    discipline: 'pedagogy_cognition',
+    driveUrl: 'https://drive.google.com/drive/search?q=McClain%20Ernest%20Musical%20Theory%20Ancient%20Cosmology',
+    kind: 'pdf',
+    offlinePath: '09 / McClain, Ernest G - Musical Theory and Ancient Cosmology.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Pythagorean tuning matrices, ancient acoustic cosmology & mathematical scale symmetry',
+    relatedCourses: ['THEO_604']
+  },
+  celtic_corpus_vallely: {
+    id: 'celtic_corpus_vallely',
+    title: 'The Companion to Irish Traditional Music',
+    author: 'Fintan Vallely',
+    discipline: 'ear_applied_pedal_steel',
+    driveUrl: 'https://drive.google.com/drive/search?q=Vallely%20Fintan%20Companion%20to%20Irish%20Traditional%20Music',
+    kind: 'pdf',
+    offlinePath: '09 / Vallely, Fintan - Companion to Irish Traditional Music.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Gapped hexatonic/pentatonic scales, double-tonic Celtic modal shifts, reels/jigs & ornament rolls',
+    relatedCourses: ['THEO_604']
+  },
+  oneill_dance_music: {
+    id: 'oneill_dance_music',
+    title: "O'Neill's Dance Music of Ireland (1001 Gems)",
+    author: "Capt. Francis O'Neill",
+    discipline: 'ear_applied_pedal_steel',
+    driveUrl: 'https://drive.google.com/drive/search?q=ONeill%20Dance%20Music%20of%20Ireland%201001%20Gems',
+    kind: 'pdf',
+    offlinePath: '07 / ONeill, Francis - Dance Music of Ireland (1001 Gems).pdf',
+    isV2Addition: true,
+    coverageSummary: 'Corpus of 1001 traditional Irish double-tonic, Dorian, Mixolydian & Ionian melodies',
+    relatedCourses: ['THEO_604']
+  },
+  oswald_caledonian_companion: {
+    id: 'oswald_caledonian_companion',
+    title: 'The Caledonian Pocket Companion (Books 1–8)',
+    author: 'James Oswald',
+    discipline: 'ear_applied_pedal_steel',
+    driveUrl: 'https://drive.google.com/drive/search?q=Oswald%20James%20Caledonian%20Pocket%20Companion',
+    kind: 'pdf',
+    offlinePath: '07 / Oswald, James - Caledonian Pocket Companion Book 1–8.pdf',
+    isV2Addition: true,
+    coverageSummary: '18th-century Scottish air/reel corpus illustrating hexatonic modulation & traditional variation',
+    relatedCourses: ['THEO_604']
+  },
+  oxford_history_dictionary: {
+    id: 'oxford_history_dictionary',
+    title: 'The Oxford History of Music (Vols. 1–6) & Oxford Dictionary of Music',
+    author: 'Oxford University Press / Michael Kennedy',
+    discipline: 'pedagogy_cognition',
+    driveUrl: 'https://drive.google.com/drive/search?q=Oxford%20History%20of%20Music%20Dictionary',
+    kind: 'pdf',
+    offlinePath: '10 / Oxford History of Music Vol 1–6.pdf (+ Dictionary)',
+    isV2Addition: true,
+    coverageSummary: 'Historical musicology reference, stylistic historiography & scholarly terminology lexicon',
+    relatedCourses: ['THEO_605']
+  },
+  roberts_on_learning_music: {
+    id: 'roberts_on_learning_music',
+    title: 'On Learning Music (Accelerated Motor Learning)',
+    author: 'Howard Roberts',
+    discipline: 'pedagogy_cognition',
+    driveUrl: 'https://drive.google.com/drive/search?q=Roberts%20Howard%20On%20Learning%20Music',
+    kind: 'pdf',
+    offlinePath: '11 / Roberts, Howard - On Learning Music.pdf',
+    isV2Addition: true,
+    coverageSummary: 'Cognitive/motor acceleration, micro-repetition myelination, tempo bursts & "super-learning" practice design',
+    relatedCourses: ['AURL_101', 'THEO_610']
   }
 };
 
@@ -859,6 +1481,7 @@ export function searchLibrarySources(query: string): LibrarySourceRecord[] {
       s.title.toLowerCase().includes(q) ||
       s.author.toLowerCase().includes(q) ||
       s.coverageSummary.toLowerCase().includes(q) ||
+      (s.offlinePath && s.offlinePath.toLowerCase().includes(q)) ||
       s.relatedCourses.some(c => c.toLowerCase().includes(q))
   );
 }

@@ -1146,16 +1146,16 @@ export const ClassroomApp: React.FC = () => {
               </button>
             </div>
 
-            {/* Global 70-Source Google Drive Library Drawer */}
+            {/* Global v2 Offline & Google Drive Theory Archive Drawer */}
             <button
               type="button"
               onClick={() => setIsDriveLibraryOpen(true)}
               className="min-h-[36px] px-2.5 lg:px-3 py-1.5 rounded-lg text-xs font-bold border border-[var(--pg-border)] bg-[var(--pg-bg-card)] text-[var(--pg-text-main)] hover:border-[var(--pg-border-accent)] inline-flex items-center gap-1.5 whitespace-nowrap"
-              title="Open Appendix A: 70-Source Google Drive Theory Library"
+              title="Open Appendix A: v2 Offline & Google Drive Theory Archive (90+ Texts)"
             >
               <BookOpen className="w-3.5 h-3.5 text-[var(--pg-accent-amber)] shrink-0" />
-              <span className="hidden lg:inline">Drive Library (70)</span>
-              <span className="lg:hidden">Library</span>
+              <span className="hidden lg:inline">Archive Library (v2)</span>
+              <span className="lg:hidden">Archive</span>
             </button>
 
             {/* Draggable, Resizable Floating Fretboard Reference Window Toggle */}

@@ -10,7 +10,7 @@
 
 import type { CourseModuleSpec } from './tier0CourseContent';
 
-export type Tier2CourseId = 'THEO_301' | 'THEO_302' | 'THEO_303' | 'AURL_301' | 'AURL_302';
+export type Tier2CourseId = 'THEO_301' | 'THEO_302' | 'THEO_303' | 'THEO_304' | 'AURL_301' | 'AURL_302';
 
 const THEO_301_MODULES: CourseModuleSpec[] = [
   {
@@ -1529,10 +1529,442 @@ const AURL_302_MODULES: CourseModuleSpec[] = [
   }
 ];
 
+const THEO_304_MODULES: CourseModuleSpec[] = [
+  {
+    id: 'theo304_u1_semiotics_musemes',
+    courseId: 'THEO_304',
+    number: 1,
+    title: 'Unit 1 — Semiotics & Analysis of Popular Music',
+    subtitle: 'Musemes, groove & timbre as structural form, vocal delivery & studio production as composition',
+    estimatedMinutes: 25,
+    sourceCitations: [
+      'Philip Tagg — Analysing Popular Music: Theory, Method and Practice',
+      'Richard Middleton — Popular Music Vol. 2: Theory and Method'
+    ],
+    guidedReadings: [
+      {
+        sourceId: 'tagg_popular_music',
+        sectionLabel: 'Musemes, Sonic Semantics & Non-Score Parameters',
+        pageRange: 'Ch. 3–7',
+        role: 'primary',
+        takeawayPreview:
+          'Defines the minimal unit of musical meaning ("museme") across timbre, pitch inflection, pocket, and studio spatiality.'
+      },
+      {
+        sourceId: 'middleton_popular_music',
+        sectionLabel: 'Popular Song Form, Repetition Syntax & Production',
+        pageRange: 'Ch. 1–5',
+        role: 'primary',
+        takeawayPreview:
+          'Reframes groove loops, riff syntax, and vocal inflection as co-equal structural architecture alongside harmony.'
+      }
+    ],
+    auralContrast: {
+      title: 'Classical Block Triad vs. Inflected Country/Soul Museme (Pedal Scoop + Sustain)',
+      instruction:
+        'Contrast Option A (static quantized triad) against Option B (expressive 2̂→3̂ pedal/bar scoop anchoring vernacular timbre and vocal lyric inflection).',
+      optionA: {
+        label: 'A · Quantized Classical Block Triad (C – F – G)',
+        midis: [48, 60, 64, 67, 53, 60, 65, 69, 55, 59, 62, 67]
+      },
+      optionB: {
+        label: 'B · Vernacular Steel Museme (Sus2→M3 Bloomfield/Crying Scoop)',
+        midis: [48, 60, 62, 67, 48, 60, 64, 67, 53, 60, 65, 69, 53, 60, 64, 69]
+      },
+      takeaway:
+        'In vernacular and studio music, micro-inflections (A/B pedal scoops, volume-pedal swells, vibrato width) act as primary structural musemes.'
+    },
+    lessonSections: [
+      {
+        heading: '1. Beyond Score-Centric Analysis: Musemes & Sonic Space',
+        paragraphs: [
+          'Philip Tagg challenges analytical tools built exclusively for 18th-century notation by introducing the museme: the smallest recognizable unit of musical meaning—whether a distorted power-chord attack, a walking upright-bass turnaround, or an E9 A-pedal 6→6#5→5 weep. When the same chord changes are played with dead-dry acoustic thump vs. swimming plate reverb, the structural form changes for the listener.',
+          'Richard Middleton similarly distinguishes discursive repetition (gradual Classical development) from musematic repetition (short, hypnotic riffs that anchor entire verses while timbre, counter-melodies, and drum subdivisions evolve over top).'
+        ],
+        steelInsight:
+          'On the pedal steel guitar, every A-pedal squeeze (6→5 or 2→3) and volume-pedal attack contour functions directly as a lyrical museme answering the vocal phrase!'
+      }
+    ],
+    workedExample: {
+      title: 'Annotating a 4-Bar Vernacular Museme Hook in Nashville Space',
+      steps: [
+        '1. Establish the vocal pocket with open I (Strings 8–6–5–4) + B-pedal 4→3 cry.',
+        '2. Keep common-tone ^5 sustained across I → IV → I while timbre opens via volume swell.',
+        '3. Close the turnaround cleanly on V7sus4 → V7 → I without trampling the vocal.'
+      ],
+      midis: [48, 60, 64, 67, 48, 60, 65, 69, 48, 60, 64, 67, 43, 60, 62, 65, 48, 60, 64, 67]
+    },
+    coachSteps: [
+      {
+        id: 't304_u1_q1',
+        prompt: 'In Philip Tagg’s popular-music theory, what does the term "museme" identify?',
+        hint: 'Think about the minimal building block analogous to a linguistic morpheme.',
+        options: [
+          'The minimal recognizable unit of musical meaning combining pitch, rhythm, timbre, and expression',
+          'A strict 32-measure classical rondo exposition',
+          'Any forbidden parallel fifth in four-part chorales',
+          'A twelve-tone combinatorial hexachord'
+        ],
+        correctIndex: 0,
+        explanation:
+          'Exactly right! A museme encompasses pitch/interval contour together with timbre, attack envelope, and groove.'
+      }
+    ],
+    sandboxKind: 'modal_polychord_lab',
+    pedalSteelDeepDive:
+      'Project the E9 Bloomfield/crying museme directly to the Live Steel Dock or open Voice-Leading Studio to hear common-tone pedal sustain!'
+  },
+  {
+    id: 'theo304_u2_rock_harmony_divorce',
+    courseId: 'THEO_304',
+    number: 2,
+    title: 'Unit 2 — Rock Harmony, Plagal Loops & Melodic-Harmonic Divorce',
+    subtitle: 'Retrogressive ♭VII–IV–I cadences, Temperley rock key-finding & pentatonic-over-triad independence',
+    estimatedMinutes: 25,
+    sourceCitations: [
+      'David Temperley — The Cognition of Basic Musical Structures (Rock Harmony Chapters)',
+      'Richard Middleton — Popular Music Vol. 2'
+    ],
+    guidedReadings: [
+      {
+        sourceId: 'temperley_cognition',
+        sectionLabel: 'Computational Key-Finding, Rock Syncopation & Mixolydian Plagal Cadences',
+        pageRange: 'Rock & Meter Chapters',
+        role: 'primary',
+        takeawayPreview:
+          'Explains why rock and Americana progressions favor ♭VII–IV–I double-plagal cascades and let pentatonic melodies float free of surface triads.'
+      }
+    ],
+    auralContrast: {
+      title: 'Classical V7→I Cadence vs. Mixolydian Double-Plagal ♭VII–IV–I',
+      instruction:
+        'Hear Option A (leading-tone dominant resolution G7→C) against Option B (rootless/retrogressive rock Mixolydian ♭VII–IV–I: B♭→F→C).',
+      optionA: {
+        label: 'A · Authentic V7 → I (G7 → C)',
+        midis: [43, 59, 62, 65, 48, 60, 64, 67]
+      },
+      optionB: {
+        label: 'B · Double-Plagal Rock Loop (C – B♭ – F – C)',
+        midis: [48, 60, 64, 67, 46, 58, 62, 65, 53, 57, 60, 65, 48, 60, 64, 67]
+      },
+      takeaway:
+        '♭VII–IV–I descends by fourths into the tonic without a raised leading tone—creating open, driving Mixolydian weight instead of classical V→I closure.'
+    },
+    lessonSections: [
+      {
+        heading: '1. Plagal Cascades & Melodic-Harmonic Divorce',
+        paragraphs: [
+          'Unlike Common-Practice syntax (T → PD → D → T), rock and folk-rock loops routinely move retrogressively: V → IV → I or ♭VII → IV → I. David Temperley notes that descending-fourth chains (♭VII → IV → I) act as "double-plagal" cadences where ^♭7 drops to ^6 (in IV) and ^4 relaxes stepwise to ^3 (in I).',
+          'Equally vital is Temperley’s concept of Melodic-Harmonic Divorce: in riff-based rock and blues, the vocal or lead pentatonic melody orbits around Tonic (^1–^2–^3–^5–^6 or ^♭3) even while the backing chords cycle freely through ♭VII and IV underneath.'
+        ],
+        steelInsight:
+          'Holding your E9 open tonic chord (C major at Fret 8) and toggling F-lever + E→E♭ or dropping two frets to Fret 6 (B♭) → Fret 1 (F) → Fret 8 maps double-plagal Mixolydian loops straight under a static upper-string pentatonic pocket!'
+      }
+    ],
+    workedExample: {
+      title: 'Playing ♭VII–IV–I Mixolydian Groove + Pentatonic Divorce in Active Key',
+      steps: [
+        '1. Anchor Tonic I on Fret 8 (Strings 8–5–4) and play major pentatonic tones ^1–^2–^3–^5–^6.',
+        '2. Shift down 2 frets to Fret 6 for ♭VII while sustaining top tonic common tone C!',
+        '3. Resolve plagal IV (Fret 8 A+B pedals!) → release A+B cleanly back to Tonic I.'
+      ],
+      midis: [48, 60, 64, 67, 46, 58, 62, 65, 53, 60, 65, 69, 48, 60, 64, 67]
+    },
+    coachSteps: [
+      {
+        id: 't304_u2_q1',
+        prompt: 'What does David Temperley mean by "Melodic-Harmonic Divorce" in rock & Americana styles?',
+        hint: 'Notice how the pentatonic riff melody behaves relative to changing chords like ♭VII and IV.',
+        options: [
+          'The melody adheres stably to the overarching tonic pentatonic/blues collection rather than arpeggiating each local chord change',
+          'Every chord must contain an augmented sixth interval',
+          'The bass and soprano are forbidden from moving in contrary motion',
+          'The piece modulates up a half step after every bar'
+        ],
+        correctIndex: 0,
+        explanation:
+          'Correct! Tonic pentatonic stability glides horizontally over shifting modal triads underneath.'
+      }
+    ],
+    sandboxKind: 'modal_polychord_lab',
+    pedalSteelDeepDive:
+      'Send the ♭VII–IV–I progression to Nashville Charts or Voice-Leading Studio to trace minimal fret/pedal shifts across all 12 keys.'
+  },
+  {
+    id: 'theo304_u3_nns_western_swing',
+    courseId: 'THEO_304',
+    number: 3,
+    title: 'Unit 3 — Studio Charting, NNS & Western Swing Steel Geometry',
+    subtitle: 'Nashville Number System real-time transposition, Cundell Western Swing C6 steel & Travis bass',
+    estimatedMinutes: 30,
+    sourceCitations: [
+      'Nashville Number System (NNS) Crash Course & Sibelius Rhythm Guides',
+      'R. Guy S. Cundell — Across the South: Steel Guitar in Western Swing',
+      'Merle Travis — The Guitar of Merle Travis'
+    ],
+    guidedReadings: [
+      {
+        sourceId: 'nns_crash_course',
+        sectionLabel: 'Real-Time Transposition, Diamond Sustains, Split Bars & Pushes',
+        pageRange: 'pp. 1–40',
+        role: 'primary',
+        takeawayPreview:
+          'Standardizes key-independent studio chart reading (1, 4, 5, 2m, ♭7) with rhythmic diamonds (^), pushes (<), and walkups.'
+      },
+      {
+        sourceId: 'across_the_south',
+        sectionLabel: 'Texas Swing & Early C6 / E13 / A6 Steel Guitar Harmony',
+        pageRange: 'Full Study',
+        role: 'pedal_steel',
+        takeawayPreview:
+          'Traces Bob Wills, Leon McAuliffe, and Joaquin Murphey horn-like triadic/6th/9th steel voicings across the South.'
+      },
+      {
+        sourceId: 'merle_travis_guitar',
+        sectionLabel: 'Alternating Root–Fifth Bass & Country Syncopation',
+        pageRange: 'Sec. I',
+        role: 'drill',
+        takeawayPreview:
+          'Builds rock-solid independent thumb bass motion beneath chord-tone melody voices.'
+      }
+    ],
+    auralContrast: {
+      title: 'Plain 1–4–5–1 Triads vs. Western Swing C6 1(6/9) – 1°7 – 2m7 – 5(9/13)',
+      instruction:
+        'Hear Option A (simple roots-triad 1–4–5) against Option B (Western Swing C6 turnaround incorporating Buddy Emmons/Leon McAuliffe 6/9 and passing diminished voice leading).',
+      optionA: {
+        label: 'A · Diatonic Country 1 – 4 – 5 – 1 Triads',
+        midis: [48, 60, 64, 67, 53, 60, 65, 69, 43, 59, 62, 67, 48, 60, 64, 67]
+      },
+      optionB: {
+        label: 'B · Western Swing C6 Turnaround (1(6/9) – ♯1°7 – 2m7 – 5(13))',
+        midis: [48, 60, 64, 69, 49, 61, 64, 67, 50, 62, 65, 69, 43, 59, 64, 69]
+      },
+      takeaway:
+        'Nashville charts abstract harmony into scale-degree numbers so players drop effortlessly into any singer’s key while picking C6 horn/swing extensions or E9 pedal tears.'
+    },
+    lessonSections: [
+      {
+        heading: '1. Nashville Number System (NNS) Fluency on E9 & C6',
+        paragraphs: [
+          'In studio sessions, key signatures change on the fly. Reading NNS (1, 2m, 3m, 4, 5, 6m, ♭7, 4/6) forces your mind to hear scale-degree function rather than frozen letter names. Split bars share brackets ([1 4]), diamond holds indicate whole-bar rings (<>), and slashes denote bass-inversion pedals (5/7 = G/B).',
+          'R. Guy S. Cundell’s Across the South documents how Western Swing steel pioneers bridged Swing Big Bands and Texas honky-tonks by voicing upper-string 6th, 9th, and 13th chord slabs (later codified on the C6 neck) over walking Travis-style bass motion.'
+        ],
+        steelInsight:
+          'Transfer this exact turnaround directly into Original Pedalgogue’s Nashville Charts workstation (`chart`), then switch Key Root cleanly while reading the numbers!'
+      }
+    ],
+    workedExample: {
+      title: 'Reading a 4-Bar NNS Chart Entry [1^] [6m7] [2m9 5(13)] [1(6/9)]',
+      steps: [
+        '1. Diamond 1^ sustains whole bar on E9 Fret 8 open or C6 open neck.',
+        '2. 6m7 acts as deceptive pivot (E9 A-pedal alone at Fret 8!).',
+        '3. Split bar [2m9 5(13)] smoothly links Pedal 5–8 voicings back to 1(6/9).'
+      ],
+      midis: [48, 60, 64, 69, 45, 60, 64, 67, 50, 60, 65, 69, 43, 59, 64, 69]
+    },
+    coachSteps: [
+      {
+        id: 't304_u3_q1',
+        prompt: 'In the Nashville Number System, why do rhythm players prefer "1 – 6m – 2m – 5" over fixed letter names like "C – Am – Dm – G"?',
+        hint: 'Think about a vocalist asking to drop a song from E♭ down to D♭ thirty seconds before tape rolls.',
+        options: [
+          'It encodes functional harmonic relationships so the band transposes to any of the 12 keys immediately without rewriting the chart',
+          'NNS numbers indicate which physical string number to pluck first',
+          'Numbered chords remove minor thirds from all chords',
+          'NNS only works in open C tuning'
+        ],
+        correctIndex: 0,
+        explanation:
+          'Spot on! Once you see numbers functionally, sliding your steel bar smoothly maps the entire arrangement into any key.'
+      }
+    ],
+    sandboxKind: 'dobbins_horn_arranger',
+    pedalSteelDeepDive:
+      'Use ConceptSendMenu on the figure above to stamp directly into Pedalgogue Nashville Charts or C6 Grip Lab!'
+  }
+];
+
+const THEO_404_MODULES: CourseModuleSpec[] = [
+  {
+    id: 'theo404_u1_dsp_spectral',
+    courseId: 'THEO_404',
+    number: 1,
+    title: 'Unit 1 — Signal Theory, Synthesis & Spectral Acoustics',
+    subtitle: 'Miller Puckette DSP synthesis (Wavetable/FM/Additive/Subtractive), filters, FFT spectra & Sampling Theory',
+    estimatedMinutes: 30,
+    sourceCitations: [
+      'Miller Puckette — The Theory and Technique of Electronic Music',
+      'Sampling Theory & Digital Signal Architecture',
+      'Shure — Microphone Techniques for Music'
+    ],
+    guidedReadings: [
+      {
+        sourceId: 'puckette_electronic_music',
+        sectionLabel: 'Oscillators, Additive/FM Synthesis, Delays & Fourier/FFT Analysis',
+        pageRange: 'Ch. 1–9',
+        role: 'primary',
+        takeawayPreview:
+          'Formalizes timbre mathematically via sinusoid summing, phase modulation (FM), difference equations, and comb/resonant filters.'
+      },
+      {
+        sourceId: 'sampling_theory',
+        sectionLabel: 'Nyquist Rate, Aliasing & Discrete Fourier Reconstruction',
+        pageRange: 'Complete Primer',
+        role: 'primary',
+        takeawayPreview:
+          'Establishes sample-rate limits (f_nyquist = fs / 2) and anti-aliasing requirements for high-harmonic instruments.'
+      },
+      {
+        sourceId: 'shure_mic_techniques',
+        sectionLabel: 'Transducers, Pickup/Mic Axis & Phase Cancellation',
+        pageRange: 'Instrument Mic Guide',
+        role: 'supplemental',
+        takeawayPreview:
+          'Connects electromagnetic pickup and condenser mic placement directly to upper-harmonic brightness and phase comb notches.'
+      }
+    ],
+    auralContrast: {
+      title: 'Fundamental Pure Sine vs. Rich Harmonic Bank (1f + 2f + 3f + 5f Overtones)',
+      instruction:
+        'Listen to Option A (pure single sine fundamental) versus Option B (additive overtone stack mirroring magnetic pickup & resonant steel string timbre).',
+      optionA: {
+        label: 'A · Pure Single Sinusoid (1f Fundamental Only)',
+        midis: [60]
+      },
+      optionB: {
+        label: 'B · Additive Spectral Stack (Octave + Twelfth + Double-Octave + Major Third)',
+        midis: [48, 60, 67, 72, 76],
+        centsOffsets: [0, 0, 2, 0, -14],
+        arpeggiate: true
+      },
+      takeaway:
+        'Synthesis is simply orchestration in the continuous frequency domain: every plucked pedal steel tone is an additive partial bank shaped by pickup position and low-pass rolloff.'
+    },
+    lessonSections: [
+      {
+        heading: '1. From Acoustic Partials to DSP Synthesis & Sampling',
+        paragraphs: [
+          'Miller Puckette treats digital synthesis as extensions of classical harmonic acoustics: Additive synthesis sums tuned sine partials; Subtractive synthesis carves resonant harmonics from sawtooth/square waveforms via low-pass/band-pass filters; FM synthesis modulates carrier frequency with a modulator ratio (c:m) to spawn rich inharmonic bell or bright brass sidebands.',
+          'Meanwhile, Sampling Theory dictates that any frequency above half the sample rate (f_s / 2, the Nyquist limit) folds back asymmetrically as aliasing—precisely why ultra-bright pedal steel treble harmonics require clean analog filtering or high oversampling.'
+        ],
+        steelInsight:
+          'Plucking close to the bridge vs. neck pickup shifts low-pass cutoff naturally, acting as a physical subtractive filter, while volume-pedal swells shape the exact Amplitude ADSR Attack envelope!'
+      }
+    ],
+    workedExample: {
+      title: 'Synthesizing a Warm Steel Envelope & Additive Partial Bank',
+      steps: [
+        '1. Anchor fundamental 1f (100%) and 2f octave (55%).',
+        '2. Tune 3f twelfth (+2¢) and 5f major third (-14¢) to match pure acoustic ratios.',
+        '3. Apply a slow volume-pedal Attack envelope (~180ms) with subtle vibrato FM depth.'
+      ],
+      midis: [48, 60, 67, 72, 76]
+    },
+    coachSteps: [
+      {
+        id: 't404_u1_q1',
+        prompt: 'According to the Nyquist–Shannon Sampling Theorem, what happens to harmonic partials exceeding half the sample rate (fs / 2)?',
+        hint: 'Think about digital audio artifacts folding back into audible pitch space.',
+        options: [
+          'They fold back down into false lower frequencies (aliasing)',
+          'They automatically convert into pure Just Intonation major thirds',
+          'They double the stereo sample width cleanly',
+          'They eliminate phase cancellation between two microphones'
+        ],
+        correctIndex: 0,
+        explanation:
+          'Correct! Components above Nyquist alias downward unless band-limited prior to sampling.'
+      }
+    ],
+    sandboxKind: 'acoustics_tonebar',
+    pedalSteelDeepDive:
+      'Explore partial acoustics with the Continuous Tone-Bar JI slider and open the Acoustics & Beat-Frequency Lab or Sound Engine.'
+  },
+  {
+    id: 'theo404_u2_adaptive_game_audio',
+    courseId: 'THEO_404',
+    number: 2,
+    title: 'Unit 2 — Nonlinear & Adaptive Composition (Interactive Audio)',
+    subtitle: 'Aaron Marks interactive scoring: horizontal re-sequencing, vertical stem remixing & transition stingers',
+    estimatedMinutes: 25,
+    sourceCitations: [
+      'Aaron Marks — The Complete Guide to Game Audio (2nd Ed.)'
+    ],
+    guidedReadings: [
+      {
+        sourceId: 'marks_game_audio',
+        sectionLabel: 'Adaptive Music Architecture: Horizontal vs. Vertical Stems & Stingers',
+        pageRange: 'Part III–IV',
+        role: 'primary',
+        takeawayPreview:
+          'Breaks down how interactive media composes modular harmonic/rhythmic stems that transition cleanly on any barline or beat.'
+      }
+    ],
+    auralContrast: {
+      title: 'Explore Ambient Pad (Low Intensity Stem) vs. Full Combat Layer (+Ostinato & Brass Stinger)',
+      instruction:
+        'Contrast Option A (sparse modal drone stem) against Option B (vertical layered stem adding driving rhythmic root-fifth ostinato and upper polychord color).',
+      optionA: {
+        label: 'A · Exploration Stem (Open Sparse Modal Drone)',
+        midis: [48, 55, 62]
+      },
+      optionB: {
+        label: 'B · Escalated Combat Stem (Dense Upper Polychord Layer)',
+        midis: [48, 55, 62, 67, 71, 74]
+      },
+      takeaway:
+        'Vertical remixing stacks rhythmically aligned stems that add density cleanly without muddying harmony; horizontal re-sequencing jumps seamlessly across compatible harmonic hubs.'
+    },
+    lessonSections: [
+      {
+        heading: '1. Horizontal Re-Sequencing vs. Vertical Stem Remixing',
+        paragraphs: [
+          'Unlike linear film cues locked to fixed SMPTE frames, interactive audio composers build elastic musical graphs. Horizontal re-sequencing stitches self-contained 2-, 4-, or 8-bar harmonic segments across beat-quantized transition bridges or "stingers" whenever gameplay state shifts.',
+          'Vertical remixing plays multiple synchronized audio stems simultaneously (Drone Pad, Sparse Arpeggio, Bass Ostinato, Full Percussion + Horn Stack), smoothly crossfading layers in/out in real time as game intensity changes—requiring crystal-clear register separation so layers never clash.'
+        ],
+        steelInsight:
+          'When composing adaptive pedal steel stems, assign Bass Roots (Strings 10–9) to Stem 1, sustained Pad Harmonies (Strings 8–5) to Stem 2, and bright C6/E9 high melodic tears (Strings 4–1) to Stem 3—yielding instant mix clarity!'
+      }
+    ],
+    workedExample: {
+      title: 'Designing a 3-Stem Adaptive Cue Without Register Clash',
+      steps: [
+        '1. Stem 1 (Explore): Sustained Fret 8 Pedal Steel drone (Strings 8 & 5 only).',
+        '2. Stem 2 (Tension): Add C-minor / Dorian polychord color on Strings 4–3.',
+        '3. Stinger (Transition): 1-bar Bar-slide + A+B pedal sweep bridging cleanly back to Tonic.'
+      ],
+      midis: [48, 55, 62, 67, 71, 74]
+    },
+    coachSteps: [
+      {
+        id: 't404_u2_q1',
+        prompt: 'In adaptive game scoring, what distinguishes "Vertical Remixing" from "Horizontal Re-Sequencing"?',
+        hint: 'Picture muting/unmuting synchronized instrument tracks vs. jumping to a different timeline bar.',
+        options: [
+          'Vertical remixing fades synchronized stem layers in/out simultaneously, while horizontal re-sequencing branches across sequential timeline segments',
+          'Vertical remixing only uses minor chords; horizontal uses major chords',
+          'Vertical remixing changes BPM automatically every beat',
+          'They are identical names for static MP3 playback'
+        ],
+        correctIndex: 0,
+        explanation:
+          'Spot on! Adaptive composers combine vertical stem layering with horizontal branch transitions.'
+      }
+    ],
+    sandboxKind: 'modal_polychord_lab',
+    pedalSteelDeepDive:
+      'Build layered E9/C6 chord stems inside Voice-Leading Studio or Sequencer Mode and audition how register separation prevents mud!'
+  }
+];
+
 export const TIER_2_COURSE_MODULES: Record<Tier2CourseId, CourseModuleSpec[]> = {
   THEO_301: THEO_301_MODULES,
   THEO_302: THEO_302_MODULES,
   THEO_303: THEO_303_MODULES,
+  THEO_304: THEO_304_MODULES,
   AURL_301: AURL_301_MODULES,
   AURL_302: AURL_302_MODULES
 };
+
+export const THEO_404_COURSE_MODULES: CourseModuleSpec[] = THEO_404_MODULES;
